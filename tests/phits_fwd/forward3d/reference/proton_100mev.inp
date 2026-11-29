@@ -1,0 +1,73 @@
+[ T i t l e ]
+SRTC Forward 3D cross-check: proton pencil beam -> Al shell -> Si sphere.
+Region tallies only: [T-Track] mesh=reg is the F4 analogue, [T-Deposit] the F6.
+
+[ P a r a m e t e r s ]
+ icntl    =           0
+ maxcas   =       20000
+ maxbch   =          10
+ file(6)  = phits.out
+ negs     =           1
+ emin(12) =   1.0e-3
+ emin(13) =   1.0e-3
+ emin(14) =   1.0e-3
+ dmax(1)  =  200.0
+
+[ S o u r c e ]
+  totfact =   1.0000
+   s-type =   1
+     proj =  proton
+       e0 =  100.0
+       r0 =  0.0
+       z0 =  -20.0
+       z1 =  -20.0
+      dir =   1.0000
+
+[ M a t e r i a l ]
+m1   Al 1.0
+m2   Si 1.0
+
+[ S u r f a c e ]
+   1   so   1.0
+   2   so   2.0
+  99   so   50.0
+
+[ C e l l ]
+  10   2  -2.33     -1               $ Si scoring sphere
+  20   1  -2.7      1  -2           $ Al shell
+  30   0                 2  -99          $ surrounding void
+ 100  -1                99               $ outside world
+
+[ T - T r a c k ]
+    title = Cell flux in the Si sphere (F4 analogue)
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4.18879020
+   e-type =    3
+     emin =  0.001
+     emax =  200.0
+       ne =  120
+     unit =    2
+     axis =  eng
+     file = track_si.out
+     part = all
+   epsout =    0
+
+[ T - D e p o s i t ]
+    title = Dose in the Si sphere (F6 analogue)
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4.18879020
+     unit =    1
+ material =  all
+   output = dose
+     axis = reg
+     file = deposit_si.out
+     part = all
+   epsout =    0
+
+[ E n d ]

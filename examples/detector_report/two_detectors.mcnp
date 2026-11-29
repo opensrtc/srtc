@@ -1,0 +1,15 @@
+c Two point detectors in concentric Al shells — for `srtc detector-report`.
+c region 0: core r<5 (Det1 here), region 1: 5<r<10 (Det2 here),
+c region 2: 10<r<20 (source shell), region 3: world r>20 (kill).
+c surfaces
+1 SO 5
+2 SO 10
+3 SO 20
+c cells
+10 1 1.0 -1 imp=1.0
+20 1 1.0 1 -2 imp=1.0
+30 1 1.0 2 -3 imp=1.0
+40 0 3 imp=0.0
+c detectors — two POINT detectors, each should report dose
+FC1 NAME=core_det TYPE POINT 0 0 0
+FC2 NAME=shell_det TYPE POINT 7 0 0

@@ -1,0 +1,3 @@
+particle,energy_mev,shield_mm,shield_g_cm2,dose_1d_rad_day,dose_1d_std_rad,dose_3d_rad_day,dose_3d_std_rad,rel_3d_vs_1d_pct,spectrum_l1_pct,histories_1d,histories_3d,phits_void_track_per_history,rustino_3d_void_track_per_history,rel_phits_vs_rustino_3d_pct
+proton,100.000000,0.1000,0.027000,7.693884e-9,6.824937e-14,5.832280e-7,7.156480e-9,7480.4108,NaN,5000,20000,n/a,NaN,n/a
+proton,100.000000,1.0000,0.270000,7.738492e-9,2.913383e-13,2.272553e-7,5.061109e-9,2836.6874,NaN,5000,20000,n/a,NaN,n/a

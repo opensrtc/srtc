@@ -1,0 +1,20 @@
+# 3D forward MC: monoenergetic pencil beam entering along +z.
+#
+#   srtc mc3d --config examples/mc3d_forward/pencil.toml
+
+mode = "forward"
+workflow = "pure_forward"
+n_histories = 20000
+seed = 1
+
+output_path = "out/mc3d_forward_pencil/results.h5"
+geometry_path = "examples/mc3d_forward/beam_target.mcnp"
+xs_path = "data/processed/jendl-5"
+source_path = "data/processed/jendl-5"
+
+[forward_source]
+kind = "pencil"
+particle = "proton"
+energy_mev = 100.0
+position = [0.0, 0.0, -20.0]
+direction = [0.0, 0.0, 1.0]

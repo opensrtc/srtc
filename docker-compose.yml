@@ -1,0 +1,132 @@
+# SRTC web viewer — frontend (nginx) + backend (axum + srtc subprocess).
+#
+# The large HDF5 physics libraries live in a SHARED NAMED VOLUME (`srtc-data`) so
+# multiple backend replicas can mount them read-only — this maps directly to a
+# ReadOnlyMany PersistentVolume (e.g. AWS EFS) in Kubernetes.
+#
+# One-time: build the data on the host (cargo build --release --features geometry_3d,
+# which populates ./data/processed), then load it into the volume:
+#   docker compose --profile init up data-init
+# Then run the stack:
+#   docker compose up --build          # open http://localhost:8080
+services:
+  # One-shot loader: copy host-built physics data into the shared volume.
+  # `cp -a` carries each library's data_version.toml stamp (written by `srtc data
+  # build-multigroup` / `process-run`) into the volume, which is what lets the backend
+  # tell whether the libraries it mounts were produced by the cross-section code it was
+  # built from. A tree with no stamp predates that feature: the backend reports it as
+  # "unstamped" and still runs. Rebuild the libraries to stamp them.
+  data-init:
+    image: alpine:3.20
+    profiles: ["init"]
+    volumes:
+      - ./data/processed:/src:ro
+      - srtc-data:/dst
+    # NOTE: a plain YAML scalar cannot contain ": ", so keep colons out of the echoes.
+    command: sh -c "cp -a /src/. /dst/ && echo 'physics data loaded into srtc-data volume' && (cat /dst/jendl-5/data_version.toml 2>/dev/null || echo 'note - libraries carry no data_version.toml stamp')"
+
+  # Accounts, sessions, saved projects and saved mission profiles.
+  #
+  # Identity and metadata only — user *files* (job outputs, CAD imports, uploads)
+  # stay on the filesystem in the `srtc-work` volume under users/<id>/, because
+  # a single run can produce multi-GB HDF5/CSV.
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: srtc
+      POSTGRES_USER: srtc
+      # Generated into .env by scripts/deploy.sh on the first deploy. There is no
+      # default on purpose: a fallback password would be the one everybody keeps.
+      POSTGRES_PASSWORD: ${SRTC_DB_PASSWORD:?set SRTC_DB_PASSWORD (scripts/deploy.sh generates one into .env)}
+    volumes:
+      - srtc-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U srtc -d srtc"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # Not published: only the backend talks to it, over the compose network.
+
+  backend:
+    depends_on:
+      # The backend runs its own migrations at startup, so it must not start
+      # before Postgres is accepting connections.
+      db:
+        condition: service_healthy
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Stamped into the binary and served by /api/health. scripts/deploy.sh
+        # exports this from git; a bare `docker compose up --build` leaves it
+        # "unknown", which only costs the frontend's redeploy prompt.
+        SRTC_GIT_COMMIT: ${SRTC_GIT_COMMIT:-unknown}
+        # Cross-section source digest the backend will require of the data volume.
+        # Empty ⇒ the image computes it from its own build context.
+        SRTC_XS_SOURCE_VERSION: ${SRTC_XS_SOURCE_VERSION:-}
+    restart: unless-stopped
+    environment:
+      SRTC_DATA_DIR: /data/jendl-5
+      # The shared deployment is multi-user: everyone signs in and gets their own
+      # home under /work/users/<id>. (Native dev runs leave SRTC_AUTH unset and
+      # stay single-user — see scripts/restart_viewer.sh.)
+      SRTC_AUTH: "on"
+      SRTC_DATABASE_URL: postgres://srtc:${SRTC_DB_PASSWORD}@db:5432/srtc
+      # Accounts are created with `docker compose exec backend srtc-viewer admin
+      # add-user`; set this to "open" to allow self-service registration instead.
+      SRTC_SIGNUP: ${SRTC_SIGNUP:-disabled}
+      # Off because this stack serves plain HTTP on the LAN by default; a Secure
+      # cookie would be dropped by the browser and nobody could sign in. Set it
+      # to 1 as soon as TLS terminates in front of the stack.
+      SRTC_COOKIE_SECURE: ${SRTC_COOKIE_SECURE:-0}
+    volumes:
+      - srtc-data:/data:ro    # shared physics libraries (ReadOnlyMany → EFS in K8s)
+      - srtc-work:/work       # per-user homes + job scratch
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # No published port by default; the frontend proxies /api internally. Uncomment
+    # to hit the API directly:
+    # ports:
+    #   - "8081:8080"
+
+  frontend:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    healthcheck:
+      # 127.0.0.1, not localhost: inside the container `localhost` resolves to ::1
+      # first and nginx listens only on 0.0.0.0:80, so busybox wget (which, unlike
+      # curl, does not fall back to IPv4) got connection-refused every time and the
+      # container sat permanently "unhealthy" while serving fine.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  # Shared, read-mostly physics data. In K8s back this with an EFS (or other
+  # ReadWriteMany/ReadOnlyMany) PersistentVolume so every backend pod mounts it.
+  srtc-data:
+  # Per-user home directories — uploads, STEP import artifacts, run outputs,
+  # saved decks. A named volume, NOT a host bind mount: bind-mounting the repo's
+  # ./work put container-written files (300 MB CAD uploads, multi-GB import
+  # spools) on the developer's disk, and made them unreadable by a later native
+  # `scripts/restart_viewer.sh` run.
+  srtc-work:
+  # Accounts and saved-record metadata. Small, but the only volume here whose
+  # loss cannot be repaired by re-running something: `docker compose down -v`
+  # deletes every account.
+  srtc-db:

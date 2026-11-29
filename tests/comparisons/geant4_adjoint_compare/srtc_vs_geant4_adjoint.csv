@@ -1,0 +1,3 @@
+species,depth_mm,srtc_rad,geant4_rad,geant4_unc,shield2dose_rad,srtc_over_g4,s2d_over_g4
+proton,1.0,2.978503e-01,5.249980e+00,8.865790e-02,5.230794e+00,0.0567,0.9963
+electron,1.0,5.042847e+01,3.139780e+02,6.891670e+00,2.905156e+02,0.1606,0.9253

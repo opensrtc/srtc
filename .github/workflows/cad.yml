@@ -1,0 +1,81 @@
+name: CAD import (STEP)
+
+# Its own workflow rather than a job in ci.yml, because this is the one gate that
+# has to be path-filtered and `on.<event>.paths` is the only filter that works for
+# both pushes and pull requests. A job-level
+# `if: contains(toJSON(github.event.commits.*.modified), ...)` looks equivalent and
+# is not: `github.event.commits` exists only for push events, so on a pull request
+# it evaluates against `null` and the job silently never runs -- which is the exact
+# failure this gate exists to prevent.
+#
+# Why it is filtered at all: the first build compiles a static OpenCASCADE (~15
+# min). It installs to target/OCCT and survives everything short of `cargo clean`,
+# so later runs cost seconds, but a cold cache is expensive enough not to pay on
+# every unrelated PR.
+#
+# Why it exists: NOTHING in the workspace depends on srtc-cad, so a plain
+# `cargo build` never reaches it. That is exactly how a mesh-shell leak once
+# reached main -- a boundary probe was handed the crossed surface's side, rays
+# skipped the re-entry through a thin shell's inner surface, and every tier was
+# green because raytrace_csg_vs_step, the only test that casts rays through an
+# imported shell, was never run anywhere.
+#
+# Not part of branch protection; nightly.yml runs it unconditionally.
+on:
+  pull_request:
+    paths:
+      - "crates/srtc-cad/**"
+      - "crates/geometry/**"
+      - "examples/step/**"
+      - ".github/workflows/cad.yml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/srtc-cad/**"
+      - "crates/geometry/**"
+      - "examples/step/**"
+      - ".github/workflows/cad.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: cad-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  SRTC_SKIP_DATA_BUILD: "1"
+
+jobs:
+  cad:
+    name: STEP import and CSG-vs-STEP ray parity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      # One source of truth for the toolchain: rust-toolchain.toml. The action
+      # cannot read that file, so the channel is lifted out of it rather than
+      # repeated here -- writing `toolchain: stable` instead looks like a pin and
+      # is not, because rustup honours the file on the first cargo call and
+      # installs the pinned version anyway, leaving the action's toolchain unused.
+      - id: toolchain
+        run: |
+          channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
+          : "${channel:?could not read channel from rust-toolchain.toml}"
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cad
+          # OCCT installs into target/OCCT, so caching the target directory is
+          # what makes this affordable after the first run.
+          cache-targets: true
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev libhdf5-dev cmake ca-certificates
+      - name: STEP import and CSG-vs-STEP ray parity
+        run: cargo test --release -p srtc-cad

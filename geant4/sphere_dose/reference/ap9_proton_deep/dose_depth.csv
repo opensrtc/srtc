@@ -1,0 +1,19 @@
+# Geant4 forward sphere_dose: aluminium (G4_Al) solid-sphere shield, central Si detector (radius R/10),
+# IRENE 350x350 km AP9 proton isotropic boundary source (spectra/ap9_proton.txt).
+# Geant4 11.4.1, FTFP_BERT_EMZ, G4EMLOW 8.8 / G4NDL 4.7.1 / G4PARTICLEXS 4.2 — see geant4/GEANT4_PHYSICS.md.
+#
+# Generated 2026-11-25 to gate DEEP proton transport (27-81 g/cm2), where the committed
+# ap9_proton curve stops (20 mm) and site_gcm2 has one point (37.05 mm, 0.3836 there;
+# this run's 0.3629 agrees within 2 SE). 2e7 events per depth as independent single-
+# threaded 1e6-event chunks (seeds 900000+); sem_rad_day is the standard error over chunks.
+#
+# Measured against it the same day (AP9 rad/day, same IRENE export):
+#   SRTC 1D forward (spherical_4pi)        100 / 200 / 300 mm = 0.89 / 0.77 / 0.77
+#   SRTC 3D adjoint, population sampling    1.13 / 1.54 / 1.81  (median of 8 seeds)
+#   SRTC 3D adjoint, fixed_per_bin          1.25-1.33 / 1.72 / 3.0-4.0
+# The adjoint excess is in the proton term; see docs/VALIDATION.md "Deep proton dose".
+particle,shield_mm,geant4_rad_day,edep_MeV,n_events,det_mm,sem_rad_day,nonzero_chunks
+proton,37.05,3.629154e-01,1.551606e+04,20000000,3.705,9.665e-03,20
+proton,100.0,1.241934e-01,1.457464e+04,20000000,10,4.921e-03,20
+proton,200.0,3.874596e-02,9.139425e+03,20000000,20,2.505e-03,20
+proton,300.0,1.042187e-02,3.693621e+03,20000000,30,1.748e-03,20

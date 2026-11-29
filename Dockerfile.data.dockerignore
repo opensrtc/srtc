@@ -1,0 +1,5 @@
+# Context filter for Dockerfile.data ONLY (BuildKit picks this file over
+# .dockerignore when building with `-f Dockerfile.data`): the data image needs
+# nothing but the processed physics libraries.
+*
+!data/processed

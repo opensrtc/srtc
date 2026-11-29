@@ -1,0 +1,23 @@
+# NIEL for protons in silicon (Si)
+# Columns: energy_MeV,niel_MeV_cm2_per_g
+# COARSE REFERENCE CURVE — anchored to Jun et al. IEEE TNS 50, 1924 (2003)
+#   (peak 5.032 MeV*cm2/g at ~1 keV; high-energy non-elastic plateau
+#   0.00116 MeV*cm2/g; Coulomb/nuclear cross-over E_eq ~ 70 MeV) and
+#   interpolated to the published Summers/Jun curve shape. NOT validated
+#   against SR-NIEL. Override with --niel-csv for quantitative work.
+energy_MeV,niel_MeV_cm2_per_g
+0.001,5.032
+0.01,1.60
+0.1,2.90e-1
+0.5,7.0e-2
+1.0,3.9e-2
+2.0,2.3e-2
+5.0,1.1e-2
+10.0,6.6e-3
+20.0,4.0e-3
+50.0,2.4e-3
+70.0,2.0e-3
+100.0,1.80e-3
+200.0,1.50e-3
+500.0,1.28e-3
+1000.0,1.16e-3

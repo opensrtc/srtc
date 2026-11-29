@@ -1,0 +1,29 @@
+# Geant4 11.4.1 forward sphere_dose (FTFP_BERT_EMZ), Tungsten SOLID-sphere shield of
+# radius shield_mm with the Si detector ball (radius det_mm = max(0.1, R/10)) embedded
+# at its centre, IRENE 350x350 km AP9 proton isotropic boundary source.
+# NOTE THE CONVENTION: the detector surface sits behind only shield_mm - det_mm of
+# shield (0.2 mm at "0.3 mm", 0.9 R from 1 mm up). A 1D solid-sphere / point-detector
+# calculation (SRTC Spherical4Pi, the 3D point adjoint, OLTARIS) answers a different
+# question; compare those against ../shell_ap9/ (R of shield OUTSIDE the detector).
+# These rows are for geometry-faithful comparisons (e.g. surface coupling).
+#
+# REGENERATED 2026-11-28 at 2e7 events per depth as 20 independent 1e6-event seed
+# chunks (sphere_dose GEOMETRY=sphere, SOURCE_GAP_MM=0.5; edep not retained);
+# sem_rad_day is the standard error over chunks. The 2026-07-15 rows they replace
+# were single 2e5-event runs, +-25% per row, and gave the curve a false shape:
+#   old 0.5 mm: 3.395 rad/day
+#   old 1.0 mm: 2.894 rad/day
+#   old 2.0 mm: 2.06 rad/day
+#   old 5.0 mm: 0.7257 rad/day
+#   old 10.0 mm: 0.2039 rad/day
+particle,shield_mm,geant4_rad_day,edep_MeV,n_events,det_mm,sem_rad_day,nonzero_chunks
+proton,0.3,5.807193e+00,nan,20000000,0.1,6.943e-02,20
+proton,0.5,3.331953e+00,nan,20000000,0.1,6.515e-02,20
+proton,0.7,2.550968e+00,nan,20000000,0.1,6.465e-02,20
+proton,1,1.995067e+00,nan,20000000,0.1,7.166e-02,20
+proton,1.5,1.504026e+00,nan,20000000,0.15,3.371e-02,20
+proton,2,1.266276e+00,nan,20000000,0.2,3.781e-02,20
+proton,3,9.684070e-01,nan,20000000,0.3,3.113e-02,20
+proton,5,6.002593e-01,nan,20000000,0.5,1.902e-02,20
+proton,7,4.939156e-01,nan,20000000,0.7,1.667e-02,20
+proton,10,3.262937e-01,nan,20000000,1,1.092e-02,20

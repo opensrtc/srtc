@@ -1,0 +1,20 @@
+c ---------------------------------------------------------------------------
+c Slab stack for 3D forward white-boundary demo (space source void → Al → Si).
+c   surface 1: pz -10   source void back
+c   surface 2: pz 0     shield entrance
+c   surface 3: pz 1.0   1 cm Al shield
+c   surface 4: pz 1.01  Si detector (0.01 cm)
+c Regions: 0 source void, 1 Al, 2 Si detector, 3 world (kill).
+c ---------------------------------------------------------------------------
+c surfaces
+1 pz -10
+2 pz 0
+3 pz 1.0
+4 pz 1.01
+c cells
+10 0 -2 1 imp=1.0
+20 182 -2.6989 2 -3 1 imp=1.0
+30 88 -2.33 3 -4 2 imp=1.0
+40 0 4 imp=0.0
+c detectors — point at Si slab centre
+FC1 TYPE POINT pos=0,0,1.005

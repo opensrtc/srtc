@@ -1,0 +1,13 @@
+c Solid Al sphere, Si point detector at centre (auto-generated, 37.05 mm Al).
+c regions: 0 = cavity (detector), 1 = Al shield, 2 = source shell, 3 = world (kill).
+c surfaces
+1 SO 0.000100
+2 SO 3.705100
+3 SO 53.705100
+c cells
+10 0 -1 imp=1.0
+20 182 2.698900 1 -2 imp=1.0
+25 0 2 -3 imp=1.0
+30 0 3 imp=0.0
+c detectors
+FC1 TYPE POINT 0 0 0

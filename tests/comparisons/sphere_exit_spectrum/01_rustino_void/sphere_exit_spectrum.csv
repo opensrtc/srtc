@@ -1,0 +1,13 @@
+case_id,radius_cm,rustino_void,energy_mev,species,phits_int_per_src,srtc_int_per_src,phits_peak_bin,srtc_peak_bin,escape_phits,escape_srtc
+sphere_point_void_proton_100mev_r1cm,1,true,100,electron,NaN,0.000000e0,,,-0.000000e0,0.000000e0
+sphere_point_void_proton_100mev_r1cm,1,true,100,photon,NaN,0.000000e0,,,-0.000000e0,0.000000e0
+sphere_point_void_proton_100mev_r1cm,1,true,100,proton,NaN,0.000000e0,,,-0.000000e0,0.000000e0
+sphere_point_void_proton_100mev_r1cm,1,true,100,electron,NaN,NaN,0.000000e0,0.000000e0,,,-0.000000e0,0.000000e0
+sphere_point_void_proton_100mev_r1cm,1,true,100,photon,NaN,NaN,0.000000e0,0.000000e0,,,-0.000000e0,0.000000e0
+sphere_point_void_proton_100mev_r1cm,1,true,100,proton,NaN,NaN,0.000000e0,0.000000e0,,,-0.000000e0,0.000000e0
+sphere_point_void_proton_100mev_r1cm,1,true,100,electron,NaN,NaN,0.000000e0,0.000000e0,,,1.591540e-5,1.000000e0
+sphere_point_void_proton_100mev_r1cm,1,true,100,photon,NaN,NaN,0.000000e0,0.000000e0,,,1.591540e-5,1.000000e0
+sphere_point_void_proton_100mev_r1cm,1,true,100,proton,1.591540e-5,1.266507e-6,1.000000e0,7.957747e-2,37,420,1.591540e-5,1.000000e0
+sphere_point_void_proton_100mev_r1cm,1,true,100,electron,NaN,NaN,0.000000e0,0.000000e0,,,9.999941e-1,1.000000e0
+sphere_point_void_proton_100mev_r1cm,1,true,100,photon,NaN,NaN,0.000000e0,0.000000e0,,,9.999941e-1,1.000000e0
+sphere_point_void_proton_100mev_r1cm,1,true,100,proton,9.999941e-1,7.957700e-2,1.000000e0,7.957747e-2,37,420,9.999941e-1,1.000000e0

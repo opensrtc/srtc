@@ -1,0 +1,5 @@
+particle,shield_mm,edep_mev_per_src,dose_mev_per_g_per_src,n_events,det_thick_mm,si_mass_g,physlist
+e-,0.5,7.380920e-02,3.959721e-03,500000,0.2,1.864000e+01,FTFP_BERT_EMZ
+e-,1,7.835280e-02,4.203476e-03,500000,0.2,1.864000e+01,FTFP_BERT_EMZ
+e-,2,8.842460e-02,4.743809e-03,500000,0.2,1.864000e+01,FTFP_BERT_EMZ
+e-,5,9.200860e-02,4.936084e-03,500000,0.2,1.864000e+01,FTFP_BERT_EMZ

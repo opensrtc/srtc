@@ -1,0 +1,29 @@
+[ T i t l e ]
+SRTC void geometry check (icntl=8): Si sphere + Al shell, mat=0
+
+[ P a r a m e t e r s ]
+ icntl    =           8
+ maxcas   =           1
+ maxbch   =           1
+ file(6)  = phits.out
+ negs     =           1
+
+set: c1[0.133650]
+set: c2[0.010000]
+set: c3[0.143650]
+
+[ M a t e r i a l ]
+m1  H  1.0
+
+[ S u r f a c e ]
+   1   so   c1
+   2   so   c3
+  99   so   50.0
+
+[ C e l l ]
+  10   0   -1
+  20   0   1  -2
+  30   0   2  -99
+ 100  -1   99
+
+[ E n d ]

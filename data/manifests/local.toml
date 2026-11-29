@@ -1,0 +1,80 @@
+# Local reference-library manifest.
+#
+# Populate data/reference/ (see data/reference/README.md), then:
+#   srtc data fetch  --manifest data/manifests/local.toml
+#   srtc data process --manifest data/manifests/local.toml --out data/processed
+#
+# Swap file:// URLs for https:// or ftp:// when your mirror is online.
+
+cache_dir = "../cache"
+processed_dir = "../processed"
+
+[selection]
+particles = ["proton", "deuteron", "triton", "he3", "alpha", "neutron", "electron"]
+materials = ["all"]
+
+# --- NIST STAR (stopping powers) -----------------------------------------------
+# Add one [[sources]] block per element/particle once files are on disk.
+
+[[sources]]
+name = "nist-pstar-al-local"
+kind = "nist_stopping"
+url = "file://../reference/nist/pstar/al.txt"
+cache_file = "nist/pstar_al.txt"
+enabled = false
+
+[[sources]]
+name = "nist-estar-al-local"
+kind = "nist_stopping"
+url = "file://../reference/nist/estar/al.txt"
+cache_file = "nist/estar_al.txt"
+enabled = false
+
+# --- XCOM (photon) -----------------------------------------------------------
+
+[[sources]]
+name = "xcom-al-local"
+kind = "xcom_photon"
+url = "file://../reference/xcom/al.txt"
+cache_file = "xcom/al.txt"
+enabled = false
+
+# --- TENDL / JENDL (ENDF) ----------------------------------------------------
+# Point cache_file at the ENDF name the processor expects; add rows per nuclide.
+
+[[sources]]
+name = "tendl-al-local"
+kind = "tendl_endf"
+url = "file://../reference/tendl/Al-026.endf"
+cache_file = "tendl/al-026.endf"
+enabled = false
+
+[[sources]]
+name = "jendl-al-local"
+kind = "jendl_endf"
+url = "file://../reference/jendl/Al-027.endf"
+cache_file = "jendl/al-027.endf"
+enabled = false
+
+# --- Upstream URLs (fallback when reference tree is empty) -------------------
+
+[[sources]]
+name = "nist-star"
+kind = "nist_stopping"
+url = "https://physics.nist.gov/PhysRefData/Star/Text/readme.html"
+cache_file = "nist/star_readme.html"
+enabled = false
+
+[[sources]]
+name = "tendl-2025"
+kind = "tendl_endf"
+url = "https://tendl.imperial.ac.uk/tendl_2025/tendl2025.html"
+cache_file = "tendl/tendl2025.html"
+enabled = false
+
+[[sources]]
+name = "jendl-5-neutron"
+kind = "jendl_endf"
+url = "https://wwwndc.jaea.go.jp/ftpnd/jendl/jendl-5-n.html"
+cache_file = "jendl/jendl-5-n.html"
+enabled = false

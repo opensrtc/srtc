@@ -1,0 +1,61 @@
+target/
+web/node_modules/
+web/dist/
+work/
+work-dev/
+out/
+output/
+# Release bundles (scripts/release_bundle.sh). `COPY . .` in the build stage would
+# otherwise pull the previous bundle's multi-hundred-MB image tarballs into every
+# subsequent build — and invalidate the cache each time a release is cut.
+dist/
+# Integration tests + their comparison artifacts (~800 MB) — not compiled by the
+# image build (`cargo build`, not `cargo test`).
+tests/
+# Nothing below is read by `cargo build` or COPYed into the runtime image, and every
+# one of them is edited far more often than the code — leaving them in the context
+# meant a docs tweak or a website edit invalidated `COPY . .` and, with it, the
+# multi-HOUR emulated arm64 OpenCASCADE compile. Excluding them also drops ~1.3 GB
+# off the context that is uploaded to the builder on every build.
+#
+# Safe because the only compile-time file dependencies are the include_str! paths
+# under data/{compendium,fixtures,niel,reference}, and the runtime COPYs in
+# Dockerfile are examples/, data/compendium/materials.csv, and two test_spectrums/
+# files. Re-check that if you add an include_str! outside data/.
+docs/
+site/
+geant4/
+# The offline release bundle's sources (compose file, installer, README).
+# `scripts/release_bundle.sh` reads these from the HOST when it stages a tarball
+# — nothing in the image build touches them — so leaving them in the context
+# meant editing the installer invalidated `COPY . .` and, with it, the multi-hour
+# emulated arm64 build. Same reasoning as docs/ and site/ above.
+packaging/
+# Untracked local scratch: the ~657 MB test_geometry/ dir and the ~656 MB Google
+# Cloud SDK unpacked into the repo root by the (now separate) site tooling.
+test_geometry/
+google-cli/
+# Operator infrastructure, untracked and kept on disk only. Never a build input.
+cloud/
+# Large data dirs the image doesn't need: raw nuclear data (~32 GB) and the runtime
+# HDF5 libraries (mounted as the srtc-data volume instead).
+#
+# Everything the build reads at COMPILE time via include_str! must survive this
+# list: data/{compendium,fixtures,niel} plus data/reference/isotopes.csv. That last
+# one is a small committed CSV that happens to live inside the excluded raw-data
+# tree, so it needs an explicit exception — `data/reference/*` rather than
+# `data/reference/` because Docker only applies `!` exceptions to entries it still
+# descends into.
+#
+# `cargo build` fails outright when one goes missing (it did: srtc-data's
+# isotopes.rs include_str! against a pruned isotopes.csv broke the image build),
+# so check this list when adding an include_str!.
+data/reference/*
+!data/reference/isotopes.csv
+data/processed/
+.git/
+**/*.tsbuildinfo
+# Large local STEP fixtures (user-provided; not part of the image). The small
+# committed as1 example stays in.
+examples/step/Scania-8x4.stp
+examples/step/*.geo/

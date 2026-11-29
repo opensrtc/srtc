@@ -1,0 +1,21 @@
+# Example proton input spectrum for `srtc detector-report` batch processing.
+#
+# IRENE (AP9) omnidirectional differential-fluence export format. The batch
+# parser (parse_irene_fluence) reads the energy-header line below and the last
+# non-comment data row; leading columns (datetime, posx, posy, posz) are
+# skipped, then one fluence value is taken per energy level. (Do not repeat the
+# energy-header label in a comment above it — the parser matches the first hit.)
+#
+# Use as:
+#   srtc detector-report --config examples/detector_report/report.toml \
+#     --source "trapped_p:proton:test_spectrums/batch_example_proton.dat" \
+#     --niel silicon --output out/detector_report/proton.txt
+#
+# Model type:               AP9
+# Particle species:         H+
+# Flux type:                1PtDiff
+# Flux direction:           Omnidirectional
+# Energy levels (MeV):       0.1 0.2 0.4 0.6 0.8 1 2 4 6 8 10 15 20 30 50 60 80 100 150 200 300 400 700 1200 2000
+# Data Delimiter:           comma
+# datetime(mjd),posx(Re),posy(Re),posz(Re),fluence...(#/cm^2/MeV)
+57024.00000000,0.00000000,0.00000000,0.00000000,1.30864998e+07,1.09173695e+07,7.87144819e+06,5.76163908e+06,4.44881828e+06,2.76777859e+06,1.22782470e+06,4.49430586e+05,1.74980791e+05,8.33857446e+04,3.88518949e+04,1.96473646e+04,9.66993047e+03,5.52072732e+03,3.53051700e+03,2.51877506e+03,1.89313260e+03,1.23786054e+03,7.44543302e+02,3.63192655e+02,1.55474611e+02,2.69767094e+01,2.38056787e+00,1.45603517e-04,0.00000000e+00

@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+title: "SRTC — Space Radiation Transport Code"
+message: >-
+  If you use SRTC in published work, please cite it, AND cite the evaluated
+  nuclear data library your results were built from (JENDL-5 by default) and any
+  reference code you compared against. See THIRD_PARTY.md.
+type: software
+authors:
+  - family-names: Clemens
+    given-names: Jeffrey
+repository-code: "https://github.com/opensrtc/srtc"
+abstract: >-
+  Monte Carlo radiation transport for spacecraft shielding analysis, with three
+  solvers over shared geometry and environments: 1D forward continuous-energy,
+  3D forward multigroup on CSG geometry, and 3D adjoint on the transposed
+  operator. Reads AE9/AP9 trapped environments, GCR heavy-ion spectra and plasma
+  spectra; reports dose, particle spectra, displacement-damage dose and internal
+  charging. Validated against Geant4, PHITS, NASA OLTARIS and Shield2Dose with
+  the measured agreement and the known gaps both published and enforced by a
+  regression suite.
+keywords:
+  - radiation transport
+  - Monte Carlo
+  - adjoint transport
+  - space radiation
+  - spacecraft shielding
+  - total ionizing dose
+  - displacement damage
+  - single event effects
+  - rust
+license: MIT

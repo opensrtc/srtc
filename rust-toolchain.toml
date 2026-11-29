@@ -1,0 +1,9 @@
+# Pin the toolchain so the lint gate is reproducible.
+#
+# `cargo clippy -D warnings` is part of CI, and clippy's lint set changes between
+# releases: without a pin, a new stable can turn the gate red on a day nobody
+# touched the code, and the first instinct is to stop trusting the gate. Bump
+# this deliberately, in its own commit, with any new lints fixed alongside.
+[toolchain]
+channel = "1.96.0"
+components = ["rustfmt", "clippy"]

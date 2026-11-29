@@ -1,0 +1,6 @@
+depth_mm,rustino_gate,phits_void_track_cm_per_src,rustino_3d_track_per_hist,srtc_fwd_dose_rad_day,phits_fwd_dose_rad_day,phits_over_srtc
+0.1,pass,159.20795488814653,0.0001082669,932.9983,43.22576,0.0463299450813576
+1.0,pass,9.501586036990687,4.110366e-05,41.4717,0.4372017,0.01054216972055643
+10.0,pass,0.12324898901825078,1.876597e-06,0.0,0.0,nan
+50.0,pass,0.0,nan,0.2038261,0.0,0.0
+100.0,pass,0.0,nan,0.0,0.0,nan

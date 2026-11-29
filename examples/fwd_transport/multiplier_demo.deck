@@ -1,0 +1,26 @@
+TITLE MULTIPLIER_DEMO_PROTON
+
+! Demonstrates PHITS-[Multiplier]-style energy->response folds on a forward run.
+! Each MULTIPLIER folds the transported fluence with an energy->response table and
+! writes <stem>_multipliers.csv.
+
+MATERIAL NAME=AL Z=13 A=26.9815385 DENSITY_G_CM3=2.698
+MATERIAL NAME=SI Z=14 A=28.085 DENSITY_G_CM3=2.33
+
+SPECTRUM PARTICLE=PROTON FILE=../../test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv UNIT=PER_DAY_CM2_MEV FORM=DIFFERENTIAL INTERP=LOG_LINEAR
+
+SHIELD MATERIAL=AL
+DETECTOR MATERIAL=SI THICKNESS_CM=0.01 AREA_CM2=1.0
+
+! Biological dose-equivalent (coarse ICRP-116-style fluence->H coefficients)
+MULTIPLIER NAME=H_bio PARTICLE=PROTON RESPONSE=bio_dose
+! Displacement-damage NIEL for the new detector materials
+MULTIPLIER NAME=ddd_sic PARTICLE=PROTON RESPONSE=ddd:sic
+MULTIPLIER NAME=ddd_sio2 PARTICLE=PROTON RESPONSE=ddd:sio2
+! Arbitrary user table (energy_MeV:factor)
+MULTIPLIER NAME=custom PARTICLE=PROTON PAIRS=1.0:0.5,10.0:1.0,100.0:2.0
+
+PHYSICS DATA_DIR=../../data/processed PROVIDER=SAMPLE STOPPING=TOTAL EFFECTIVE_CHARGE_SCALING=NO
+TRANSPORT EMIN_MEV=0.1 MAX_STEPS=20000 STEP_FRACTION=0.03
+
+END

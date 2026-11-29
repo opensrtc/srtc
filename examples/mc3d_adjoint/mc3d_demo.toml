@@ -1,0 +1,32 @@
+# Runnable demo config for the feature-gated `srtc mc3d` subcommand.
+#
+#   cargo run --features geometry_3d -- mc3d \
+#       --config examples/mc3d_adjoint/mc3d_demo.toml --track-output out/mc3d_demo/tracks.json --debug
+#
+# Produces out/mc3d_demo/tracks.json (viewer tracks, adjoint dashed) and
+# tally.json next to it. Uses the real coupled multigroup matrices + stopping
+# power under data/processed/jendl-5.
+
+mode = "adjoint"
+workflow = "adjoint_surface_forward"
+n_histories = 2000
+
+output_path = "out/mc3d_demo/results.h5"
+geometry_path = "examples/mc3d_adjoint/mc3d_demo.mcnp"
+xs_path = "data/processed/jendl-5"
+source_path = "data/processed/jendl-5"
+track_output = "out/mc3d_demo/tracks.json"
+
+[workflow_params]
+surface_detector_id = 2
+volume_detector_id = 3
+surface_source_path = "out/mc3d_demo/surface_source.h5"
+forward_per_adjoint = 2
+
+[weight]
+region_importances = [1.0, 1.0, 1.0, 0.0]
+weight_diagnostics = false
+# Without a response the adjoint pass has no birth spectrum to sample: every
+# history is born in group 0 and the surface tally comes back empty, so the
+# whole run reports zero with no error. Silicon is the validated dose response.
+detector_response_material = "silicon"

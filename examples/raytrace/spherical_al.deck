@@ -1,0 +1,23 @@
+# Spherical Al shell ray-trace (centre detector)
+#
+# Run:
+#   cargo run --features geometry_3d -- raytrace -i examples/raytrace/spherical_al.deck -o output/raytrace/spherical.csv
+
+TITLE Spherical Al shell ray-trace (centre detector)
+
+SPECTRUM PARTICLE=PROTON FILE=../../test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv
+
+SHIELD MATERIAL=AL THICKNESS_MM=1.0
+
+DETECTOR MATERIAL=SI THICKNESS_CM=0.01 AREA_CM2=1.0
+
+PHYSICS DATA_DIR=../../data/processed/jendl-5
+
+TRANSPORT METHOD=RAYTRACE GEOMETRY=SPHERICAL_4PI
+
+RAYTRACE_CURVE NAME=AL_PROTON FILE=curves/ap9_proton_al.csv
+RAYTRACE_CURVE NAME=AL_ELECTRON FILE=curves/ae9_electron_al.csv
+
+RAYTRACE N_AZIMUTH=180 N_POLAR=90 GEOMETRY=SPHERE CURVE=AL_PROTON
+
+END

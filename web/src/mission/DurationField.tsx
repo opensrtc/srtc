@@ -1,0 +1,78 @@
+import { NumField } from "../NumField";
+import {
+  SECONDS_PER_UNIT,
+  type SpectrumTimeUnit,
+} from "../spectrumUnits";
+import { missionDurationDays } from "./useMission";
+
+const UNITS: SpectrumTimeUnit[] = ["seconds", "minutes", "days", "months", "years"];
+
+interface Props {
+  value: number;
+  unit: SpectrumTimeUnit;
+  onChange: (patch: { value?: number; unit?: SpectrumTimeUnit }) => void;
+  /** Label above the number box. */
+  label?: string;
+  /** Show the equivalent in days beside the control. Useful wherever the
+   *  consumer of this number works in days (the charging window does). */
+  showDays?: boolean;
+  disabled?: boolean;
+}
+
+/**
+ * How long the mission lasts, stated in whatever unit the user thinks in.
+ *
+ * The unit list is `SpectrumTimeUnit`, the same one a flux source's time base
+ * uses, so "per year" on the Environment tab and "5 years" here mean the same
+ * 365 days rather than two nearly-equal calendars.
+ */
+export function DurationField({
+  value,
+  unit,
+  onChange,
+  label = "mission duration",
+  showDays = false,
+  disabled = false,
+}: Props) {
+  const days = missionDurationDays(value, unit);
+  return (
+    <label className="num" style={{ flexDirection: "row", alignItems: "flex-end", gap: 4 }}>
+      <span style={{ position: "absolute", clip: "rect(0 0 0 0)" }}>{label}</span>
+      <NumField
+        value={value}
+        min={0}
+        onCommit={(v) => onChange({ value: v })}
+        style={{ width: 84 }}
+        disabled={disabled}
+        title="How long the mission lasts. Supplies the averaging window when a time-integrated (fluence) spectrum is folded into a charging current. It does NOT rescale any spectrum: a fluence carries no span of its own to correct, and a per-day flux is already a rate."
+      />
+      <select
+        value={unit}
+        disabled={disabled}
+        onChange={(e) => onChange({ unit: e.target.value as SpectrumTimeUnit })}
+        title="calendar averages, matching a flux source's time base: 30-day month, 365-day year"
+      >
+        {UNITS.map((u) => (
+          <option key={u} value={u}>
+            {u}
+          </option>
+        ))}
+      </select>
+      {showDays && unit !== "days" && (
+        <span className="k" title="what the charging window is actually averaged over">
+          = {days >= 0.01 ? Number(days.toPrecision(6)) : days.toExponential(2)} days
+        </span>
+      )}
+    </label>
+  );
+}
+
+/** Compact "5 years (1825 days)" for a summary line. */
+export function durationLabel(value: number, unit: SpectrumTimeUnit): string {
+  const days = missionDurationDays(value, unit);
+  const shown = days >= 0.01 ? Number(days.toPrecision(6)) : days.toExponential(2);
+  const plural = value === 1 ? unit.replace(/s$/, "") : unit;
+  return unit === "days" ? `${value} ${plural}` : `${value} ${plural} (${shown} days)`;
+}
+
+export { SECONDS_PER_UNIT };

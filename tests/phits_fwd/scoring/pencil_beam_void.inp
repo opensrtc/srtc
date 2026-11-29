@@ -1,0 +1,42 @@
+[ T i t l e ]
+SRTC cross-check: pencil beam through 1x1x1 cm void box
+Matches mc3d test pencil_beam_void_box_conserves_flux (10 MeV, weight 2.5).
+Uses proton in vacuum (same pure-transport limit as zero-XS photon in SRTC).
+
+[ P a r a m e t e r s ]
+ icntl    =           0
+ maxcas   =         500
+ maxbch   =           1
+ file(6)  = phits.out
+ negs     =           1
+ dmax(1)  =  200.0
+
+[ S o u r c e ]
+  totfact =   2.5000
+   s-type =   1
+     proj =  proton
+       e0 =   10.000
+       x0 =   0.5000
+       y0 =   0.5000
+       z0 =   0.1000
+       z1 =   0.1000
+      dir =   1.0000
+
+[ M a t e r i a l ]
+m1  H  1.0e-12
+
+[ S u r f a c e ]
+   1   px   0.0
+   2   px   1.0
+   3   py   0.0
+   4   py   1.0
+   5   pz   0.0
+   6   pz   1.0
+  10   so  50.0
+
+[ C e l l ]
+  10   1  -1.e-12  1 -2  3 -4  5 -6  -10 $ trace density for stepwise transport
+  11   1  -1.e-12 -10  #10
+ 100  -1   10
+
+[ E n d ]

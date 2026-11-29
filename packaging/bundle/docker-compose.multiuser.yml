@@ -1,0 +1,55 @@
+# SRTC — multi-user overlay for the offline bundle.
+#
+# Applied ON TOP of docker-compose.yml (`-f docker-compose.yml -f
+# docker-compose.multiuser.yml`), which is what `./install.sh --multi-user` does.
+# Without it the bundle runs single-user: one implicit local user, no database,
+# no sign-in — the right default for one person evaluating SRTC on a laptop.
+#
+# With it, every request resolves to a signed-in account whose home is
+# `/work/users/<uuid>`, and every path the server touches is resolved under that
+# home. That is the whole isolation model; see README.md ("Multi-user").
+#
+# Still offline: postgres:16-alpine ships inside the bundle as a docker-archive
+# and is loaded with `pull_policy: never`, exactly like the three SRTC images.
+
+services:
+  db:
+    image: postgres:16-alpine
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: srtc
+      POSTGRES_USER: srtc
+      # install.sh generates this into .env on first use and never regenerates
+      # it. Regenerating it makes the existing srtc-db volume unopenable and
+      # takes every account with it.
+      POSTGRES_PASSWORD: ${SRTC_DB_PASSWORD:?set SRTC_DB_PASSWORD (install.sh --multi-user writes one into .env)}
+    volumes:
+      - srtc-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U srtc -d srtc"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  backend:
+    environment:
+      SRTC_DATA_DIR: /data/${SRTC_DATA_LIB:-jendl-5}
+      SRTC_AUTH: "on"
+      SRTC_DATABASE_URL: postgres://srtc:${SRTC_DB_PASSWORD:?}@db:5432/srtc
+      # Accounts come from `install.sh --add-user`, not self-service signup.
+      SRTC_SIGNUP: disabled
+      # The bundle serves plain HTTP on the LAN. A Secure cookie would be
+      # accepted by the browser and silently dropped, so sign-in would appear to
+      # succeed and immediately bounce back to the login page. Set this to 1 the
+      # moment TLS terminates in front of the stack.
+      SRTC_COOKIE_SECURE: "${SRTC_COOKIE_SECURE:-0}"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  # Accounts, sessions, saved projects and mission profiles. This is the one
+  # volume that cannot be rebuilt by re-running something — back it up.
+  srtc-db:

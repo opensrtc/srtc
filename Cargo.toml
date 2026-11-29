@@ -1,0 +1,99 @@
+[workspace]
+members = [
+    ".",
+    "srtc-data",
+    "crates/geometry",
+    "crates/viewer-server",
+    # STEP CAD import (builds a static OpenCASCADE on first compile — heavy;
+    # nothing depends on it, so plain `cargo build`/CI never touch it).
+    "crates/srtc-cad",
+]
+resolver = "2"
+
+# Lints applied to every crate in the workspace (each member opts in with
+# `[lints] workspace = true`). The gate is `cargo clippy --all-targets -D
+# warnings`, so anything not allowed here has to be fixed.
+#
+# The allow-list is deliberately short, and every entry is a lint whose advice is
+# wrong *for this code*, not one that is merely inconvenient. A lint that can
+# hide a bug does not belong here.
+[workspace.lints.clippy]
+# Transport kernels thread a lot of physics through one call. The parameters that
+# cluster have already been grouped (`TrackOptions`, `TransportRequest`); what is
+# left is hot-path signatures where a further struct would only move the argument
+# list somewhere less visible.
+too_many_arguments = "allow"
+# The data-pipeline row tuples (`Vec<StoppingRow>, Vec<PhotonRow>, ...`). Naming
+# them would read better; it is also a rename across the whole build-time crate,
+# which is not a change to make next to a physics release.
+type_complexity = "allow"
+# Physical constants are written to the precision of the published table they
+# came from, so the source stays checkable against that table. Truncating them to
+# f64's exact digits would break that correspondence for no numerical gain.
+excessive_precision = "allow"
+# `for g in 0..n { a[g] ... b[g] }` where `g` is an energy group index addressing
+# several parallel per-group arrays. The index is the physics; zipping iterators
+# hides which array is which.
+needless_range_loop = "allow"
+manual_memcpy = "allow"
+# Checked case by case (2026-11-23): every site is two *distinct* physics
+# conditions that take the same action -- e.g. "no reactive cross section" and
+# "the roulette chose same-block" both scatter within the block. Collapsing them
+# would lose the statement of which case is which.
+if_same_then_else = "allow"
+# `!(a < b)` and `a >= b` differ only for NaN. A NaN energy, weight or cosine is
+# a bug that fails elsewhere and much louder; rewriting these to `partial_cmp`
+# would obscure the comparison without changing behaviour.
+neg_cmp_op_on_partial_ord = "allow"
+items_after_test_module = "allow"
+doc_lazy_continuation = "allow"
+
+[package]
+name = "srtc-rs"
+version = "0.1.4"
+edition = "2021"
+rust-version = "1.96"
+description = "Monte Carlo space radiation transport: 1D forward, 3D forward, and 3D adjoint"
+license = "MIT"
+default-run = "srtc"
+
+[lints]
+workspace = true
+
+[features]
+# Alias for `--debug` runtime mode; enables no extra compile-time code today.
+debug-physics = []
+# Phase 2: 3D Monte Carlo extension. Default-off; gates the entire `mc3d` module
+# tree and its dependency on the CSG `geometry` crate. With this feature off the
+# crate must build and behave identically to the 1D-only baseline. mesh_hdf5
+# lets decks reference srtc-cad STEP-import artifacts via MESH cards.
+geometry_3d = ["dep:geometry", "geometry/mesh_hdf5"]
+
+[[bin]]
+name = "srtc"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+csv = "1"
+glam = { version = "0.27", features = ["serde"] }
+hdf5 = "0.8"
+# the array types hdf5 datasets are written from; already in the tree via srtc-cad
+ndarray = "0.15"
+rayon = "1.10"
+rand = "0.8"
+rand_chacha = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+srtc-data = { path = "srtc-data" }
+geometry = { path = "crates/geometry", optional = true }
+toml = "0.8"
+
+[build-dependencies]
+srtc-data = { path = "srtc-data" }
+
+[dev-dependencies]
+tempfile = "3"

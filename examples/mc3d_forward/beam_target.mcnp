@@ -1,0 +1,27 @@
+c ---------------------------------------------------------------------------
+c Beam-source demo target: Al block with a Si scoring sphere at its centre.
+c Material numbers are SRTC compendium ids (Al = 182, Si = 88) — the same ids
+c the viewer writes. They are NOT atomic numbers.
+c Used by point.toml / pencil.toml / surface.toml / gaussian.toml.
+c
+c   surface 1: so 1.0     Si scoring sphere (r = 1 cm) — the F4/F6 detector
+c   surface 2: so 2.0     Al target shell (1 cm thick; a 100 MeV proton
+c                          has a ~3.6 cm CSDA range in Al, so the beam reaches
+c                          the detector instead of stopping in the shell)
+c   surface 3: pz -10.0   plane the surface source can emit from
+c   surface 9: so 50.0    outer kill boundary
+c
+c Regions: 0 Si detector, 1 Al target, 2 surrounding void, 3 world (kill).
+c ---------------------------------------------------------------------------
+c surfaces
+1 so 1.0
+2 so 2.0
+3 pz -10.0
+9 so 50.0
+c cells
+10 88 -2.33 -1 imp=1.0
+20 182 -2.70 1 -2 imp=1.0
+30 0 2 -9 imp=1.0
+40 0 9 imp=0.0
+c detectors — volumetric (MCNP F4 flux / F6 dose) on the Si sphere, region 0
+FC1 NAME si_sphere TYPE VOLUME region_id=0

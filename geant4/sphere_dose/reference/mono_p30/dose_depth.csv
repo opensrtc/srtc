@@ -1,0 +1,6 @@
+particle,shield_mm,geant4_rad_day,edep_MeV,n_events,det_mm,shield2dose_rad_day,ratio_g4_over_s2d
+proton,1.0,2.765251e-10,3.574600e+02,150000,0.1,nan,nan
+proton,2.0,3.200702e-10,1.191600e+03,150000,0.2,nan,nan
+proton,3.0,3.940024e-10,3.788730e+03,225000,0.3,nan,nan
+proton,4.0,6.978135e-10,1.282920e+04,300000,0.4,nan,nan
+proton,5.0,2.617418e-13,7.864570e+00,375000,0.5,nan,nan

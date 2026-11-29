@@ -1,0 +1,16 @@
+[alias]
+# Serial debug: `cargo ts --test electron_forward_3d_spectrum`. The MC tests are
+# noisy in parallel when one of them is the subject.
+ts = "test -- --test-threads=1"
+
+# NOTE: this file deliberately sets no RUST_TEST_THREADS.
+#
+# It used to pin 96 (one developer machine's core count) as a repository-wide
+# default, which is a good setting on that box and a bad one everywhere else: on
+# a CI runner or a laptop, 96 threads of Monte Carlo transport thrash or run out
+# of memory, and it reads as a flaky test suite rather than as a config. libtest
+# defaults to the available parallelism, which is the right answer per machine.
+#
+# To go wide on a big box, ask for it per invocation:
+#   cargo test --release -- --test-threads=96
+#   RUST_TEST_THREADS=96 ./scripts/ci_run_tests.sh fast

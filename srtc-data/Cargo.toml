@@ -1,0 +1,20 @@
+[package]
+name = "srtc-data"
+version = "0.1.0"
+edition = "2021"
+description = "Physics library fetch, synthesis, and HDF5 I/O for srtc"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1"
+csv = "1"
+hdf5 = "0.8"
+ndarray = "0.15"
+rayon = "1.10"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+toml = "0.8"
+zip = "2"

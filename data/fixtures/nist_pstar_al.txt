@@ -1,0 +1,4 @@
+# energy_MeV collision nuclear total range_g_cm2
+1.0 25.0 0.0 25.0 0.02
+10.0 7.5 0.0 7.5 0.8
+100.0 4.0 0.0 4.0 15.0

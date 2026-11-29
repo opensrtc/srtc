@@ -1,0 +1,44 @@
+# Two-step surface coupling (`workflow = "surface_coupled"`).
+#
+#   cargo run --release --features geometry_3d -- mc3d \
+#       --config examples/mc3d_adjoint/surface_coupled.toml
+#
+# Stage 1 collects the boundary flux crossing the coupling surface by reverse
+# transport from it out to the environment; stage 2 re-emits that flux inward
+# and tallies volume-averaged flux and dose in the Si ball.
+#
+# `n_histories` is stage 1's budget, spread over (energy group x angle bin)
+# cells. This spectrum has 68 nonzero proton groups, so 40000 is ~60 per cell;
+# below ~20000 the collected current is still moving.
+#
+# The stage-1 product is cached to `surface_source_path`. Set
+# `reuse_surface_source = true` to skip stage 1 on later runs — the outside of
+# the problem does not change when the inside does, so one boundary flux serves
+# many interior analyses.
+
+mode = "adjoint"
+workflow = "surface_coupled"
+n_histories = 40000
+
+output_path = "out/mc3d_surface_coupled/results.h5"
+geometry_path = "examples/mc3d_adjoint/surface_coupled.mcnp"
+xs_path = "data/processed/jendl-5"
+source_path = "data/processed/jendl-5"
+
+[workflow_params]
+# The part's surface (FC2) and the volume scored inside it (FC3).
+surface_detector_id = 2
+volume_detector_id = 3
+surface_source_path = "out/mc3d_surface_coupled/boundary_flux.h5"
+forward_per_adjoint = 4
+reuse_surface_source = false
+
+# The environment the reverse leg folds against, in the outer void.
+[forward_source]
+region_id = 3
+particle = "proton"
+fluence_file = "test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv"
+
+[weight]
+weight_diagnostics = false
+detector_response_material = "silicon"

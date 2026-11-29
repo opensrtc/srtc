@@ -1,0 +1,23 @@
+# Sphere ray-trace vs 1D dose-depth curve (0.5 cm Al shell, Si at centre).
+# The dose is the per-material deterministic transport; the curve is reported
+# beside it as the curve_dose_rad_day cross-check.
+
+SPECTRUM PARTICLE=PROTON
+  100.0 1.0
+  100.1 1.0
+END_SPECTRUM
+
+MATERIAL NAME=AL DENSITY_G_CM3=2.699
+MATERIAL NAME=SI DENSITY_G_CM3=2.33
+
+SHIELD MATERIAL=AL
+LAYER 1 MATERIAL=AL THICKNESS_G_CM2=1.3495
+DETECTOR MATERIAL=SI THICKNESS_CM=0.01
+
+RAYTRACE_CURVE NAME=AL_SI FILE=curves/al_si_1d_dose_depth.csv
+# Raytrace dose is per-material deterministic transport: it needs the physics tables.
+PHYSICS DATA_DIR=../../data/processed/jendl-5
+
+RAYTRACE N_AZIMUTH=180 N_POLAR=90 GEOMETRY=SPHERE CURVE=AL_SI INTERP=LOG_LOG
+
+TRANSPORT METHOD=RAYTRACE

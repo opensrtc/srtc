@@ -1,0 +1,59 @@
+[ T i t l e ]
+SRTC void geometry: 100 MeV proton, isotropic exterior @ Al outer radius (mat=0)
+
+[ P a r a m e t e r s ]
+ icntl    =           0
+ maxcas   =      10000
+ maxbch   =           4
+ file(6)  = phits.out
+ negs     =           1
+ dmax(1)  =  200.0
+
+set: c1[0.133650]          $ Si sphere radius [cm]
+set: c2[1.000000]                 $ Al shell thickness [cm]
+set: c3[1.133650]               $ Al outer radius [cm]
+
+[ S o u r c e ]
+  totfact =   0.115000
+   s-type =   9
+     proj =  proton
+       x0 =   0.0000
+       y0 =   0.0000
+       z0 =   0.0000
+       r1 =  c3
+       r2 =  c3-1.e-4
+      dir =  iso
+       e0 =  100.000000
+
+[ M a t e r i a l ]
+m1  H  1.0
+
+[ S u r f a c e ]
+   1   so   c1
+   2   so   c3
+  99   so   50.0
+
+[ C e l l ]
+  10   0   -1
+  20   0   1  -2
+  30   0   2  -99
+ 100  -1   99
+
+[ T - Track ]
+    title = Track length fluence in Si sphere (inner void mat=0)
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4/3*pi*c1**3
+   e-type =    3
+     emin =  99.900000
+     emax =  100.100000
+       ne =    1
+     unit =    2
+     axis =  eng
+     file = track_si.out
+     part = all
+   epsout =    0
+
+[ E n d ]

@@ -1,0 +1,399 @@
+// Build the srtc.space docs section from the repo's markdown.
+//
+//   npm --prefix web run build:docs
+//
+// The repo docs are the single source of truth; this generates styled, deep-linkable
+// HTML from them into site/docs/. Never hand-edit site/docs — regenerate.
+//
+// The docs are written for someone with a source checkout, but everyone reading them
+// on the website has only the Docker bundle. So each one goes through an ADAPTATION
+// pass that rewrites `cargo run …` into the equivalent `docker compose run … srtc …`
+// and replaces the build/install sections with the bundle install. After the pass the
+// output is scanned for anything still telling a reader to build from source, and the
+// build FAILS if any survives — an instruction the reader cannot follow is worse than
+// no instruction, and it would otherwise slip in silently the next time a doc changes.
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { marked } from "marked";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, "..", "..");
+const OUT = join(ROOT, "site", "docs");
+
+// Footer version. Read from downloads.html, which `scripts/publish_release.sh`
+// rewrites on every release — hardcoding it here left the generated docs pages
+// advertising the previous version alongside the new bundles.
+const SITE_VERSION = (() => {
+  try {
+    const html = readFileSync(new URL("../../site/downloads.html", import.meta.url), "utf8");
+    const m = html.match(/v\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?/);
+    if (m) return m[0];
+  } catch {
+    /* fall through */
+  }
+  return "";
+})();
+
+const DOCS = [
+  {
+    slug: "user-manual",
+    src: "docs/user-manual.md",
+    title: "User manual",
+    blurb: "Deck syntax and every card, the command-line reference, spectra, materials, layered stacks, worked examples, and output formats.",
+  },
+  {
+    slug: "viewer-guide",
+    src: "docs/VIEWER_GUIDE.md",
+    title: "Viewer guide",
+    blurb: "The browser GUI end to end: geometry, environment, 1D transport, raytrace, adjoint MC, results, and troubleshooting.",
+  },
+  {
+    slug: "geometry-reference",
+    src: "docs/mcnp-geometry.md",
+    title: "Geometry reference",
+    blurb: "The supported MCNP surface and cell card subset, for hand-writing or reading geometry decks.",
+  },
+  {
+    slug: "input-output",
+    src: "docs/input-and-output.md",
+    title: "Input & output formats",
+    blurb: "File formats going in and coming out, in more detail than the manual's summary.",
+  },
+];
+
+// ---------------------------------------------------------------- adaptation
+
+/** Drop a section by heading text, up to the next heading at the same level. */
+function dropSection(md, headingRe) {
+  const lines = md.split("\n");
+  const out = [];
+  let skipping = null;
+  for (const line of lines) {
+    const m = /^(#{2,4})\s+(.*)$/.exec(line);
+    if (m) {
+      // Headings are numbered ("3.2 Development runs"); match on the text itself.
+      const heading = m[2].replace(/^[\d.]+\s*/, "").trim();
+      if (skipping && m[1].length <= skipping) skipping = null;
+      if (!skipping && headingRe.test(heading)) {
+        skipping = m[1].length;
+        continue;
+      }
+    }
+    if (!skipping) out.push(line);
+  }
+  return out.join("\n");
+}
+
+/** Insert markdown right after the document's H1. */
+function afterTitle(md, insert) {
+  const i = md.indexOf("\n", md.indexOf("# "));
+  return md.slice(0, i + 1) + "\n" + insert + "\n" + md.slice(i + 1);
+}
+
+const INSTALL_NOTE = `> **Running SRTC from the release bundle.** These docs are written against the
+> \`srtc\` command line. In the distributed bundle that command lives inside the
+> container, so run it through Compose from the unpacked bundle directory:
+>
+> \`\`\`bash
+> docker compose run --rm -v "$PWD":/io backend srtc --help
+> \`\`\`
+>
+> Files you pass in should sit under the mounted \`/io\`, and that is also where to
+> write outputs. On Linux the container runs as an unprivileged user, so add
+> \`--user "$(id -u):$(id -g)"\` when writing to a mounted directory or the run fails
+> with a permission error creating the output directory:
+>
+> \`\`\`bash
+> docker compose run --rm --user "$(id -u):$(id -g)" -v "$PWD":/io backend \\
+>   srtc -i examples/fwd_transport/oltaris_al_si.deck -o /io/out/results.out \\
+>      --depth-g-cm2 1.0 --histories 100000 --seed 1
+> \`\`\`
+>
+> The physics libraries are already in place, and the shipped example decks resolve
+> against them, so the examples below run as written. See
+> [Downloads](../downloads.html) to get the bundle, and the
+> [Viewer guide](viewer-guide.html) for the browser GUI, which needs none of this.
+`;
+
+/** Swap a section's body for replacement markdown, keeping its heading.
+ *  Preferred over deleting: these docs cross-reference their own section numbers
+ *  ("see §5.9"), so removing §2 outright would both break the sequence and leave a
+ *  conspicuous gap. */
+function replaceSection(md, headingRe, body) {
+  const lines = md.split("\n");
+  const out = [];
+  let skipping = null;
+  for (const line of lines) {
+    const m = /^(#{2,4})\s+(.*)$/.exec(line);
+    if (m) {
+      const heading = m[2].replace(/^[\d.]+\s*/, "").trim();
+      if (skipping && m[1].length <= skipping) skipping = null;
+      if (!skipping && headingRe.test(heading)) {
+        skipping = m[1].length;
+        out.push(line, "", body, "");
+        continue;
+      }
+    }
+    if (!skipping) out.push(line);
+  }
+  return out.join("\n");
+}
+
+const BUNDLE_INSTALL = `SRTC is distributed as a self-contained container bundle — see
+[Downloads](../downloads.html). Docker is the only prerequisite.
+
+\`\`\`bash
+tar xzf srtc-<version>-<arch>.tar.gz
+./srtc-<version>-<arch>/install.sh
+# -> http://localhost:8080
+\`\`\`
+
+That starts the browser GUI and brings the physics libraries with it; nothing else
+needs installing. To use the command line described below, run it through Compose
+from the unpacked bundle directory:
+
+\`\`\`bash
+docker compose run --rm -v "$PWD":/io backend srtc --help
+\`\`\``;
+
+function adapt(md, slug) {
+  // Build/install instructions assume a source tree; the reader has a bundle. Keep
+  // the section, swap its contents, so the numbering the doc refers to still holds.
+  md = replaceSection(md, /^Installation and build$/i, BUNDLE_INSTALL);
+  if (slug === "viewer-guide") md = replaceSection(md, /^Running the viewer$/i, BUNDLE_INSTALL);
+  md = dropSection(md, /^(Requirements|Linux server bootstrap|Build|Verify the build)$/i);
+  md = dropSection(md, /^Development runs$/i);
+
+  md = md
+    // `cargo run --bin srtc --` and friends -> the containerised equivalent
+    .replace(/cargo run\s+--features\s+\S+\s+--\s+/g, "docker compose run --rm backend srtc ")
+    .replace(/cargo run\s+--bin\s+srtc\s+--\s+/g, "docker compose run --rm backend srtc ")
+    .replace(/cargo run\s+--\s+/g, "docker compose run --rm backend srtc ")
+    .replace(/cargo run\s+--bin\s+srtc\b/g, "docker compose run --rm backend srtc")
+    // built binaries -> the one on PATH inside the image
+    .replace(/\.\/target\/release\/srtc\b/g, "srtc")
+    .replace(/target\/release\/srtc\b/g, "srtc")
+    // host data dir -> the mounted library
+    .replace(/data\/processed\/jendl-5/g, "/data/jendl-5")
+    .replace(/`data\/processed\/`/g, "`/data/jendl-5`")
+    // leftover build lines inside fenced blocks
+    .replace(/^\s*cargo (build|test)[^\n]*\n/gm, "")
+    // Prose that describes where the physics libraries come from. In the bundle they
+    // are already built and mounted, so "built by cargo build" is both wrong and
+    // unactionable for this reader.
+    .replace(/\(built by `cargo build`[^)]*\)/g, "(shipped inside the bundle)")
+    .replace(/Built automatically by `cargo build`[^.]*\./g,
+             "Shipped inside the release bundle, already built.")
+    .replace(/^.*During development you can use `cargo run`.*$/gm, "");
+
+  return afterTitle(md, INSTALL_NOTE);
+}
+
+/** Anything still pointing the reader at a source-only workflow. */
+function sourceOnlyLeftovers(md) {
+  const hits = [];
+  md.split("\n").forEach((line, i) => {
+    if (/\bcargo\b|bootstrap_linux\.sh|git clone/.test(line)) hits.push(`${i + 1}: ${line.trim()}`);
+  });
+  return hits;
+}
+
+// ------------------------------------------------------------------ rendering
+
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function slugify(text) {
+  return text
+    .toLowerCase()
+    .replace(/`/g, "")
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-");
+}
+
+/** Render with anchored headings, collecting a table of contents as we go. */
+function render(md) {
+  const toc = [];
+  const seen = new Map();
+  const renderer = new marked.Renderer();
+  renderer.heading = function ({ tokens, depth }) {
+    const text = this.parser.parseInline(tokens);
+    const plain = text.replace(/<[^>]+>/g, "");
+    let id = slugify(plain) || `s${toc.length}`;
+    if (seen.has(id)) {
+      const n = seen.get(id) + 1;
+      seen.set(id, n);
+      id = `${id}-${n}`;
+    } else seen.set(id, 1);
+    if (depth === 2 || depth === 3) toc.push({ depth, id, text: plain });
+    return `<h${depth} id="${id}"><a class="anchor" href="#${id}">${text}</a></h${depth}>\n`;
+  };
+  // Wide tables must scroll inside their own box rather than widening the page.
+  renderer.table = function (token) {
+    const base = marked.Renderer.prototype.table.call(this, token);
+    return `<div class="table-scroll">${base}</div>`;
+  };
+  const html = marked.parse(md, { renderer, mangle: false, headerIds: false, gfm: true });
+  return { html, toc };
+}
+
+function page({ title, blurb, html, toc, slug }) {
+  const nav = DOCS.map(
+    (d) =>
+      `<a class="${d.slug === slug ? "on" : ""}" href="${d.slug}.html">${esc(d.title)}</a>`,
+  ).join("\n        ");
+  const tocHtml = toc
+    .map((t) => `<a class="lvl${t.depth}" href="#${t.id}">${esc(t.text)}</a>`)
+    .join("\n        ");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} — SRTC docs</title>
+<meta name="description" content="${esc(blurb)}">
+<link rel="stylesheet" href="../style.css">
+<link rel="icon" href="../satellite.svg" type="image/svg+xml">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap nav">
+    <a class="brand" href="../index.html">SRTC<span>.space</span></a>
+    <nav>
+      <a href="../index.html">Overview</a>
+      <a href="../physics.html">Physics</a>
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="../downloads.html">Downloads</a>
+      <a href="../admin.html">Shared installs</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap docs-layout">
+  <aside class="docs-side">
+    <div class="docs-side-sec">Documentation</div>
+    <div class="docs-nav">
+        ${nav}
+    </div>
+    ${toc.length ? `<div class="docs-side-sec">On this page</div>\n    <div class="docs-toc">\n        ${tocHtml}\n    </div>` : ""}
+  </aside>
+
+  <main class="docs-main">
+    ${html}
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>SRTC — Space Radiation Transport Code</span>
+    <span class="ver">${SITE_VERSION}</span>
+  </div>
+</footer>
+
+</body>
+</html>
+`;
+}
+
+function indexPage(entries) {
+  const cards = entries
+    .map(
+      (d) => `      <a class="card doc-card" href="${d.slug}.html">
+        <h3>${esc(d.title)}</h3>
+        <p>${esc(d.blurb)}</p>
+      </a>`,
+    )
+    .join("\n");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentation — SRTC</title>
+<meta name="description" content="SRTC documentation: user manual, viewer guide, geometry reference, and input/output formats.">
+<link rel="stylesheet" href="../style.css">
+<link rel="icon" href="../satellite.svg" type="image/svg+xml">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap nav">
+    <a class="brand" href="../index.html">SRTC<span>.space</span></a>
+    <nav>
+      <a href="../index.html">Overview</a>
+      <a href="../physics.html">Physics</a>
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="../downloads.html">Downloads</a>
+      <a href="../admin.html">Shared installs</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2 style="font-size:1.9rem">Documentation</h2>
+    <p class="sub">
+      Everything shipped with SRTC, written for the release bundle. New here? The
+      <a href="viewer-guide.html">viewer guide</a> walks through the browser GUI, which
+      is the quickest way to a first result; the <a href="user-manual.html">user
+      manual</a> is the reference for decks and the command line.
+    </p>
+    <div class="cards">
+${cards}
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>SRTC — Space Radiation Transport Code</span>
+    <span class="ver">${SITE_VERSION}</span>
+  </div>
+</footer>
+
+</body>
+</html>
+`;
+}
+
+// ---------------------------------------------------------------------- main
+
+mkdirSync(OUT, { recursive: true });
+const built = [];
+let leftovers = 0;
+
+for (const doc of DOCS) {
+  const src = join(ROOT, doc.src);
+  if (!existsSync(src)) {
+    console.error(`  MISSING ${doc.src} — skipped`);
+    continue;
+  }
+  const adapted = adapt(readFileSync(src, "utf8"), doc.slug);
+
+  const stragglers = sourceOnlyLeftovers(adapted);
+  if (stragglers.length) {
+    leftovers += stragglers.length;
+    console.error(`\n  ${doc.src}: ${stragglers.length} source-only reference(s) survived adaptation:`);
+    for (const s of stragglers.slice(0, 10)) console.error(`      ${s}`);
+  }
+
+  const { html, toc } = render(adapted);
+  writeFileSync(join(OUT, `${doc.slug}.html`), page({ ...doc, html, toc }));
+  built.push(doc);
+  console.log(`  ${doc.slug}.html  (${toc.length} sections, ${(html.length / 1024).toFixed(0)} KB)`);
+}
+
+writeFileSync(join(OUT, "index.html"), indexPage(built));
+console.log(`  index.html  (${built.length} docs)`);
+
+if (leftovers) {
+  console.error(
+    `\nFAILED: ${leftovers} source-only reference(s) remain. Website readers have only\n` +
+      `the Docker bundle, so an instruction to build from source is one they cannot\n` +
+      `follow. Extend the adaptation rules in web/tools/build-docs.mjs.`,
+  );
+  process.exit(1);
+}
+console.log("docs built");

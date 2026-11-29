@@ -1,0 +1,56 @@
+[ T i t l e ]
+SRTC cross-check: planar cosine (Lambert) proton source in void z-slab
+PHITS: dom=-1 with dir=+z samples cosine law on forward hemisphere (sors.f).
+
+[ P a r a m e t e r s ]
+ icntl    =           0
+ maxcas   =       80000
+ maxbch   =           1
+ file(6)  = phits.out
+ negs     =           1
+ dmax(1)  =  200.0
+
+set: c50[50.000]
+
+[ S o u r c e ]
+  totfact =   1.0000
+   s-type =   1
+     proj =  proton
+       e0 =   10.000
+       r0 =  50.000
+       z0 =   0.1000
+       z1 =   0.1000
+      dir =   1.0000
+      dom =  -1.0000        $ Lambert cosine on hemisphere around dir
+
+[ M a t e r i a l ]
+m1  H  1.0e-12
+
+[ S u r f a c e ]
+   1   pz   0.0
+   2   pz   1.0
+  99   so   1.0e6
+
+[ C e l l ]
+  10   1  -1.e-12   1 -2  -99
+  11   1  -1.e-12  -99  #10
+ 100  -1   99
+
+[ T - Cross ]
+    title = Exit angular flux at z=1 (cos mu bins)
+     mesh =  reg
+      reg =  1
+      non     r-in   r-out    area
+        1     10     11     pi*c50**2
+   a-type =    1
+     amin =   0.0
+     amax =   1.0
+       na =   10
+     unit =    4
+     axis =  cos
+   output = flux
+     file = cross_exit_cos.out
+     part = proton
+   epsout =    0
+
+[ E n d ]

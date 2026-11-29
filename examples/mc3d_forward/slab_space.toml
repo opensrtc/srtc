@@ -1,0 +1,25 @@
+# 3D forward Monte Carlo: isotropic white-boundary source in the space void.
+#
+#   cargo run --features geometry_3d -- mc3d \
+#       --config examples/mc3d_forward/slab_space.toml \
+#       --histories 5000 --seed 42
+#
+# Compare with 1D forward (examples/fwd_transport/oltaris_al_si.deck).
+
+mode = "forward"
+workflow = "pure_forward"
+n_histories = 5000
+
+output_path = "out/mc3d_forward_slab/results.h5"
+geometry_path = "examples/mc3d_forward/slab.mcnp"
+xs_path = "data/processed/jendl-5"
+source_path = "data/processed/jendl-5"
+
+[forward_source]
+region_id = 0
+particle = "proton"
+fluence_file = "test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv"
+transport_geometry = "infinite_slab"
+
+[weight]
+weight_diagnostics = true

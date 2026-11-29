@@ -1,0 +1,201 @@
+# Continuous integration
+
+Four gates run on **every push and pull request**, in rising cost:
+
+| Job | What it checks | Typical duration |
+|---|---|---|
+| **lint** | `cargo fmt --check`, and `clippy -D warnings` for every feature combination that ships | ~5–10 min |
+| **unit** | release build (1D and `geometry_3d`), `srtc-data` / `geometry` unit tests, analytic adjoint reciprocity (no nuclear data at all), the viewer's HTTP contract, and the committed-examples gate | ~15–25 min |
+| **web** | viewer frontend: typecheck, unit tests, production build | ~5–10 min |
+| **physics** | the reference-curve regressions, against a real evaluated library | ~25–45 min |
+
+Two more are conditional:
+
+| Workflow | When | Why |
+|---|---|---|
+| **cad** (`cad.yml`) | pushes and PRs touching `crates/srtc-cad`, `crates/geometry` or `examples/step` | its first build compiles a static OpenCASCADE (~15 min), so it is not worth paying on every unrelated PR. A separate workflow rather than a job, because `on.<event>.paths` is the only path filter that works for pull requests — a job-level `if:` on `github.event.commits` looks equivalent and silently never fires on a PR, since that field exists only for pushes |
+| **nightly** (`nightly.yml`) | 09:00 UTC daily | the slow set at raised statistics, a wider material set, the CAD gate unconditionally, and a report-only run of the `#[ignore]`d known-gap targets |
+
+Branch protection on `main` requires **lint**, **unit**, **web** and **physics**.
+
+> Hosted CI was previously disabled (`workflow_dispatch` only) because GitHub
+> Actions minutes were not paid for on a private repository. A **public**
+> repository gets unlimited standard-runner minutes and branch protection at no
+> cost, so going public is what turned this on.
+>
+> **This depends on the repository actually being public.** One push through all
+> four gates costs roughly 70 runner-minutes. On a Free-plan *private*
+> repository that is billed against a 2 000-minute monthly allowance — about 28
+> pushes — and branch protection is unavailable there at all, so the gate cannot
+> be required for a merge. Public is not a preference here; it is what makes the
+> pipeline affordable and enforceable.
+
+## Run the same gates locally
+
+```bash
+./scripts/ci_run_tests.sh fast      # build + unit + analytic; no nuclear data needed
+./scripts/ci_run_tests.sh physics   # needs a real library
+./scripts/ci_run_tests.sh all
+```
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --release --features geometry_3d --all-targets -- -D warnings
+cargo clippy --release -p srtc-rs --lib --bins -- -D warnings      # the 1D-only build
+cargo clippy --release -p geometry --all-targets --features mesh_hdf5 -- -D warnings
+cargo clippy --release -p srtc-data --all-targets -- -D warnings
+cargo clippy --release -p viewer-server --all-targets -- -D warnings
+```
+
+The authoritative list of physics targets is the `tests` array in
+`scripts/ci_run_tests.sh`, where each entry carries a comment saying what it
+guards and, for several of them, the specific regression it was written after.
+
+## Three things that make the gate mean something
+
+These matter more than the number of tests.
+
+### 1. A skipped physics test is a failure in CI
+
+Most physics tests check for their HDF5 library and return early when it is
+absent, so the suite stays runnable on a fresh clone. In a gate that is a hazard:
+a test that skips still reports `ok`, so a job whose data step silently did
+nothing goes green having asserted nothing.
+
+`SRTC_REQUIRE_DATA=1` turns every such skip into a panic. CI sets it for the
+physics tier. The mechanism is `src/testsupport.rs`, and it has its own unit
+tests — the gate's own machinery is tested, because a broken "fail on skip" would
+be invisible.
+
+Locally, leave it unset and keep the skips. Just remember that a skipped test did
+not check your change.
+
+### 2. A library built from seed tables is refused
+
+`cargo build` populates `data/processed/` from the CSVs in `data/xs_sample/`,
+which are an engineering fixture rather than physics. `srtc-data` records what
+produced each library in `pointwise_provider.toml`, and both
+`scripts/ci_run_tests.sh` and the CI physics job **hard-fail** on a library that
+reports `xs_sample_seed`. Otherwise the reference bands would be measuring
+fixtures, and the tier would pass on them.
+
+The CI job also fetches the evaluated subset itself rather than ever building the
+seed library: `SRTC_SKIP_DATA_BUILD=1` is set workspace-wide.
+
+### 3. The external data fetch is cached hard
+
+The physics tier downloads evaluated data from the IAEA Nuclear Data Services
+mirror — an external dependency *inside the gate*. When it is slow or down, CI
+goes red for a reason unrelated to the change under test, and the first instinct
+is to stop trusting the gate.
+
+Both the raw ENDF subset and the built libraries are cached. The key hashes
+`srtc-data/src/**`, `data/manifests/**`, `data/compendium/**`,
+`data/reference/isotopes.csv`, and the fetch script — so a cross-section code change
+invalidates the cache and forces a rebuild, while an unrelated change does not.
+
+Gap: the committed databases `data/reference/{stopping,hadron_he,ion_frag}` also
+change what a library contains (they are in the data digest, `scripts/data_version.sh`),
+but are **not yet in this cache key** (`.github/workflows/ci.yml`). An edit to them
+alone restores a stale cached library; `ci_run_tests.sh`'s own staleness check
+(`XS_SOURCE_PATHS`) does include them and rebuilds.
+
+## Measurements, not just pass/fail
+
+The reference tests measure a ratio and then assert a band around it. Both the PR
+and nightly physics jobs upload everything written under `tests/comparisons/` as
+a build artifact, so a run's actual agreement with Geant4 / PHITS / OLTARIS /
+Shield2Dose is recoverable after the fact rather than collapsed into a green tick.
+
+The published figures live in [`VALIDATION.md`](VALIDATION.md).
+
+## Validation ledger
+
+`tests/validation/ledger.json` holds, for each reference suite, the SRTC ÷
+reference ratios of its last passing run and a digest of everything that run
+depended on. `scripts/validation_ledger.py` is the only thing that writes it.
+
+```bash
+./scripts/validation_ledger.py status   # current / stale, and which input moved
+./scripts/validation_ledger.py run      # rerun the stale suites, record on pass
+./scripts/validation_ledger.py run --all
+./scripts/validation_ledger.py table    # every recorded comparison, as Markdown
+./scripts/validation_ledger.py check    # exit 1 if anything is stale (CI)
+```
+
+A suite's digest covers three things:
+
+| Component | What is hashed |
+|---|---|
+| engine | the main crate (`src/`), the geometry crate, `Cargo.lock`, `rust-toolchain.toml`, the manifests |
+| data | the cross-section source digest, `scripts/data_version.sh` |
+| suite | the suite's test file, plus every tracked file it names in a string literal (reference curves, spectra) and any `inputs` listed in `tests/validation/suites.toml` |
+
+Only **tracked** files are hashed, by working-tree content, so scratch output
+cannot change a digest and an uncommitted edit does.
+
+**What it is for.** Deciding what to skip. A docs, viewer, web or CAD change
+leaves every digest alone and nothing reruns; a change to `src/` makes every
+suite stale. The workflow is then: rerun on a machine with the cores and the
+libraries, commit the ledger with the change, and the diff shows which numbers
+moved. The hosted `ledger` job fails when that was not done — it costs seconds
+and needs no build.
+
+**What it is not.** Evidence that a result is right. Four limits:
+
+- **One engine digest, not one per engine.** The 1D and 3D stacks import each
+  other (`mc3d` uses `transport`, `io` uses `mc3d`), so a narrower scope could
+  mark a changed result current. The per-engine digests are recorded beside
+  each entry and `status` names the one that moved, but any of them moving
+  invalidates everything.
+- **The library on disk is not hashed** — `data/processed` is untracked. The
+  ledger records the cross-section *source* digest; whether the library a run
+  read was built from those sources is `srtc data status`'s question.
+- **One seed.** Each suite runs at its default seed and statistics. A band that
+  only holds on that seed passes here; a multi-seed run is still what finds it
+  (the W 2 mm adjoint point read 0.7× to 18× across seeds before 2026-11-24).
+- **Numbers are per machine.** `reproducibility` gates that a result does not
+  depend on the job count, with one `#[ignore]`d sequential-vs-parallel
+  difference, so a rerun elsewhere is expected to agree but the ledger does not
+  assert it. Each entry records the core count it was measured on.
+
+`run` refuses to record while any run-altering `SRTC_*` variable is set, since
+such a run would be stored under a digest that does not describe it.
+
+To put a suite's ratios in the ledger, call
+`srtc_rs::testsupport::record_comparison` (or `record_ratio`) beside its band
+assertion. A suite without those calls is still tracked — digest, pass count,
+duration — it just has no numbers in `table`.
+
+## Toolchain
+
+`rust-toolchain.toml` pins the version. Clippy's lint set changes between stable
+releases, so without a pin the lint gate can turn red on a day nobody touched the
+code. Bump it deliberately, in its own commit, fixing any new lints alongside.
+
+Lint policy lives in `[workspace.lints.clippy]` in the root `Cargo.toml`. The
+allow-list is short, and each entry documents why that lint's advice is wrong for
+this code rather than merely inconvenient.
+
+## Local reproduction of the physics tier from scratch
+
+```bash
+./scripts/fetch_physics_data.sh                  # evaluated subset + both layers
+./scripts/ci_run_tests.sh physics
+```
+
+System packages on Debian/Ubuntu:
+
+```bash
+sudo apt-get install build-essential pkg-config libssl-dev libhdf5-dev ca-certificates wget
+```
+
+## Still out of CI (manual)
+
+Long-running CLI comparisons that need an external code or a very large dataset:
+
+- `compare-phits`, `compare-oltaris` full sweeps, `compare-shield2dose`
+- full sphere-exit spectrum sweeps
+- PHITS and Geant4 reference regeneration (`SRTC_PHITS_BIN`, a Geant4 install)
+
+Reproduction commands are in [`VALIDATION_REFERENCE.md`](VALIDATION_REFERENCE.md).

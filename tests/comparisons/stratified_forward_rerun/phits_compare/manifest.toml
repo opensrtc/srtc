@@ -1,0 +1,252 @@
+# PHITS forward validation case manifest (tracked in git).
+# Results: tests/comparisons/phits/adhoc/<id>/ via run_case.sh
+
+[[case]]
+id = "pencil_beam_void"
+deck = "scoring/pencil_beam_void.inp"
+category = "scoring"
+srtc_kind = "transport_pencil"
+description = "1 cm void box; pencil proton; flux conservation via phits.out"
+
+[[case]]
+id = "void_slab_isotropic"
+deck = "scoring/void_slab_isotropic.inp"
+category = "scoring"
+srtc_kind = "transport_planar_isotropic"
+description = "Void z-slab; forward-hemisphere isotropic planar source"
+
+[[case]]
+id = "void_slab_cosine"
+deck = "scoring/void_slab_cosine.inp"
+category = "scoring"
+srtc_kind = "transport_planar_cosine"
+description = "Void z-slab; Lambert cosine planar source (dom=-1)"
+
+[[case]]
+id = "proton_al_slab"
+deck = "dose/proton_al_slab.inp"
+category = "dose"
+srtc_kind = "dose_slab"
+description = "100 MeV proton through 0.1 mm Al into Si slab"
+
+[[case]]
+id = "spherical_proton_0p1mm"
+deck = "dose/spherical_proton_0p1mm.inp"
+category = "dose"
+srtc_kind = "dose_sphere"
+al_mm = 0.1
+description = "100 MeV proton; Si sphere r=10 um + 0.1 mm Al"
+
+[[case]]
+id = "spherical_proton_1mm"
+deck = "dose/spherical_proton_1mm.inp"
+category = "dose"
+srtc_kind = "dose_sphere"
+al_mm = 1.0
+description = "100 MeV proton; Si sphere + 1 mm Al"
+
+[[case]]
+id = "spherical_proton_10mm"
+deck = "dose/spherical_proton_10mm.inp"
+category = "dose"
+srtc_kind = "dose_sphere"
+al_mm = 10.0
+description = "100 MeV proton; Si sphere + 10 mm Al"
+
+[[case]]
+id = "cluster_ap9_0p1mm"
+deck = "dose/cluster_ap9_0p1mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_ap9"
+al_mm = 0.1
+description = "IRENE AP9 proton; 5x5x5 Si cluster + 0.1 mm Al"
+
+[[case]]
+id = "cluster_ap9_1mm"
+deck = "dose/cluster_ap9_1mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_ap9"
+al_mm = 1.0
+description = "IRENE AP9 proton; 5x5x5 Si cluster + 1 mm Al"
+
+[[case]]
+id = "cluster_ap9_10mm"
+deck = "dose/cluster_ap9_10mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_ap9"
+al_mm = 10.0
+description = "IRENE AP9 proton; 5x5x5 Si cluster + 10 mm Al"
+
+[[case]]
+id = "cluster_ap9_50mm"
+deck = "dose/cluster_ap9_50mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_ap9"
+al_mm = 50.0
+description = "IRENE AP9 proton; 5x5x5 Si cluster + 50 mm Al"
+
+[[case]]
+id = "cluster_ap9_100mm"
+deck = "dose/cluster_ap9_100mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_ap9"
+al_mm = 100.0
+description = "IRENE AP9 proton; 5x5x5 Si cluster + 100 mm Al"
+
+[[case]]
+id = "cluster_ae9_0p1mm"
+deck = "dose/cluster_ae9_0p1mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_ae9"
+al_mm = 0.1
+description = "IRENE AE9 electron; negs=2; Si cluster + 0.1 mm Al"
+
+[[case]]
+id = "cluster_ae9_1mm"
+deck = "dose/cluster_ae9_1mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_ae9"
+al_mm = 1.0
+description = "IRENE AE9 electron; negs=2; Si cluster + 1 mm Al"
+
+[[case]]
+id = "cluster_ae9_10mm"
+deck = "dose/cluster_ae9_10mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_ae9"
+al_mm = 10.0
+description = "IRENE AE9 electron; negs=2; Si cluster + 10 mm Al"
+
+[[case]]
+id = "cluster_ae9_50mm"
+deck = "dose/cluster_ae9_50mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_ae9"
+al_mm = 50.0
+description = "IRENE AE9 electron; negs=2; Si cluster + 50 mm Al"
+
+[[case]]
+id = "cluster_ae9_100mm"
+deck = "dose/cluster_ae9_100mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_ae9"
+al_mm = 100.0
+description = "IRENE AE9 electron; negs=2; Si cluster + 100 mm Al"
+
+[[case]]
+id = "cluster_photon_0p1mm"
+deck = "dose/cluster_photon_0p1mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_photon"
+al_mm = 0.1
+description = "Representative exterior photon; negs=2; Si cluster + 0.1 mm Al"
+
+[[case]]
+id = "cluster_photon_1mm"
+deck = "dose/cluster_photon_1mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_photon"
+al_mm = 1.0
+description = "Representative exterior photon; negs=2; Si cluster + 1 mm Al"
+
+[[case]]
+id = "cluster_photon_10mm"
+deck = "dose/cluster_photon_10mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_photon"
+al_mm = 10.0
+description = "Representative exterior photon; negs=2; Si cluster + 10 mm Al"
+
+[[case]]
+id = "cluster_photon_50mm"
+deck = "dose/cluster_photon_50mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_photon"
+al_mm = 50.0
+description = "Representative exterior photon; negs=2; Si cluster + 50 mm Al"
+
+[[case]]
+id = "cluster_photon_100mm"
+deck = "dose/cluster_photon_100mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_photon"
+al_mm = 100.0
+description = "Representative exterior photon; negs=2; Si cluster + 100 mm Al"
+
+[[case]]
+id = "cluster_hi_0p1mm"
+deck = "dose/cluster_hi_0p1mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_hi"
+al_mm = 0.1
+description = "OLTARIS sampled heavy ions; Si cluster + 0.1 mm Al"
+
+[[case]]
+id = "cluster_hi_1mm"
+deck = "dose/cluster_hi_1mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_hi"
+al_mm = 1.0
+description = "OLTARIS sampled heavy ions; Si cluster + 1 mm Al"
+
+[[case]]
+id = "cluster_hi_10mm"
+deck = "dose/cluster_hi_10mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_hi"
+al_mm = 10.0
+description = "OLTARIS sampled heavy ions; Si cluster + 10 mm Al"
+
+[[case]]
+id = "cluster_hi_50mm"
+deck = "dose/cluster_hi_50mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_hi"
+al_mm = 50.0
+description = "OLTARIS sampled heavy ions; Si cluster + 50 mm Al"
+
+[[case]]
+id = "cluster_hi_100mm"
+deck = "dose/cluster_hi_100mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_hi"
+al_mm = 100.0
+description = "OLTARIS sampled heavy ions; Si cluster + 100 mm Al"
+
+[[case]]
+id = "electron_al_slab_1gcm2"
+deck = "dose/electron_al_slab_1gcm2.inp"
+category = "dose"
+srtc_kind = "dose_slab_electron"
+description = "1 MeV electron pencil through 1 g/cm² Al into Si slab"
+
+[[case]]
+id = "photon_al_slab_1gcm2"
+deck = "dose/photon_al_slab_1gcm2.inp"
+category = "dose"
+srtc_kind = "dose_slab_photon"
+description = "1 MeV photon pencil through 1 g/cm² Al into Si slab"
+
+[[case]]
+id = "cluster_mono_proton_0p1mm"
+deck = "dose/cluster_mono_proton_0p1mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_mono_proton"
+al_mm = 0.1
+description = "100 MeV proton pencil through 5³ Si cluster + 0.1 mm Al"
+
+[[case]]
+id = "cluster_mono_proton_1mm"
+deck = "dose/cluster_mono_proton_1mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_mono_proton"
+al_mm = 1.0
+description = "100 MeV proton pencil through 5³ Si cluster + 1 mm Al"
+
+[[case]]
+id = "cluster_mono_proton_10mm"
+deck = "dose/cluster_mono_proton_10mm.inp"
+category = "dose"
+srtc_kind = "dose_cluster_mono_proton"
+al_mm = 10.0
+description = "100 MeV proton pencil through 5³ Si cluster + 10 mm Al"

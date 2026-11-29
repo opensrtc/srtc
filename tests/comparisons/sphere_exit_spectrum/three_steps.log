@@ -1,0 +1,359 @@
+=== Step 1 ===
+wrote tests/comparisons/sphere_exit_spectrum/01_rustino_void/decks/sphere_point_void_proton_100mev_r1cm.inp (4πR²=12.5664 cm²)
+Mon Jun 22 03:10:16 PM PDT 2026
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 10m 16s
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 10m 16s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 10m 16s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 10m 16s
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 10m 16s
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 10m 16s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 10m 16s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 10m 16s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 10m 16s
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 10m 16s
+[workflow] pure forward: 5000 histories (Population sampling)
+[forward] 0/5000 (0%)
+[forward] 500/5000 (10%)
+[forward] 1000/5000 (20%)
+[forward] 1500/5000 (30%)
+[forward] 2000/5000 (40%)
+[forward] 2500/5000 (50%)
+[forward] 3000/5000 (60%)
+[forward] 3500/5000 (70%)
+[forward] 4000/5000 (80%)
+[forward] 4500/5000 (90%)
+=== Weight diagnostics ===
+histories run        : 5000
+roulette kill rate   : 0.00% (0 kills)
+split rate           : 0.000 splits/history (0 events)
+weight range         : [1.000e0, 1.000e0]
+--- per-detector scores ---
+detector   1: 0.00000e0 ± 0.000e0 (inf% rel err), FOM = 0.000e0  [N=1]
+detector   2: 0.00000e0 ± 0.000e0 (inf% rel err), FOM = 0.000e0  [N=1]
+detector   3: 1.00000e0 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+FOM trend            : (insufficient samples)
+Wrote tests/comparisons/sphere_exit_spectrum/01_rustino_void/sphere_exit_spectrum.csv
+=== Step 2 ===
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r0p100cm.inp (4πR²=0.1257 cm²)
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r0p300cm.inp (4πR²=1.1310 cm²)
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r0p500cm.inp (4πR²=3.1416 cm²)
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r1cm.inp (4πR²=12.5664 cm²)
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r2cm.inp (4πR²=50.2655 cm²)
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r5cm.inp (4πR²=314.1593 cm²)
+Running 6 PHITS sphere-exit case(s) with 6 worker thread(s)
+PHITS start: sphere_point_al_electron_5mev_r1cm
+PHITS start: sphere_point_al_electron_5mev_r2cm
+PHITS start: sphere_point_al_electron_5mev_r0p300cm
+PHITS start: sphere_point_al_electron_5mev_r0p100cm
+PHITS start: sphere_point_al_electron_5mev_r5cm
+PHITS start: sphere_point_al_electron_5mev_r0p500cm
+Mon Jun 22 03:10:18 PM PDT 2026
+Mon Jun 22 03:10:18 PM PDT 2026
+Mon Jun 22 03:10:18 PM PDT 2026
+Mon Jun 22 03:10:18 PM PDT 2026
+Mon Jun 22 03:10:18 PM PDT 2026
+Mon Jun 22 03:10:18 PM PDT 2026
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 10m 21s
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 10m 23s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 10m 26s
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 10m 26s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 10m 28s
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 10m 31s
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 10m 33s
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 10m 33s
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 10m 34s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 10m 36s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 10m 38s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 10m 41s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 10m 42s
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 10m 43s
+PHITS done:  sphere_point_al_electron_5mev_r0p100cm
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 10m 48s
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 10m 49s
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 10m 49s
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 10m 50s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 10m 50s
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 10m 58s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 11m 03s
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 11m 06s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 11m 14s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 11m 18s
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 11m 21s
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 11m 21s
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 11m 22s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 11m 23s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 11m 31s
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 11m 33s
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 11m 39s
+PHITS done:  sphere_point_al_electron_5mev_r0p300cm
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 11m 48s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 11m 52s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 11m 52s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 11m 53s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 12m 03s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 12m 18s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 12m 22s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 12m 23s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 12m 23s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 12m 33s
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 12m 48s
+PHITS done:  sphere_point_al_electron_5mev_r0p500cm
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 12m 52s
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 12m 54s
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 12m 54s
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 13m 22s
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 13m 24s
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 13m 25s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 13m 51s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 13m 54s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 13m 55s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 14m 21s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 14m 25s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 14m 26s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 14m 51s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 14m 55s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 14m 56s
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 15m 21s
+PHITS done:  sphere_point_al_electron_5mev_r2cm
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 15m 25s
+PHITS done:  sphere_point_al_electron_5mev_r5cm
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 15m 27s
+PHITS done:  sphere_point_al_electron_5mev_r1cm
+Wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/sphere_exit_radius_sweep.csv and tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/sphere_exit_radius_sweep.md
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r0p100cm.inp (4πR²=0.1257 cm²)
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r0p300cm.inp (4πR²=1.1310 cm²)
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r0p500cm.inp (4πR²=3.1416 cm²)
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r1cm.inp (4πR²=12.5664 cm²)
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r2cm.inp (4πR²=50.2655 cm²)
+wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/decks/sphere_point_al_electron_5mev_r5cm.inp (4πR²=314.1593 cm²)
+Running 6 PHITS sphere-exit case(s) with 6 worker thread(s)
+PHITS start: sphere_point_al_electron_5mev_r0p300cm
+PHITS start: sphere_point_al_electron_5mev_r0p100cm
+PHITS start: sphere_point_al_electron_5mev_r1cm
+PHITS start: sphere_point_al_electron_5mev_r0p500cm
+PHITS start: sphere_point_al_electron_5mev_r2cm
+PHITS start: sphere_point_al_electron_5mev_r5cm
+Mon Jun 22 03:16:12 PM PDT 2026
+Mon Jun 22 03:16:12 PM PDT 2026
+Mon Jun 22 03:16:12 PM PDT 2026
+Mon Jun 22 03:16:12 PM PDT 2026
+Mon Jun 22 03:16:12 PM PDT 2026
+Mon Jun 22 03:16:12 PM PDT 2026
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 16m 15s
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 16m 17s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 16m 20s
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 16m 20s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 16m 22s
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 16m 25s
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 16m 27s
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 16m 27s
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 16m 28s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 16m 30s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 16m 32s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 16m 35s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 16m 37s
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 16m 37s
+PHITS done:  sphere_point_al_electron_5mev_r0p100cm
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 16m 42s
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 16m 43s
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 16m 44s
+bat[       1] ncas =           5000. : date = 2026-06-22 : time = 15h 16m 44s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 16m 44s
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 16m 52s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 16m 57s
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 17m 00s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 17m 08s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 17m 12s
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 17m 14s
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 17m 16s
+bat[       2] ncas =          10000. : date = 2026-06-22 : time = 15h 17m 16s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 17m 16s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 17m 24s
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 17m 27s
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 17m 32s
+PHITS done:  sphere_point_al_electron_5mev_r0p300cm
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 17m 42s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 17m 44s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 17m 47s
+bat[       3] ncas =          15000. : date = 2026-06-22 : time = 15h 17m 47s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 17m 57s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 18m 12s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 18m 15s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 18m 19s
+bat[       4] ncas =          20000. : date = 2026-06-22 : time = 15h 18m 19s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 18m 27s
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 18m 42s
+PHITS done:  sphere_point_al_electron_5mev_r0p500cm
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 18m 45s
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 18m 50s
+bat[       5] ncas =          25000. : date = 2026-06-22 : time = 15h 18m 51s
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 19m 15s
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 19m 21s
+bat[       6] ncas =          30000. : date = 2026-06-22 : time = 15h 19m 22s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 19m 45s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 19m 51s
+bat[       7] ncas =          35000. : date = 2026-06-22 : time = 15h 19m 54s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 20m 15s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 20m 22s
+bat[       8] ncas =          40000. : date = 2026-06-22 : time = 15h 20m 25s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 20m 44s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 20m 53s
+bat[       9] ncas =          45000. : date = 2026-06-22 : time = 15h 20m 57s
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 21m 14s
+PHITS done:  sphere_point_al_electron_5mev_r1cm
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 21m 23s
+PHITS done:  sphere_point_al_electron_5mev_r5cm
+bat[      10] ncas =          50000. : date = 2026-06-22 : time = 15h 21m 28s
+PHITS done:  sphere_point_al_electron_5mev_r2cm
+Running 6 SRTC sphere-exit case(s) with 6 worker thread(s)
+SRTC start: sphere_point_al_electron_5mev_r0p100cm
+SRTC start: sphere_point_al_electron_5mev_r1cm
+SRTC start: sphere_point_al_electron_5mev_r0p300cm
+SRTC start: sphere_point_al_electron_5mev_r2cm
+SRTC start: sphere_point_al_electron_5mev_r5cm
+SRTC start: sphere_point_al_electron_5mev_r0p500cm
+[workflow] pure forward: 5000 histories (Population sampling)
+[workflow] pure forward: 5000 histories (Population sampling)
+[workflow] pure forward: 5000 histories (Population sampling)
+[workflow] pure forward: 5000 histories (Population sampling)
+[forward] 0/5000 (0%)
+[workflow] pure forward: 5000 histories (Population sampling)
+[workflow] pure forward: 5000 histories (Population sampling)
+[forward] 0/5000 (0%)
+[forward] 0/5000 (0%)
+[forward] 0/5000 (0%)
+[forward] 0/5000 (0%)
+[forward] 0/5000 (0%)
+[forward] 500/5000 (10%)
+[forward] 1000/5000 (20%)
+[forward] 1500/5000 (30%)
+[forward] 2000/5000 (40%)
+[forward] 2500/5000 (50%)
+[forward] 3000/5000 (60%)
+[forward] 3500/5000 (70%)
+[forward] 500/5000 (10%)
+[forward] 4000/5000 (80%)
+[forward] 4500/5000 (90%)
+[workflow] warning: dropped 641 coupled secondaries (stack cap 64); peak stack depth 64
+=== Weight diagnostics ===
+histories run        : 5000
+roulette kill rate   : 898.50% (44925 kills)
+split rate           : 0.000 splits/history (0 events)
+weight range         : [1.000e0, 1.000e0]
+secondary stack      : peak depth 64, 641 dropped (cap enforced)
+--- per-detector scores ---
+detector   1: 9.79593e-1 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   2: 6.02952e-1 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   3: 0.00000e0 ± 0.000e0 (inf% rel err), FOM = 0.000e0  [N=1]
+FOM trend            : (insufficient samples)
+SRTC done:  sphere_point_al_electron_5mev_r0p100cm
+[forward] 500/5000 (10%)
+[forward] 500/5000 (10%)
+[forward] 1000/5000 (20%)
+[forward] 500/5000 (10%)
+[forward] 1000/5000 (20%)
+[forward] 1500/5000 (30%)
+[forward] 1000/5000 (20%)
+[forward] 1500/5000 (30%)
+[forward] 2000/5000 (40%)
+[forward] 500/5000 (10%)
+[forward] 1000/5000 (20%)
+[forward] 2500/5000 (50%)
+[forward] 2000/5000 (40%)
+[forward] 1500/5000 (30%)
+[forward] 3000/5000 (60%)
+[forward] 2500/5000 (50%)
+[forward] 3500/5000 (70%)
+[forward] 2000/5000 (40%)
+[forward] 1500/5000 (30%)
+[forward] 3000/5000 (60%)
+[forward] 4000/5000 (80%)
+[forward] 1000/5000 (20%)
+[forward] 2500/5000 (50%)
+[forward] 4500/5000 (90%)
+[forward] 3500/5000 (70%)
+[forward] 2000/5000 (40%)
+[workflow] warning: dropped 9695 coupled secondaries (stack cap 64); peak stack depth 64
+=== Weight diagnostics ===
+histories run        : 5000
+roulette kill rate   : 6314.70% (315735 kills)
+split rate           : 0.000 splits/history (0 events)
+weight range         : [1.000e0, 1.000e0]
+secondary stack      : peak depth 64, 9695 dropped (cap enforced)
+--- per-detector scores ---
+detector   1: 1.68951e-1 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   2: 2.01537e0 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   3: 0.00000e0 ± 0.000e0 (inf% rel err), FOM = 0.000e0  [N=1]
+FOM trend            : (insufficient samples)
+SRTC done:  sphere_point_al_electron_5mev_r0p300cm
+[forward] 4000/5000 (80%)
+[forward] 3000/5000 (60%)
+[forward] 2500/5000 (50%)
+[forward] 4500/5000 (90%)
+[forward] 3500/5000 (70%)
+[workflow] warning: dropped 12500 coupled secondaries (stack cap 64); peak stack depth 64
+=== Weight diagnostics ===
+histories run        : 5000
+roulette kill rate   : 8054.60% (402730 kills)
+split rate           : 0.000 splits/history (0 events)
+weight range         : [1.000e0, 1.000e0]
+secondary stack      : peak depth 64, 12500 dropped (cap enforced)
+--- per-detector scores ---
+detector   1: 1.27859e-2 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   2: 1.99102e0 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   3: 0.00000e0 ± 0.000e0 (inf% rel err), FOM = 0.000e0  [N=1]
+FOM trend            : (insufficient samples)
+SRTC done:  sphere_point_al_electron_5mev_r0p500cm
+[forward] 1500/5000 (30%)
+[forward] 3000/5000 (60%)
+[forward] 4000/5000 (80%)
+[forward] 4500/5000 (90%)
+[forward] 3500/5000 (70%)
+[forward] 2000/5000 (40%)
+[workflow] warning: dropped 20408 coupled secondaries (stack cap 64); peak stack depth 64
+=== Weight diagnostics ===
+histories run        : 5000
+roulette kill rate   : 10550.24% (527512 kills)
+split rate           : 0.000 splits/history (0 events)
+weight range         : [1.000e0, 1.000e0]
+secondary stack      : peak depth 64, 20408 dropped (cap enforced)
+--- per-detector scores ---
+detector   1: 7.76297e-3 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   2: 1.89524e0 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   3: 0.00000e0 ± 0.000e0 (inf% rel err), FOM = 0.000e0  [N=1]
+FOM trend            : (insufficient samples)
+SRTC done:  sphere_point_al_electron_5mev_r1cm
+[forward] 4000/5000 (80%)
+[forward] 4500/5000 (90%)
+[forward] 2500/5000 (50%)
+[workflow] warning: dropped 31649 coupled secondaries (stack cap 64); peak stack depth 64
+=== Weight diagnostics ===
+histories run        : 5000
+roulette kill rate   : 14124.98% (706249 kills)
+split rate           : 0.000 splits/history (0 events)
+weight range         : [1.000e0, 1.000e0]
+secondary stack      : peak depth 64, 31649 dropped (cap enforced)
+--- per-detector scores ---
+detector   1: 5.25557e-3 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   2: 1.77412e0 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   3: 0.00000e0 ± 0.000e0 (inf% rel err), FOM = 0.000e0  [N=1]
+FOM trend            : (insufficient samples)
+SRTC done:  sphere_point_al_electron_5mev_r2cm
+[forward] 3000/5000 (60%)
+[forward] 3500/5000 (70%)
+[forward] 4000/5000 (80%)
+[forward] 4500/5000 (90%)
+[workflow] warning: dropped 72800 coupled secondaries (stack cap 64); peak stack depth 64
+=== Weight diagnostics ===
+histories run        : 5000
+roulette kill rate   : 23903.74% (1195187 kills)
+split rate           : 0.000 splits/history (0 events)
+weight range         : [1.000e0, 1.000e0]
+secondary stack      : peak depth 64, 72800 dropped (cap enforced)
+--- per-detector scores ---
+detector   1: 6.45922e-3 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   2: 1.58387e0 ± 0.000e0 (0.00% rel err), FOM = 0.000e0  [N=1]
+detector   3: 0.00000e0 ± 0.000e0 (inf% rel err), FOM = 0.000e0  [N=1]
+FOM trend            : (insufficient samples)
+SRTC done:  sphere_point_al_electron_5mev_r5cm
+Wrote tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/sphere_exit_radius_sweep.csv and tests/comparisons/sphere_exit_spectrum/02_al_electron_5mev_radius_sweep/sphere_exit_radius_sweep.md

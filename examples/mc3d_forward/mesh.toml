@@ -1,0 +1,34 @@
+# 3D forward MC with a Cartesian mesh tally written as VTK ImageData.
+#
+#   srtc mc3d --config examples/mc3d_forward/mesh.toml \
+#             --tally-output out/mesh/tally.json --vtk-dir out/mesh
+#
+# Open out/mesh/beam_flux.vti in ParaView. Both arrays are per source particle:
+#   flux_per_source          [1/cm2/source]
+#   dose_per_source          [MeV/g/source]
+# each with a companion *_rel_err array.
+
+mode = "forward"
+workflow = "pure_forward"
+n_histories = 20000
+seed = 1
+
+output_path = "out/mc3d_forward_mesh/results.h5"
+geometry_path = "examples/mc3d_forward/beam_target.mcnp"
+xs_path = "data/processed/jendl-5"
+source_path = "data/processed/jendl-5"
+
+[forward_source]
+kind = "pencil"
+particle = "proton"
+energy_mev = 100.0
+position = [0.0, 0.0, -20.0]
+direction = [0.0, 0.0, 1.0]
+
+# A 6 cm cube around the target, 40^3 voxels.
+[[mesh_tally]]
+name = "beam_flux"
+origin = [-3.0, -3.0, -3.0]
+size   = [6.0, 6.0, 6.0]
+bins   = [40, 40, 40]
+score  = ["flux", "dose"]

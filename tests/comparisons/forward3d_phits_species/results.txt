@@ -1,0 +1,12 @@
+100 MeV proton pencil -> Al shell (r 1-2 cm) -> Si sphere (r 1 cm)
+Cell flux in the Si sphere, per source proton [1/cm^2/source]
+
+species           PHITS         SRTC  SRTC/PHITS
+------------------------------------------------
+proton       4.5564e-01   4.6332e-01       1.017
+neutron      1.1199e-02   1.0992e-02       0.981
+photon       2.3982e-02   2.3196e-02       0.967
+electron     5.3053e-04   4.9757e-04       0.938
+
+SRTC detector volume 4.18764 cm^3 (PHITS used 4.18879), mass 9.7572 g
+SRTC total dose 3.9064e+00 MeV/g/source

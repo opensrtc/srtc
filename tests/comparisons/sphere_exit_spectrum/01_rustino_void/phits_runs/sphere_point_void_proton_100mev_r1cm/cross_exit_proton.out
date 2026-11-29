@@ -1,0 +1,100 @@
+[ T-Cross ]
+    title = Outward current at sphere surface (proton)
+     mesh =  reg            # mesh type is region-wise
+      reg =    1            # number of crossing regions
+      non     r-from   r-to      area
+      1       10       20        12.56637    
+   e-type =    3            # e-mesh is log given by emin, emax and ne
+     emin =  1.0000000E-03  # minimum value of e-mesh points
+     emax =   200.0000      # maximum value of e-mesh points
+#    edel =  0.3051518      # mesh width of e-mesh points
+       ne =     40          # number of e-mesh points
+#    data = ( e(i), i = 1, ne + 1 )
+#           1.00000E-03  1.35683E-03  1.84099E-03  2.49791E-03  3.38925E-03
+#           4.59863E-03  6.23957E-03  8.46604E-03  1.14870E-02  1.55859E-02
+#           2.11474E-02  2.86935E-02  3.89322E-02  5.28244E-02  7.16738E-02
+#           9.72492E-02  1.31951E-01  1.79035E-01  2.42920E-01  3.29602E-01
+#           4.47214E-01  6.06793E-01  8.23316E-01  1.11710E+00  1.51572E+00
+#           2.05657E+00  2.79042E+00  3.78613E+00  5.13714E+00  6.97022E+00
+#           9.45742E+00  1.28321E+01  1.74110E+01  2.36238E+01  3.20535E+01
+#           4.34912E+01  5.90102E+01  8.00669E+01  1.08637E+02  1.47402E+02
+#           2.00000E+02
+  eng2let =    0            # (D=0) Flag to convert energy to LET, 0: not convert, 1: convert
+     unit =    1            # unit is [1/cm^2/source]
+     axis =  eng            # axis of output
+     file = cross_exit_proton.out  # file name of output for the above axis
+   output = flux            # surface crossing flux
+     part =  proton   
+# kf/name :  2212     
+   epsout =    1            # (D=0) generate eps file by ANGEL
+#    used :        main (  %)        temp (  %)       total (  %)
+#  memory :          49 (  0)           0 (  0)          49 (  0)
+
+#------------------------------------------------------------------------------
+#newpage:
+#   no. =    1   reg = 10 - 20
+
+x: Energy [MeV]
+y:   Flux  [1/cm^2/source]                 
+p: xlog ylog afac(0.8) form(0.9)
+h: n            x            y(proton  ),hh0l n 
+#  e-lower      e-upper        proton    r.err 
+   1.0000E-03   1.3568E-03   0.0000E+00  0.0000
+   1.3568E-03   1.8410E-03   0.0000E+00  0.0000
+   1.8410E-03   2.4979E-03   0.0000E+00  0.0000
+   2.4979E-03   3.3892E-03   0.0000E+00  0.0000
+   3.3892E-03   4.5986E-03   0.0000E+00  0.0000
+   4.5986E-03   6.2396E-03   0.0000E+00  0.0000
+   6.2396E-03   8.4660E-03   0.0000E+00  0.0000
+   8.4660E-03   1.1487E-02   0.0000E+00  0.0000
+   1.1487E-02   1.5586E-02   0.0000E+00  0.0000
+   1.5586E-02   2.1147E-02   0.0000E+00  0.0000
+   2.1147E-02   2.8693E-02   0.0000E+00  0.0000
+   2.8693E-02   3.8932E-02   0.0000E+00  0.0000
+   3.8932E-02   5.2824E-02   0.0000E+00  0.0000
+   5.2824E-02   7.1674E-02   0.0000E+00  0.0000
+   7.1674E-02   9.7249E-02   0.0000E+00  0.0000
+   9.7249E-02   1.3195E-01   0.0000E+00  0.0000
+   1.3195E-01   1.7903E-01   0.0000E+00  0.0000
+   1.7903E-01   2.4292E-01   0.0000E+00  0.0000
+   2.4292E-01   3.2960E-01   0.0000E+00  0.0000
+   3.2960E-01   4.4721E-01   0.0000E+00  0.0000
+   4.4721E-01   6.0679E-01   0.0000E+00  0.0000
+   6.0679E-01   8.2332E-01   0.0000E+00  0.0000
+   8.2332E-01   1.1171E+00   0.0000E+00  0.0000
+   1.1171E+00   1.5157E+00   0.0000E+00  0.0000
+   1.5157E+00   2.0566E+00   0.0000E+00  0.0000
+   2.0566E+00   2.7904E+00   0.0000E+00  0.0000
+   2.7904E+00   3.7861E+00   0.0000E+00  0.0000
+   3.7861E+00   5.1371E+00   0.0000E+00  0.0000
+   5.1371E+00   6.9702E+00   0.0000E+00  0.0000
+   6.9702E+00   9.4574E+00   0.0000E+00  0.0000
+   9.4574E+00   1.2832E+01   0.0000E+00  0.0000
+   1.2832E+01   1.7411E+01   0.0000E+00  0.0000
+   1.7411E+01   2.3624E+01   0.0000E+00  0.0000
+   2.3624E+01   3.2054E+01   0.0000E+00  0.0000
+   3.2054E+01   4.3491E+01   0.0000E+00  0.0000
+   4.3491E+01   5.9010E+01   0.0000E+00  0.0000
+   5.9010E+01   8.0067E+01   0.0000E+00  0.0000
+   8.0067E+01   1.0864E+02   7.9577E-02  0.0000
+   1.0864E+02   1.4740E+02   0.0000E+00  0.0000
+   1.4740E+02   2.0000E+02   0.0000E+00  0.0000
+
+#   sum over                 7.9577E-02
+'no. =    1   reg = 10 - 20'
+msuc: {\huge Outward current at sphere surface (proton)}
+msdr: {\it plotted by \ANGEL \version}
+msdl: {\it calculated by \PHITS  3.33}
+wt: s(0.7)
+\vspace{-3}
+  region surface crossing
+  area  &=&   1.2566E+01 [cm^2]
+e:
+ 
+# Information for Restart Calculation
+# This calculation was newly started
+# istdev =  2 # 1:Batch variance, 2:History variance
+# resc2  = 5.00000000000000000E+04 # Total source weight or Total source weight / maxcas
+# resc3  = 5.00000000000000000E+04 # Total history number or Total batch number
+# maxcas =        5000 # History / Batch, only used for istdev=1
+# bitrseed = 1101100100010001111111011010111010000011100111001110011111110001 # bit data of rseed

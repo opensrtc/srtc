@@ -1,0 +1,196 @@
+{
+  "half_side_cm": 0.5,
+  "face_normal_depth_g_cm2": 1.34945,
+  "dose_raytrace_rad_day": 8.779859628784423e-7,
+  "dose_3d_adjoint_rad_day": 4.4065404146504065e-6,
+  "dose_3d_std_rad_day": 4.333875454481215e-8,
+  "dose_3d_scaled_rad_day": 1.1016351036626016e-6,
+  "dose_rel_raw_pct": 80.07539066340102,
+  "dose_rel_scaled_pct": 20.301562653604076,
+  "mean_depth_g_cm2": 1.6483729934359461,
+  "min_depth_g_cm2": 1.3497388788652738,
+  "max_depth_g_cm2": 2.3161807353603336,
+  "proton_bins": [
+    {
+      "low_mev": 19.64,
+      "high_mev": 17.333,
+      "raytrace": 0.04062196016060351,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    },
+    {
+      "low_mev": 17.333,
+      "high_mev": 16.905,
+      "raytrace": 0.02699837865263303,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    },
+    {
+      "low_mev": 16.905,
+      "high_mev": 16.487,
+      "raytrace": 0.018553568973446115,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    },
+    {
+      "low_mev": 16.487,
+      "high_mev": 15.683,
+      "raytrace": 0.02213838047887275,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    },
+    {
+      "low_mev": 15.683,
+      "high_mev": 14.918,
+      "raytrace": 0.023432381056626504,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    },
+    {
+      "low_mev": 14.918,
+      "high_mev": 14.55,
+      "raytrace": 0.016788256233538607,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    },
+    {
+      "low_mev": 14.55,
+      "high_mev": 14.191,
+      "raytrace": 0.013462794063401068,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    },
+    {
+      "low_mev": 14.191,
+      "high_mev": 13.84,
+      "raytrace": 0.0120253664809012,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    },
+    {
+      "low_mev": 13.84,
+      "high_mev": 13.499,
+      "raytrace": 0.011285896380103112,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    },
+    {
+      "low_mev": 13.499,
+      "high_mev": 12.84,
+      "raytrace": 0.01664099856144593,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    },
+    {
+      "low_mev": 12.84,
+      "high_mev": 12.523,
+      "raytrace": 0.01310006894700843,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    },
+    {
+      "low_mev": 12.523,
+      "high_mev": 12.214,
+      "raytrace": 0.011071617630557995,
+      "adjoint_3d": 0.0,
+      "rel_pct": 100.0
+    }
+  ],
+  "neutron_bins": [
+    {
+      "low_mev": 0.1,
+      "high_mev": 0.11071127198426647,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    },
+    {
+      "low_mev": 0.11071127198426647,
+      "high_mev": 0.12256985744374227,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    },
+    {
+      "low_mev": 0.12256985744374227,
+      "high_mev": 0.1356986482452692,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    },
+    {
+      "low_mev": 0.1356986482452692,
+      "high_mev": 0.15023369953779303,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    },
+    {
+      "low_mev": 0.15023369953779303,
+      "high_mev": 0.16632563970731173,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    },
+    {
+      "low_mev": 0.16632563970731173,
+      "high_mev": 0.184141231355933,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    },
+    {
+      "low_mev": 0.184141231355933,
+      "high_mev": 0.20386509948164436,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    },
+    {
+      "low_mev": 0.20386509948164436,
+      "high_mev": 0.22570164476811871,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    },
+    {
+      "low_mev": 0.22570164476811871,
+      "high_mev": 0.24987716181219485,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    },
+    {
+      "low_mev": 0.24987716181219485,
+      "high_mev": 0.2766421842404647,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    },
+    {
+      "low_mev": 0.2766421842404647,
+      "high_mev": 0.30627408101767645,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    },
+    {
+      "low_mev": 0.30627408101767645,
+      "high_mev": 0.3390799308527924,
+      "raytrace": 0.0,
+      "adjoint_3d": 0.0,
+      "rel_pct": null
+    }
+  ],
+  "adjoint_hadron_bins": [],
+  "proton_l1_rel": null,
+  "neutron_l1_rel": null,
+  "proton_peak_mev": [
+    18.4865,
+    5.0005e-8
+  ],
+  "spectrum_depth_paths": [
+    "1D forward S_N exit flux (mono 100 MeV proton) — adjoint-generated depth table",
+    "1D forward MC neutron tally (mono 100 MeV proton primary)"
+  ]
+}

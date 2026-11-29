@@ -1,0 +1,1338 @@
+//! [`PhysicsTables`]: every continuous-energy table the 1D engine reads, loaded
+//! once from a pointwise library directory.
+//!
+//! * Stopping powers [MeV·cm²/g] for protons, alphas and electrons, per
+//!   material, from `em_stopping.h5` (built from the Geant4 ICRU 49 / PSTAR /
+//!   ASTAR / ESTAR database in `data/reference/stopping`). Helium ions (α, ³He)
+//!   read the alpha curve at equal velocity; ions with z > 2 are scaled off the
+//!   proton curve; see [`PhysicsTables::stopping_power`].
+//! * CSDA range tables [g/cm²] integrated from those curves at load
+//!   ([`RangeTable`]), one per (particle, material).
+//! * Electron elastic transport cross sections [cm²/g] (JENDL MF23/MF26).
+//! * Photon partial cross sections [cm²/g] (`em_photon.h5`).
+//! * Hadronic reaction channels, products, MF6-style yields and emission
+//!   spectra (`hadronic.h5`) — see [`HadronicTables`].
+//!
+//! A material the library lacks is refused ([`PhysicsTables::require_material`]),
+//! never substituted by another material's data.
+
+use anyhow::{Context, Result};
+use std::collections::HashMap;
+
+/// Per-step lookups (`stopping_power`) hash small enum keys; see `crate::fxhash`.
+type FxMap<K, V> = HashMap<K, V, crate::fxhash::FxBuild>;
+use std::path::Path;
+use std::str::FromStr;
+
+use super::hadronic::heavy_ion::Ion;
+use super::hadronic::HadronicTables;
+use super::interpolate::interpolate_logx_linear_y_sorted;
+use super::lepton::photon::mechanisms::{compton, pair_production, photoelectric};
+use super::lepton::photon::PhotonProcess;
+use super::lepton::photon::PhotonTables;
+use super::types::{MaterialKind, ParticleKind, ProductRow, ReactionRow};
+
+/// ⁴He nuclear rest mass [MeV] (CODATA 2018).
+pub const ALPHA_MASS_MEV: f64 = 3_727.379_406_6;
+/// ³He nuclear (helion) rest mass [MeV] (CODATA 2018).
+pub const HELION_MASS_MEV: f64 = 2_808.391_607_43;
+
+/// Rest mass [MeV] of the helium isotope of mass number `a`: the measured
+/// nuclear masses for ³He and ⁴He, and `a` alpha-quarters otherwise (⁶He,
+/// ⁸He — rare GCR fragments, where the 0.1% binding difference is immaterial
+/// to a velocity match).
+pub fn helium_mass_mev(a: u16) -> f64 {
+    match a {
+        3 => HELION_MASS_MEV,
+        4 => ALPHA_MASS_MEV,
+        _ => a as f64 * ALPHA_MASS_MEV / 4.0,
+    }
+}
+
+#[derive(Debug, Clone)]
+struct StoppingCurve {
+    points: Vec<(f64, f64)>,
+}
+
+/// Cumulative CSDA range of one particle in one material, `R(E) = ∫ dE / S(E)`,
+/// tabulated once on a fixed log grid when the library loads.
+///
+/// This is the 1D engine's per-material interpolation table: every range or
+/// energy-after-thickness question (`csda_range_g_cm2`, `energy_after_g_cm2`)
+/// for a (particle, material) pair reads the same table, so the answers are
+/// mutually consistent — `R(E₁) − R(E₂)` is exactly the path between the two
+/// energies — and a lookup costs one binary search instead of the 65 stopping
+/// interpolations the integral used to redo on every call (once per electron
+/// step, via the energy cut). A multi-material stack uses each layer's own
+/// table; nothing is borrowed across materials.
+///
+/// The grid starts at [`RANGE_TABLE_EMIN_MEV`] with `R = 0` there (the range
+/// below 1 keV is neglected, as the direct integral always did) and runs to the
+/// top of the stopping curve at [`RANGE_TABLE_PER_DECADE`] points per decade,
+/// each interval integrated with [`RANGE_TABLE_SUBSTEPS`] log-spaced trapezoids.
+#[derive(Debug, Clone)]
+pub struct RangeTable {
+    /// `ln E` at the grid points.
+    ln_e: Vec<f64>,
+    /// `R` at the grid points [g/cm²], non-decreasing.
+    range: Vec<f64>,
+}
+
+/// Lower end of every range table [MeV]; `R(RANGE_TABLE_EMIN_MEV) = 0`.
+pub const RANGE_TABLE_EMIN_MEV: f64 = 1.0e-3;
+/// Range-table grid density, points per decade of energy.
+pub const RANGE_TABLE_PER_DECADE: usize = 50;
+/// Trapezoids per range-table interval.
+pub const RANGE_TABLE_SUBSTEPS: usize = 4;
+
+impl RangeTable {
+    /// Integrate `1/S` from [`RANGE_TABLE_EMIN_MEV`] to `e_max`. `None` when the
+    /// stopping power is missing anywhere on the grid.
+    fn build(e_max: f64, stopping: impl Fn(f64) -> Option<f64>) -> Option<Self> {
+        let (lo, hi) = (RANGE_TABLE_EMIN_MEV.ln(), e_max.ln());
+        if hi <= lo {
+            return None;
+        }
+        let n = (((hi - lo) / std::f64::consts::LN_10) * RANGE_TABLE_PER_DECADE as f64)
+            .ceil()
+            .max(1.0) as usize;
+        let mut ln_e = Vec::with_capacity(n + 1);
+        let mut range = Vec::with_capacity(n + 1);
+        let inv = |e: f64| stopping(e).map(|s| 1.0 / s.max(1.0e-12));
+        let (mut acc, mut prev_e) = (0.0, RANGE_TABLE_EMIN_MEV);
+        let mut prev_inv = inv(prev_e)?;
+        ln_e.push(lo);
+        range.push(0.0);
+        let m = n * RANGE_TABLE_SUBSTEPS;
+        for k in 1..=m {
+            let e = (lo + (hi - lo) * k as f64 / m as f64).exp();
+            let i = inv(e)?;
+            acc += 0.5 * (prev_inv + i) * (e - prev_e);
+            prev_e = e;
+            prev_inv = i;
+            if k % RANGE_TABLE_SUBSTEPS == 0 {
+                ln_e.push(e.ln());
+                range.push(acc);
+            }
+        }
+        Some(Self { ln_e, range })
+    }
+
+    /// Highest tabulated energy [MeV].
+    pub fn e_max(&self) -> f64 {
+        self.ln_e
+            .last()
+            .copied()
+            .unwrap_or(RANGE_TABLE_EMIN_MEV.ln())
+            .exp()
+    }
+
+    /// `R(E)` [g/cm²] for `E` inside the table (linear in `ln E`; the grid is
+    /// fine enough that this is exact to well under 0.1%). `None` outside.
+    pub fn range_at(&self, e: f64) -> Option<f64> {
+        if !(e > 0.0) {
+            return None;
+        }
+        let x = e.ln();
+        let (first, last) = (self.ln_e[0], *self.ln_e.last()?);
+        if x < first || x > last + 1e-12 {
+            return None;
+        }
+        let i = self
+            .ln_e
+            .partition_point(|&v| v <= x)
+            .clamp(1, self.ln_e.len() - 1);
+        let t = (x - self.ln_e[i - 1]) / (self.ln_e[i] - self.ln_e[i - 1]);
+        Some(self.range[i - 1] + t * (self.range[i] - self.range[i - 1]))
+    }
+
+    /// Inverse: the energy whose range is `r` [g/cm²]. `r ≤ 0` gives the table
+    /// floor; `r` beyond the top gives `None`.
+    pub fn energy_at_range(&self, r: f64) -> Option<f64> {
+        if r <= 0.0 {
+            return Some(RANGE_TABLE_EMIN_MEV);
+        }
+        if r > *self.range.last()? {
+            return None;
+        }
+        let i = self
+            .range
+            .partition_point(|&v| v < r)
+            .clamp(1, self.range.len() - 1);
+        let (r0, r1) = (self.range[i - 1], self.range[i]);
+        let t = if r1 > r0 { (r - r0) / (r1 - r0) } else { 0.0 };
+        Some((self.ln_e[i - 1] + t * (self.ln_e[i] - self.ln_e[i - 1])).exp())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PhysicsTables {
+    stopping_curves: FxMap<(ParticleKind, MaterialKind), StoppingCurve>,
+    /// Per-(particle, material) CSDA range tables, built from `stopping_curves`
+    /// once at load (see [`RangeTable`]); alpha and ³He tables come from the
+    /// alpha curve. Ions with z > 2 have none: their stopping is scaled off the
+    /// proton curve, and their range is integrated directly.
+    range_tables: FxMap<(ParticleKind, MaterialKind), RangeTable>,
+    /// Electron elastic transport cross section [cm^2/g] vs energy [MeV], by material.
+    electron_transport: FxMap<MaterialKind, Vec<(f64, f64)>>,
+    hadronic: HadronicTables,
+    photons: PhotonTables,
+}
+
+impl PhysicsTables {
+    /// Load ONLY the stopping-power tables, leaving every other table empty.
+    ///
+    /// For callers whose entire question is dE/dx — LET evaluation
+    /// (`raytrace::let_si_kev_um`) is stopping power and nothing else. [`load`]
+    /// reads and parses the whole library set (67 MB for jendl-5, dominated by
+    /// `hadronic.h5` and its MF6 product spectra); this reads 2.7 MB.
+    ///
+    /// **The returned tables are not a general `PhysicsTables`.** Only
+    /// [`stopping_power`](Self::stopping_power) (and anything built solely on it)
+    /// is valid; reaction, photon and electron-transport queries all answer as if
+    /// the libraries were empty. Use [`load`] for anything that transports.
+    pub fn load_stopping_only(data_dir: impl AsRef<Path>) -> Result<Self> {
+        let data_dir = data_dir.as_ref();
+        let rows = srtc_data::load_stopping_library(data_dir)
+            .with_context(|| format!("loading stopping library from {}", data_dir.display()))?;
+        let mut stopping_curves: FxMap<(ParticleKind, MaterialKind), StoppingCurve> =
+            FxMap::default();
+        for row in &rows {
+            let Ok(particle) = ParticleKind::from_str(&row.particle) else {
+                continue;
+            };
+            let Ok(material) = MaterialKind::from_id(row.material_id) else {
+                continue;
+            };
+            stopping_curves
+                .entry((particle, material))
+                .or_insert_with(|| StoppingCurve { points: Vec::new() })
+                .points
+                .push((row.energy_mev, row.dedx_mev_cm2_g));
+        }
+        for curve in stopping_curves.values_mut() {
+            curve.points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
+        Ok(Self {
+            stopping_curves,
+            range_tables: FxMap::default(),
+            electron_transport: FxMap::default(),
+            hadronic: HadronicTables::default(),
+            photons: PhotonTables::default(),
+        }
+        .with_range_tables())
+    }
+
+    pub fn load(data_dir: impl AsRef<Path>) -> Result<Self> {
+        let data_dir = data_dir.as_ref();
+        let bundle = srtc_data::load_libraries(data_dir)
+            .with_context(|| format!("loading HDF5 libraries from {}", data_dir.display()))?;
+
+        let mut stopping_curves: FxMap<(ParticleKind, MaterialKind), StoppingCurve> =
+            FxMap::default();
+        for row in &bundle.stopping {
+            let Ok(particle) = ParticleKind::from_str(&row.particle) else {
+                continue;
+            };
+            // Skip tables for materials this process doesn't know — e.g. user-defined
+            // materials synthesized by another session (SRTC_USER_MATERIALS_DIR unset here).
+            let Ok(material) = MaterialKind::from_id(row.material_id) else {
+                continue;
+            };
+            stopping_curves
+                .entry((particle, material))
+                .or_insert_with(|| StoppingCurve { points: Vec::new() })
+                .points
+                .push((row.energy_mev, row.dedx_mev_cm2_g));
+        }
+        for curve in stopping_curves.values_mut() {
+            curve.points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
+
+        let mut electron_transport: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
+        for row in &bundle.electron_scatter {
+            let Ok(material) = MaterialKind::from_id(row.material_id) else {
+                continue;
+            };
+            electron_transport
+                .entry(material)
+                .or_default()
+                .push((row.energy_mev, row.transport_cm2_g));
+        }
+        for points in electron_transport.values_mut() {
+            points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
+
+        let mut reactions = Vec::new();
+        for row in &bundle.reactions {
+            let Ok(projectile) = ParticleKind::from_str(&row.projectile) else {
+                continue;
+            };
+            let Ok(target) = MaterialKind::from_id(row.target_id) else {
+                continue;
+            };
+            reactions.push(ReactionRow {
+                projectile,
+                target,
+                energy_mev: row.energy_mev,
+                channel: row.channel.clone(),
+                sigma_barn: row.sigma_barn,
+            });
+        }
+
+        let mut product_rows = Vec::new();
+        for row in &bundle.products {
+            let Ok(product) = ParticleKind::from_str(&row.product) else {
+                continue;
+            };
+            product_rows.push(ProductRow {
+                channel: row.channel.clone(),
+                product,
+                multiplicity: row.multiplicity,
+                energy_fraction: row.energy_fraction,
+            });
+        }
+        augment_inelastic_products(&reactions, &mut product_rows);
+
+        // Absolute energy-dependent secondary yields from ENDF MF6 (e.g.
+        // proton→neutron production), grouped channel → [(product, curve)].
+        let mut yield_points: HashMap<(String, ParticleKind), Vec<(f64, f64)>> = HashMap::new();
+        for row in &bundle.mf6 {
+            let Ok(product) = ParticleKind::from_str(&row.product) else {
+                continue;
+            };
+            yield_points
+                .entry((row.channel.clone(), product))
+                .or_default()
+                .push((row.energy_mev, row.value));
+        }
+        let mut channel_yields: HashMap<
+            String,
+            Vec<(ParticleKind, crate::physics::hadronic::tables::YieldCurve)>,
+        > = HashMap::new();
+        for ((channel, product), mut curve) in yield_points {
+            curve.sort_by(|a, b| a.0.total_cmp(&b.0));
+            channel_yields
+                .entry(channel)
+                .or_default()
+                .push((product, curve));
+        }
+
+        // MF6 LAW=7 emission spectra → per-channel secondary-energy samplers.
+        let mut spectrum_points: HashMap<(String, ParticleKind), Vec<(f64, f64, f64)>> =
+            HashMap::new();
+        for row in &bundle.mf6_spectra {
+            let Ok(product) = ParticleKind::from_str(&row.product) else {
+                continue;
+            };
+            spectrum_points
+                .entry((row.channel.clone(), product))
+                .or_default()
+                .push((row.incident_mev, row.secondary_mev, row.density));
+        }
+        let mut channel_emission: HashMap<
+            String,
+            Vec<(
+                ParticleKind,
+                crate::physics::hadronic::tables::EmissionSpectra,
+            )>,
+        > = HashMap::new();
+        for ((channel, product), points) in spectrum_points {
+            let spectra = crate::physics::hadronic::tables::EmissionSpectra::from_points(&points);
+            if !spectra.is_empty() {
+                channel_emission
+                    .entry(channel)
+                    .or_default()
+                    .push((product, spectra));
+            }
+        }
+
+        let hadronic = HadronicTables::from_rows_with_yields(
+            reactions,
+            product_rows,
+            channel_yields,
+            channel_emission,
+        );
+        let photons = PhotonTables::from_bundle(&bundle.photons)?;
+
+        Ok(Self {
+            stopping_curves,
+            range_tables: FxMap::default(),
+            electron_transport,
+            hadronic,
+            photons,
+        }
+        .with_range_tables())
+    }
+
+    /// Macroscopic elastic transport cross section [cm^2/g] for electrons, i.e.
+    /// `Sigma_tr/rho = (N/rho) * sigma_el * (1 - mu_bar)`, from JENDL MF23/MF26.
+    /// Returns `None` when the run library has no electron transport data for
+    /// the material, so callers can fall back to a radiation-length estimate.
+    pub fn electron_transport_cm2_g(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
+        self.electron_transport
+            .get(&material)
+            .and_then(|points| interpolate_logx_linear_y_sorted(points, energy_mev))
+    }
+
+    pub fn stopping_power(
+        &self,
+        particle: ParticleKind,
+        material: MaterialKind,
+        energy_mev: f64,
+    ) -> Option<f64> {
+        // Helium (z = 2: alpha, ³He, and helium met in GCR transport) reads the
+        // material's own ASTAR alpha curve (`helium_stopping_power`); ions with
+        // z > 2 are scaled off the proton curve, z²·S_p(E/A).
+        //
+        // Until 2026-11-28 helium was scaled off the proton curve too. Against
+        // ASTAR (Si) that was within 2% above ~0.3 MeV/n but 1.4× high at
+        // 0.1 MeV/n and 2–2.7× high below 0.01 MeV/n, where the alpha is no
+        // longer fully stripped — and it was the proton table standing in for a
+        // table the library already carried.
+        if particle.is_charged() && particle != ParticleKind::Electron {
+            let ion = particle.to_ion();
+            if ion.z == 2 {
+                return self.helium_stopping_power(ion, material, energy_mev);
+            }
+            if ion.z > 2 {
+                return self.ion_stopping_from_proton(ion, material, energy_mev);
+            }
+        }
+        let exact = self
+            .stopping_curves
+            .get(&(particle, material))
+            .and_then(|curve| interpolate_logx_linear_y_sorted(&curve.points, energy_mev));
+        if exact.is_some() {
+            return exact;
+        }
+        if particle.is_charged() && particle != ParticleKind::Electron {
+            let ion = particle.to_ion();
+            if ion.z > 0 {
+                return self.ion_stopping_from_proton(ion, material, energy_mev);
+            }
+        }
+        // A material without its own curve has no stopping power here: never a
+        // curve borrowed from another material. `require_material` refuses a run
+        // that would need it, before the first history.
+        None
+    }
+
+    /// Mass stopping power [MeV·cm²/g] for an ion, scaled off the proton curve.
+    ///
+    /// Bethe: `-dE/dx ∝ z²/β² · L(β)`, so at equal velocity the MASS stopping
+    /// power of a bare ion is `z²` times the proton's — there is no `1/A`. An ion
+    /// of total energy `E` has the same β as a proton of `E/A`, giving
+    ///
+    ///   S_ion(E) = z² · S_p(E/A)
+    ///
+    /// and hence range `R_ion(E) = (A/z²) · R_p(E/A)`, the textbook scaling.
+    ///
+    /// This used to divide by A as well. The consequences were large and all in
+    /// the same direction: Fe-56 stopping and LET came out 56× low (4.7 keV/µm at
+    /// 1 GeV/n against a published ~1.1 MeV·cm²/mg ≈ 260 keV/µm) and Fe range 56×
+    /// long (~1670 g/cm² of Al against the standard ~30). Ion dose, which folds
+    /// the same stopping through the detector response, was low by A as well.
+    ///
+    /// Used for z > 2 (helium reads its own ASTAR curve, and z = 1 ions without
+    /// a curve of their own). Approximation that remains: bare-ion charge.
+    /// Below ~1 MeV/n an ion is only partially stripped and the effective charge
+    /// falls, so the true stopping is below z²·S_p there (this is what read
+    /// alphas in Si 1.4× high at 0.1 MeV/n against ASTAR before helium got its
+    /// own curve; within 2% above 0.3 MeV/n). That matters for the last microns
+    /// of a track, not for GCR transport, which cuts ions at 10 MeV/n.
+    fn ion_stopping_from_proton(
+        &self,
+        ion: Ion,
+        material: MaterialKind,
+        energy_mev: f64,
+    ) -> Option<f64> {
+        let energy_per_nucleon = energy_mev / ion.a as f64;
+        let proton_dedx = self.proton_stopping_power(material, energy_per_nucleon)?;
+        Some(proton_dedx * (ion.z as f64).powi(2))
+    }
+
+    /// Mass stopping power [MeV·cm²/g] of a helium ion (z = 2) from the
+    /// material's own ASTAR alpha curve (`data/reference/stopping`, tabulated
+    /// against the alpha's total kinetic energy, 4 keV – 400 GeV).
+    ///
+    /// Another helium isotope reads the same curve at the same velocity: equal
+    /// β means equal `E/m`, so `S(E) = S_α(E·m_α/m)` — for ³He,
+    /// `S_He3(E) = S_α(1.327·E)`. That is the same projectile charge on the
+    /// same material's table, not a scaling of the material: the stopping
+    /// number depends on the projectile only through z and β, and ASTAR's
+    /// low-energy effective-charge and nuclear-stopping terms are an alpha's,
+    /// which ³He shares to within its small mass difference in the nuclear
+    /// term (negligible above a few keV/n).
+    ///
+    /// `None` when the library carries no alpha curve for the material —
+    /// never a proton curve scaled in its place (`require_material` refuses
+    /// the run first).
+    fn helium_stopping_power(
+        &self,
+        ion: Ion,
+        material: MaterialKind,
+        energy_mev: f64,
+    ) -> Option<f64> {
+        let curve = self.stopping_curves.get(&(ParticleKind::Alpha, material))?;
+        let alpha_energy = energy_mev * ALPHA_MASS_MEV / helium_mass_mev(ion.a);
+        interpolate_logx_linear_y_sorted(&curve.points, alpha_energy)
+    }
+
+    fn proton_stopping_power(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
+        let exact = self
+            .stopping_curves
+            .get(&(ParticleKind::Proton, material))
+            .and_then(|curve| interpolate_logx_linear_y_sorted(&curve.points, energy_mev));
+        exact
+    }
+
+    /// Refuse a material the library has no data of its own for.
+    ///
+    /// Every table here is the material's own — stopping from the database in
+    /// `data/reference/stopping`, photon and hadronic data from its evaluated
+    /// files. Nothing is borrowed from aluminium any more (it used to be, scaled
+    /// by Z/A, which read copper's proton stopping 19–38% high), so a material
+    /// missing from the library must stop the run rather than transport as
+    /// nothing at all. `hadronic` is skipped for a detector-response-only use.
+    pub fn require_material(&self, material: MaterialKind, hadronic: bool) -> anyhow::Result<()> {
+        let mut missing = Vec::new();
+        for (p, label) in [
+            (ParticleKind::Proton, "proton stopping"),
+            (ParticleKind::Electron, "electron stopping"),
+            // Helium (α, ³He, GCR He) reads only this curve.
+            (ParticleKind::Alpha, "alpha stopping"),
+        ] {
+            if !self.stopping_curves.contains_key(&(p, material)) {
+                missing.push(label);
+            }
+        }
+        if self.photons.partials_cm2_g(material, 1.0).is_none() {
+            missing.push("photon cross sections");
+        }
+        if hadronic
+            && !(self.hadronic.has_target(ParticleKind::Proton, material)
+                || self.hadronic.has_target(ParticleKind::Neutron, material))
+        {
+            missing.push("evaluated hadronic data");
+        }
+        if missing.is_empty() {
+            return Ok(());
+        }
+        anyhow::bail!(
+            "the physics library has no {} for material {:?} (id {}). Build it into the \
+             library (`srtc data process-run --materials ...`, or let a source checkout \
+             build it on demand); SRTC no longer substitutes scaled aluminium",
+            missing.join(", "),
+            material,
+            material.id()
+        )
+    }
+
+    /// Build every (particle, material) range table the stopping curves allow.
+    /// Called once by each constructor; the tables are then read-only.
+    fn with_range_tables(mut self) -> Self {
+        let mut keys: Vec<(ParticleKind, MaterialKind, f64)> = self
+            .stopping_curves
+            .iter()
+            // z > 2 ions are scaled off the proton curve by `stopping_power`,
+            // so a table built from their own curve would disagree with it.
+            .filter(|((p, _), _)| {
+                !(p.is_charged() && *p != ParticleKind::Electron && p.to_ion().z > 2)
+            })
+            .map(|(&(p, m), c)| (p, m, c.points.last().map_or(0.0, |pt| pt.0)))
+            .collect();
+        // ³He reads the alpha curve at the same velocity, so its table spans
+        // the alpha curve's top scaled down by the mass ratio.
+        let he3: Vec<_> = keys
+            .iter()
+            .filter(|(p, _, _)| *p == ParticleKind::Alpha)
+            .map(|&(_, m, e)| (ParticleKind::He3, m, e * HELION_MASS_MEV / ALPHA_MASS_MEV))
+            .collect();
+        keys.extend(he3);
+        let mut tables = FxMap::default();
+        for (particle, material, e_max) in keys {
+            if let Some(t) =
+                RangeTable::build(e_max, |e| self.stopping_power(particle, material, e))
+            {
+                tables.insert((particle, material), t);
+            }
+        }
+        self.range_tables = tables;
+        self
+    }
+
+    /// The cached range table for `particle` in `material`, if one was built.
+    pub fn range_table(
+        &self,
+        particle: ParticleKind,
+        material: MaterialKind,
+    ) -> Option<&RangeTable> {
+        self.range_tables.get(&(particle, material))
+    }
+
+    /// Kinetic energy [MeV] left after crossing `thickness_g_cm2` of `material`
+    /// in the continuous-slowing-down approximation, `R⁻¹(R(E) − t)`, from the
+    /// material's cached range table. `Some(0.0)` when the particle ranges out;
+    /// `None` when no table covers `energy_mev`.
+    pub fn energy_after_g_cm2(
+        &self,
+        particle: ParticleKind,
+        material: MaterialKind,
+        energy_mev: f64,
+        thickness_g_cm2: f64,
+    ) -> Option<f64> {
+        let table = self.range_tables.get(&(particle, material))?;
+        let r = table.range_at(energy_mev)?;
+        let left = r - thickness_g_cm2.max(0.0);
+        if left <= 0.0 {
+            return Some(0.0);
+        }
+        table.energy_at_range(left)
+    }
+
+    /// CSDA range [g/cm²] of `particle` at `energy_mev` in `material`,
+    /// `∫ dE/S` from 1 keV.
+    ///
+    /// Read from the material's cached [`RangeTable`] when one covers the
+    /// energy (every proton, electron, alpha and ³He table); otherwise integrated
+    /// directly with 64 log-spaced trapezoids (ions with z > 2, and energies above the
+    /// top of a curve, where the interpolator holds the top stopping value
+    /// constant). `None` when the material has no stopping power.
+    pub fn csda_range_g_cm2(
+        &self,
+        particle: ParticleKind,
+        material: MaterialKind,
+        energy_mev: f64,
+    ) -> Option<f64> {
+        if energy_mev <= 0.0 {
+            return Some(0.0);
+        }
+        if energy_mev > RANGE_TABLE_EMIN_MEV {
+            if let Some(r) = self
+                .range_tables
+                .get(&(particle, material))
+                .and_then(|t| t.range_at(energy_mev))
+            {
+                return Some(r);
+            }
+        }
+        let min_energy = energy_mev.min(1.0e-3);
+        let steps = 64;
+        let log_min = min_energy.ln();
+        let log_max = energy_mev.ln();
+        if log_max <= log_min {
+            let dedx = self.stopping_power(particle, material, energy_mev)?;
+            return Some(energy_mev / dedx.max(1.0e-12));
+        }
+        let mut range = 0.0;
+        let mut prev_e = min_energy;
+        let mut prev_inv = 1.0
+            / self
+                .stopping_power(particle, material, prev_e)?
+                .max(1.0e-12);
+        for i in 1..=steps {
+            let t = i as f64 / steps as f64;
+            let e = (log_min + t * (log_max - log_min)).exp();
+            let inv = 1.0 / self.stopping_power(particle, material, e)?.max(1.0e-12);
+            range += 0.5 * (prev_inv + inv) * (e - prev_e);
+            prev_e = e;
+            prev_inv = inv;
+        }
+        Some(range)
+    }
+
+    pub fn reaction_channels(
+        &self,
+        projectile: ParticleKind,
+        target: MaterialKind,
+        energy_mev: f64,
+    ) -> Vec<(String, f64)> {
+        self.hadronic
+            .reaction_channels(projectile, target, energy_mev)
+    }
+
+    pub fn reaction_sigma_total_barn(
+        &self,
+        projectile: ParticleKind,
+        target: MaterialKind,
+        energy_mev: f64,
+    ) -> f64 {
+        self.hadronic
+            .reaction_sigma_total_barn(projectile, target, energy_mev)
+    }
+
+    /// `(elastic, nonelastic)` cross-section split [barn] over the loaded
+    /// reaction channels. Used by the adjoint's neutron detector response
+    /// (`adjoint::Data::detector_response`; the 1D detector uses a flat 0.2·E): elastic
+    /// collisions deposit only the recoil energy `2A/(A+1)²·E`, nonelastic
+    /// approximately the full neutron energy.
+    pub fn reaction_sigma_split_barn(
+        &self,
+        projectile: ParticleKind,
+        target: MaterialKind,
+        energy_mev: f64,
+    ) -> (f64, f64) {
+        let mut elastic = 0.0;
+        let mut nonelastic = 0.0;
+        for (name, sigma) in self
+            .hadronic
+            .reaction_channels(projectile, target, energy_mev)
+        {
+            if name.contains("elastic") && !name.contains("inelastic") {
+                elastic += sigma;
+            } else {
+                nonelastic += sigma;
+            }
+        }
+        (elastic, nonelastic)
+    }
+
+    pub fn sample_reaction_products<R: rand::Rng>(
+        &self,
+        projectile: ParticleKind,
+        target: MaterialKind,
+        energy_mev: f64,
+        rng: &mut R,
+    ) -> Option<&[ProductRow]> {
+        self.hadronic
+            .sample_reaction_products(projectile, target, energy_mev, rng)
+    }
+
+    pub fn channel_products(&self, channel: &str) -> &[ProductRow] {
+        self.hadronic.channel_products(channel)
+    }
+
+    /// The projectile kind and energy whose reaction table answers for
+    /// `projectile` at `energy_mev` on `target` (same-Z isotope mapping for
+    /// heavy ions; see `HadronicTables::resolve`).
+    pub fn resolve_reaction_projectile(
+        &self,
+        projectile: ParticleKind,
+        target: MaterialKind,
+        energy_mev: f64,
+    ) -> (ParticleKind, f64) {
+        self.hadronic.resolve(projectile, target, energy_mev)
+    }
+
+    /// Sample a reaction channel, returning its products and any absolute
+    /// energy-dependent secondary yields (MF6, e.g. proton→neutron). Takes an
+    /// already-resolved projectile (see [`Self::resolve_reaction_projectile`]).
+    #[allow(clippy::type_complexity)]
+    pub fn sample_reaction<R: rand::Rng>(
+        &self,
+        projectile: ParticleKind,
+        target: MaterialKind,
+        energy_mev: f64,
+        rng: &mut R,
+    ) -> Option<(
+        &[ProductRow],
+        &[(ParticleKind, crate::physics::hadronic::tables::YieldCurve)],
+        &[(
+            ParticleKind,
+            crate::physics::hadronic::tables::EmissionSpectra,
+        )],
+    )> {
+        self.hadronic
+            .sample_reaction(projectile, target, energy_mev, rng)
+    }
+
+    pub fn photon_total_cm2_g(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
+        if let Some(total) = self.photons.total_cm2_g(material, energy_mev) {
+            return Some(total);
+        }
+        let (photoelectric, compton, pair) = self.photon_partials_cm2_g(material, energy_mev)?;
+        Some(photoelectric + compton + pair)
+    }
+
+    pub fn photon_partials_cm2_g(
+        &self,
+        material: MaterialKind,
+        energy_mev: f64,
+    ) -> Option<(f64, f64, f64)> {
+        // The material's own evaluated partials, or nothing (see `require_material`).
+        self.photons.partials_cm2_g(material, energy_mev)
+    }
+
+    pub fn sample_photon_process<R: rand::Rng>(
+        &self,
+        material: MaterialKind,
+        energy_mev: f64,
+        rng: &mut R,
+    ) -> Option<super::lepton::photon::PhotonProcess> {
+        let (photoelectric, compton, pair) = self.photon_partials_cm2_g(material, energy_mev)?;
+        let pair = if energy_mev >= pair_production::THRESHOLD_MEV {
+            pair
+        } else {
+            0.0
+        };
+        let total = photoelectric + compton + pair;
+        if total <= 0.0 {
+            return None;
+        }
+        let pick = rng.gen::<f64>() * total;
+        if pick < photoelectric {
+            Some(PhotonProcess::Photoelectric)
+        } else if pick < photoelectric + compton {
+            Some(PhotonProcess::Compton)
+        } else {
+            Some(PhotonProcess::PairProduction)
+        }
+    }
+
+    pub fn photon_expected_edep_mev(&self, material: MaterialKind, energy_mev: f64) -> f64 {
+        let Some((photoelectric_xs, compton_xs, pair_xs)) =
+            self.photon_partials_cm2_g(material, energy_mev)
+        else {
+            return 0.0;
+        };
+        let pair_xs = if energy_mev >= pair_production::THRESHOLD_MEV {
+            pair_xs
+        } else {
+            0.0
+        };
+        let total = photoelectric_xs + compton_xs + pair_xs;
+        if total <= 0.0 {
+            return 0.0;
+        }
+        (photoelectric_xs * photoelectric::expected_edep_mev(energy_mev)
+            + compton_xs * compton::expected_edep_mev(energy_mev)
+            + pair_xs * pair_production::expected_edep_mev(energy_mev))
+            / total
+    }
+
+    pub fn hadronic(&self) -> &HadronicTables {
+        &self.hadronic
+    }
+
+    pub fn photons(&self) -> &PhotonTables {
+        &self.photons
+    }
+}
+
+/// Add evaporation-style secondaries to evaluated inelastic channels that only
+/// carry the projectile (JENDL `proton_Al_inelastic` naming vs xs_sample aliases).
+///
+/// The rows are `(product, relative multiplicity, energy fraction of E)` and
+/// are heuristic placeholders, not evaluated data: p → n at 0.18·E;
+/// n → n at 0.55·E plus p at 0.08·E; α → p at 0.08·E. They are added only to
+/// channels whose name contains `inelastic` and that lack that product, so the
+/// Geant4 `_g4he` / `_g4ion` channels are untouched. A product that also has an
+/// absolute yield curve for the channel is emitted with that yield instead
+/// (`spawn_products`); otherwise these rows share the parent weight with the
+/// channel's other products.
+fn augment_inelastic_products(reactions: &[ReactionRow], products: &mut Vec<ProductRow>) {
+    use std::collections::HashSet;
+    let mut seen: HashSet<(String, ParticleKind)> = HashSet::new();
+    for row in products.iter() {
+        seen.insert((row.channel.clone(), row.product));
+    }
+    for reaction in reactions {
+        if !reaction.channel.contains("inelastic") {
+            continue;
+        }
+        let extras: &[(ParticleKind, f64, f64)] = match reaction.projectile {
+            ParticleKind::Proton => &[(ParticleKind::Neutron, 1.0, 0.18)],
+            ParticleKind::Neutron => &[
+                (ParticleKind::Neutron, 1.0, 0.55),
+                (ParticleKind::Proton, 1.0, 0.08),
+            ],
+            ParticleKind::Alpha => &[(ParticleKind::Proton, 1.0, 0.08)],
+            _ => &[],
+        };
+        for &(product, multiplicity, energy_fraction) in extras {
+            if seen.insert((reaction.channel.clone(), product)) {
+                products.push(ProductRow {
+                    channel: reaction.channel.clone(),
+                    product,
+                    multiplicity,
+                    energy_fraction,
+                });
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The direct 64-trapezoid integral `csda_range_g_cm2` used before range
+    /// tables were cached; the reference the tables are checked against.
+    fn direct_range(tables: &PhysicsTables, p: ParticleKind, m: MaterialKind, e: f64) -> f64 {
+        let (lo, hi) = (e.min(1.0e-3).ln(), e.ln());
+        let steps = 4096;
+        let mut acc = 0.0;
+        let mut prev_e = lo.exp();
+        let mut prev = 1.0 / tables.stopping_power(p, m, prev_e).unwrap();
+        for i in 1..=steps {
+            let x = (lo + (hi - lo) * i as f64 / steps as f64).exp();
+            let inv = 1.0 / tables.stopping_power(p, m, x).unwrap();
+            acc += 0.5 * (prev + inv) * (x - prev_e);
+            prev_e = x;
+            prev = inv;
+        }
+        acc
+    }
+
+    fn materials() -> Vec<MaterialKind> {
+        vec![
+            MaterialKind::Al,
+            MaterialKind::Si,
+            MaterialKind::from_id(271).expect("iron id"),
+            MaterialKind::from_id(269).expect("tungsten id"),
+        ]
+    }
+
+    #[test]
+    fn cached_range_tables_match_a_fine_direct_integral() {
+        // Every proton and electron curve gets a table at load, and each table
+        // reproduces a 4096-step integral of its own stopping power to 0.2%.
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        for m in materials() {
+            for p in [ParticleKind::Proton, ParticleKind::Electron] {
+                let table = tables
+                    .range_table(p, m)
+                    .unwrap_or_else(|| panic!("no range table for {p} in {m:?}"));
+                for e in [0.01, 0.1, 1.0, 10.0, 100.0, 1000.0] {
+                    if e > table.e_max() {
+                        continue;
+                    }
+                    let cached = tables.csda_range_g_cm2(p, m, e).unwrap();
+                    let direct = direct_range(&tables, p, m, e);
+                    assert!(
+                        (cached / direct - 1.0).abs() < 2e-3,
+                        "{p} {e} MeV in {m:?}: cached {cached:e} vs direct {direct:e}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn range_table_inverse_round_trips() {
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        for m in materials() {
+            let t = tables.range_table(ParticleKind::Proton, m).unwrap();
+            for e in [0.05, 2.0, 30.0, 400.0] {
+                let back = t.energy_at_range(t.range_at(e).unwrap()).unwrap();
+                assert!((back / e - 1.0).abs() < 1e-9, "{m:?} {e} MeV -> {back}");
+            }
+        }
+    }
+
+    #[test]
+    fn energy_after_is_additive_across_a_split_slab() {
+        // Crossing t then t' must equal crossing t + t' in one go: the
+        // consistency the cached table gives and a per-call integral on an
+        // energy-dependent grid did not guarantee.
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        for m in materials() {
+            let p = ParticleKind::Proton;
+            let whole = tables.energy_after_g_cm2(p, m, 150.0, 5.0).unwrap();
+            let half = tables.energy_after_g_cm2(p, m, 150.0, 2.0).unwrap();
+            let split = tables.energy_after_g_cm2(p, m, half, 3.0).unwrap();
+            assert!(
+                (whole / split - 1.0).abs() < 1e-9,
+                "{m:?}: {whole} vs {split}"
+            );
+            assert_eq!(tables.energy_after_g_cm2(p, m, 10.0, 50.0), Some(0.0));
+        }
+    }
+
+    #[test]
+    fn each_material_has_its_own_range_table() {
+        // A g/cm² of tungsten stops protons less than a g/cm² of aluminium
+        // (fewer electrons per gram): the tables must differ in that direction,
+        // so no material is reading another's.
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        let w = MaterialKind::from_id(269).unwrap();
+        let r_al = tables
+            .csda_range_g_cm2(ParticleKind::Proton, MaterialKind::Al, 100.0)
+            .unwrap();
+        let r_w = tables
+            .csda_range_g_cm2(ParticleKind::Proton, w, 100.0)
+            .unwrap();
+        assert!(r_w > 1.2 * r_al, "W {r_w} vs Al {r_al} g/cm²");
+    }
+
+    #[test]
+    fn loads_reaction_channels_from_sample_data() {
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        let channels = tables.reaction_channels(ParticleKind::Proton, MaterialKind::Al, 100.0);
+        let total: f64 = channels.iter().map(|(_, sigma)| *sigma).sum();
+        assert!(channels.iter().any(|(name, _)| name == "p_inelastic_al"));
+        assert!(total > 0.0);
+    }
+
+    #[test]
+    fn loads_stopping_power_for_new_materials() {
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        for material in [
+            MaterialKind::Iron,
+            MaterialKind::Tungsten,
+            MaterialKind::Water,
+        ] {
+            let dedx = tables
+                .stopping_power(ParticleKind::Proton, material, 100.0)
+                .expect("proton stopping at 100 MeV");
+            assert!(dedx > 0.0);
+        }
+    }
+
+    #[test]
+    fn electron_transport_xs_decreases_with_energy_when_available() {
+        // Only runs against an evaluated JENDL run library that carries the
+        // electron transport-scatter table (data/processed/jendl-5).
+        let Ok(tables) = PhysicsTables::load("data/processed/jendl-5") else {
+            return;
+        };
+        let Some(low) = tables.electron_transport_cm2_g(MaterialKind::Al, 0.5) else {
+            return;
+        };
+        let high = tables
+            .electron_transport_cm2_g(MaterialKind::Al, 10.0)
+            .expect("transport xs at 10 MeV");
+        assert!(low > 0.0 && high > 0.0);
+        assert!(
+            low > high,
+            "electron transport xs should fall with energy: 0.5 MeV={low:.3e}, 10 MeV={high:.3e}"
+        );
+    }
+
+    #[test]
+    fn loads_photon_interactions_from_sample_data() {
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        let total = tables
+            .photon_total_cm2_g(MaterialKind::Al, 1.0)
+            .expect("photon attenuation at 1 MeV");
+        let (photoelectric, compton, pair) = tables
+            .photon_partials_cm2_g(MaterialKind::Al, 1.0)
+            .expect("photon partials at 1 MeV");
+        assert!((total - (photoelectric + compton + pair)).abs() < 1e-12);
+        assert_eq!(pair, 0.0);
+    }
+
+    #[test]
+    fn materials_use_their_own_data_and_are_refused_without_it() {
+        use std::str::FromStr;
+
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        // Every compendium material carries its own database stopping power...
+        let lead = MaterialKind::from_str("Lead").unwrap();
+        let s_pb = tables
+            .stopping_power(ParticleKind::Proton, lead, 100.0)
+            .expect("lead stopping from the database");
+        // ...which is lead's, not aluminium's scaled by Z/A (PSTAR Pb, 100 MeV:
+        // 3.6 MeV cm²/g; Z/A-scaled Al gave 4.6).
+        assert!((3.4..3.9).contains(&s_pb), "lead proton stopping {s_pb}");
+        // A material without photon data of its own has none, and the run is
+        // refused instead of borrowing aluminium's.
+        assert!(tables.photon_total_cm2_g(lead, 1.0).is_none());
+        let err = tables.require_material(lead, true).unwrap_err().to_string();
+        assert!(err.contains("photon"), "{err}");
+    }
+
+    #[test]
+    fn proton_mass_stopping_increases_with_decreasing_effective_z() {
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        let energy_mev = 100.0;
+        let w = tables
+            .stopping_power(ParticleKind::Proton, MaterialKind::Tungsten, energy_mev)
+            .unwrap();
+        let fe = tables
+            .stopping_power(ParticleKind::Proton, MaterialKind::Iron, energy_mev)
+            .unwrap();
+        let al = tables
+            .stopping_power(ParticleKind::Proton, MaterialKind::Al, energy_mev)
+            .unwrap();
+        let water = tables
+            .stopping_power(ParticleKind::Proton, MaterialKind::Water, energy_mev)
+            .unwrap();
+        let pe = tables
+            .stopping_power(ParticleKind::Proton, MaterialKind::Polyethylene, energy_mev)
+            .unwrap();
+
+        assert!(w < fe, "tungsten should stop less per g/cm2 than iron");
+        assert!(fe < al, "iron should stop less per g/cm2 than aluminium");
+        assert!(
+            al < water,
+            "water should stop more per g/cm2 than aluminium"
+        );
+        assert!(
+            al < pe,
+            "polyethylene should stop more per g/cm2 than aluminium"
+        );
+    }
+
+    #[test]
+    fn water_stops_protons_slightly_more_per_g_cm2_than_aluminium() {
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        let areal_g_cm2 = 0.5;
+        let mut al_energy = 100.0;
+        let mut water_energy = 100.0;
+        for _ in 0..8 {
+            let al_dedx = tables
+                .stopping_power(ParticleKind::Proton, MaterialKind::Al, al_energy)
+                .unwrap();
+            let water_dedx = tables
+                .stopping_power(ParticleKind::Proton, MaterialKind::Water, water_energy)
+                .unwrap();
+            al_energy -= (al_dedx * areal_g_cm2).min(al_energy);
+            water_energy -= (water_dedx * areal_g_cm2).min(water_energy);
+        }
+        assert!(
+            water_energy < al_energy,
+            "water should leave protons with less energy after equal areal steps"
+        );
+    }
+
+    #[test]
+    fn heavy_ion_stopping_scales_from_proton_bethe_bloch() {
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        let material = MaterialKind::Al;
+        let energy_mev = 120.0;
+        let carbon = ParticleKind::HeavyIon { z: 6, a: 12 };
+        let carbon_dedx = tables
+            .stopping_power(carbon, material, energy_mev)
+            .expect("carbon stopping");
+        let proton_dedx = tables
+            .stopping_power(ParticleKind::Proton, material, energy_mev / 12.0)
+            .expect("proton stopping at E/A");
+        // Mass stopping power at equal velocity scales as z², with NO 1/A: this
+        // test previously asserted z²/A, which is what the implementation did.
+        let expected = proton_dedx * 6.0_f64.powi(2);
+        assert!(
+            (carbon_dedx - expected).abs() / expected < 1e-9,
+            "carbon dedx {carbon_dedx} expected {expected}"
+        );
+    }
+
+    /// NIST ASTAR total stopping [MeV cm²/g] and CSDA range [g/cm²] at 1 / 10 /
+    /// 100 MeV, fetched from physics.nist.gov (`apdata.pl`, matno 013 / 014)
+    /// on 2026-11-28 — the published database, not the Geant4 tables the
+    /// library is built from.
+    const ASTAR: [(MaterialKind, [(f64, f64, f64); 3]); 2] = [
+        (
+            MaterialKind::Al,
+            [
+                (1.0, 1226.0, 9.343e-4),
+                (10.0, 376.2, 1.666e-2),
+                (100.0, 65.73, 0.8575),
+            ],
+        ),
+        (
+            MaterialKind::Si,
+            [
+                (1.0, 1296.0, 8.944e-4),
+                (10.0, 384.7, 1.625e-2),
+                (100.0, 67.47, 0.8361),
+            ],
+        ),
+    ];
+
+    /// Alphas read the material's own ASTAR curve, not z²·S_p(E/4).
+    ///
+    /// Measured 2026-11-28: Al +0.05 / +0.26 / −0.53 %, Si +0.07 / +0.56 / −0.69 %
+    /// of NIST at 1 / 10 / 100 MeV (Geant4's ASTAR reproduction plus log-linear
+    /// interpolation on a 20-per-decade grid). ±1.5%: the database's own quoted
+    /// agreement with NIST, about twice the worst measured point.
+    #[test]
+    fn alpha_stopping_matches_astar() {
+        let Ok(tables) = PhysicsTables::load_stopping_only("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        for (material, rows) in ASTAR {
+            for (e, s_nist, _) in rows {
+                let s = tables
+                    .stopping_power(ParticleKind::Alpha, material, e)
+                    .expect("alpha stopping");
+                assert!(
+                    (s / s_nist - 1.0).abs() < 0.015,
+                    "{material:?} alpha {e} MeV: {s:.2} vs ASTAR {s_nist} MeV cm²/g"
+                );
+                // It is the alpha curve itself, interpolated — not the proton one.
+                let own = interpolate_logx_linear_y_sorted(
+                    &tables.stopping_curves[&(ParticleKind::Alpha, material)].points,
+                    e,
+                )
+                .unwrap();
+                assert_eq!(s, own);
+            }
+        }
+    }
+
+    /// CSDA range of alphas from the ASTAR curve against NIST's own CSDA range.
+    /// Measured 2026-11-28: Al −1.4 / −0.2 / +0.8 %, Si −1.5 / −0.2 / +0.7 % at
+    /// 1 / 10 / 100 MeV. The 1 MeV shortfall is mostly the range below 1 keV,
+    /// which the table neglects (NIST: 1.0e-5 g/cm², 1.1% of 9e-4). ±2.5%.
+    #[test]
+    fn alpha_range_matches_astar() {
+        let Ok(tables) = PhysicsTables::load_stopping_only("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        for (material, rows) in ASTAR {
+            assert!(tables.range_table(ParticleKind::Alpha, material).is_some());
+            for (e, _, r_nist) in rows {
+                let r = tables
+                    .csda_range_g_cm2(ParticleKind::Alpha, material, e)
+                    .expect("alpha range");
+                assert!(
+                    (r / r_nist - 1.0).abs() < 0.025,
+                    "{material:?} alpha {e} MeV: range {r:.4e} vs ASTAR {r_nist:.4e} g/cm²"
+                );
+            }
+        }
+    }
+
+    /// ³He reads the alpha curve at the same velocity: `S_He3(E) = S_α(E·m_α/m_He3)`,
+    /// so `R_He3(E) = (m_He3/m_α)·R_α(E·m_α/m_He3)`.
+    #[test]
+    fn helion_is_the_alpha_curve_at_equal_velocity() {
+        let Ok(tables) = PhysicsTables::load_stopping_only("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        let k = ALPHA_MASS_MEV / HELION_MASS_MEV;
+        assert!((k - 1.3272).abs() < 1e-4, "mass ratio {k}");
+        for material in [MaterialKind::Al, MaterialKind::Si] {
+            assert!(tables.range_table(ParticleKind::He3, material).is_some());
+            for e in [0.5, 3.0, 30.0, 300.0, 3000.0] {
+                let he3 = tables
+                    .stopping_power(ParticleKind::He3, material, e)
+                    .unwrap();
+                let alpha = tables
+                    .stopping_power(ParticleKind::Alpha, material, e * k)
+                    .unwrap();
+                assert_eq!(he3, alpha, "{material:?} {e} MeV");
+                // The same ion spelled as `ion:2:3` takes the same path.
+                let generic = tables
+                    .stopping_power(ParticleKind::HeavyIon { z: 2, a: 3 }, material, e)
+                    .unwrap();
+                assert_eq!(he3, generic);
+
+                // Both tables start at R(1 keV) = 0, and a 1 keV ³He is a
+                // 1.327 keV alpha, so the alpha's range is taken from there.
+                // The tables are integrated independently on their own grids;
+                // measured 1.8e-4 – 4.8e-4 apart (Al, Si, 0.5 MeV – 3 GeV,
+                // 2026-11-28), so 1e-3.
+                let r_he3 = tables
+                    .csda_range_g_cm2(ParticleKind::He3, material, e)
+                    .unwrap();
+                let r_alpha = tables
+                    .csda_range_g_cm2(ParticleKind::Alpha, material, e * k)
+                    .unwrap()
+                    - tables
+                        .csda_range_g_cm2(ParticleKind::Alpha, material, RANGE_TABLE_EMIN_MEV * k)
+                        .unwrap();
+                assert!(
+                    (r_he3 / (r_alpha / k) - 1.0).abs() < 1e-3,
+                    "{material:?} {e} MeV: R_He3 {r_he3:.5e} vs R_α/k {:.5e}",
+                    r_alpha / k
+                );
+            }
+        }
+    }
+
+    /// Range must follow the textbook `R_ion(E) = (A/z²)·R_p(E/A)`, and for iron
+    /// land on the value the heavy-ion literature quotes: about 30 g/cm² of
+    /// aluminium at 1 GeV/n (~11 cm). The old z²/A stopping put this at ~1670
+    /// g/cm², i.e. Fe sailing through any realistic spacecraft wall.
+    #[test]
+    fn iron_range_matches_the_literature() {
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        let fe = ParticleKind::HeavyIon { z: 26, a: 56 };
+        let range = tables
+            .csda_range_g_cm2(fe, MaterialKind::Al, 1000.0 * 56.0)
+            .expect("Fe range");
+        assert!(
+            (20.0..45.0).contains(&range),
+            "Fe-56 at 1 GeV/n should range ~30 g/cm² in Al, got {range:.1}"
+        );
+        let proton_range = tables
+            .csda_range_g_cm2(ParticleKind::Proton, MaterialKind::Al, 1000.0)
+            .expect("proton range");
+        let expected = (56.0 / 26.0_f64.powi(2)) * proton_range;
+        assert!(
+            (range / expected - 1.0).abs() < 0.05,
+            "Fe range {range:.2} vs (A/z²)·R_p = {expected:.2} g/cm²"
+        );
+    }
+
+    /// The stopping-only loader must be a strictly cheaper route to the SAME
+    /// numbers, not a different approximation. It exists because the viewer's
+    /// heavy-ion LET path was reading and parsing 67 MB of libraries to answer a
+    /// dE/dx question that needs 2.7 MB; the saving is worthless if the answer
+    /// moves.
+    #[test]
+    fn stopping_only_load_matches_the_full_load() {
+        let Ok(full) = PhysicsTables::load("data/processed") else {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        };
+        let light =
+            PhysicsTables::load_stopping_only("data/processed").expect("stopping-only load");
+        let fe = ParticleKind::HeavyIon { z: 26, a: 56 };
+        let mut compared = 0;
+        for particle in [ParticleKind::Proton, ParticleKind::Alpha, fe] {
+            for material in [MaterialKind::Si, MaterialKind::Al] {
+                for e_per_nucleon in [10.0, 100.0, 1000.0] {
+                    let e = e_per_nucleon * particle.mass_number();
+                    match (
+                        full.stopping_power(particle, material, e),
+                        light.stopping_power(particle, material, e),
+                    ) {
+                        (Some(a), Some(b)) => {
+                            assert!(
+                                (a - b).abs() <= 1e-12 * a.abs().max(1.0),
+                                "{particle:?} in {material:?} at {e} MeV: {a} vs {b}"
+                            );
+                            compared += 1;
+                        }
+                        (None, None) => {}
+                        (a, b) => panic!("{particle:?} in {material:?} at {e} MeV: {a:?} vs {b:?}"),
+                    }
+                }
+            }
+        }
+        assert!(compared > 0, "no stopping powers were actually compared");
+    }
+}

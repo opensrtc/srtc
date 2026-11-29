@@ -1,0 +1,34 @@
+cache_dir = "../fixtures"
+processed_dir = "../processed/fixture"
+
+[selection]
+particles = ["proton", "neutron"]
+materials = ["Al"]
+
+[[sources]]
+name = "nist-pstar-al"
+kind = "nist_stopping"
+url = "file://nist_pstar_al.txt"
+cache_file = "nist_pstar_al.txt"
+enabled = true
+
+[[sources]]
+name = "tendl-proton-al"
+kind = "tendl_endf"
+url = "file://endf_xs_fixture.endf"
+cache_file = "endf_xs_fixture.endf"
+enabled = true
+
+[[sources]]
+name = "jendl-neutron-al"
+kind = "jendl_endf"
+url = "file://endf_xs_fixture.endf"
+cache_file = "endf_xs_fixture.endf"
+enabled = false
+
+[[sources]]
+name = "xcom-photon-al"
+kind = "xcom_photon"
+url = "file://xcom_al.txt"
+cache_file = "xcom_al.txt"
+enabled = true

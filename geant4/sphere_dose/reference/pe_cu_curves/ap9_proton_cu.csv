@@ -1,0 +1,14 @@
+# Geant4 forward sphere_dose: copper (G4_Cu, 8.96 g/cm3) solid-sphere shield, central Si detector,
+# IRENE 350x350 km AP9 proton isotropic boundary source (spectra/ap9_proton.txt).
+# Depths 0.3-5 mm = 0.27-4.48 g/cm2 - chosen so the areal ladder matches the Al/Fe/W sets.
+# Geant4 11.4.1, FTFP_BERT_EMZ, G4EMLOW 8.8 / G4NDL 4.7.1 / G4PARTICLEXS 4.2.
+# FULL physics statement (all data libraries, geometry conventions): geant4/GEANT4_PHYSICS.md
+# Generated 2026-08-29 via scripts/run_sweep.py --material --events 1e6 (p) / 2e6 (e-),
+# --events-depth-cap 3 so deep shields get more histories.
+# A zero geant4_rad_day is a statistical hole (no scoring event), not a zero dose.
+particle,shield_mm,geant4_rad_day,edep_MeV,n_events,det_mm,shield2dose_rad_day,ratio_g4_over_s2d
+proton,0.3,7.490078e+00,6.935980e+02,1000000,0.1,nan,nan
+proton,0.5,4.459396e+00,2.642880e+02,1000000,0.1,nan,nan
+proton,1.0,3.029830e+00,7.980630e+01,1000000,0.1,nan,nan
+proton,2.0,1.688736e+00,1.281070e+02,1000000,0.2,nan,nan
+proton,5.0,8.731730e-01,5.345990e+02,2500000,0.5,nan,nan

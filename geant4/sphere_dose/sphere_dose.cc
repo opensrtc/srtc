@@ -1,0 +1,437 @@
+// Geant4 reference: dose at the centre of a solid Al sphere under an isotropic
+// external proton/electron field, as a function of sphere radius (= Al shield
+// depth). Serves as ground truth for the SRTC 1D forward MC and Shield2Dose.
+//
+// Geometry: Al sphere of radius R (env SPHERE_RADIUS_MM) with a small Si detector
+// sphere at the centre (env DET_RADIUS_MM). Isotropic field is produced with the
+// standard boundary-source method: particles launched from a source sphere of
+// radius R_s (just outside the Al) with a cosine-law inward angular distribution
+// give a uniform isotropic interior fluence Phi = N / (pi R_s^2). Primary energies
+// are sampled from a tabulated differential fluence spectrum (env SPECTRUM_FILE:
+// "energy_MeV  flux" columns). Edep in the Si detector is summed; the RESULT line
+// reports raw quantities and the Python driver applies the fluence normalization.
+//
+// Config via environment variables (all optional except SPECTRUM_FILE):
+//   SPHERE_RADIUS_MM   Al sphere radius              (default 1.0); with
+//                      GEOMETRY=shell, the shield THICKNESS outside the detector
+//   GEOMETRY           sphere (default): solid shield sphere of radius R with the
+//                      Si detector embedded at its centre, so the detector surface
+//                      sits behind only R - DET_RADIUS_MM of shield.
+//                      shell: shield shell from DET_RADIUS_MM to DET_RADIUS_MM + R
+//                      around the detector, so every radial ray crosses exactly R
+//                      -- the convention of a 1D solid-sphere / point-detector
+//                      calculation (SRTC Spherical4Pi, OLTARIS, Shield2Dose).
+//                      box: slab (see README).
+//   DET_RADIUS_MM      central Si detector radius    (default 0.05)
+//   SOURCE_GAP_MM      R_s = R_Al + gap              (default 0.5)
+//   PARTICLE           proton | e-                   (default proton)
+//   SPECTRUM_FILE      path to "E_MeV flux" table    (required)
+//   N_EVENTS           primaries                     (default 100000)
+//   PHYSLIST           Geant4 physics list           (default FTFP_BERT_EMZ)
+//   SEED               RNG seed                       (default 1)
+
+#include "G4RunManagerFactory.hh"
+#include "G4PhysListFactory.hh"
+#include "G4VUserDetectorConstruction.hh"
+#include "G4VUserPrimaryGeneratorAction.hh"
+#include "G4UserSteppingAction.hh"
+#include "G4UserRunAction.hh"
+#include "G4VUserActionInitialization.hh"
+#include "G4ParticleGun.hh"
+#include "G4ParticleTable.hh"
+#include "G4NistManager.hh"
+#include "G4Sphere.hh"
+#include "G4Box.hh"
+#include "G4Tubs.hh"
+#include "G4LogicalVolume.hh"
+#include "G4PVPlacement.hh"
+#include "G4SystemOfUnits.hh"
+#include "G4PhysicalConstants.hh"
+#include "G4Step.hh"
+#include "G4Accumulable.hh"
+#include "G4AccumulableManager.hh"
+#include "G4Run.hh"
+#include "G4RunManager.hh"
+#include "Randomize.hh"
+
+#include "G4Track.hh"
+#include "G4EmCalculator.hh"
+#include "G4ParticleDefinition.hh"
+
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <vector>
+#include <cmath>
+#include <iostream>
+#include <mutex>
+#include <map>
+
+namespace {
+double envd(const char* k, double def) { const char* v = std::getenv(k); return v ? std::atof(v) : def; }
+long   envl(const char* k, long def)   { const char* v = std::getenv(k); return v ? std::atol(v) : def; }
+std::string envs(const char* k, const std::string& def) { const char* v = std::getenv(k); return v ? std::string(v) : def; }
+}
+
+// ---- track-length flux spectrum accumulator (per species, log-E bins) -------
+// Matches SRTC's `flux_by_group`: sum of step lengths in the Si detector binned
+// by kinetic energy, per source particle. MT-safe via a global mutex.
+//
+// Range and resolution: SPEC_EMAX_MEV (default 100) and SPEC_NBINS (default 64)
+// over a 1 keV floor. Anything at or above Emax lands in the LAST bin, so a source
+// reaching past 100 MeV (an OLTARIS/AP9 spectrum runs to ~2 GeV) needs a larger
+// Emax or that bin reads several times high. Defaults are unchanged so committed
+// references reproduce.
+struct FluxAccum {
+  int NB = 64;
+  double Emin = 1e-3, Emax = 1e2; // MeV
+  FluxAccum() {
+    if (const char* v = std::getenv("SPEC_EMAX_MEV")) Emax = std::atof(v);
+    if (const char* v = std::getenv("SPEC_NBINS")) NB = std::atoi(v);
+  }
+  std::mutex mtx;
+  std::map<std::string, std::vector<double>> flux; // species -> [NB] track-length mm
+  int bin(double e) const {
+    if (e <= Emin) return 0; if (e >= Emax) return NB - 1;
+    int b = int(std::log(e / Emin) / std::log(Emax / Emin) * NB);
+    return b < 0 ? 0 : (b >= NB ? NB - 1 : b);
+  }
+  double blo(int i) const { return Emin * std::pow(Emax / Emin, double(i) / NB); }
+  double bhi(int i) const { return Emin * std::pow(Emax / Emin, double(i + 1) / NB); }
+  void add(const std::string& sp, double e, double len) {
+    std::lock_guard<std::mutex> lk(mtx);
+    auto& v = flux[sp]; if (v.empty()) v.assign(NB, 0.0);
+    v[bin(e)] += len;
+  }
+};
+FluxAccum gFlux;
+
+// ---- single-primary track dump (Phase-0 range/Bragg diagnostic) -------------
+// When TRACK_DUMP is set, dump every step of the primary proton (track 1) to a CSV:
+// projected depth z_mm, pre-step kinetic energy, step edep. Use N_EVENTS=1 (single
+// history) for a clean SRTC-vs-Geant4 track comparison; Geant4 is the reference.
+struct TrackDump {
+  std::ofstream out;
+  std::mutex mtx;
+  bool on = false;
+  void open(const std::string& path) {
+    out.open(path); on = out.good();
+    if (on) out << "i,z_mm,path_mm,energy_mev,de_mev,event\n";
+  }
+};
+TrackDump gDump;
+
+// ------------------------------------------------------------------ spectrum
+// Tabulated differential fluence f(E) sampled as a PDF ∝ f(E). A fine log grid
+// with log-log interpolation gives both the sampler CDF and the integral Phi.
+class Spectrum {
+public:
+  void load(const std::string& path) {
+    std::ifstream in(path);
+    if (!in) { G4cerr << "cannot open spectrum " << path << G4endl; std::exit(2); }
+    std::vector<double> e, f;
+    std::string line;
+    while (std::getline(in, line)) {
+      if (line.empty() || line[0] == '#') continue;
+      std::istringstream ss(line);
+      double ee, ff;
+      if (ss >> ee >> ff && ee > 0 && ff > 0) { e.push_back(ee); f.push_back(ff); }
+    }
+    if (e.size() < 2) { G4cerr << "spectrum needs >=2 positive points\n"; std::exit(2); }
+    fE = e; fF = f;
+    // Fine log grid spanning the table; log-log interpolate f.
+    const int M = 4000;
+    double lemin = std::log(e.front()), lemax = std::log(e.back());
+    fGridE.resize(M); fCdf.resize(M);
+    double cum = 0.0, integral = 0.0, prevE = 0.0, prevF = 0.0;
+    for (int i = 0; i < M; ++i) {
+      double le = lemin + (lemax - lemin) * i / (M - 1);
+      double E = std::exp(le);
+      double F = loglog(e, f, E);
+      fGridE[i] = E;
+      if (i > 0) {
+        double dE = E - prevE;
+        double favg = 0.5 * (F + prevF);
+        cum += favg * dE;
+        integral += favg * dE;
+      }
+      fCdf[i] = cum;
+      prevE = E; prevF = F;
+    }
+    fIntegral = integral;                 // Phi_total [/cm^2/day]
+    for (auto& c : fCdf) c /= (cum > 0 ? cum : 1.0);
+  }
+  double integral() const { return fIntegral; }
+  // SOURCE_SAMPLING=loguniform: draw E log-uniformly over the table and return
+  // the weight f(E) E ln(Emax/Emin) / Phi that restores the spectrum. Every
+  // energy is launched, so no part of the source (or its secondaries) is cut.
+  double sample_loguniform(double& w) const {
+    double lo = std::log(fGridE.front()), hi = std::log(fGridE.back());
+    double E = std::exp(lo + (hi - lo) * G4UniformRand());
+    w = fValue(E) * E * (hi - lo) / fIntegral;
+    return E;
+  }
+  double fValue(double E) const { return loglog(fE, fF, E); }
+  double sample() const {
+    double xi = G4UniformRand();
+    // binary search in normalized CDF
+    int lo = 0, hi = (int)fCdf.size() - 1;
+    while (lo + 1 < hi) { int m = (lo + hi) / 2; if (fCdf[m] < xi) lo = m; else hi = m; }
+    double c0 = fCdf[lo], c1 = fCdf[hi];
+    double t = (c1 > c0) ? (xi - c0) / (c1 - c0) : 0.0;
+    return fGridE[lo] + t * (fGridE[hi] - fGridE[lo]);
+  }
+private:
+  static double loglog(const std::vector<double>& e, const std::vector<double>& f, double E) {
+    if (E <= e.front()) return f.front();
+    if (E >= e.back()) return f.back();
+    int i = 0; while (i + 1 < (int)e.size() && e[i + 1] < E) ++i;
+    double t = (std::log(E) - std::log(e[i])) / (std::log(e[i + 1]) - std::log(e[i]));
+    return std::exp(std::log(f[i]) + t * (std::log(f[i + 1]) - std::log(f[i])));
+  }
+  std::vector<double> fGridE, fCdf, fE, fF;
+  double fIntegral = 0.0;
+};
+
+// ------------------------------------------------------------- geometry
+class Detector : public G4VUserDetectorConstruction {
+public:
+  G4LogicalVolume* fSi = nullptr;
+  double fRshield_mm, fRdet_mm, fRsource_mm;
+  std::string fGeom;         // "sphere" (default) | "shell" | "box" (slab)
+  double fRouter_mm;         // outer shield radius: R (sphere) or R_det + R (shell)
+  double fShieldT_mm, fDetT_mm, fSlabL_mm, fSrcGap_mm;
+  Detector() {
+    fGeom = envs("GEOMETRY", "sphere");
+    fRshield_mm = envd("SPHERE_RADIUS_MM", 1.0);
+    fRdet_mm    = envd("DET_RADIUS_MM", 0.05);
+    fRouter_mm  = fGeom == "shell" ? fRdet_mm + fRshield_mm : fRshield_mm;
+    fRsource_mm = fRouter_mm + envd("SOURCE_GAP_MM", 0.5);
+    // Slab (box) parameters, matching the SRTC slab: Al thickness, thin Si behind,
+    // large lateral extent (near-infinite), source just in front of the Al.
+    fShieldT_mm = envd("SHIELD_THICK_MM", fRshield_mm);
+    fDetT_mm    = envd("DET_THICK_MM", 0.2);
+    fSlabL_mm   = envd("SLAB_LATERAL_MM", 200.0);
+    fSrcGap_mm  = envd("SOURCE_GAP_MM", 0.5);
+  }
+  G4VPhysicalVolume* Construct() override {
+    auto* nist = G4NistManager::Instance();
+    auto* vac = nist->FindOrBuildMaterial("G4_Galactic");
+    // Shield material selectable via SHIELD_MATERIAL (NIST name, e.g. G4_Al,
+    // G4_Fe, G4_W) for the Fe/W shielding-curve references.
+    auto* al  = nist->FindOrBuildMaterial(envs("SHIELD_MATERIAL", "G4_Al"));
+    auto* si  = nist->FindOrBuildMaterial("G4_Si");
+
+    if (fGeom == "box") {
+      // Slab: Al [0, T] then Si [T, T+d] in +z; source plane at z = -gap.
+      double L = fSlabL_mm * mm, T = fShieldT_mm * mm, d = fDetT_mm * mm;
+      double zw = (fSrcGap_mm + fShieldT_mm + fDetT_mm + 2.0) * mm;
+      auto* wSolid = new G4Box("world", L, L, zw);
+      auto* wLog = new G4LogicalVolume(wSolid, vac, "world");
+      auto* wPhys = new G4PVPlacement(nullptr, {}, wLog, "world", nullptr, false, 0);
+      auto* alSolid = new G4Box("al", L * 0.5, L * 0.5, T * 0.5);
+      auto* alLog = new G4LogicalVolume(alSolid, al, "al");
+      new G4PVPlacement(nullptr, {0, 0, T * 0.5}, alLog, "al", wLog, false, 0);
+      auto* siSolid = new G4Box("si", L * 0.5, L * 0.5, d * 0.5);
+      fSi = new G4LogicalVolume(siSolid, si, "SensitiveVolume");
+      new G4PVPlacement(nullptr, {0, 0, T + d * 0.5}, fSi, "si", wLog, false, 0);
+      return wPhys;
+    }
+
+    double worldR = (fRsource_mm + 1.0) * mm;
+    auto* wSolid = new G4Sphere("world", 0, worldR, 0, twopi, 0, pi);
+    auto* wLog = new G4LogicalVolume(wSolid, vac, "world");
+    auto* wPhys = new G4PVPlacement(nullptr, {}, wLog, "world", nullptr, false, 0);
+
+    auto* alSolid = new G4Sphere("al", 0, fRouter_mm * mm, 0, twopi, 0, pi);
+    auto* alLog = new G4LogicalVolume(alSolid, al, "al");
+    new G4PVPlacement(nullptr, {}, alLog, "al", wLog, false, 0);
+
+    auto* siSolid = new G4Sphere("si", 0, fRdet_mm * mm, 0, twopi, 0, pi);
+    fSi = new G4LogicalVolume(siSolid, si, "SensitiveVolume");
+    new G4PVPlacement(nullptr, {}, fSi, "si", alLog, false, 0);
+    return wPhys;
+  }
+};
+
+// -------------------------------------------------------------- primary
+class Primary : public G4VUserPrimaryGeneratorAction {
+public:
+  Primary(const Detector* det, const Spectrum* spec) : fDet(det), fSpec(spec) {
+    fGun = new G4ParticleGun(1);
+    auto* pt = G4ParticleTable::GetParticleTable();
+    fGun->SetParticleDefinition(pt->FindParticle(envs("PARTICLE", "proton")));
+  }
+  ~Primary() override { delete fGun; }
+  void GeneratePrimaries(G4Event* evt) override {
+    if (fDet->fGeom == "box") {
+      // Slab: normal-incidence pencil at the Al front face (z = 0), on axis,
+      // matching the SRTC slab source (one primary per history, +z).
+      fGun->SetParticlePosition(G4ThreeVector(0, 0, -1e-3 * mm));
+      fGun->SetParticleMomentumDirection(G4ThreeVector(0, 0, 1));
+      static const bool logu = envs("SOURCE_SAMPLING", "") == "loguniform";
+      double w = 1.0;
+      fGun->SetParticleEnergy((logu ? fSpec->sample_loguniform(w) : fSpec->sample()) * MeV);
+      fGun->GeneratePrimaryVertex(evt);
+      if (logu) evt->GetPrimaryVertex(0)->SetWeight(w);
+      return;
+    }
+    double Rs = fDet->fRsource_mm * mm;
+    // Uniform point on the source sphere.
+    double cost = 2.0 * G4UniformRand() - 1.0, sint = std::sqrt(1 - cost * cost);
+    double phi = twopi * G4UniformRand();
+    G4ThreeVector pos(Rs * sint * std::cos(phi), Rs * sint * std::sin(phi), Rs * cost);
+    G4ThreeVector inward = -pos.unit();
+    // Cosine-law direction about the inward normal (Lambertian).
+    double ct = std::sqrt(G4UniformRand()), st = std::sqrt(1 - ct * ct);
+    double ph = twopi * G4UniformRand();
+    G4ThreeVector local(st * std::cos(ph), st * std::sin(ph), ct);
+    // Rotate local +z onto the inward normal.
+    G4ThreeVector u = inward.orthogonal().unit();
+    G4ThreeVector v = inward.cross(u);
+    G4ThreeVector dir = local.x() * u + local.y() * v + local.z() * inward;
+    fGun->SetParticlePosition(pos);
+    fGun->SetParticleMomentumDirection(dir.unit());
+    fGun->SetParticleEnergy(fSpec->sample() * MeV);
+    fGun->GeneratePrimaryVertex(evt);
+  }
+private:
+  G4ParticleGun* fGun;
+  const Detector* fDet;
+  const Spectrum* fSpec;
+};
+
+// ------------------------------------------------------------- scoring
+class RunAct;
+class Stepping : public G4UserSteppingAction {
+public:
+  Stepping(const Detector* det, RunAct* ra) : fDet(det), fRun(ra) {}
+  void UserSteppingAction(const G4Step* step) override;
+private:
+  const Detector* fDet;
+  RunAct* fRun;
+};
+
+class RunAct : public G4UserRunAction {
+public:
+  G4Accumulable<G4double> fEdep{"Edep", 0.0};
+  // Track-length estimator of the energy deposit: sum over charged steps in the
+  // detector of len x unrestricted electronic dE/dx (capped at the pre-step
+  // kinetic energy). Scores on every crossing, so a tiny detector -- a point --
+  // is affordable where the edep tally is not (see POINT REFERENCE in README).
+  G4Accumulable<G4double> fEdepTl{"EdepTl", 0.0};
+  const Detector* fDet;
+  RunAct(const Detector* det) : fDet(det) {
+    G4AccumulableManager::Instance()->RegisterAccumulable(fEdep);
+    G4AccumulableManager::Instance()->RegisterAccumulable(fEdepTl);
+  }
+  void BeginOfRunAction(const G4Run*) override {
+    G4AccumulableManager::Instance()->Reset();
+  }
+  void EndOfRunAction(const G4Run* run) override {
+    G4AccumulableManager::Instance()->Merge();
+    if (!IsMaster()) return;
+    G4int n = run->GetNumberOfEvent();
+    G4double edepMeV = fEdep.GetValue() / MeV;
+    G4double massG = fDet->fSi->GetMass() / (kg) * 1000.0; // g
+    G4double rsCm = fDet->fRsource_mm * 0.1;                // mm -> cm
+    std::cout << "RESULT"
+              << " r_shield_mm=" << fDet->fRshield_mm
+              << " r_det_mm=" << fDet->fRdet_mm
+              << " r_outer_mm=" << fDet->fRouter_mm
+              << " r_source_cm=" << rsCm
+              << " n=" << n
+              << " edep_MeV=" << edepMeV
+              << " edep_tl_MeV=" << fEdepTl.GetValue() / MeV
+              << " si_mass_g=" << massG
+              << std::endl;
+    // Differential flux spectrum CSV (track-length per source, per species).
+    std::string specOut = envs("SPECTRUM_OUT", "");
+    if (!specOut.empty()) {
+      std::ofstream out(specOut);
+      out << "species,e_lo_MeV,e_hi_MeV,e_mid_MeV,tracklen_mm_per_src\n";
+      std::lock_guard<std::mutex> lk(gFlux.mtx);
+      for (auto& kv : gFlux.flux)
+        for (int i = 0; i < gFlux.NB; ++i) {
+          double lo = gFlux.blo(i), hi = gFlux.bhi(i);
+          out << kv.first << "," << lo << "," << hi << "," << std::sqrt(lo * hi)
+              << "," << kv.second[i] / n << "\n";
+        }
+      std::cout << "wrote spectrum -> " << specOut << std::endl;
+    }
+  }
+};
+
+void Stepping::UserSteppingAction(const G4Step* step) {
+  // Single-primary track dump: the primary proton (track 1, parent 0), post-step
+  // depth + pre-step KE, mirroring the SRTC waypoint dump columns.
+  if (gDump.on && step->GetTrack()->GetTrackID() == 1
+      && step->GetTrack()->GetParentID() == 0) {
+    static thread_local int idx = 0;
+    static thread_local double path = 0.0, prevE = -1.0;
+    double z = step->GetPostStepPoint()->GetPosition().z() / mm;
+    double e = step->GetPostStepPoint()->GetKineticEnergy() / MeV;
+    path += step->GetStepLength() / mm;
+    if (prevE < 0.0) prevE = step->GetPreStepPoint()->GetKineticEnergy() / MeV;
+    std::lock_guard<std::mutex> lk(gDump.mtx);
+    gDump.out << idx << "," << z << "," << path << "," << e << "," << (e - prevE)
+              << ",Step\n";
+    prevE = e; ++idx;
+  }
+  if (step->GetPreStepPoint()->GetTouchableHandle()->GetVolume()->GetLogicalVolume() == fDet->fSi) {
+    const double wt = step->GetTrack()->GetWeight();
+    fRun->fEdep += step->GetTotalEnergyDeposit() * wt;
+    const G4ParticleDefinition* pd = step->GetTrack()->GetParticleDefinition();
+    if (pd->GetPDGCharge() != 0.0 && step->GetStepLength() > 0.0) {
+      static thread_local G4EmCalculator calc;
+      const G4double ek = step->GetPreStepPoint()->GetKineticEnergy();
+      const G4double dedx = calc.ComputeElectronicDEDX(
+          ek, pd, step->GetPreStepPoint()->GetMaterial());
+      fRun->fEdepTl += std::min(step->GetStepLength() * dedx, ek) * wt;
+    }
+    // Track-length flux spectrum in the Si detector (per species), matching SRTC.
+    double len = step->GetStepLength() / mm;
+    if (len > 0.0) {
+      double e = step->GetPreStepPoint()->GetKineticEnergy() / MeV;
+      gFlux.add(step->GetTrack()->GetParticleDefinition()->GetParticleName(), e, len * wt);
+    }
+  }
+}
+
+class ActionInit : public G4VUserActionInitialization {
+public:
+  ActionInit(const Detector* det, const Spectrum* spec) : fDet(det), fSpec(spec) {}
+  void BuildForMaster() const override { SetUserAction(new RunAct(fDet)); }
+  void Build() const override {
+    SetUserAction(new Primary(fDet, fSpec));
+    auto* ra = new RunAct(fDet);
+    SetUserAction(ra);
+    SetUserAction(new Stepping(fDet, ra));
+  }
+private:
+  const Detector* fDet;
+  const Spectrum* fSpec;
+};
+
+// ---------------------------------------------------------------- main
+int main() {
+  CLHEP::HepRandom::setTheSeed(envl("SEED", 1));
+  { std::string td = envs("TRACK_DUMP", ""); if (!td.empty()) gDump.open(td); }
+  static Spectrum spec;
+  spec.load(envs("SPECTRUM_FILE", ""));
+
+  auto* rm = G4RunManagerFactory::CreateRunManager();
+  auto* det = new Detector();
+  rm->SetUserInitialization(det);
+
+  G4PhysListFactory factory;
+  rm->SetUserInitialization(factory.GetReferencePhysList(envs("PHYSLIST", "FTFP_BERT_EMZ")));
+
+  rm->SetUserInitialization(new ActionInit(det, &spec));
+  rm->Initialize();
+  // Report the spectrum integral (Phi_total) once for the driver.
+  std::cout << "SPECTRUM phi_total_per_cm2=" << spec.integral() << std::endl;
+  rm->BeamOn(envl("N_EVENTS", 100000));
+  delete rm;
+  return 0;
+}

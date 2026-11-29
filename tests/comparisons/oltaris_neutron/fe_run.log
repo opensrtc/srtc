@@ -1,0 +1,15 @@
+srtc: pointwise cross-section library ready at examples/fwd_transport/../../data/processed/jendl-5
+radius_mm    Fe_g/cm2   r(>0.1)  r(>1MeV)
+------------------------------------------
+      1.0       0.787     0.810     0.773
+      2.0       1.575     0.844     0.803
+      5.0       3.937     0.860     0.837
+     10.0       7.874     0.843     0.838
+     20.0      15.748     0.812     0.842
+     30.0      23.622     0.782     0.841
+     50.0      39.370     0.708     0.838
+     75.0      59.055     0.620     0.838
+    100.0      78.740     0.532     0.836
+    250.0     196.850     0.274     0.926
+    500.0     393.700     0.212     1.303
+Neutron overlays + summary written to tests/comparisons/oltaris_neutron/fe

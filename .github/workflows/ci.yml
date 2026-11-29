@@ -1,0 +1,297 @@
+name: CI
+
+# Runs on every push and pull request.
+#
+# This assumes opensrtc/srtc is PUBLIC. Public repositories get unlimited
+# standard-runner minutes and branch protection at no cost -- the two things whose
+# absence kept hosted CI disabled. On a Free-plan PRIVATE repository one push
+# through all four gates (~70 runner-minutes) bills against a 2 000-minute monthly
+# allowance, and branch protection is unavailable, so none of these can be
+# required for a merge. See docs/CI.md.
+#
+# Four gates run on every change, in rising cost:
+#
+#   lint      formatting and clippy, for every feature combination that ships
+#   unit      build + unit/analytic tests that need no nuclear data
+#   web       the viewer frontend, which carries the geometry transform math
+#   physics   the reference-curve regressions, against a real evaluated library
+#
+# Two more are conditional: `cad` runs only when the CAD or geometry crates
+# change (its first build compiles a static OpenCASCADE), and the slow
+# high-statistics set runs nightly -- see nightly.yml.
+#
+# Branch protection on `main` should require: lint, unit, web, physics.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  SRTC_DATA_DIR: data/processed/jendl-5
+  # The full ENDF->HDF5 build (build.rs) needs the complete evaluated set, which
+  # is not on a runner. Skipping it also keeps CI from ever building the
+  # data/xs_sample seed library, which is not physics (see THIRD_PARTY.md).
+  SRTC_SKIP_DATA_BUILD: "1"
+  #
+  # Deliberately NOT setting RUST_TEST_THREADS. libtest rejects an empty value --
+  # "RUST_TEST_THREADS is ``, should be a positive integer" -- and panics before
+  # running a single test, so an empty default here fails every test job. Unset is
+  # what makes libtest use the runner's own parallelism, which is the behaviour
+  # wanted; there is no stale local value to guard against on a fresh runner.
+
+jobs:
+  lint:
+    name: Lint (fmt + clippy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # One source of truth for the toolchain: rust-toolchain.toml. The action
+      # cannot read that file, so the channel is lifted out of it rather than
+      # repeated here -- writing `toolchain: stable` instead looks like a pin and
+      # is not, because rustup honours the file on the first cargo call and
+      # installs the pinned version anyway, leaving the action's toolchain unused.
+      - id: toolchain
+        run: |
+          channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
+          : "${channel:?could not read channel from rust-toolchain.toml}"
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: lint
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev libhdf5-dev ca-certificates
+
+      - name: Formatting
+        run: cargo fmt --all -- --check
+
+      # Every configuration that ships gets linted, because a lint that only runs
+      # for one feature set does not cover the other. The 1D-only check is
+      # lib+bins: several integration tests legitimately require geometry_3d and
+      # do not compile without it.
+      - name: Clippy (3D, all targets)
+        run: cargo clippy --release --features geometry_3d --all-targets -- -D warnings
+      - name: Clippy (1D only, lib + bins)
+        run: cargo clippy --release -p srtc-rs --lib --bins -- -D warnings
+      - name: Clippy (geometry, with mesh support)
+        run: cargo clippy --release -p geometry --all-targets --features mesh_hdf5 -- -D warnings
+      - name: Clippy (srtc-data)
+        run: cargo clippy --release -p srtc-data --all-targets -- -D warnings
+      - name: Clippy (viewer-server)
+        run: cargo clippy --release -p viewer-server --all-targets -- -D warnings
+
+  unit:
+    name: Build and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # One source of truth for the toolchain: rust-toolchain.toml. The action
+      # cannot read that file, so the channel is lifted out of it rather than
+      # repeated here -- writing `toolchain: stable` instead looks like a pin and
+      # is not, because rustup honours the file on the first cargo call and
+      # installs the pinned version anyway, leaving the action's toolchain unused.
+      - id: toolchain
+        run: |
+          channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
+          : "${channel:?could not read channel from rust-toolchain.toml}"
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: unit
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev libhdf5-dev ca-certificates wget
+
+      # Data-independent: builds both feature sets, runs the srtc-data and
+      # geometry unit tests, the analytic adjoint reciprocity check (AnalyticXs,
+      # no HDF5 at all), and the viewer's HTTP contract.
+      - name: Unit and analytic tests
+        run: ./scripts/ci_run_tests.sh fast
+        env:
+          # The CAD and web tiers have their own jobs; this one must not pay for
+          # a 15-minute OpenCASCADE build or need a Node toolchain.
+          SRTC_CI_SKIP_CAD: "1"
+          SRTC_CI_SKIP_WEB: "1"
+
+  web:
+    name: Web (typecheck, unit, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      # The geometry transform math lives here: group/assembly frame
+      # composition, Euler <-> matrix, and the project compatibility rules. An
+      # error there silently MOVES geometry instead of failing, so it needs the
+      # same gate the Rust side has.
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  # Seconds, no build, no data: recompute the digest of everything each
+  # reference suite depends on and compare it with the one its recorded result
+  # in tests/validation/ledger.json was measured under. Red means a change
+  # touched the transport code, the cross-section sources or a reference file
+  # without the suites being rerun and the ledger committed with it -- which is
+  # the one thing a runner without the cores to rerun them can still enforce.
+  #
+  # NOT in the branch-protection list above while `physics` still reruns the
+  # suites here: until that job is narrowed to the stale ones, this is the
+  # cheaper statement of the same thing. See docs/CI.md, "Validation ledger".
+  ledger:
+    name: Validation ledger is current
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/validation_ledger.py check
+
+  physics:
+    name: Physics validation
+    runs-on: ubuntu-24.04
+    needs: [unit]
+    timeout-minutes: 90
+    env:
+      # Scoped to THIS job, which is the only one that builds a library. A
+      # physics test that cannot find its data must fail here rather than print
+      # "skip" and pass -- a green gate that ran nothing is worse than a red one.
+      #
+      # Deliberately not set workspace-wide: the `unit` job runs the fast tier
+      # with no library at all, and examples_smoke's quick-start test skips for
+      # exactly that reason. Setting it globally turns that legitimate skip into a
+      # panic and fails the unit job every time.
+      SRTC_REQUIRE_DATA: "1"
+    steps:
+      - uses: actions/checkout@v4
+      # One source of truth for the toolchain: rust-toolchain.toml. The action
+      # cannot read that file, so the channel is lifted out of it rather than
+      # repeated here -- writing `toolchain: stable` instead looks like a pin and
+      # is not, because rustup honours the file on the first cargo call and
+      # installs the pinned version anyway, leaving the action's toolchain unused.
+      - id: toolchain
+        run: |
+          channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
+          : "${channel:?could not read channel from rust-toolchain.toml}"
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: physics
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev libhdf5-dev ca-certificates wget
+
+      # The evaluated data comes from the IAEA mirror, which is an EXTERNAL
+      # dependency inside the gate: when it is slow or down, CI goes red for a
+      # reason unrelated to the change under test. Cache it hard. The key hashes
+      # everything that changes what the libraries contain, so a cross-section
+      # code change invalidates it and forces a rebuild.
+      - name: Cache evaluated ENDF subset and built libraries
+        uses: actions/cache@v4
+        id: endf-cache
+        with:
+          path: |
+            data/reference/endf/jendl-5
+            data/processed/jendl-5
+          key: endf-mg-v2-${{ hashFiles('srtc-data/src/**', 'data/manifests/**', 'data/compendium/**', 'data/reference/isotopes.csv', 'data/reference/stopping/**', 'data/reference/hadron_he/**', 'data/reference/ion_frag/**', 'scripts/ci_fetch_endf_minimal.sh') }}
+
+      - name: Build release binary
+        run: cargo build --release --features geometry_3d
+
+      - name: Fetch minimal evaluated JENDL-5 subset
+        if: steps.endf-cache.outputs.cache-hit != 'true'
+        env:
+          # The IAEA refuses scripted downloads (browser challenge); the script then
+          # reads the GitHub release mirror, which gh needs a token for while private.
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/ci_fetch_endf_minimal.sh
+
+      # ci_run_tests.sh rebuilds whichever layer is behind its cross-section
+      # source, but treats an ABSENT library as "not stale" and leaves it alone --
+      # so a cold cache needs the library established here.
+      #
+      # The material lists come from the script rather than being repeated: a
+      # material the tier transports through and the library lacks is built on
+      # demand at run time, and that rebuild rewrites em_stopping.h5 while sibling
+      # tests are reading it. Two copies of this list is how that gap appears.
+      - name: Build physics libraries
+        if: steps.endf-cache.outputs.cache-hit != 'true'
+        run: |
+          eval "$(./scripts/ci_run_tests.sh print-materials)"
+          echo "pointwise:  ${POINTWISE_MATERIALS}"
+          echo "multigroup: ${MG_MATERIALS}"
+          ./target/release/srtc data process-run \
+            --materials "${POINTWISE_MATERIALS}" --out "${SRTC_DATA_DIR}" --library jendl5
+          ./target/release/srtc data build-multigroup \
+            --materials "${MG_MATERIALS}" --out "${SRTC_DATA_DIR}"
+
+      # A library that is missing, or that reports itself as seed data, must stop
+      # the job here rather than produce a green run over fixtures.
+      - name: Verify the library is real
+        run: |
+          test -f "${SRTC_DATA_DIR}/multigroup_coupled.h5" \
+            || { echo "::error::no multigroup library"; exit 1; }
+          test -f "${SRTC_DATA_DIR}/hadronic.h5" \
+            || { echo "::error::no pointwise library"; exit 1; }
+          # Match the ASSIGNMENT. The marker documents every provider value in
+          # its own comment block, so grepping for the bare string matches the
+          # legend and rejects every library, evaluated ones included.
+          if grep -qE '^[[:space:]]*pointwise_provider[[:space:]]*=[[:space:]]*"xs_sample_seed"' \
+               "${SRTC_DATA_DIR}/pointwise_provider.toml" 2>/dev/null; then
+            echo "::error::library is seed data, not evaluated nuclear data"
+            exit 1
+          fi
+          grep -E '^[[:space:]]*pointwise_(provider|source)' \
+            "${SRTC_DATA_DIR}/pointwise_provider.toml" || true
+          ./target/release/srtc data status --data-dir "${SRTC_DATA_DIR}"
+
+      - name: Reference-curve regressions
+        run: ./scripts/ci_run_tests.sh physics
+
+      # The measured ratios, not just pass/fail, so a run's actual agreement with
+      # Geant4 / PHITS / OLTARIS / Shield2Dose is recoverable after the fact.
+      - name: Upload validation measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-measurements
+          path: |
+            tests/comparisons/**/*.json
+            tests/comparisons/**/*.csv
+          if-no-files-found: ignore
+          retention-days: 30

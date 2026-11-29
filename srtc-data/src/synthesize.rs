@@ -1,0 +1,325 @@
+//! Shared helpers for the pointwise library builds: the `data/xs_sample` seed
+//! readers (4-point placeholder tables used only by the `cargo build` /
+//! manifest path in `crate::pipeline` and by tests), material labels, nominal
+//! channel products, and the merge rules for stopping / photon / reaction rows.
+
+use anyhow::{Context, Result};
+use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
+
+use crate::compendium::material_by_alias;
+use crate::types::CompendiumMaterial;
+use crate::types::{
+    CompendiumMaterial as MaterialRow, FragmentationModel, PhotonRow, ProductRow, ReactionRow,
+    StoppingRow,
+};
+
+const SAMPLE_ALIASES: &[(&str, &str)] = &[
+    ("Al", "Al"),
+    ("Si", "Si"),
+    ("SS", "StainlessSteel"),
+    ("PE", "Polyethylene"),
+    ("Fe", "Iron"),
+    ("W", "Tungsten"),
+    ("Water", "Water"),
+];
+
+pub fn load_xs_sample(
+    repo: &Path,
+) -> Result<(
+    Vec<StoppingRow>,
+    Vec<PhotonRow>,
+    Vec<ReactionRow>,
+    Vec<ProductRow>,
+)> {
+    let sample = repo.join("data/xs_sample");
+    Ok((
+        read_stopping_csv(&sample.join("stopping_power.csv"))?,
+        read_photon_csv(&sample.join("photon_interactions.csv"))?,
+        read_reactions_csv(&sample.join("reactions.csv"))?,
+        read_products_csv(&sample.join("channel_products.csv"))?,
+    ))
+}
+
+fn read_stopping_csv(path: &Path) -> Result<Vec<StoppingRow>> {
+    let mut reader =
+        csv::Reader::from_path(path).with_context(|| format!("opening {}", path.display()))?;
+    let mut rows = Vec::new();
+    for row in reader.records() {
+        let row = row?;
+        let material_name = row.get(1).unwrap_or_default();
+        let material_id = sample_material_id(material_name);
+        rows.push(StoppingRow {
+            material_id,
+            particle: row.get(0).unwrap_or("proton").to_string(),
+            energy_mev: row.get(2).unwrap_or("0").parse()?,
+            dedx_mev_cm2_g: row.get(3).unwrap_or("0").parse()?,
+        });
+    }
+    Ok(rows)
+}
+
+fn read_photon_csv(path: &Path) -> Result<Vec<PhotonRow>> {
+    let mut reader =
+        csv::Reader::from_path(path).with_context(|| format!("opening {}", path.display()))?;
+    let mut rows = Vec::new();
+    for row in reader.records() {
+        let row = row?;
+        rows.push(PhotonRow {
+            material_id: sample_material_id(row.get(0).unwrap_or("Al")),
+            energy_mev: row.get(1).unwrap_or("0").parse()?,
+            photoelectric_cm2_g: row.get(2).unwrap_or("0").parse()?,
+            compton_cm2_g: row.get(3).unwrap_or("0").parse()?,
+            pair_cm2_g: row.get(4).unwrap_or("0").parse()?,
+            total_cm2_g: row.get(5).unwrap_or("0").parse()?,
+        });
+    }
+    Ok(rows)
+}
+
+fn read_reactions_csv(path: &Path) -> Result<Vec<ReactionRow>> {
+    let mut reader =
+        csv::Reader::from_path(path).with_context(|| format!("opening {}", path.display()))?;
+    let mut rows = Vec::new();
+    for row in reader.records() {
+        let row = row?;
+        rows.push(ReactionRow {
+            projectile: row.get(0).unwrap_or("proton").to_string(),
+            target_id: sample_material_id(row.get(1).unwrap_or("Al")),
+            energy_mev: row.get(2).unwrap_or("0").parse()?,
+            channel: row.get(3).unwrap_or_default().to_string(),
+            sigma_barn: row.get(4).unwrap_or("0").parse()?,
+        });
+    }
+    Ok(rows)
+}
+
+fn read_products_csv(path: &Path) -> Result<Vec<ProductRow>> {
+    let mut reader =
+        csv::Reader::from_path(path).with_context(|| format!("opening {}", path.display()))?;
+    let mut rows = Vec::new();
+    for row in reader.records() {
+        let row = row?;
+        rows.push(ProductRow {
+            channel: row.get(0).unwrap_or_default().to_string(),
+            product: row.get(1).unwrap_or("proton").to_string(),
+            multiplicity: row.get(2).unwrap_or("1").parse()?,
+            energy_fraction: row.get(3).unwrap_or("0.5").parse()?,
+        });
+    }
+    Ok(rows)
+}
+
+/// Compendium id for an `xs_sample` material name. Unknown names fall back to
+/// aluminium (182): only ever applied to the seed fixture files.
+fn sample_material_id(name: &str) -> u16 {
+    match name {
+        "Al" => 182,
+        "Si" => 88,
+        "SS" => 176,
+        "PE" => 235,
+        "Fe" => 271,
+        "W" => 269,
+        "Water" => 11,
+        _ => 182,
+    }
+}
+
+/// The short label channel names carry (`proton_Al_misc`, `proton_Al_g4he`):
+/// the historical seed alias where one matches, otherwise the compendium slug.
+pub fn material_label(material: &CompendiumMaterial) -> String {
+    for (alias, name) in SAMPLE_ALIASES {
+        if material.slug.contains(&name.to_ascii_lowercase())
+            || material.name.eq_ignore_ascii_case(name)
+        {
+            return (*alias).to_string();
+        }
+    }
+    if material.slug.contains("water") {
+        return "Water".to_string();
+    }
+    material.slug.clone()
+}
+
+pub fn resolve_material_id(materials: &[MaterialRow], name: &str) -> Option<u16> {
+    material_by_alias(materials, name).map(|m| m.id)
+}
+
+/// Placeholder contents for `fragmentation.h5`. The file is still written (the
+/// library file set and provenance list include it) but no transport code
+/// reads it: 1D ion reactions come from the `_g4ion` channels
+/// (`crate::ion_frag`), and the analytic fallback in the main crate does not
+/// use these numbers. Do not treat them as data.
+pub fn build_fragmentation_models() -> Vec<FragmentationModel> {
+    let mut models = Vec::new();
+    for name in ["tripathi", "epax", "nucfrg"] {
+        models.push(FragmentationModel {
+            name: name.to_string(),
+            projectile_z: vec![6, 8, 26],
+            projectile_a: vec![12, 16, 56],
+            target_z: vec![13, 26, 82],
+            target_a: vec![27, 56, 208],
+            energy_per_nucleon_mev: vec![50.0, 200.0, 500.0, 1000.0],
+            fragment_yield: vec![0.75, 0.70, 0.65, 0.60],
+            energy_fraction: vec![0.80, 0.75, 0.70, 0.65],
+            fragment_z: vec![6, 2, 1],
+            fragment_a: vec![12, 4, 1],
+        });
+    }
+    models
+}
+
+/// Nominal (multiplicity, energy-fraction) products for every channel that does
+/// not write its own: one row set per distinct channel name, inferred from the
+/// channel's name. The energy fractions are rough engineering values, used by
+/// the runtime only where no MF6 yield/spectrum rows exist for that product.
+pub fn default_products_for_channels(reactions: &[ReactionRow]) -> Vec<ProductRow> {
+    let mut seen = BTreeSet::new();
+    let mut rows = Vec::new();
+    for reaction in reactions {
+        if !seen.insert(reaction.channel.clone()) {
+            continue;
+        }
+        let channel = &reaction.channel;
+        let proj = reaction.projectile.as_str();
+
+        if channel.ends_with("_g4he") || channel.ends_with("_g4ion") {
+            // Geant4-table channels: products are written explicitly with
+            // yields and spectra by `crate::hadron_he` / `crate::ion_frag`.
+        } else if channel.contains("_elastic") {
+            // Projectile scatters elastically — exits with slightly less energy
+            rows.push(ProductRow {
+                channel: channel.clone(),
+                product: proj.to_string(),
+                multiplicity: 1.0,
+                energy_fraction: 0.9,
+            });
+        } else if channel.contains("_inelastic") {
+            // (n,n'γ) or (p,p'γ): one projectile exits, nucleus de-excites via gamma (not tracked)
+            rows.push(ProductRow {
+                channel: channel.clone(),
+                product: proj.to_string(),
+                multiplicity: 1.0,
+                energy_fraction: 0.55,
+            });
+        } else if channel.contains("_capture") {
+            // Neutron captured into compound nucleus — no charged secondary
+        } else if channel.contains("_alpha_prod") {
+            rows.push(ProductRow {
+                channel: channel.clone(),
+                product: "alpha".to_string(),
+                multiplicity: 1.0,
+                energy_fraction: 0.55,
+            });
+        } else if channel.contains("_p_prod") {
+            rows.push(ProductRow {
+                channel: channel.clone(),
+                product: "proton".to_string(),
+                multiplicity: 1.0,
+                energy_fraction: 0.55,
+            });
+        } else if channel.contains("_d_prod") {
+            rows.push(ProductRow {
+                channel: channel.clone(),
+                product: "deuteron".to_string(),
+                multiplicity: 1.0,
+                energy_fraction: 0.55,
+            });
+        } else if channel.contains("_t_prod") {
+            rows.push(ProductRow {
+                channel: channel.clone(),
+                product: "triton".to_string(),
+                multiplicity: 1.0,
+                energy_fraction: 0.55,
+            });
+        } else if channel.contains("_he3_prod") {
+            rows.push(ProductRow {
+                channel: channel.clone(),
+                product: "he3".to_string(),
+                multiplicity: 1.0,
+                energy_fraction: 0.55,
+            });
+        } else if channel.contains("_misc") {
+            // MT=5 total non-elastic (catch-all): scattered projectile + secondary neutron for
+            // proton projectiles. For proton reactions the dominant exit channel at 1–200 MeV
+            // is (p,p') + (p,n) combined. 0.18 is the neutron's nominal ENERGY fraction (from
+            // the p_inelastic_al tables); the evaluated MF6 MT5 yields and spectra written by
+            // `evaluated.rs` supersede both rows where they exist.
+            rows.push(ProductRow {
+                channel: channel.clone(),
+                product: proj.to_string(),
+                multiplicity: 1.0,
+                energy_fraction: 0.55,
+            });
+            if proj == "proton" {
+                rows.push(ProductRow {
+                    channel: channel.clone(),
+                    product: "neutron".to_string(),
+                    multiplicity: 1.0,
+                    energy_fraction: 0.18,
+                });
+            }
+        } else {
+            // Infer product from MT number range for discrete-level reactions
+            // mt6xx (600–699): (n/p,p) to excited states → proton
+            // mt7xx (700–749): (n/p,d) to excited states → deuteron
+            // mt8xx (800–849): (n/p,α) to excited states → alpha
+            let product = channel
+                .rsplit("_mt")
+                .next()
+                .and_then(|s| s.parse::<u32>().ok())
+                .map(|mt| {
+                    if (600..700).contains(&mt) {
+                        "proton"
+                    } else if (700..750).contains(&mt) {
+                        "deuteron"
+                    } else if (800..850).contains(&mt) {
+                        "alpha"
+                    } else {
+                        proj
+                    }
+                })
+                .unwrap_or(proj);
+            rows.push(ProductRow {
+                channel: channel.clone(),
+                product: product.to_string(),
+                multiplicity: 1.0,
+                energy_fraction: 0.55,
+            });
+        }
+    }
+    rows
+}
+
+pub fn merge_stopping(base: &mut Vec<StoppingRow>, parsed: Vec<StoppingRow>) {
+    let mut replaced: HashMap<(u16, String), ()> = HashMap::new();
+    for row in &parsed {
+        replaced.insert((row.material_id, row.particle.clone()), ());
+    }
+    if !replaced.is_empty() {
+        base.retain(|row| !replaced.contains_key(&(row.material_id, row.particle.clone())));
+    }
+    base.extend(parsed);
+}
+
+pub fn merge_photons(base: &mut Vec<PhotonRow>, parsed: Vec<PhotonRow>) {
+    let replaced: BTreeSet<u16> = parsed.iter().map(|row| row.material_id).collect();
+    if !replaced.is_empty() {
+        base.retain(|row| !replaced.contains(&row.material_id));
+    }
+    base.extend(parsed);
+}
+
+/// Replace EVERY existing row for each (material, projectile) pair present in
+/// `parsed` — all channels, not just matching ones. Use `extend` to add channels
+/// alongside existing ones (as `evaluated.rs` does for `_g4he` / `_g4ion`).
+pub fn merge_reactions(base: &mut Vec<ReactionRow>, parsed: Vec<ReactionRow>) {
+    let mut replaced: BTreeSet<(u16, String)> = BTreeSet::new();
+    for row in &parsed {
+        replaced.insert((row.target_id, row.projectile.clone()));
+    }
+    if !replaced.is_empty() {
+        base.retain(|row| !replaced.contains(&(row.target_id, row.projectile.clone())));
+    }
+    base.extend(parsed);
+}

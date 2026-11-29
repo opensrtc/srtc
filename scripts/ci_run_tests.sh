@@ -1,0 +1,455 @@
+#!/usr/bin/env bash
+# CI test orchestration for SRTC. See docs/CI.md.
+#
+# Usage:
+#   ./scripts/ci_run_tests.sh fast          # compile + unit/rustino tests (no ENDF)
+#   ./scripts/ci_run_tests.sh physics       # requires ENDF + multigroup; production regressions
+#   ./scripts/ci_run_tests.sh all           # fast then physics
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+MODE="${1:-all}"
+CARGO="${CARGO:-cargo}"
+RELEASE=(--release)
+FEATURES=(--features geometry_3d)
+MG_OUT="${SRTC_DATA_DIR:-data/processed/jendl-5}"
+SRTC_BIN="${SRTC_BIN:-./target/release/srtc}"
+
+run_fast() {
+  echo "==> [fast] build 1D release"
+  $CARGO build "${RELEASE[@]}"
+
+  echo "==> [fast] build 3D release"
+  $CARGO build "${RELEASE[@]}" "${FEATURES[@]}"
+
+  echo "==> [fast] srtc-data unit tests"
+  $CARGO test -p srtc-data --lib
+
+  echo "==> [fast] geometry crate tests (incl. mesh-solid tracking equivalence)"
+  $CARGO test -p geometry --features mesh_hdf5
+
+  echo "==> [fast] analytic 3D adjoint reciprocity (AnalyticXs, no ENDF)"
+  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test adjoint_verification
+
+  echo "==> [fast] in-crate unit tests (lib + bins)"
+  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --lib --bins
+
+  # The viewer's HTTP contract: per-user path containment, and the saved-record
+  # CRUD the mission-profile panel depends on. Needs no ENDF and runs in
+  # milliseconds, but `--lib --bins` above skips integration targets, so without
+  # this line api_smoke.rs never runs anywhere.
+  echo "==> [fast] viewer-server API smoke (auth, containment, mission profiles)"
+  $CARGO test "${RELEASE[@]}" -p viewer-server --test api_smoke
+
+  # Every committed example parses, and every file it names is there. Needs no
+  # physics library for three of its four checks, which is the point: the
+  # README's own quick start once pointed at a directory a fresh clone does not
+  # have, and nothing in the suite read the examples/ tree.
+  echo "==> [fast] committed examples parse and resolve their inputs"
+  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test examples_smoke
+
+  run_cad_tests
+  run_web_tests
+}
+
+# srtc-cad: STEP import, the artifact schema, and CSG-vs-STEP ray-trace parity.
+#
+# Excluded until now because nothing depends on srtc-cad, so `cargo build` never
+# reaches it — which is exactly how a mesh-shell leak reached main. cf6024b hinted
+# the crossed surface's side into the boundary probe and made rays skip the
+# re-entry through a thin shell's inner surface; every tier was green while
+# raytrace_csg_vs_step, the only test that casts rays through an imported shell,
+# was never run. It is reverted, but the blind spot is the point.
+#
+# COST: the first build compiles a static OpenCASCADE (~15 min). It installs to
+# target/OCCT and survives everything short of `cargo clean`, so subsequent runs
+# pay seconds. CI must cache the target dir for this to be affordable — see the
+# `crates/srtc-cad` workspace entry in .github/workflows/ci.yml.
+run_cad_tests() {
+  # Hosted CI gives this its own job (.github/workflows/ci.yml :: cad), so the
+  # unit job must not pay the OCCT build a second time.
+  if [[ "${SRTC_CI_SKIP_CAD:-0}" == "1" ]]; then
+    echo "==> [fast] srtc-cad tests SKIPPED (SRTC_CI_SKIP_CAD=1; own CI job)"
+    return 0
+  fi
+  echo "==> [fast] srtc-cad tests (STEP import, CSG-vs-STEP ray parity)"
+  echo "    first run builds static OpenCASCADE (~15 min); cached in target/OCCT after"
+  $CARGO test "${RELEASE[@]}" -p srtc-cad
+}
+
+# Viewer frontend unit tests (web/src/*.test.ts) — the geometry transform math
+# lives there: group/assembly frame composition, Euler <-> matrix, and the
+# project version rules. A mistake there MOVES geometry silently instead of
+# failing, so it belongs in the same gate as the Rust tests.
+#
+# Self-skips without npm or an install: this tier is run on Rust-only boxes and a
+# missing toolchain must not read as a test failure. The authoritative gate is the
+# `web` job in .github/workflows/ci.yml, which always installs Node.
+run_web_tests() {
+  local web="${ROOT}/web"
+  # Hosted CI gives this its own job (.github/workflows/ci.yml :: web), which
+  # always installs Node and is the authoritative gate.
+  if [[ "${SRTC_CI_SKIP_WEB:-0}" == "1" ]]; then
+    echo "==> [fast] web unit tests SKIPPED (SRTC_CI_SKIP_WEB=1; own CI job)"
+    return 0
+  fi
+  if ! command -v npm >/dev/null 2>&1; then
+    echo "==> [fast] web unit tests SKIPPED (no npm on PATH)"
+    return 0
+  fi
+  if [[ ! -d "${web}/node_modules" ]]; then
+    echo "==> [fast] web unit tests SKIPPED (run 'cd web && npm install' first)"
+    return 0
+  fi
+  # vitest 4 requires Node >= 20 (web/.nvmrc pins 22). A box still on the distro
+  # Node 18 would otherwise fail here with an opaque `styleText` import error that
+  # reads like a broken test rather than a stale toolchain.
+  local need major
+  need="$(tr -dc '0-9' < "${web}/.nvmrc" 2>/dev/null || echo 22)"
+  major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+  if (( major < 20 )); then
+    echo "==> [fast] web unit tests SKIPPED (node v${major}, need >= 20; web/.nvmrc pins ${need})"
+    return 0
+  fi
+  echo "==> [fast] web unit tests (transform/tree geometry math)"
+  (cd "${web}" && npm test --silent)
+}
+
+# Materials the physics tier needs in multigroup_coupled.h5.
+#
+# Al/Si carry the historical regressions; Fe/W drive reference_fe_w_dose_depth;
+# water and polyethylene exist for nist_photon_attenuation, which needs
+# COMPOUNDS — a pure-element check cannot detect a mixture-weighting error,
+# since atom and weight fractions coincide when a=w=1.
+# Hydrogen/Oxygen/graphite are the elemental references for the exact
+# Bragg-additivity invariant in nist_photon_attenuation.
+MG_MATERIALS="Al,Si,Iron,Tungsten,water,polyethylene,Hydrogen,Oxygen,graphite"
+
+# Materials the physics tier needs in the POINTWISE libraries (hadronic.h5,
+# em_*.h5), which back the 1D continuous-energy stack — a different set of files
+# from multigroup_coupled.h5, and a different transport path.
+#
+# Fe/Si/Al drive reference_oltaris_spectra and reference_dose_depth. Every other
+# entry is here for ONE reason: a material absent from this list is built ON
+# DEMAND at run time, and that rebuild REWRITES em_stopping.h5 in place. libtest
+# runs a target's tests in parallel, so several tests wanting the same missing
+# material race each other on the same file and HDF5 refuses:
+#
+#     creating data/processed/jendl-5/em_stopping.h5
+#     H5Fcreate(): unable to create file: unable to truncate a file which is
+#     already open
+#
+# W was added when deterministic_raytrace's Al/Fe/W multilayer hit this.
+# Copper and polyethylene were added on 2026-11-23 when dose_depth_materials hit
+# it too: 6 of its 12 tests failed together, all at the same line, and it reads
+# as a transport failure rather than as a missing material. It had been masked by
+# a developer library that happened to accumulate both over time -- a pointwise
+# rebuild narrowed it to exactly this list and the latent gap surfaced. CI, which
+# always builds from this list, would have hit it on its first physics run.
+POINTWISE_MATERIALS="Fe,Si,Al,W,copper,polyethylene"
+
+# Inputs whose edits change what the physics libraries CONTAIN. A library file
+# older than any of these was generated by different code and cannot be trusted.
+#
+# Deliberately explicit rather than `data/`: data/reference/endf is the 32 GB raw
+# ENDF tree, and walking it would cost more than the rebuild this guards.
+XS_SOURCE_PATHS=(
+  srtc-data/src
+  data/manifests
+  data/compendium
+  data/reference/isotopes.csv
+  data/reference/stopping
+  data/reference/hadron_he
+  data/reference/ion_frag
+)
+
+# Echo the first XS source newer than library file $1 (empty when it is current).
+# A missing library counts as stale so callers can treat both alike.
+xs_source_newer_than() {
+  local witness="$1"
+  if [[ ! -f "$witness" ]]; then
+    echo "<missing>"
+    return
+  fi
+  find "${XS_SOURCE_PATHS[@]}" -type f -newer "$witness" -print -quit 2>/dev/null
+}
+
+# The pointwise libraries are refreshed by NOTHING otherwise, and a stale copy
+# fails the tier in a way that reads as a physics regression in the branch under
+# test. On 2026-07-28 a two-day-old hadronic.h5 put reference_oltaris_spectra's
+# Fe fast-neutron production at 0.193 against a 0.55-1.05 band; regenerating gave
+# 0.754, identically on the branch and on main, so no code was ever involved.
+#
+# It survives because nothing invalidates it: build.rs writes the data/processed
+# ROOT, not this per-library subdir, so `cargo build` never touches it even
+# though rerun-if-changed=srtc-data fires; and require_multigroup below only
+# refreshes multigroup_coupled.h5. Rebuilding multigroup therefore proves
+# nothing about the path these tests actually take.
+#
+# Scoped to a library that EXISTS. Absent is not stale: CI sets
+# SRTC_SKIP_DATA_BUILD=1 and fetches only the Al/Si/Fe ENDF subset, so the
+# pointwise libraries are intentionally never built there, and every test that
+# needs them self-skips on a missing em_stopping.h5. Regenerating on absence
+# would (a) ask a runner with no W evaluation to build W — build_photon_rows
+# propagates that error where build_hadronic_rows skips it, so the whole tier
+# aborts — and (b) un-skip tests CI has no data to run.
+require_pointwise() {
+  [[ -f "${MG_OUT}/hadronic.h5" ]] || return 0
+
+  local stale
+  stale="$(xs_source_newer_than "${MG_OUT}/hadronic.h5")"
+  [[ -n "$stale" ]] || return 0
+
+  echo "==> [physics] pointwise library is older than ${stale} — regenerating (~7 s)"
+  "${SRTC_BIN}" data process-run --materials "${POINTWISE_MATERIALS}" --out "${MG_OUT}" \
+    --library jendl5
+}
+
+require_multigroup() {
+  if [[ ! -f "${MG_OUT}/multigroup_coupled.h5" ]]; then
+    echo "error: missing ${MG_OUT}/multigroup_coupled.h5" >&2
+    echo "Run: ${SRTC_BIN} data build-multigroup --materials ${MG_MATERIALS} --out ${MG_OUT}" >&2
+    exit 1
+  fi
+
+  # Same staleness trap as the pointwise libraries, and the one that bites when
+  # editing srtc-data/src/multigroup/: --merge below rebuilds only what is
+  # MISSING, so a library predating a mixing.rs change is silently kept and the
+  # tier scores cross sections the branch no longer produces. Rebuild without
+  # --merge in that case, and hard-fail if it cannot: the whole point is that
+  # continuing would test data the code disowns.
+  local stale
+  stale="$(xs_source_newer_than "${MG_OUT}/multigroup_coupled.h5")"
+  if [[ -n "$stale" ]]; then
+    echo "==> [physics] multigroup library is older than ${stale} — rebuilding (~15 s)"
+    "${SRTC_BIN}" data build-multigroup --materials "${MG_MATERIALS}" --out "${MG_OUT}"
+    return
+  fi
+
+  # Current, so this is only a top-up for a newly added test material. Materials
+  # build on demand in ~1 s each; tolerate failure, since the library is known to
+  # be code-current and a missing material fails its own test loudly.
+  "${SRTC_BIN}" data build-multigroup --materials "${MG_MATERIALS}" --out "${MG_OUT}" \
+    --merge >/dev/null 2>&1 || true
+}
+
+# Refuse to run the physics tier against engineering seed tables.
+#
+# `cargo build` writes a library from data/xs_sample alone; it is structurally
+# valid and is not physics. The reference-curve bands would be measuring
+# fixtures, and the tier would go green on them.
+require_real_data() {
+  local marker="${MG_OUT}/pointwise_provider.toml"
+  # Match the ASSIGNMENT, not the string anywhere in the file: the marker's own
+  # comment block documents every provider value, `xs_sample_seed` included, so a
+  # bare `grep -q xs_sample_seed` matches that legend and condemns every library.
+  # It did -- this guard rejected a freshly built evaluated JENDL-5 library.
+  if [[ -f "$marker" ]] && grep -qE '^[[:space:]]*pointwise_provider[[:space:]]*=[[:space:]]*"xs_sample_seed"' "$marker"; then
+    echo "error: ${MG_OUT} holds engineering seed tables, not evaluated data." >&2
+    echo "Run: ./scripts/fetch_physics_data.sh" >&2
+    exit 1
+  fi
+}
+
+run_physics() {
+  echo "==> [physics] ensure physics libraries are current with srtc-data"
+  require_real_data
+  require_pointwise
+  require_multigroup
+
+  # Weight-fraction mixing of the hadron block, asserted as exact Bragg
+  # additivity for water against pure H and pure O. Needs the raw ENDF tree, so
+  # it belongs here and not in the fast tier — it self-skips without ENDF, which
+  # in the fast tier would mean silently asserting nothing. This is the ONLY
+  # coverage of hadron mixing for compounds: every other hadron test uses a pure
+  # element, where atom and weight fractions coincide.
+  echo "==> [physics] hadron mixing Bragg-additivity"
+  $CARGO test "${RELEASE[@]}" -p srtc-data --test hadron_mixing_additivity
+
+  # MF2 resolved-resonance reconstruction, checked against the 2200 m/s capture
+  # cross sections. Inside the resonance region MF3 is only a background (often
+  # negative), so reading it alone gave ~zero cross section — aluminium read
+  # 1.4e-4 barn from 1 to 90 keV. Needs the raw ENDF tree.
+  echo "==> [physics] MF2 resonance reconstruction vs literature"
+  $CARGO test "${RELEASE[@]}" -p srtc-data --test resonance_reconstruction
+
+  # Build-time physics must read the evaluation's own grid. A point cap applied
+  # before the collapse (rather than at the HDF5 storage boundary) moved Fe-56
+  # capture 380% in a group; the reconstruction grid is built from MF3 MT1, so
+  # capping the total starves elastic and capture as well. Needs the raw ENDF.
+  echo "==> [physics] TAB1 grid fidelity (no decimation before the collapse)"
+  $CARGO test "${RELEASE[@]}" -p srtc-data --test tab1_grid_fidelity
+
+  # Existing integration targets exercised on the minimal (Al/Si) multigroup build.
+  # The 1D-deterministic-adjoint targets were removed with that solver; their
+  # successors (mono_forward_1d_3d, electron_reciprocity) are PHITS-reference /
+  # long-running and are not part of this fast regression gate.
+  local tests=(
+    production_transport_entrypoints
+    scatter_angular_validation
+    electron_coupling
+    adjoint_rustino_conservation
+    rustino_gate
+    # Adjoint regression guards distilled from the electron-adjoint investigation
+    # (matrix transpose exactness, σ_scatter convention, true-mono source). Fast; the
+    # open CSD-transpose target inside is #[ignore]d until fixed. See
+    # docs/ELECTRON_PHYSICS_HANDOFF.md.
+    adjoint_regression
+    # Reference-curve regression: SRTC 1D forward vs the committed Shield2Dose
+    # (IRENE) dose-depth export, banded ratios per depth (~10 s at CI statistics;
+    # SRTC_REF_HIST overrides histories/bin). See docs/REFERENCE_CURVES.md.
+    reference_dose_depth
+    # SRTC 3D adjoint vs the committed Geant4-adjoint solid-sphere dose reference:
+    # pinned bands at today's known deviations (+ #[ignore] flip-green targets).
+    # ~12 s at CI statistics; SRTC_REF_ADJ_HIST overrides. docs/REFERENCE_CURVES.md.
+    reference_adjoint_dose
+    # SRTC 3D adjoint, AP9 protons deep in Al (100/200 mm gated, 300 mm pinned)
+    # vs the committed Geant4 ap9_proton_deep curve. ~6 s. The gate for the
+    # 2026-11-25 proton nuclear-removal + hadron jump-measure fix.
+    reference_deep_proton
+    # The adjoint folds the environment where a history LEAVES the geometry, so
+    # shielding beyond a void gap is counted: two nested 5 mm Al shells sharing
+    # one void cell (the layout of every STEP assembly deck) must read the same
+    # AP9 dose as one 10 mm shell. Fold-on-entry read 1.52x there. ~8 s.
+    adjoint_escape_fold
+    # A forward region source launches the environment from a sphere enclosing
+    # every material region: per-source flux x pi R^2 in an empty ball equals
+    # the environment fluence, and an assembly-layout void gives the same dose as
+    # a separate source shell (the volume source read 4.6x apart there). ~5 s.
+    forward_environment_source
+    # SRTC 3D adjoint in Fe and W solid spheres vs the committed Geant4 Fe/W
+    # dose-depth curves. The only gate that exercises multigroup nuclide
+    # selection in the materials where it matters most (Fe-54/W-178 before the
+    # Phase 1 fix); electron arms pin known-bad physics as a Phase 2 control.
+    # ~3 s; SRTC_REF_FEW_HIST / SRTC_REF_FEW_HIST_E override.
+    reference_fe_w_dose_depth
+    # SRTC 3D FORWARD AE9 electron dose in Fe solid spheres (0.5 / 1 mm, Si ball
+    # embedded as in Geant4's default solid geometry) vs the same Geant4 curves.
+    # The only gate on the forward e/γ chain outside aluminium. ~2 min on 4
+    # cores; SRTC_REF_FWD_FEW_HIST / SRTC_REF_FWD_FEW_SEED override.
+    reference_fe_w_forward_3d
+    # CAD-scale consistency: curve-mode raytrace vs 3D adjoint in 12 parts of an
+    # all-aluminium STEP truck assembly, banded around the published 100-detector
+    # study. Skips without the gitignored test_geometry/ import. ~100 s.
+    scania_truck_all_parts
+    # Multigroup photon sigma_total vs NIST XCOM mass attenuation. The one check
+    # against an authoritative external number with no modelling in between, and
+    # the only one that covers COMPOUNDS — atom/weight fraction weighting
+    # coincides for pure elements, so Al/Si/Fe/W cannot detect a mixture error.
+    # Sub-second; needs water + polyethylene in the library (see MG_MATERIALS).
+    nist_photon_attenuation
+    # Which nuclide evaluation backs each material. Asserts Al-27 / Fe-56 / W-184
+    # (the multigroup build resolved Al-26, Fe-54 and W-178 before Phase 1) and
+    # pins the element sets that have no proton evaluation. Cheap; guards the
+    # single resolver every transport stack shares. See docs/XS_LIBRARY_PLAN.md.
+    xs_provenance
+    # SRTC 3D forward slab (mono pencil) vs the committed Geant4 slab references:
+    # proton edep+spectrum agreement bands; electron known-MG deviation pinned.
+    # ~9 s at CI statistics; SRTC_REF_SLAB_HIST overrides. docs/REFERENCE_CURVES.md.
+    reference_slab_spectra
+    # SRTC 1D secondary fast-neutron (>1 MeV) production vs the committed OLTARIS
+    # Fe solid-sphere centre flux. ~4 s; SRTC_REF_OLT_HIST overrides.
+    reference_oltaris_spectra
+    # Deterministic raytrace engine vs 1D forward MC (Al sphere + Al/Fe/W
+    # multilayer) and vs the 3D multigroup adjoint (multilayer shells; electron
+    # pinned at the known deep-electron adjoint deficit, tight target
+    # #[ignore]d). ~8 s; SRTC_DET_RT_HIST / SRTC_DET_RT_ADJ_HIST override.
+    deterministic_raytrace
+    # SRTC 3D forward cell tallies (F4 flux / F6 dose) vs committed PHITS 3.33
+    # region tallies for a 100 MeV proton pencil beam. Also gates the scoring
+    # cell's Monte-Carlo volume against PHITS's own. ~45 s;
+    # SRTC_REF_FWD3D_HIST overrides. docs/REFERENCE_CURVES.md row 6.
+    reference_forward_3d
+    # Closed-form normalization gates for the forward F4/F6 and mesh tallies
+    # (void geometry, no physics). Sub-second and needs no libraries.
+    forward_3d_normalization
+    # Angular-distribution gates for 3D forward transport: Compton downscatter vs
+    # Klein-Nishina integrated in the test, neutron downscatter vs the library's
+    # own stored moments, within-group scatter pinned isotropic (transport
+    # correction), and an end-to-end deflection check on recorded tracks. Forward
+    # photon and neutron scatter were BOTH silently isotropic until 2026-08 and
+    # nothing in the suite noticed. ~3 s. docs/JENDL5_USAGE_AUDIT.md section 4.
+    forward_3d_angular_distributions
+    # 1D forward dose-depth across a Z spread — polyethylene, aluminium, iron,
+    # copper, tungsten — against the committed Geant4 Fe/W curves where they
+    # exist and against physics invariants (monotonic falloff, transmission
+    # ordered by shield Z/A) where they do not. Every other dose-depth gate is
+    # aluminium-only, and running the spread is what surfaced the TUNGSTEN
+    # ELECTRON DEFICIT: 0.07-0.09 of Geant4 where aluminium matches, pinned here
+    # with an #[ignore]d target. Now also covers the 3D adjoint leg for PE/Cu
+    # (Al is reference_adjoint_dose, Fe/W are reference_fe_w_dose_depth), so every
+    # material has both SRTC legs against Geant4. ~9 min; SRTC_REF_HIST and
+    # SRTC_REF_ADJ_HIST override. Geant4 physics statement: geant4/GEANT4_PHYSICS.md.
+    dose_depth_materials
+    # The 1D transmitted electron field behind a thick shield. Beyond the primary
+    # CSDA range that field is entirely secondary (brems -> Compton/pair), and the
+    # spherical_4pi exit correction was deleting it by charging secondaries for the
+    # full shield thickness — 8500x below Geant4 at 10 g/cm2 while the photon field
+    # that creates it agreed. ~35 s. docs/JENDL5_USAGE_AUDIT.md is unrelated; see the
+    # test's own header.
+    electron_secondary_deep_shield
+    # Heavy-ion deterministic transport vs OLTARIS BON2020 at 7 Al depths. The
+    # thin-shield case pins the BON2020 ingestion chain (MeV/amu conversion,
+    # differential division by A, integral estimator) to ~1%; the depth trends
+    # pin the two known one-sided errors — Fe over-predicts (Tripathi thin) and
+    # protons under-predict (no fragment source).
+    heavy_ion_oltaris
+    # Helium in the multigroup 3D stack (schema-2 helium blocks): alpha / ³He
+    # Bragg peak against ASTAR CSDA and the 1D MC, nuclear removal at 400 MeV,
+    # alpha forward/adjoint reciprocity, merged-environment routing. ~1 min.
+    helium_3d
+    # Photon -> electron production in the multigroup 3D stack: forward γ→e
+    # banked weight = Σ cross·TL (W 0.1 / 1 / 6 MeV, Al 1 MeV), the photon energy
+    # budget (local + electrons born + escaped = E0, nothing scored twice), and the
+    # adjoint forced conversion at the transposed rate. ~1 min.
+    photon_electron_production_3d
+    # The transport operator exported as an HDF5 response kernel: folding a
+    # spectrum against it must reproduce transporting that spectrum. A kernel
+    # that silently disagrees with the engine it was exported from is the one
+    # failure mode that cannot be caught downstream.
+    response_kernel
+    # Same seed twice is bit-identical, and the parallel path's answer does not
+    # depend on the job count. A schedule-dependent RNG stream passes every
+    # physics band in this list while making results unreproducible, so nothing
+    # else here can catch it. The open sequential-vs-parallel seeding difference
+    # is an #[ignore]d target inside.
+    reproducibility
+  )
+
+  for t in "${tests[@]}"; do
+    echo "==> [physics] integration test ${t}"
+    $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t"
+  done
+
+  # The production-config electron backscatter guard (would have caught the
+  # matrix_csd=true diagnostic artifact). Run ONLY the asserting test — the rest of
+  # this target is slow, non-asserting --nocapture diagnostics.
+  echo "==> [physics] production electron backscatter is physical"
+  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test electron_backscatter \
+    production_electron_backscatter_is_physical
+}
+
+case "$MODE" in
+  # Shell-eval'able material lists, so the CI job that establishes a library on a
+  # cold cache uses the SAME sets this script expects rather than a second copy
+  # that drifts. See .github/workflows/ci.yml.
+  print-materials)
+    printf 'POINTWISE_MATERIALS=%q\n' "$POINTWISE_MATERIALS"
+    printf 'MG_MATERIALS=%q\n' "$MG_MATERIALS"
+    exit 0
+    ;;
+  fast) run_fast ;;
+  physics) run_physics ;;
+  all)
+    run_fast
+    run_physics
+    ;;
+  *)
+    echo "Usage: $0 {fast|physics|all|print-materials}" >&2
+    exit 1
+    ;;
+esac
+
+echo "==> ci_run_tests.sh ${MODE}: OK"

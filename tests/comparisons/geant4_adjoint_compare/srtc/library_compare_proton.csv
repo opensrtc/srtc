@@ -1,0 +1,5 @@
+# srtc_commit=935c6cc389c7-dirty generated_unix=1783791152
+depth_mm_al,depth_g_cm2_al,jendl-5_rad,jendl-5_se_rad,shield2dose_rad,jendl-5_pct_vs_jendl5,jendl-5_pct_vs_s2d
+1,0.26989,0.2978503498316898,0,5.23079361,0,-94.3058286745959
+5,1.34945,0.09940036873896901,0,NaN,0,NaN
+10,2.6989,0.050986512168295674,0,1.0879021,0,-95.313317975184

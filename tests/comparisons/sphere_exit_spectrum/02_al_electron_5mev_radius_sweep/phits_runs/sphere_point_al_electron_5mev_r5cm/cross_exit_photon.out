@@ -1,0 +1,100 @@
+[ T-Cross ]
+    title = Outward current at sphere surface (photon)
+     mesh =  reg            # mesh type is region-wise
+      reg =    1            # number of crossing regions
+      non     r-from   r-to      area
+      1       10       20        314.1593    
+   e-type =    3            # e-mesh is log given by emin, emax and ne
+     emin =  1.0000000E-03  # minimum value of e-mesh points
+     emax =   20.00000      # maximum value of e-mesh points
+#    edel =  0.2475872      # mesh width of e-mesh points
+       ne =     40          # number of e-mesh points
+#    data = ( e(i), i = 1, ne + 1 )
+#           1.00000E-03  1.28093E-03  1.64078E-03  2.10173E-03  2.69217E-03
+#           3.44849E-03  4.41728E-03  5.65823E-03  7.24780E-03  9.28393E-03
+#           1.18921E-02  1.52329E-02  1.95123E-02  2.49939E-02  3.20155E-02
+#           4.10097E-02  5.25306E-02  6.72880E-02  8.61913E-02  1.10405E-01
+#           1.41421E-01  1.81151E-01  2.32042E-01  2.97230E-01  3.80731E-01
+#           4.87690E-01  6.24697E-01  8.00194E-01  1.02499E+00  1.31295E+00
+#           1.68179E+00  2.15426E+00  2.75946E+00  3.53468E+00  4.52768E+00
+#           5.79964E+00  7.42894E+00  9.51596E+00  1.21893E+01  1.56136E+01
+#           2.00000E+01
+  eng2let =    0            # (D=0) Flag to convert energy to LET, 0: not convert, 1: convert
+     unit =    1            # unit is [1/cm^2/source]
+     axis =  eng            # axis of output
+     file = cross_exit_photon.out  # file name of output for the above axis
+   output = flux            # surface crossing flux
+     part =  photon   
+# kf/name :  22       
+   epsout =    1            # (D=0) generate eps file by ANGEL
+#    used :        main (  %)        temp (  %)       total (  %)
+#  memory :          49 (  0)           0 (  0)          49 (  0)
+
+#------------------------------------------------------------------------------
+#newpage:
+#   no. =    1   reg = 10 - 20
+
+x: Energy [MeV]
+y:   Flux  [1/cm^2/source]                 
+p: xlog ylog afac(0.8) form(0.9)
+h: n            x            y(photon  ),hh0l n 
+#  e-lower      e-upper        photon    r.err 
+   1.0000E-03   1.2809E-03   0.0000E+00  0.0000
+   1.2809E-03   1.6408E-03   0.0000E+00  0.0000
+   1.6408E-03   2.1017E-03   0.0000E+00  0.0000
+   2.1017E-03   2.6922E-03   0.0000E+00  0.0000
+   2.6922E-03   3.4485E-03   0.0000E+00  0.0000
+   3.4485E-03   4.4173E-03   0.0000E+00  0.0000
+   4.4173E-03   5.6582E-03   0.0000E+00  0.0000
+   5.6582E-03   7.2478E-03   0.0000E+00  0.0000
+   7.2478E-03   9.2839E-03   0.0000E+00  0.0000
+   9.2839E-03   1.1892E-02   0.0000E+00  0.0000
+   1.1892E-02   1.5233E-02   0.0000E+00  0.0000
+   1.5233E-02   1.9512E-02   0.0000E+00  0.0000
+   1.9512E-02   2.4994E-02   0.0000E+00  0.0000
+   2.4994E-02   3.2016E-02   8.6209E-08  1.0000
+   3.2016E-02   4.1010E-02   1.1885E-06  0.3512
+   4.1010E-02   5.2531E-02   1.3264E-05  0.0965
+   5.2531E-02   6.7288E-02   5.3751E-05  0.0458
+   6.7288E-02   8.6191E-02   1.0175E-04  0.0330
+   8.6191E-02   1.1041E-01   1.2052E-04  0.0292
+   1.1041E-01   1.4142E-01   1.1610E-04  0.0290
+   1.4142E-01   1.8115E-01   1.0875E-04  0.0298
+   1.8115E-01   2.3204E-01   9.4950E-05  0.0319
+   2.3204E-01   2.9723E-01   8.1672E-05  0.0322
+   2.9723E-01   3.8073E-01   6.7946E-05  0.0337
+   3.8073E-01   4.8769E-01   5.8479E-05  0.0355
+   4.8769E-01   6.2470E-01   4.8633E-05  0.0383
+   6.2470E-01   8.0019E-01   3.9476E-05  0.0411
+   8.0019E-01   1.0250E+00   3.3073E-05  0.0443
+   1.0250E+00   1.3129E+00   2.8023E-05  0.0478
+   1.3129E+00   1.6818E+00   2.4268E-05  0.0513
+   1.6818E+00   2.1543E+00   1.7827E-05  0.0597
+   2.1543E+00   2.7595E+00   1.1725E-05  0.0736
+   2.7595E+00   3.5347E+00   7.0730E-06  0.0948
+   3.5347E+00   4.5277E+00   3.5017E-06  0.1348
+   4.5277E+00   5.7996E+00   0.0000E+00  0.0000
+   5.7996E+00   7.4289E+00   0.0000E+00  0.0000
+   7.4289E+00   9.5160E+00   0.0000E+00  0.0000
+   9.5160E+00   1.2189E+01   0.0000E+00  0.0000
+   1.2189E+01   1.5614E+01   0.0000E+00  0.0000
+   1.5614E+01   2.0000E+01   0.0000E+00  0.0000
+
+#   sum over                 1.0320E-03
+'no. =    1   reg = 10 - 20'
+msuc: {\huge Outward current at sphere surface (photon)}
+msdr: {\it plotted by \ANGEL \version}
+msdl: {\it calculated by \PHITS  3.33}
+wt: s(0.7)
+\vspace{-3}
+  region surface crossing
+  area  &=&   3.1416E+02 [cm^2]
+e:
+ 
+# Information for Restart Calculation
+# This calculation was newly started
+# istdev =  2 # 1:Batch variance, 2:History variance
+# resc2  = 5.00000000000000000E+04 # Total source weight or Total source weight / maxcas
+# resc3  = 5.00000000000000000E+04 # Total history number or Total batch number
+# maxcas =        5000 # History / Batch, only used for istdev=1
+# bitrseed = 1101100100010001111111011010111010000011100111001110011111110001 # bit data of rseed

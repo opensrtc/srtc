@@ -1,0 +1,82 @@
+[ T i t l e ]
+SRTC cross-check: mono-energetic proton through Al slab into Si detector
+Reference slab-beam template (see gen_slab_beam_decks.py for matrix variants).
+
+[ P a r a m e t e r s ]
+ icntl    =           0
+ maxcas   =       20000
+ maxbch   =          10
+ file(6)  = phits.out
+ negs     =           1
+ emin(12) =   1.0e-3
+ emin(13) =   1.0e-3
+ emin(14) =   1.0e-3
+ dmax(1)  =  200.0
+
+set: c10[0.01]     $ shield thickness (cm); 0.1 mm Al @ 2.70 g/cm³
+set: c11[0.10]     $ detector thickness (cm); 1 mm Si @ 2.33 g/cm³
+set: c12[0.25]     $ beam radius (cm)
+set: c13[5.0]      $ beam standoff upstream of shield face (cm)
+set: c14[20.0]     $ world sphere (cm); generator scales with slab thickness
+
+[ S o u r c e ]
+  totfact =   1.0000
+   s-type =   1
+     proj =  proton
+       e0 =  100.000
+       r0 =  c12
+       z0 =  -c13
+       z1 =  -c13
+      dir =   1.0000
+
+[ M a t e r i a l ]
+m1   Al 1.0
+m2   Si 1.0
+m3   H 1.0e-12
+
+[ S u r f a c e ]
+   1   pz   0.0
+   2   pz   c10
+   3   pz   c10+c11
+  99   so   c14
+
+[ C e l l ]
+  10   3  -1.0      -1  -99         $ upstream void / beam pipe
+  20   1  -2.70   1  -2  -99      $ Al shield
+  30   2  -2.33   2  -3  -99      $ Si detector
+  40   3  -1.0       3  -99         $ downstream void
+ 100  -1   99
+
+[ T - Deposit ]
+    title = Dose in Si detector (primary + secondary)
+     mesh =  reg
+      reg = 30
+   volume
+   non     reg      vol
+    1      30   pi*c12**2*c11
+     unit =    1
+ material =  all
+   output = dose
+     axis = reg
+     file = deposit_si.out
+     part = all
+   epsout =    0
+
+[ T - Track ]
+    title = Fluence spectrum in Si detector
+     mesh =  reg
+      reg = 30
+   volume
+   non     reg      vol
+    1      30   pi*c12**2*c11
+   e-type =    3
+     emin =  0.001
+     emax =  1000.0
+       ne =  120
+     unit =    2
+     axis =  eng
+     file = track_si.out
+     part = all
+   epsout =    0
+
+[ E n d ]

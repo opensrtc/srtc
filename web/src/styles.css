@@ -1,0 +1,2485 @@
+:root {
+  --panel-bg: rgba(20, 24, 31, 0.9);
+  --panel-border: #33404f;
+  --accent: #4ea1ff;
+  --text: #e6edf3;
+  --muted: #9aa7b4;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: #0d1117;
+}
+
+.viewer {
+  position: relative;
+  height: 100vh;
+  width: 100vw;
+}
+
+.canvas-wrap {
+  position: absolute;
+  inset: 0;
+}
+
+.overlay {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.overlay > * {
+  pointer-events: auto;
+}
+
+.toolbar {
+  top: 46px;
+  left: 12px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Active left-drag mode (Rotate / Pan) in the toolbar. */
+.toolbar button.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #06121f;
+}
+
+.deck-loader {
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+button,
+.btn {
+  background: var(--panel-bg);
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* A field mid-update (e.g. a geometry/detector rebuild in flight) — greyed out
+   and non-interactive so the user doesn't edit from a stale value. */
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.6);
+}
+
+input[type="text"] {
+  background: #0d1117;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+  width: 320px;
+}
+
+.info-panel {
+  bottom: 12px;
+  right: 12px;
+  min-width: 240px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+
+.info-panel h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 2px 0;
+}
+
+.info-row .k {
+  color: var(--muted);
+}
+
+.left-col {
+  top: 90px;
+  left: 12px;
+  width: 300px;
+}
+
+.left-col.collapsed {
+  width: auto;
+}
+
+/* Inner wrapper scrolls; the resize handle stays pinned to the column edge. */
+.left-col-inner {
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+  overflow-x: clip;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.left-col-head {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.left-col-head .sidemenu {
+  flex: 1;
+  min-width: 0;
+}
+
+.collapse-toggle {
+  padding: 4px 8px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.col-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 8px;
+  cursor: ew-resize;
+  border-radius: 4px;
+}
+
+.col-resize-handle:hover {
+  background: var(--accent);
+  opacity: 0.4;
+}
+
+.builder,
+.savedeck,
+.rayspanel,
+.tabpanel {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 12px;
+}
+
+.sidemenu {
+  display: flex;
+  gap: 4px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 4px;
+}
+
+.sidemenu .tab {
+  flex: 1;
+  padding: 6px 2px;
+  font-size: 11px;
+  border-color: transparent;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.sidemenu .tab.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #16324f;
+}
+
+.fieldrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.fieldrow > span {
+  color: var(--muted);
+}
+
+.fieldrow select,
+.fieldrow input {
+  flex: 1;
+  max-width: 150px;
+  background: #0d1117;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 4px;
+  font-size: 12px;
+}
+
+.checkrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  color: var(--muted);
+}
+
+.envrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.envspectrum {
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.envspectrum:last-of-type {
+  border-bottom: none;
+}
+
+.envlabel {
+  width: 60px;
+  color: var(--accent);
+}
+
+.spectrumplot {
+  margin-top: 8px;
+}
+
+.spectrumplot.empty {
+  color: var(--muted);
+  padding: 20px 4px;
+  text-align: center;
+}
+
+.jobrunner {
+  margin-top: 8px;
+}
+
+.jobrunner > button {
+  width: 100%;
+  background: #16324f;
+  border-color: var(--accent);
+}
+
+.jobstatus {
+  margin-top: 8px;
+}
+
+.jobbadge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.jobbadge.running {
+  background: #3a3a12;
+  color: #ffd166;
+}
+.jobbadge.done {
+  background: #12331a;
+  color: #7cd992;
+}
+.jobbadge.failed {
+  background: #3a1212;
+  color: #ff8080;
+}
+
+.jobresult {
+  margin-bottom: 6px;
+}
+
+/* Run progress bar */
+.progresswrap {
+  margin-top: 8px;
+}
+
+.progresslabel {
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 3px;
+  text-transform: capitalize;
+}
+
+.progressbar {
+  height: 8px;
+  background: #0d1117;
+  border: 1px solid var(--panel-border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.progressfill {
+  height: 100%;
+  background: linear-gradient(90deg, #16324f, var(--accent));
+  transition: width 0.4s ease;
+}
+
+.progressbar.indeterminate .progressfill {
+  width: 35%;
+  animation: indet 1.1s ease-in-out infinite;
+}
+
+@keyframes indet {
+  0% {
+    margin-left: -35%;
+  }
+  100% {
+    margin-left: 100%;
+  }
+}
+
+/* Geometry hierarchy tree */
+.geomtree {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 12px;
+}
+
+.treeitem {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.treeitem.group.selected .treelabel {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.treelabel {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.treeitem.shape {
+  flex-wrap: wrap;
+}
+
+.treeitem.shape .treelabel {
+  color: var(--muted);
+  cursor: default;
+}
+
+.treeitem.group,
+.treeitem.shape {
+  cursor: grab;
+  border-radius: 4px;
+}
+
+/* A region hidden in the viewport: dim its tree row and mark the label struck. */
+.treeitem.hidden-region .treelabel {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+.treeitem.group.dropover {
+  outline: 1px dashed var(--accent);
+  background: #16324f;
+}
+
+.draghandle {
+  color: #55606b;
+  cursor: grab;
+  font-size: 10px;
+  user-select: none;
+}
+
+/* Click-a-shape context popup */
+.shapepopup {
+  position: absolute;
+  z-index: 30;
+  width: 200px;
+  background: var(--panel-bg);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+.popup-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.popup-title {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.popup-section {
+  color: var(--muted);
+  font-size: 11px;
+  margin: 8px 0 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.popup-modes {
+  display: flex;
+  gap: 4px;
+}
+
+.popup-modes .chip {
+  flex: 1;
+  padding: 4px 2px;
+  font-size: 11px;
+}
+
+/* The shared geometry menu reuses the .shapepopup shell for its header and info
+   rows, and .xmenu-item for its action list (which came from the part navigator's
+   old separate menu) — so the actions need to fill the shell's width. */
+.shapepopup .xmenu-item {
+  width: 100%;
+  display: block;
+}
+
+.shapepopup .xmenu-sep {
+  margin: 8px 2px 4px;
+}
+
+/* Colour swatch + reset, sized like the visibility chips next to it. */
+.shapepopup .popup-modes input[type="color"] {
+  flex: 0 0 34px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.resultspopup {
+  top: 56px;
+  right: 12px;
+  width: 330px;
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+  background: var(--panel-bg);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+.resultspopup.max {
+  width: 580px;
+}
+
+/* Large spectrum viewer modal — fixed to the viewport (it renders inside the narrow
+   side panel, so absolute positioning would confine it there). */
+.spectrum-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+
+.spectrum-viewer {
+  background: var(--panel-bg);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 14px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.6);
+  max-width: 92vw;
+  max-height: 92vh;
+  /* The curve viewer stacks several fixed-height plots (dose, spectrum vs depth,
+     LET) plus a species table, which exceeds 92vh on any normal window. Without
+     this the overflow was simply clipped — no scrollbar, no indication that
+     anything was below the fold. */
+  overflow-y: auto;
+  /* Don't hand the wheel to the page behind once this reaches its end. */
+  overscroll-behavior: contain;
+}
+
+/* Keep the title and the ✕ reachable from anywhere in a long viewer. The
+   negative offsets cancel the container's 14px padding, so content scrolling
+   up disappears behind the header instead of showing in the gap above it. */
+.spectrum-viewer .popup-head {
+  margin-bottom: 10px;
+  position: sticky;
+  top: -14px;
+  z-index: 6;
+  background: var(--panel-bg);
+  padding: 14px 0 8px;
+  margin-top: -14px;
+}
+
+/* Heavy-ion viewer header: filter, axis/unit selects and the differential ⇄
+   integral toggle on one wrapping row above the plot, so every control that
+   decides what is plotted sits with the plot rather than in the side panel. */
+.hi-controls {
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.hi-controls .num {
+  min-width: 0;
+}
+
+/* The live tracking cut. Its own row, full width, because the slider is meant
+   to be dragged while watching the LET spectrum move. */
+.hi-cut {
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: #0d1117;
+}
+
+.hi-cut-slider {
+  flex: 1;
+  min-width: 120px;
+  accent-color: var(--accent);
+}
+
+/* Full-width call to action at the foot of a side-panel section. */
+.wide-btn {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.spectrum-table-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 780px;
+  max-width: 88vw;
+}
+
+.spectrum-table-wrap select {
+  align-self: flex-start;
+  background: #0d1117;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.spectrum-table-scroll {
+  max-height: 440px;
+  overflow-y: auto;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}
+
+.spectrum-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.spectrum-table th {
+  position: sticky;
+  top: 0;
+  background: #16324f;
+  color: var(--accent);
+  text-align: right;
+  padding: 5px 12px;
+}
+
+.spectrum-table td {
+  text-align: right;
+  padding: 3px 12px;
+  border-top: 1px solid #1c2530;
+  color: var(--text);
+}
+
+.winbtns {
+  display: flex;
+  gap: 2px;
+}
+
+.winbtns .rm {
+  color: var(--muted);
+}
+
+/* "Building cross-section data" notice: a material assignment kicks off its
+   multigroup build immediately, so the user sees the cost while they are still
+   editing rather than as silent dead time at the start of a run. */
+.preparing-materials {
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(720px, 70vw);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.spinner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent, #4ea1ff);
+  animation: pulse 1s ease-in-out infinite;
+  flex: none;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+/* "Restored your last session" banner. Top-centre so a repopulated build tree
+   can't read as geometry the app loaded by itself. */
+.restored-notice {
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(720px, 70vw);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.restored-notice .rm {
+  color: var(--muted);
+}
+
+.trackslegend {
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.track-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.track-swatch {
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.twist {
+  padding: 0 4px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 10px;
+}
+
+.mini {
+  padding: 2px 5px;
+  font-size: 10px;
+}
+
+.movemenu {
+  background: #0d1117;
+  color: var(--muted);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  font-size: 10px;
+  max-width: 62px;
+}
+
+.treechildren {
+  margin-left: 12px;
+  border-left: 1px solid var(--panel-border);
+  padding-left: 6px;
+}
+
+.grouptranslate {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 2px 0;
+}
+
+.grouptranslate .k {
+  font-size: 10px;
+}
+
+.grouptranslate input {
+  width: 44px;
+  background: #0d1117;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 2px;
+  font-size: 10px;
+}
+
+.treeempty {
+  color: #55606b;
+  font-size: 10px;
+  padding: 2px 0;
+}
+
+.detsection {
+  margin-top: 8px;
+  border-top: 1px solid var(--panel-border);
+  padding-top: 6px;
+}
+
+.treeitem.det .treelabel {
+  cursor: pointer;
+  color: #ffd166;
+}
+
+.treeitem.det.selected .treelabel {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.joblog {
+  max-height: 160px;
+  overflow: auto;
+  background: #0b0e13;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 6px;
+  font-size: 10px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  color: #9aa7b4;
+}
+
+.step-import-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.step-import-hint {
+  font-size: 10px;
+  opacity: 0.75;
+  line-height: 1.35;
+}
+
+.linklike {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: 10px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.step-progress {
+  margin: 4px 0;
+}
+
+.step-progress-label {
+  font-size: 11px;
+  color: var(--text-dim, #9aa7b4);
+  margin-bottom: 3px;
+}
+
+.step-progress-track {
+  height: 6px;
+  border-radius: 3px;
+  background: #0b0e13;
+  border: 1px solid var(--panel-border);
+  overflow: hidden;
+}
+
+.step-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+
+.rayspanel .rayslider {
+  width: 100%;
+  margin: 4px 0;
+}
+
+.rayspanel .raysrow {
+  justify-content: space-between;
+}
+
+.rayspanel .rayhint {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+.raybar {
+  height: 10px;
+  border-radius: 3px;
+  margin: 2px 0;
+  border: 1px solid var(--panel-border);
+}
+
+.raybar-labels {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+/* Mass & overlap integrity panel */
+.integrity-warn {
+  border: 1px solid #ff8080;
+  background: rgba(255, 128, 128, 0.08);
+  color: #ffb3b3;
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 12px;
+  margin: 6px 0;
+}
+
+.integrity-ok {
+  color: #7cd992;
+  font-size: 12px;
+  margin: 6px 0;
+}
+
+.integrity-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.integrity-table th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 500;
+  border-bottom: 1px solid var(--panel-border);
+  padding: 2px 4px;
+}
+
+.integrity-table td {
+  padding: 2px 4px;
+  border-bottom: 1px solid rgba(51, 64, 79, 0.4);
+}
+
+.integrity-table.masses tbody tr:not(.total):not(.raytrace) {
+  cursor: pointer;
+}
+
+.integrity-table.masses tbody tr:not(.total):not(.raytrace):hover {
+  background: rgba(78, 161, 255, 0.08);
+}
+
+.integrity-table.masses tr.sel {
+  background: rgba(78, 161, 255, 0.18);
+}
+
+.integrity-table td:last-child,
+.integrity-table th:last-child {
+  text-align: right;
+}
+
+.integrity-table .mat {
+  color: var(--muted);
+}
+
+.integrity-table tr.total td,
+.integrity-table tr.raytrace td {
+  border-top: 1px solid var(--panel-border);
+  border-bottom: none;
+  font-weight: 600;
+}
+
+.integrity-table tr.raytrace td {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.savedeck .savepath {
+  width: 100%;
+}
+
+.savedeck .row button {
+  flex: 1;
+}
+
+.save-ok {
+  color: #7cd992;
+  margin-top: 6px;
+  word-break: break-all;
+}
+
+.save-err {
+  color: #ff8080;
+  margin-top: 6px;
+  word-break: break-all;
+}
+
+.builder-head {
+  color: var(--accent);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+/* Collapsible side panels */
+.collapsible-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.collapse-chevron {
+  color: var(--muted);
+  font-size: 10px;
+  width: 10px;
+}
+
+.collapse-title {
+  margin-bottom: 0 !important;
+}
+
+.collapsible-body {
+  margin-top: 8px;
+}
+
+.builder .row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+
+.builder .kinds .chip {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.chip.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+label.num {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 56px;
+}
+
+label.num span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+label.num input {
+  width: 100%;
+  background: #0d1117;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 4px;
+  font-size: 12px;
+}
+
+/* Read-only informational field (e.g. "spectrum in use" from another tab) —
+   distinguished from an editable input without the greyed-out disabled look. */
+input[readonly] {
+  background: #0a0e14;
+  color: var(--muted);
+  cursor: default;
+}
+
+.depthbox textarea {
+  width: 100%;
+  min-height: 90px;
+  resize: vertical;
+  background: #0d1117;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 6px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.4;
+}
+
+.builder select.preset {
+  flex: 1;
+  background: #0d1117;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 5px;
+  font-size: 12px;
+}
+
+button.add {
+  background: #16324f;
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.shape-list {
+  margin-top: 8px;
+  border-top: 1px solid var(--panel-border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shape-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: #0d1117;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+
+.shape-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.rm {
+  padding: 2px 6px;
+  color: #ff8080;
+  border-color: transparent;
+  background: transparent;
+}
+
+.hint {
+  bottom: 12px;
+  left: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+/* Running build, bottom-right. Deliberately quiet — it only needs to be legible
+   when someone goes looking for "which version am I on?". */
+.buildinfo {
+  bottom: 12px;
+  right: 12px;
+  color: var(--muted);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  opacity: 0.65;
+  padding: 4px 6px;
+}
+
+/* Stale physics libraries. Red rather than amber and not dismissable: unlike a
+   redeploy prompt the user cannot clear this from the browser, and every transport
+   run is refused while it shows. */
+.data-banner {
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 640px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: var(--panel-bg);
+  border: 1px solid #d05050;
+  border-radius: 6px;
+  padding: 8px 12px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+/* Per-layer breakdown inside the data banner: which half is behind, what it
+   blocks, and the command that rebuilds that half. */
+.data-banner-layers {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.data-banner-layers li {
+  line-height: 1.35;
+}
+
+.data-banner-layers code {
+  user-select: all;
+}
+
+.data-banner-actions {
+  margin-top: 9px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  line-height: 1.4;
+}
+
+.data-banner code {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+/* Redeploy prompt. Loud by contrast, because ignoring it means driving a new
+   backend from an old bundle. */
+.update-banner {
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  background: var(--panel-bg);
+  border: 1px solid #e0a030;
+  border-radius: 6px;
+  padding: 8px 12px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+.update-banner code {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+/* Both banners occupy the same top-centre slot; stack them when a redeploy lands on
+   a server whose data is also stale. */
+.data-banner ~ .update-banner {
+  top: 84px;
+}
+
+.error {
+  color: #ff6b6b;
+}
+
+.sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--panel-border);
+  margin: 0 2px;
+}
+
+/* Export-report button under the tab bar. */
+.reportbtn {
+  width: 100%;
+  margin: 6px 0 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.reportbtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* STEP import panel */
+.step-import { margin-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 4px; }
+.step-part { align-items: center; gap: 6px; }
+.step-part-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outcome { width: 1.1em; text-align: center; cursor: help; }
+.outcome-clean, .outcome-healed { color: #4caf50; }
+.outcome-degraded, .outcome-fallback { color: #ffb300; }
+.outcome-failed { color: #ef5350; }
+.step-import-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.step-part-wrap { margin-bottom: 4px; }
+.step-part-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  margin: 1px 0 0 calc(1.1em + 6px);
+}
+.step-part-meta.step-total-vol { display: inline; margin: 0 0 0 6px; }
+.step-part-warn { color: #ffb300; }
+
+.dosecurve {
+  margin: 8px 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.dosesrc {
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+}
+
+.dosesrc-file {
+  flex: 1;
+  min-width: 0;
+}
+
+.dosesrc-file .btn {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 5px 8px;
+}
+
+
+/* --- top application menu bar (Windows-CAD style) ------------------------- */
+
+.menubar {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 34px;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 8px;
+  background: #161b24;
+  border-bottom: 1px solid var(--panel-border);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.menubar-brand {
+  align-self: center;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  margin-right: 10px;
+  font-size: 13px;
+}
+
+.menubar-item {
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: 13px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+
+.menubar-item:hover,
+.menubar-item.open {
+  background: #232c3a;
+}
+
+.menubar-sep {
+  width: 1px;
+  margin: 6px 6px;
+  background: var(--panel-border);
+}
+
+.menubar-menu {
+  position: relative;
+  display: flex;
+}
+
+.menubar-drop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  min-width: 220px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 0 0 6px 6px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.menubar-dropitem {
+  background: none;
+  border: none;
+  color: var(--text);
+  text-align: left;
+  font-size: 13px;
+  padding: 7px 10px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.menubar-dropitem:hover:not(:disabled) {
+  background: #232c3a;
+}
+
+.menubar-dropitem:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* --- right function dock --------------------------------------------------- */
+
+.right-dock {
+  top: 46px;
+  right: 12px;
+  width: 360px;
+  max-height: calc(100vh - 70px);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  pointer-events: auto;
+}
+
+.right-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.right-dock-body {
+  overflow-y: auto;
+  padding: 8px;
+}
+
+/* --- geometry explorer (part navigator) ------------------------------------ */
+
+.explorer {
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 4px;
+  margin-bottom: 8px;
+  background: rgba(13, 17, 23, 0.4);
+}
+
+.explorer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 6px;
+}
+
+/* rc-tree base restyle: dark, dense, explorer-like. */
+.explorer .rc-tree {
+  font-size: 12px;
+}
+
+.explorer .rc-tree .rc-tree-treenode {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.explorer .rc-tree .rc-tree-indent-unit {
+  display: inline-block;
+  width: 14px;
+  position: relative;
+}
+
+.explorer .rc-tree .rc-tree-indent-unit::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  border-left: 1px solid #2a3442;
+}
+
+.explorer .rc-tree .rc-tree-switcher {
+  width: 14px;
+  color: var(--muted);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.explorer .rc-tree .rc-tree-node-content-wrapper {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+.explorer .rc-tree .rc-tree-node-content-wrapper:hover {
+  background: #1d2634;
+}
+
+.explorer .rc-tree .rc-tree-node-selected {
+  background: #24405f;
+  box-shadow: none;
+  opacity: 1;
+}
+
+.explorer .rc-tree .rc-tree-title {
+  display: inline-flex;
+  width: 100%;
+}
+
+.explorer .rc-tree-treenode-drag-over > .rc-tree-node-content-wrapper,
+.explorer .rc-tree-treenode-drag-over-gap-top > .rc-tree-node-content-wrapper,
+.explorer .rc-tree-treenode-drag-over-gap-bottom > .rc-tree-node-content-wrapper {
+  outline: 1px dashed var(--accent);
+}
+
+.xsw {
+  display: inline-block;
+  width: 14px;
+  text-align: center;
+}
+
+.xrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+
+.xrow.xhidden .xlabel {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.xico {
+  flex: none;
+  color: var(--muted);
+}
+
+.xico.xfolder {
+  color: #d8b44a;
+}
+
+.xlabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.xtag {
+  flex: none;
+  font-size: 10px;
+  color: var(--muted);
+  background: #1d2634;
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
+.xeye {
+  flex: none;
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 0 2px;
+}
+
+.xeye:hover {
+  color: var(--text);
+}
+
+/* properties footer for the selected node */
+.xprops {
+  border-top: 1px solid var(--panel-border);
+  margin-top: 4px;
+  padding: 6px 4px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.xprops-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.xprops-row input[type="number"] {
+  width: 58px;
+}
+
+.xprops-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.xcolor {
+  width: 26px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  background: none;
+  cursor: pointer;
+}
+
+/* context menu */
+.xmenu {
+  z-index: 40;
+  min-width: 210px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.xmenu-item {
+  background: none;
+  border: none;
+  color: var(--text);
+  text-align: left;
+  font-size: 12px;
+  padding: 6px 8px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.xmenu-item:hover {
+  background: #232c3a;
+}
+
+.xmenu-item.danger {
+  color: #ff7b72;
+}
+
+.xmenu-sep {
+  height: 1px;
+  background: var(--panel-border);
+  margin: 4px 2px;
+}
+
+.xmenu-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+/* --- rays thickness bands ---------------------------------------------------- */
+
+.bandlist {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 6px 0;
+}
+
+.bandrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.bandswatch {
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.bandrange {
+  min-width: 110px;
+}
+
+.bandcount {
+  color: var(--muted);
+  min-width: 64px;
+}
+
+.banddose {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.mini.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.numfield-invalid {
+  outline: 1px solid #ff7b72;
+}
+
+/* --- run-readiness strip ------------------------------------------------ */
+
+.readiness {
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+  z-index: 15;
+}
+
+.readiness .chip {
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  background: var(--panel-bg);
+  color: var(--text);
+}
+
+.readiness .chip-ok {
+  border-color: #2ea04366;
+  color: #4fc36a;
+  cursor: default;
+}
+
+.readiness .chip-block {
+  border-color: #ff7b7266;
+  color: #ff7b72;
+}
+
+.readiness .chip-warn {
+  border-color: #e0a53a66;
+  color: #e0a53a;
+}
+
+.readiness-list {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 480px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.readiness-item {
+  background: none;
+  border: none;
+  color: var(--text);
+  text-align: left;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.readiness-item:hover {
+  background: #232c3a;
+}
+
+.readiness-warn {
+  color: #e0a53a;
+  cursor: default;
+}
+
+/* --- searchable material select ------------------------------------------ */
+
+.matselect {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.matselect input {
+  width: 100%;
+}
+
+.matselect-drop {
+  position: absolute;
+  z-index: 50;
+  top: 100%;
+  left: 0;
+  right: -60px;
+  max-height: 300px;
+  overflow-y: auto;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+}
+
+.matselect-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  color: var(--text);
+  text-align: left;
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.matselect-item:hover,
+.matselect-item.selected {
+  background: #232c3a;
+}
+
+.matselect-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.matselect-rho {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 10px;
+  flex: none;
+}
+
+.matbadge {
+  flex: none;
+  font-size: 9px;
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
+.matbadge-prebuilt {
+  background: #1f4429;
+  color: #4fc36a;
+}
+
+.matbadge-adjoint {
+  background: #1d3a5f;
+  color: #6ab0f3;
+}
+
+.matbadge-analytic {
+  background: #3a3325;
+  color: #e0a53a;
+}
+
+.matselect-empty {
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* --- user-material builder (periodic table) ------------------------------- */
+
+.matbadge-user {
+  background: #3a2450;
+  color: #c08bf0;
+}
+
+.matbadge-error {
+  background: #4a2020;
+  color: #f08585;
+}
+
+.matselect-new {
+  color: #6ab0f3;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.matbuilder-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.matbuilder {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 12px;
+  width: min(760px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ptable {
+  display: grid;
+  grid-template-columns: repeat(18, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.ptile {
+  position: relative;
+  aspect-ratio: 1;
+  min-width: 0;
+  background: #1a2230;
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.ptile:hover {
+  background: #232c3a;
+}
+
+.ptile.selected {
+  background: #1d3a5f;
+  border-color: #6ab0f3;
+}
+
+.ptile-z {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  font-size: 7px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* spacer row between the main table and the f-block */
+.ptable > .ptile[style*="grid-row: 9"],
+.ptable > .ptile[style*="grid-row: 10"] {
+  margin-top: 2px;
+}
+
+.matbuilder-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.matbuilder-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.matbuilder-row input {
+  width: 90px;
+}
+
+.matbuilder-row input[type="text"] {
+  flex: 1;
+  min-width: 100px;
+}
+
+.matbuilder-sym {
+  width: 28px;
+  font-weight: 700;
+}
+
+.matbuilder-wt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.matbuilder-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.matbuilder-summary .k {
+  font-size: 11px;
+}
+
+.matbuilder-error {
+  color: #f08585;
+  font-size: 12px;
+}
+
+/* --- workflow stepper (V4) ------------------------------------------------- */
+
+.chip-run {
+  background: #14324f;
+  border-color: #6ab0f3;
+  color: #9fd0ff;
+  font-weight: 700;
+}
+
+/* keep the selection info panel clear of the open right dock */
+.info-panel-shifted {
+  right: 384px;
+}
+
+/* --- transform chain (info panel) ----------------------------------------
+   A part's placement is a stack of frames, not one number set. Rows are the
+   levels; indentation is depth, so the CAD hierarchy reads at a glance. */
+.xform {
+  margin-top: 8px;
+  border-top: 1px solid var(--panel-border);
+  padding-top: 6px;
+}
+
+.xform-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: transparent;
+  border-color: transparent;
+  padding: 2px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.xform-head:hover {
+  border-color: transparent;
+  color: var(--text);
+}
+
+.xform-world {
+  margin-left: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text);
+}
+
+.xform-caret {
+  width: 10px;
+  flex: none;
+}
+
+.xform-rows {
+  margin-top: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.xform-row-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: transparent;
+  border-color: transparent;
+  padding: 2px 0;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: left;
+}
+
+.xform-row-head:hover {
+  border-color: transparent;
+  color: var(--accent);
+}
+
+.xform-row.shape .xform-name {
+  color: var(--text);
+}
+
+.xform-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 110px;
+}
+
+.xform-sum {
+  margin-left: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.xform-detail {
+  padding-bottom: 4px;
+}
+
+.xform-triple {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0;
+}
+
+.xform-triple .k {
+  width: 62px;
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.xform-triple input {
+  width: 100%;
+  min-width: 0;
+  background: #0d1117;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 2px 4px;
+  font-size: 11px;
+}
+
+/* ------------------------------------------------------------- Results tab */
+/* Run history. Dense on purpose: the list routinely runs to hundreds of rows, so
+   a row is one scannable line and everything else is behind an expand. */
+.resultstab { display: flex; flex-direction: column; gap: 8px; }
+.reshead { display: flex; align-items: baseline; gap: 10px; }
+.reshead strong { font-size: 13px; }
+
+.resfilter { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+
+.reslist { display: flex; flex-direction: column; gap: 2px; }
+
+.resrun { border: 1px solid var(--panel-border); border-radius: 6px; overflow: hidden; }
+.resrun.open { border-color: var(--accent, #4a90d9); }
+.resrun-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 8px; cursor: pointer; font-size: 12px;
+}
+.resrun-head:hover { background: rgba(255, 255, 255, .04); }
+.resrun .caret { width: 10px; opacity: .7; }
+.resrun-when { white-space: nowrap; }
+.resrun-meta { color: var(--muted, #8b98a9); white-space: nowrap; }
+.resrun-id {
+  margin-left: auto; color: var(--muted, #8b98a9);
+  font-family: ui-monospace, monospace; font-size: 10.5px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%;
+}
+.resrun-body { padding: 6px 10px 10px; border-top: 1px solid var(--panel-border); }
+.resrun-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+
+.kindbadge {
+  font-size: 10px; text-transform: uppercase; letter-spacing: .4px;
+  padding: 1px 6px; border-radius: 999px; white-space: nowrap;
+  border: 1px solid currentColor; opacity: .95;
+}
+.k-raytrace       { color: #5aa9e6; }
+.k-adjoint_mc     { color: #e6a15a; }
+.k-geant4_adjoint { color: #b48ce6; }
+.k-dose_depth     { color: #5ac8a0; }
+.k-other, .k-empty { color: #8b98a9; }
+
+.ressec {
+  font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px;
+  color: var(--muted, #8b98a9); margin: 10px 0 4px;
+}
+.resfile { margin-bottom: 3px; }
+.resfile-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
+.resfile-role {
+  color: var(--muted, #8b98a9); min-width: 92px;
+  font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px;
+}
+.resfile-name { font-family: ui-monospace, monospace; }
+.resfile-size { color: var(--muted, #8b98a9); margin-left: auto; }
+.resfile-body {
+  margin: 4px 0 8px; max-height: 320px; overflow: auto;
+  background: rgba(0, 0, 0, .28); border: 1px solid var(--panel-border);
+  border-radius: 4px; padding: 6px 8px;
+  font-family: ui-monospace, monospace; font-size: 10.5px; white-space: pre;
+}
+.resext { display: flex; gap: 8px; font-size: 11.5px; align-items: baseline; }
+.resext code { overflow-wrap: anywhere; }
+
+.linkbtn {
+  background: none; border: 0; padding: 0; cursor: pointer;
+  color: var(--accent, #4a90d9); font: inherit; font-size: 11px;
+  text-decoration: underline;
+}
+.linkbtn.danger { color: #e07a6a; }
+
+.prunepanel {
+  margin-top: 14px; padding: 10px; border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}
+.prunerow { display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 4px 0; }
+.prunerow label { display: flex; align-items: center; gap: 6px; }
+.numsm { width: 58px; }
+.btn.danger { border-color: #e07a6a; color: #e07a6a; }
+.prunepreview { margin-top: 8px; }
+.prunelist {
+  max-height: 220px; overflow: auto; font-size: 11px;
+  display: flex; flex-direction: column; gap: 2px; margin-top: 4px;
+}
+.small { font-size: 11px; }
+.err { color: #e07a6a; font-size: 11.5px; }
+
+/* --- accounts --------------------------------------------------------------- */
+
+/* The account control sits immediately after the SRTC brand, at the top-left,
+   rather than the conventional top-right: the numbered workflow buttons
+   (1 Geometry … 8 Results) own the middle of the bar, and pushing them right to
+   make room on the far end would move the thing people actually click all day. */
+.menubar-account {
+  margin-right: 10px;
+}
+
+.menubar-account .menubar-item {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-admin {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #2b3a4d;
+  color: var(--accent);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.menubar-drophead {
+  padding: 6px 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.menubar-dropsep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--panel-border);
+}
+
+/* Same overlay pattern as the material builder, narrower. */
+.auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-modal {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 22px 24px;
+  width: min(380px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+
+.auth-brand {
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  font-size: 22px;
+  text-align: center;
+}
+
+.auth-sub {
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.auth-notice {
+  background: #2b2416;
+  border: 1px solid #5c4a1e;
+  color: #e8c877;
+  border-radius: 4px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.auth-field input {
+  background: #0f141b;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 13px;
+  padding: 8px 9px;
+}
+
+.auth-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.auth-hint {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.auth-closed {
+  text-align: center;
+  margin-top: 2px;
+}
+
+.auth-error {
+  margin: 0;
+}
+
+.auth-submit {
+  background: var(--accent);
+  border: none;
+  border-radius: 4px;
+  color: #08121d;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 12px;
+  cursor: pointer;
+  margin-top: 4px;
+}
+
+.auth-submit:disabled {
+  background: #37536f;
+  color: var(--muted);
+  cursor: default;
+}
+
+.auth-switch {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px;
+}
+
+/* Spectrum import prompt — reuses the material builder's overlay/panel shell
+   (`.matbuilder-overlay` + `.matbuilder`) with a wider body for the side-by-side
+   raw-text preview and the as-SRTC-reads-it plot. */
+.specimport {
+  width: min(880px, 96vw);
+}
+
+.specimport-preview {
+  margin: 0;
+  padding: 6px 8px;
+  background: #10151d;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #b8c4d0;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.specimport-skipped {
+  margin-top: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+  font-size: 11px;
+  color: #c9a227;
+}
+
+.specimport-warn {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(201, 162, 39, 0.12);
+  border: 1px solid rgba(201, 162, 39, 0.4);
+  color: #e0c56b;
+  font-size: 12px;
+}
+
+/* Saved mission profile rows (mission/MissionPanel.tsx). One row per saved
+   mission: name and metadata on the left, actions on the right, wrapping to a
+   second line in the narrow right dock rather than clipping the buttons. */
+.mission-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.mission-row:last-child {
+  border-bottom: none;
+}
+
+.mission-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mission-row-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mission-row-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+/* Applied mission profile badge in the menu bar, after the workflow entries
+   (mission/MissionPanel.tsx is what it opens). Deliberately quiet: it states
+   which mission the loaded environment came from, it is not a control. */
+.menubar-mission {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: 10px;
+  padding: 2px 10px;
+  max-width: 260px;
+  background: #14324f;
+  border: 1px solid #35618c;
+  border-radius: 10px;
+  color: #9fd0ff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.menubar-mission:hover,
+.menubar-mission.open {
+  border-color: #6ab0f3;
+}
+
+.menubar-mission-tag {
+  color: #6f8db0;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.menubar-mission-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One "what is in this mission" line: label on the left, value on the right. */
+.mission-content-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.mission-content-row > span:last-child {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* The "Add to mission" strip at the foot of the Environment / Transport tabs. */
+.addmission {
+  margin-top: 8px;
+  border-top: 1px solid var(--panel-border);
+  padding-top: 6px;
+  flex-wrap: wrap;
+}
+
+/* The rays panel's curve picker: a labelled select plus the "other curves"
+   toggle beneath it, so scoping the list to the mission stays visible without
+   taking a second row of width. */
+.raycurve {
+  margin-bottom: 4px;
+}
+
+/* A physics caveat attached to a result — an adjoint dose that landed in a
+   regime the solver is known to under-report, say. Amber rather than red: the
+   run succeeded, the number is just not one to read on its own. */
+.dosewarning {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid #6b4e16;
+  border-left: 3px solid #d9a520;
+  border-radius: 4px;
+  background: #241d0c;
+  color: #e8d6a8;
+  font-size: 11px;
+  line-height: 1.45;
+}

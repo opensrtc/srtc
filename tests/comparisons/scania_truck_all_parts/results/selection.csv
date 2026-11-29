@@ -1,0 +1,558 @@
+detector,instance,cell,part,part_name,mesh_outcome,path,x_cm,y_cm,z_cm,clearance_cm,brep_volume_cm3,keep,skip_reason
+inst000,0,1,p0000,Chassis,degraded,Scania 6x4/Chassis,38.82255,-208.96250,-12.10051,3.65762,1.323e+05,1,
+inst001,1,2,p0001,Scania topline,degraded,Scania 6x4/Scania topline,91.21758,-195.14760,155.43448,26.86335,0,0,volume 0 cm3
+inst002,2,3,p0002,Eixo Dianteiro,degraded,Scania 6x4/Eixo Dianteiro,45.63484,-238.87572,-28.27642,6.92804,1.424e+05,1,
+inst003,3,4,p0002,Eixo Dianteiro,degraded,Scania 6x4/Eixo Dianteiro,45.63484,-103.37572,-28.27642,6.92804,1.424e+05,1,
+inst004,4,5,p0003,Eixo Diferencial A,degraded,Scania 6x4/Eixo Diferencial A,0.02998,146.15664,-44.02506,15.26102,1.369e+05,0,resolves to cell 561
+inst005,5,6,p0004,Eixo Diferencial B,degraded,Scania 6x4/Eixo Diferencial B,0.01808,281.65664,-29.99874,16.17669,1.356e+05,0,resolves to cell 561
+inst006,6,7,p0005,Mudcover 2nd axle,clean,Scania 6x4/Mudcover 2nd axle,110.47688,-137.89262,11.36415,2.29499,8167,1,
+inst007,7,8,p0005,Mudcover 2nd axle,clean,Scania 6x4/Mudcover 2nd axle,-100.63562,-137.89262,11.36415,2.29499,8167,1,
+inst008,8,9,p0006,Mudcover Rear,clean,Scania 6x4/Mudcover Rear,108.90846,216.44558,-14.45708,3.34779,1.733e+04,1,
+inst009,9,10,p0006,Mudcover Rear,clean,Scania 6x4/Mudcover Rear,-79.10404,216.44558,-14.45708,3.34779,1.733e+04,1,
+inst010,10,11,p0006,Mudcover Rear,clean,Scania 6x4/Mudcover Rear,108.90846,351.94558,-14.45708,3.34779,1.733e+04,1,
+inst011,11,12,p0006,Mudcover Rear,clean,Scania 6x4/Mudcover Rear,-79.10404,351.94558,-14.45708,3.34779,1.733e+04,1,
+inst012,12,13,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,121.59586,-254.62231,-26.39592,1.59577,1.176e+04,1,
+inst013,13,14,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,111.65798,-260.66191,-55.62668,4.67238,1.587e+05,1,
+inst014,14,15,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,-121.59586,-207.78149,-33.10317,1.59577,1.176e+04,1,
+inst015,15,16,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,-111.65798,-210.18762,-62.85421,4.67238,1.587e+05,1,
+inst016,16,17,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,121.59586,-119.12231,-26.39592,1.59577,1.176e+04,1,
+inst017,17,18,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,111.65798,-125.16191,-55.62668,4.67238,1.587e+05,1,
+inst018,18,19,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,91.37386,156.65814,-60.80631,1.59577,1.176e+04,1,
+inst019,19,20,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,81.43598,184.51519,-50.08722,4.67238,1.587e+05,1,
+inst020,20,21,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,96.63864,145.13766,-13.21994,1.59577,1.176e+04,1,
+inst021,21,22,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,106.57652,174.81281,-10.01070,4.67238,1.587e+05,1,
+inst022,22,23,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,-91.37386,158.71902,-12.71096,1.59577,1.176e+04,1,
+inst023,23,24,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,-81.43598,185.55701,-25.77372,4.67238,1.587e+05,1,
+inst024,24,25,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,-96.63864,143.17011,-59.13742,1.59577,1.176e+04,1,
+inst025,25,26,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,-106.57652,172.46196,-64.87337,4.67238,1.587e+05,1,
+inst026,26,27,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,91.37386,286.73923,-61.05889,1.59577,1.176e+04,1,
+inst027,27,28,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,81.43598,316.26989,-56.71679,4.67238,1.587e+05,1,
+inst028,28,29,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,-91.37386,291.29760,-12.17218,1.59577,1.176e+04,1,
+inst029,29,30,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,-81.43598,319.51642,-21.89905,4.67238,1.587e+05,1,
+inst030,30,31,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,96.63864,277.87705,-14.31720,1.59577,1.176e+04,1,
+inst031,31,32,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,106.57652,306.94764,-7.54857,4.67238,1.587e+05,1,
+inst032,32,33,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,-96.63864,281.46781,-60.13633,1.59577,1.176e+04,1,
+inst033,33,34,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,-106.57652,311.23792,-62.29373,4.67238,1.587e+05,1,
+inst034,34,35,p0007,RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,clean,Scania 6x4/Roda/RODA ALUM\X\CDNIO - 22.5 x 8.25_Valor predeterminado,-121.59586,-75.07024,-48.02347,1.59577,1.176e+04,1,
+inst035,35,36,p0008,PNEU BRIDGESTONE R227_Valor predeterminado,clean,Scania 6x4/Roda/PNEU BRIDGESTONE R227_Valor predeterminado,-111.65798,-94.50406,-70.67828,4.67238,1.587e+05,1,
+inst036,36,37,p0009,Engine,degraded,Scania 6x4/Engine,0.00456,-228.28170,71.96468,9.36992,2.417e+05,0,resolves to cell 2
+inst037,37,38,p0010,Cinaleira,clean,Scania 6x4/Cinaleira,-96.05625,359.23938,-13.62451,3.12281,2899,1,
+inst038,38,39,p0010,Cinaleira,clean,Scania 6x4/Cinaleira,96.05625,359.23938,-20.03024,3.12281,2899,1,
+inst039,39,40,p0011,casting fifth wheel_1,clean,Scania 6x4/casting fifth wheel/casting fifth wheel_1,24.25000,164.04587,37.86361,1.49889,1.788e+04,1,
+inst040,40,41,p0012,Suporte casting fifth wheel,clean,Scania 6x4/casting fifth wheel/Suporte casting fifth wheel,35.78447,162.81219,19.70936,4.65314,4814,1,
+inst041,41,42,p0012,Suporte casting fifth wheel,clean,Scania 6x4/casting fifth wheel/Suporte casting fifth wheel,-35.78447,162.81219,19.70936,4.65314,4814,1,
+inst042,42,43,p0013,Pino60,clean,Scania 6x4/casting fifth wheel/Pino60,33.75000,162.88356,27.38839,2.92522,607.2,1,
+inst043,43,44,p0013,Pino60,clean,Scania 6x4/casting fifth wheel/Pino60,-33.75000,162.88356,27.38839,2.92522,607.2,1,
+inst044,44,45,p0014,LCantoneira,clean,Scania 6x4/casting fifth wheel/LCantoneira,52.37383,189.31219,10.24345,0.62187,3760,1,
+inst045,45,46,p0014,LCantoneira,clean,Scania 6x4/casting fifth wheel/LCantoneira,-52.37383,189.31219,10.24345,0.62187,3760,1,
+inst046,46,47,p0015,Plate1,clean,Scania 6x4/casting fifth wheel/Plate1,-0.00000,136.83535,13.37545,1.48705,1.865e+04,1,
+inst047,47,48,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 127 - A 24,48.16593,182.06803,17.10655,0.24405,3.657,1,
+inst048,48,49,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 933 - M24  x 85,46.45055,182.04665,13.86251,1.14851,54.43,1,
+inst049,49,50,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 127 - A 24,44.83407,182.06803,11.61845,0.24405,3.657,0,resolves to cell 1
+inst050,50,51,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 934 - M24,47.79477,182.06219,9.78990,0.25717,14.4,1,
+inst051,51,52,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 127 - A 24,48.16593,143.56803,17.10655,0.24405,3.657,1,
+inst052,52,53,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 933 - M24  x 85,46.45055,143.54665,13.86251,1.14851,54.43,1,
+inst053,53,54,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 127 - A 24,44.83407,143.56803,11.61845,0.24405,3.657,0,resolves to cell 1
+inst054,54,55,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 934 - M24,47.79477,143.56219,9.78990,0.25717,14.4,1,
+inst055,55,56,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 127 - A 24,-28.33407,182.06803,17.10655,0.24405,3.657,1,
+inst056,56,57,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 933 - M24  x 85,-30.04945,182.04665,13.86251,1.14851,54.43,1,
+inst057,57,58,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 127 - A 24,-31.66593,182.06803,11.61845,0.24405,3.657,1,
+inst058,58,59,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 934 - M24,-28.70523,182.06219,9.78990,0.25717,14.4,1,
+inst059,59,60,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 127 - A 24,-28.33407,143.56803,17.10655,0.24405,3.657,1,
+inst060,60,61,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 933 - M24  x 85,-30.04945,143.54665,13.86251,1.14851,54.43,1,
+inst061,61,62,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 127 - A 24,-31.66593,143.56803,11.61845,0.24405,3.657,1,
+inst062,62,63,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 934 - M24,-28.70523,143.56219,9.78990,0.25717,14.4,1,
+inst063,63,64,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 127 - A 24,39.91593,182.06803,17.10655,0.24405,3.657,1,
+inst064,64,65,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 933 - M24  x 85,38.20055,182.04665,13.86251,1.14851,54.43,0,resolves to cell 47
+inst065,65,66,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 127 - A 24,36.58407,182.06803,11.61845,0.24405,3.657,1,
+inst066,66,67,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 934 - M24,39.54477,182.06219,9.78990,0.25717,14.4,1,
+inst067,67,68,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 127 - A 24,39.91593,143.56803,17.10655,0.24405,3.657,1,
+inst068,68,69,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 933 - M24  x 85,38.20055,143.54665,13.86251,1.14851,54.43,0,resolves to cell 47
+inst069,69,70,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 127 - A 24,36.58407,143.56803,11.61845,0.24405,3.657,1,
+inst070,70,71,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 934 - M24,39.54477,143.56219,9.78990,0.25717,14.4,1,
+inst071,71,72,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 127 - A 24,-36.58407,182.06803,17.10655,0.24405,3.657,1,
+inst072,72,73,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 933 - M24  x 85,-38.29945,182.04665,13.86251,1.14851,54.43,0,resolves to cell 47
+inst073,73,74,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 127 - A 24,-39.91593,182.06803,11.61845,0.24405,3.657,1,
+inst074,74,75,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 934 - M24,-36.95523,182.06219,9.78990,0.25717,14.4,1,
+inst075,75,76,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 127 - A 24,-36.58407,143.56803,17.10655,0.24405,3.657,1,
+inst076,76,77,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 933 - M24  x 85,-38.29945,143.54665,13.86251,1.14851,54.43,0,resolves to cell 47
+inst077,77,78,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 127 - A 24,-39.91593,143.56803,11.61845,0.24405,3.657,1,
+inst078,78,79,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 934 - M24,-36.95523,143.56219,9.78990,0.25717,14.4,1,
+inst079,79,80,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 127 - A 24,31.66593,182.06803,17.10655,0.24405,3.657,1,
+inst080,80,81,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 933 - M24  x 85,29.95055,182.04665,13.86251,1.14851,54.43,0,resolves to cell 47
+inst081,81,82,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 127 - A 24,28.33407,182.06803,11.61845,0.24405,3.657,1,
+inst082,82,83,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection/DIN 934 - M24,31.29477,182.06219,9.78990,0.25717,14.4,1,
+inst083,83,84,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 127 - A 24,31.66593,143.56803,17.10655,0.24405,3.657,1,
+inst084,84,85,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 933 - M24  x 85,29.95055,143.54665,13.86251,1.14851,54.43,0,resolves to cell 47
+inst085,85,86,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 127 - A 24,28.33407,143.56803,11.61845,0.24405,3.657,1,
+inst086,86,87,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_1/DIN 934 - M24,31.29477,143.56219,9.78990,0.25717,14.4,1,
+inst087,87,88,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 127 - A 24,-44.83407,182.06803,17.10655,0.24405,3.657,1,
+inst088,88,89,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 933 - M24  x 85,-46.54945,182.04665,13.86251,1.14851,54.43,0,resolves to cell 47
+inst089,89,90,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 127 - A 24,-48.16593,182.06803,11.61845,0.24405,3.657,0,resolves to cell 1
+inst090,90,91,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_2/DIN 934 - M24,-45.20523,182.06219,9.78990,0.25717,14.4,1,
+inst091,91,92,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 127 - A 24,-44.83407,143.56803,17.10655,0.24405,3.657,1,
+inst092,92,93,p0016,DIN 933 - M24  x 85,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 933 - M24  x 85,-46.54945,143.54665,13.86251,1.14851,54.43,0,resolves to cell 47
+inst093,93,94,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 127 - A 24,-48.16593,143.56803,11.61845,0.24405,3.657,0,resolves to cell 1
+inst094,94,95,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_3/DIN 934 - M24,-45.20523,143.56219,9.78990,0.25717,14.4,1,
+inst095,95,96,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 127 - A 24,-55.39032,140.31803,15.10655,0.24405,3.657,1,
+inst096,96,97,p0017,DIN 933 - M24  x 75,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 933 - M24  x 75,-57.10570,140.29665,12.36250,1.14851,49.91,1,
+inst097,97,98,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 127 - A 24,-58.72218,140.31803,10.34845,0.24405,3.657,1,
+inst098,98,99,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 934 - M24,-55.76148,140.31219,8.51990,0.25717,14.4,1,
+inst099,99,100,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 127 - A 24,58.72218,140.31803,15.10655,0.24405,3.657,1,
+inst100,100,101,p0017,DIN 933 - M24  x 75,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 933 - M24  x 75,57.00680,140.29665,12.36250,1.14851,49.91,1,
+inst101,101,102,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 127 - A 24,55.39032,140.31803,10.34845,0.24405,3.657,1,
+inst102,102,103,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 934 - M24,58.35102,140.31219,8.51990,0.25717,14.4,1,
+inst103,103,104,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 127 - A 24,-55.39032,155.31803,15.10655,0.24405,3.657,1,
+inst104,104,105,p0017,DIN 933 - M24  x 75,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 933 - M24  x 75,-57.10570,155.29665,12.36250,1.14851,49.91,1,
+inst105,105,106,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 127 - A 24,-58.72218,155.31803,10.34845,0.24405,3.657,1,
+inst106,106,107,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 934 - M24,-55.76148,155.31219,8.51990,0.25717,14.4,1,
+inst107,107,108,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 127 - A 24,58.72218,155.31803,15.10655,0.24405,3.657,1,
+inst108,108,109,p0017,DIN 933 - M24  x 75,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 933 - M24  x 75,57.00680,155.29665,12.36250,1.14851,49.91,1,
+inst109,109,110,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 127 - A 24,55.39032,155.31803,10.34845,0.24405,3.657,1,
+inst110,110,111,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 934 - M24,58.35102,155.31219,8.51990,0.25717,14.4,1,
+inst111,111,112,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 127 - A 24,-55.39032,170.31803,15.10655,0.24405,3.657,1,
+inst112,112,113,p0017,DIN 933 - M24  x 75,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 933 - M24  x 75,-57.10570,170.29665,12.36250,1.14851,49.91,1,
+inst113,113,114,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 127 - A 24,-58.72218,170.31803,10.34845,0.24405,3.657,1,
+inst114,114,115,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 934 - M24,-55.76148,170.31219,8.51990,0.25717,14.4,1,
+inst115,115,116,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 127 - A 24,58.72218,170.31803,15.10655,0.24405,3.657,1,
+inst116,116,117,p0017,DIN 933 - M24  x 75,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 933 - M24  x 75,57.00680,170.29665,12.36250,1.14851,49.91,1,
+inst117,117,118,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 127 - A 24,55.39032,170.31803,10.34845,0.24405,3.657,1,
+inst118,118,119,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 934 - M24,58.35102,170.31219,8.51990,0.25717,14.4,1,
+inst119,119,120,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 127 - A 24,-55.39032,185.31803,15.10655,0.24405,3.657,1,
+inst120,120,121,p0017,DIN 933 - M24  x 75,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 933 - M24  x 75,-57.10570,185.29665,12.36250,1.14851,49.91,1,
+inst121,121,122,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 127 - A 24,-58.72218,185.31803,10.34845,0.24405,3.657,1,
+inst122,122,123,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_4/DIN 934 - M24,-55.76148,185.31219,8.51990,0.25717,14.4,1,
+inst123,123,124,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 127 - A 24,58.72218,185.31803,15.10655,0.24405,3.657,1,
+inst124,124,125,p0017,DIN 933 - M24  x 75,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 933 - M24  x 75,57.00680,185.29665,12.36250,1.14851,49.91,1,
+inst125,125,126,p0018,DIN 127 - A 24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 127 - A 24,55.39032,185.31803,10.34845,0.24405,3.657,1,
+inst126,126,127,p0019,DIN 934 - M24,clean,Scania 6x4/casting fifth wheel/Bolted Connection_5/DIN 934 - M24,58.35102,185.31219,8.51990,0.25717,14.4,1,
+inst127,127,128,p0020,2424 brake pot,clean,Scania 6x4/2424 brake pot,-79.44237,-249.51751,-45.55686,0.21234,612.7,0,resolves to cell 3
+inst128,128,129,p0020,2424 brake pot,clean,Scania 6x4/2424 brake pot,79.44237,-249.42898,-45.55677,0.21234,612.7,0,resolves to cell 3
+inst129,129,130,p0020,2424 brake pot,clean,Scania 6x4/2424 brake pot,-55.76300,144.76030,-36.45334,0.21234,612.7,0,resolves to cell 5
+inst130,130,131,p0020,2424 brake pot,clean,Scania 6x4/2424 brake pot,55.76300,144.76035,-36.44017,0.21234,612.7,0,resolves to cell 5
+inst131,131,132,p0020,2424 brake pot,clean,Scania 6x4/2424 brake pot,55.76300,280.26035,-36.44017,0.21234,612.7,0,resolves to cell 6
+inst132,132,133,p0020,2424 brake pot,clean,Scania 6x4/2424 brake pot,-55.76300,280.25964,-36.52862,0.21234,612.7,0,resolves to cell 6
+inst133,133,134,p0020,2424 brake pot,clean,Scania 6x4/2424 brake pot,-79.44237,-104.68831,-36.31619,0.21234,612.7,1,
+inst134,134,135,p0020,2424 brake pot,clean,Scania 6x4/2424 brake pot,79.44237,-104.68831,-36.22756,0.21234,612.7,1,
+inst135,135,136,p0021,Ar tanque,clean,Scania 6x4/Ar tanque,31.75535,348.71802,-30.05397,0.23158,2959,1,
+inst136,136,137,p0022,Reservatorio de Ar 2,healed,Scania 6x4/Reservatorio de Ar 2,-33.99083,102.02594,4.67025,0.40445,3995,1,
+inst137,137,138,p0024,Suporte Reservatoria,clean,Scania 6x4/Reservatorio de Ar/Suporte Reservatoria,-74.44285,-99.50406,56.23648,0.30489,766.4,1,
+inst138,138,139,p0023,Reservatorio de Ar_1,clean,Scania 6x4/Reservatorio de Ar/Reservatorio de Ar_1,-89.44285,-78.23565,79.26426,13.86349,3.84e+04,1,
+inst139,139,140,p0023,Reservatorio de Ar_1,clean,Scania 6x4/Reservatorio de Ar/Reservatorio de Ar_1,-89.44285,-110.38504,79.54270,13.86349,3.84e+04,1,
+inst140,140,141,p0023,Reservatorio de Ar_1,clean,Scania 6x4/Reservatorio de Ar/Reservatorio de Ar_1,-89.44285,-78.23795,46.75359,13.86349,3.84e+04,1,
+inst141,141,142,p0023,Reservatorio de Ar_1,clean,Scania 6x4/Reservatorio de Ar/Reservatorio de Ar_1,-89.44285,-110.03429,46.76064,13.86349,3.84e+04,1,
+inst142,142,143,p0024,Suporte Reservatoria,clean,Scania 6x4/Reservatorio de Ar/Suporte Reservatoria,-104.44285,-99.50406,56.23648,0.30489,766.4,1,
+inst143,143,144,p0025,Anilha,clean,Scania 6x4/Reservatorio de Ar/Anilha,-105.03874,-84.48251,91.90215,0.14165,47.72,1,
+inst144,144,145,p0025,Anilha,clean,Scania 6x4/Reservatorio de Ar/Anilha,-103.84695,-103.78825,91.90215,0.14165,47.72,1,
+inst145,145,146,p0025,Anilha,clean,Scania 6x4/Reservatorio de Ar/Anilha,-103.84695,-84.48251,33.96418,0.14165,47.72,1,
+inst146,146,147,p0025,Anilha,clean,Scania 6x4/Reservatorio de Ar/Anilha,-105.03874,-103.78825,33.96418,0.14165,47.72,1,
+inst147,147,148,p0028,Parafuso T-M10,clean,Scania 6x4/Reservatorio de Ar/Parafuso T-M10,-104.40716,-63.51470,68.68288,0.46380,6.338,1,
+inst148,148,149,p0028,Parafuso T-M10,clean,Scania 6x4/Reservatorio de Ar/Parafuso T-M10,-104.40716,-63.50606,57.18345,0.46380,6.338,1,
+inst149,149,150,p0027,Suporte Reservatoria1,clean,Scania 6x4/Reservatorio de Ar/Suporte Reservatoria1,-106.60758,-64.81980,58.36159,0.32906,32.48,1,
+inst150,150,151,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-103.81990,-63.51038,58.53554,0.09762,0.4551,0,volume 0.455 cm3
+inst151,151,152,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-103.81990,-63.51038,68.03554,0.09762,0.4551,0,volume 0.455 cm3
+inst152,152,153,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-105.06579,-63.51038,67.33078,0.09762,0.4551,0,volume 0.455 cm3
+inst153,153,154,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-105.06579,-63.51038,57.83078,0.09762,0.4551,0,volume 0.455 cm3
+inst154,154,155,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-104.98702,-63.51038,58.79005,0.12538,1.461,1,
+inst155,155,156,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-104.98702,-63.51038,57.57628,0.12538,1.461,1,
+inst156,156,157,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-104.98702,-63.51038,67.07628,0.12538,1.461,1,
+inst157,157,158,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-104.98702,-63.51038,68.29005,0.12538,1.461,1,
+inst158,158,159,p0026,Suporte 2,clean,Scania 6x4/Reservatorio de Ar/Suporte 2,-104.43944,-92.27228,74.61285,0.42812,5.452,1,
+inst159,159,160,p0026,Suporte 2,clean,Scania 6x4/Reservatorio de Ar/Suporte 2,-104.43944,-96.02228,74.61285,0.42812,5.452,1,
+inst160,160,161,p0026,Suporte 2,clean,Scania 6x4/Reservatorio de Ar/Suporte 2,-104.43944,-92.24849,51.25348,0.42812,5.452,1,
+inst161,161,162,p0026,Suporte 2,clean,Scania 6x4/Reservatorio de Ar/Suporte 2,-104.43944,-95.99849,51.25348,0.42812,5.452,1,
+inst162,162,163,p0027,Suporte Reservatoria1,clean,Scania 6x4/Reservatorio de Ar/Suporte Reservatoria1,-106.60758,-123.45096,67.50473,0.32906,32.48,1,
+inst163,163,164,p0028,Parafuso T-M10,clean,Scania 6x4/Reservatorio de Ar/Parafuso T-M10,-104.40716,-124.75606,57.18345,0.46380,6.338,1,
+inst164,164,165,p0028,Parafuso T-M10,clean,Scania 6x4/Reservatorio de Ar/Parafuso T-M10,-104.40716,-124.76470,68.68288,0.46380,6.338,1,
+inst165,165,166,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-103.81990,-124.76038,68.03078,0.09762,0.4551,0,volume 0.455 cm3
+inst166,166,167,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-105.06579,-124.76038,58.53554,0.09762,0.4551,0,volume 0.455 cm3
+inst167,167,168,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-105.06579,-124.76038,67.33554,0.09762,0.4551,0,volume 0.455 cm3
+inst168,168,169,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-104.91412,-125.03247,59.27628,0.12538,1.461,1,
+inst169,169,170,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-105.06579,-124.76038,57.83078,0.09762,0.4551,0,volume 0.455 cm3
+inst170,170,171,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-104.91412,-125.03247,57.09005,0.12538,1.461,1,
+inst171,171,172,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-104.91412,-124.48829,68.77628,0.12538,1.461,1,
+inst172,172,173,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-104.91412,-124.48829,67.07628,0.12538,1.461,1,
+inst173,173,174,p0025,Anilha,clean,Scania 6x4/Reservatorio de Ar/Anilha,-75.03874,-84.48251,91.90215,0.14165,47.72,1,
+inst174,174,175,p0025,Anilha,clean,Scania 6x4/Reservatorio de Ar/Anilha,-73.84695,-103.78825,91.90215,0.14165,47.72,1,
+inst175,175,176,p0025,Anilha,clean,Scania 6x4/Reservatorio de Ar/Anilha,-73.84695,-84.48251,33.96418,0.14165,47.72,1,
+inst176,176,177,p0025,Anilha,clean,Scania 6x4/Reservatorio de Ar/Anilha,-75.03874,-103.78825,33.96418,0.14165,47.72,1,
+inst177,177,178,p0028,Parafuso T-M10,clean,Scania 6x4/Reservatorio de Ar/Parafuso T-M10,-74.40716,-63.51470,68.68288,0.46380,6.338,1,
+inst178,178,179,p0028,Parafuso T-M10,clean,Scania 6x4/Reservatorio de Ar/Parafuso T-M10,-74.40716,-63.50606,57.18345,0.46380,6.338,1,
+inst179,179,180,p0027,Suporte Reservatoria1,clean,Scania 6x4/Reservatorio de Ar/Suporte Reservatoria1,-76.60758,-64.81980,58.36159,0.32906,32.48,1,
+inst180,180,181,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-73.81990,-63.51038,58.53554,0.09762,0.4551,0,volume 0.455 cm3
+inst181,181,182,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-73.81990,-63.51038,68.03554,0.09762,0.4551,0,volume 0.455 cm3
+inst182,182,183,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-75.06579,-63.51038,67.33078,0.09762,0.4551,0,volume 0.455 cm3
+inst183,183,184,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-75.06579,-63.51038,57.83078,0.09762,0.4551,0,volume 0.455 cm3
+inst184,184,185,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-74.98702,-63.51038,58.79005,0.12538,1.461,1,
+inst185,185,186,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-74.98702,-63.51038,57.57628,0.12538,1.461,1,
+inst186,186,187,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-74.98702,-63.51038,67.07628,0.12538,1.461,1,
+inst187,187,188,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-74.98702,-63.51038,68.29005,0.12538,1.461,1,
+inst188,188,189,p0026,Suporte 2,clean,Scania 6x4/Reservatorio de Ar/Suporte 2,-74.43944,-92.27228,74.61285,0.42812,5.452,1,
+inst189,189,190,p0026,Suporte 2,clean,Scania 6x4/Reservatorio de Ar/Suporte 2,-74.43944,-96.02228,74.61285,0.42812,5.452,1,
+inst190,190,191,p0026,Suporte 2,clean,Scania 6x4/Reservatorio de Ar/Suporte 2,-74.43944,-92.24849,51.25348,0.42812,5.452,1,
+inst191,191,192,p0026,Suporte 2,clean,Scania 6x4/Reservatorio de Ar/Suporte 2,-74.43944,-95.99849,51.25348,0.42812,5.452,1,
+inst192,192,193,p0027,Suporte Reservatoria1,clean,Scania 6x4/Reservatorio de Ar/Suporte Reservatoria1,-76.60758,-123.45096,67.50473,0.32906,32.48,1,
+inst193,193,194,p0028,Parafuso T-M10,clean,Scania 6x4/Reservatorio de Ar/Parafuso T-M10,-74.40716,-124.75606,57.18345,0.46380,6.338,1,
+inst194,194,195,p0028,Parafuso T-M10,clean,Scania 6x4/Reservatorio de Ar/Parafuso T-M10,-74.40716,-124.76470,68.68288,0.46380,6.338,1,
+inst195,195,196,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-73.81990,-124.76038,68.03078,0.09762,0.4551,0,volume 0.455 cm3
+inst196,196,197,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-75.06579,-124.76038,58.53554,0.09762,0.4551,0,volume 0.455 cm3
+inst197,197,198,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-75.06579,-124.76038,67.33554,0.09762,0.4551,0,volume 0.455 cm3
+inst198,198,199,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-74.91412,-125.03247,59.27628,0.12538,1.461,1,
+inst199,199,200,p0029,DIN 125 - A 10;5,clean,Scania 6x4/Reservatorio de Ar/DIN 125 - A 10;5,-75.06579,-124.76038,57.83078,0.09762,0.4551,0,volume 0.455 cm3
+inst200,200,201,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-74.91412,-125.03247,57.09005,0.12538,1.461,1,
+inst201,201,202,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-74.91412,-124.48829,68.77628,0.12538,1.461,1,
+inst202,202,203,p0094,DIN 555-5 - M10,clean,Scania 6x4/Reservatorio de Ar/DIN 555-5 - M10,-74.91412,-124.48829,67.07628,0.12538,1.461,1,
+inst203,203,204,p0030,Suporte Reservatoria 2,clean,Scania 6x4/Reservatorio de Ar/Suporte Reservatoria 2,-104.43690,-77.89120,63.02164,0.24405,212.2,1,
+inst204,204,205,p0030,Suporte Reservatoria 2,clean,Scania 6x4/Reservatorio de Ar/Suporte Reservatoria 2,-74.43690,-77.89120,63.02164,0.24405,212.2,1,
+inst205,205,206,p0031,Suporte 3,clean,Scania 6x4/Reservatorio de Ar/Suporte 3,-75.37206,-98.08838,62.95423,0.25333,408.4,1,
+inst206,206,207,p0032,Supporte do Filtro,healed,Scania 6x4/Filtro de Ar/Supporte do Filtro,63.05119,-148.87095,39.97682,0.21575,5608,1,
+inst207,207,208,p0033,Coifa do Filtro,clean,Scania 6x4/Filtro de Ar/Coifa do Filtro,55.82791,-148.48243,89.39065,0.23951,789.2,1,
+inst208,208,209,p0034,Tampa do Filtro,clean,Scania 6x4/Filtro de Ar/Tampa do Filtro,102.08934,-146.42862,37.06576,0.25165,1835,1,
+inst209,209,210,p0035,Entrada do filtro,clean,Scania 6x4/Filtro de Ar/Entrada do filtro,92.49783,-149.91316,143.04643,0.34158,6241,1,
+inst210,210,211,p0036,Suporte 5,clean,Scania 6x4/Filtro de Ar/Suporte 5,71.35833,-117.81711,29.02526,0.31750,519.1,1,
+inst211,211,212,p0037,Suporte 5_MIR,clean,Scania 6x4/Filtro de Ar/Suporte 5_MIR,44.70570,-144.24142,29.04500,0.31750,519.1,1,
+inst212,212,213,p0038,Tampa do Filtro2,clean,Scania 6x4/Filtro de Ar/Tampa do Filtro2,108.69453,-147.60516,168.47906,0.03828,99.41,0,clearance 0.38 mm
+inst213,213,214,p0039,Tampa do Filtro1,clean,Scania 6x4/Filtro de Ar/Tampa do Filtro1,109.06483,-133.42217,193.88073,0.29142,408,1,
+inst214,214,215,p0040,1.IGS,clean,Scania 6x4/allison3200.IGS/1.IGS,-11.58132,-182.31496,1.21101,2.37746,5186,1,
+inst215,215,216,p0041,2.IGS,clean,Scania 6x4/allison3200.IGS/2.IGS,-5.34662,-163.31690,10.39935,14.62060,4.953e+04,1,
+inst216,216,217,p0042,3.IGS,degraded,Scania 6x4/allison3200.IGS/3.IGS,-0.21123,-119.73750,17.59182,13.84141,6.037e+04,1,
+inst217,217,218,p0043,4.IGS,clean,Scania 6x4/allison3200.IGS/4.IGS,-1.72745,-91.82850,22.06286,2.70900,6009,1,
+inst218,218,219,p0044,5.IGS,degraded,Scania 6x4/allison3200.IGS/5.IGS,-6.88665,-113.73750,-17.94876,11.11437,8.124e+04,1,
+inst219,219,220,p0180,PINTLE HOOK,clean,Scania 6x4/PINTLE HOOK,45.89098,371.88439,2.86031,1.92064,914.4,1,
+inst220,220,221,p0061,Cruzeta18-1,clean,Scania 6x4/Cruzeta18-1,-5.60692,120.18376,-22.74826,2.06074,1366,1,
+inst221,221,222,p0061,Cruzeta18-1,clean,Scania 6x4/Cruzeta18-1,-5.56744,185.65936,-23.37472,2.06074,1366,1,
+inst222,222,223,p0061,Cruzeta18-1,clean,Scania 6x4/Cruzeta18-1,-5.56744,255.68298,-22.84381,2.06074,1366,1,
+inst223,223,224,p0045,Cruzeta18-2,clean,Scania 6x4/Cruzeta18-2,-4.25495,225.02034,-22.66240,5.36410,4876,1,
+inst224,224,225,p0064,Cruzeta18-3,clean,Scania 6x4/Cruzeta18-3,-5.46675,218.32025,-23.24725,3.80288,2630,0,resolves to cell 224
+inst225,225,226,p0063,Cruzeta18-4,clean,Scania 6x4/Cruzeta18-4,-5.01707,247.26617,-24.10783,2.97411,641.4,1,
+inst226,226,227,p0063,Cruzeta18-4,clean,Scania 6x4/Cruzeta18-4,-6.15389,111.90567,-21.35710,2.97411,641.4,1,
+inst227,227,228,p0063,Cruzeta18-4,clean,Scania 6x4/Cruzeta18-4,-4.20666,194.15072,-22.82491,2.97411,641.4,1,
+inst228,228,229,p0061,Cruzeta18-1,clean,Scania 6x4/Cruzeta18-1,0.00456,-86.09824,12.48857,2.06074,1366,0,resolves to cell 218
+inst229,229,230,p0063,Cruzeta18-4,clean,Scania 6x4/Cruzeta18-4,-1.48933,-77.66339,12.43687,2.97411,641.4,1,
+inst230,230,231,p0064,Cruzeta18-3,clean,Scania 6x4/Cruzeta18-3,0.05464,-53.43750,12.24657,3.80288,2630,1,
+inst231,231,232,p0062,Cruzeta18-5,clean,Scania 6x4/Cruzeta18-5,-3.83218,83.06633,-16.00003,5.20689,6952,1,
+inst232,232,233,p0061,Cruzeta18-1,clean,Scania 6x4/Cruzeta18-1,-0.01976,35.35206,-10.01533,2.06074,1366,1,
+inst233,233,234,p0046,Pos-reducer2,clean,Scania 6x4/Redutor 1-2/Pos-reducer2,15.41791,14.61817,7.16294,2.58209,1.379e+04,1,
+inst234,234,235,p0047,SpurAssembly01Gear_GearTrax,clean,Scania 6x4/Redutor 1-2/SpurAssembly01Gear_GearTrax,6.45717,18.96248,-7.37728,2.02067,4881,1,
+inst235,235,236,p0048,SpurAssembly01Pinion_GearTrax,clean,Scania 6x4/Redutor 1-2/SpurAssembly01Pinion_GearTrax,3.64109,17.31280,17.53580,1.70727,776.7,1,
+inst236,236,237,p0050,DIN 720 - 33020 - 100 x 150 x 39,degraded,Scania 6x4/Redutor 1-2/DIN 720 - 33020 - 100 x 150 x 39,6.13771,8.71831,12.43845,0.45128,235.3,1,
+inst237,237,238,p0049,DIN 720 - 33120 - 100 x 165 x 52,degraded,Scania 6x4/Redutor 1-2/DIN 720 - 33120 - 100 x 165 x 52,-0.63494,10.36939,-4.81141,0.29345,405.7,1,
+inst238,238,239,p0049,DIN 720 - 33120 - 100 x 165 x 52,degraded,Scania 6x4/Redutor 1-2/DIN 720 - 33120 - 100 x 165 x 52,-3.77531,24.25621,-6.35763,0.29345,405.7,1,
+inst239,239,240,p0050,DIN 720 - 33020 - 100 x 150 x 39,degraded,Scania 6x4/Redutor 1-2/DIN 720 - 33020 - 100 x 150 x 39,0.16380,25.90729,18.57242,0.45128,235.3,1,
+inst240,240,241,p0051,Eixo 100-a,clean,Scania 6x4/Redutor 1-2/Eixo 100-a,0.11895,19.81280,-10.01994,4.87537,1872,1,
+inst241,241,242,p0051,Eixo 100-a,clean,Scania 6x4/Redutor 1-2/Eixo 100-a,-0.11809,14.41280,12.48234,4.87537,1872,1,
+inst242,242,243,p0052,Tampa da Caixa1,clean,Scania 6x4/Redutor 1-2/Tampa da Caixa1,-7.34138,29.12920,-10.09404,0.69029,464.2,1,
+inst243,243,244,p0053,Tampa da Caixa,clean,Scania 6x4/Redutor 1-2/Tampa da Caixa,7.02844,5.49640,-7.94228,0.69029,525,1,
+inst244,244,245,p0054,Tampa da Caixa2,clean,Scania 6x4/Redutor 1-2/Tampa da Caixa2,8.18316,29.28882,12.43690,0.47602,418.6,1,
+inst245,245,246,p0055,Tampa da Caixa3,clean,Scania 6x4/Redutor 1-2/Tampa da Caixa3,-8.18316,5.33678,12.43690,0.47602,357.8,1,
+inst246,246,247,p0056,Suporte do Redutor_1,clean,Scania 6x4/Redutor 1-2/Suporte do Redutor/Suporte do Redutor_1,38.58660,15.83822,12.88971,0.22458,58.35,1,
+inst247,247,248,p0057,Suporte do Redutor_2,clean,Scania 6x4/Redutor 1-2/Suporte do Redutor/Suporte do Redutor_2,38.70950,17.31280,9.95097,0.99589,1582,1,
+inst248,248,249,p0058,Suporte do Redutor1,clean,Scania 6x4/Redutor 1-2/Suporte do Redutor/Suporte do Redutor1,35.77815,17.28306,14.83708,1.22026,1011,1,
+inst249,249,250,p0056,Suporte do Redutor_1,clean,Scania 6x4/Redutor 1-2/Suporte do Redutor/Suporte do Redutor_1,-38.58660,18.78738,12.88971,0.22458,58.35,1,
+inst250,250,251,p0057,Suporte do Redutor_2,clean,Scania 6x4/Redutor 1-2/Suporte do Redutor/Suporte do Redutor_2,-38.70950,17.31280,9.95097,0.99589,1582,1,
+inst251,251,252,p0058,Suporte do Redutor1,clean,Scania 6x4/Redutor 1-2/Suporte do Redutor/Suporte do Redutor1,-35.77815,17.34254,14.83708,1.22026,1011,1,
+inst252,252,253,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,20.20476,13.96226,18.10783,0.19524,2.095,1,
+inst253,253,254,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,17.79518,12.91427,18.44124,0.58549,21.39,1,
+inst254,254,255,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,-20.20476,13.96226,18.11717,0.19524,2.095,1,
+inst255,255,256,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,-17.79518,12.91427,17.78376,0.58549,21.39,1,
+inst256,256,257,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,20.20476,23.46226,18.10783,0.19524,2.095,1,
+inst257,257,258,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,17.79518,22.41427,18.44124,0.58549,21.39,1,
+inst258,258,259,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,-20.20476,23.46226,18.11717,0.19524,2.095,1,
+inst259,259,260,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,-17.79518,22.41427,17.78376,0.58549,21.39,1,
+inst260,260,261,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,20.20476,13.96226,11.85783,0.19524,2.095,1,
+inst261,261,262,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,17.79518,12.91427,12.19124,0.58549,21.39,0,resolves to cell 234
+inst262,262,263,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,-20.20476,13.96226,11.86717,0.19524,2.095,1,
+inst263,263,264,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,-17.79518,12.91427,11.53376,0.58549,21.39,0,resolves to cell 234
+inst264,264,265,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,20.20476,23.46226,11.85783,0.19524,2.095,1,
+inst265,265,266,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,17.79518,22.41427,12.19124,0.58549,21.39,0,resolves to cell 234
+inst266,266,267,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,-20.20476,23.46226,11.86717,0.19524,2.095,1,
+inst267,267,268,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,-17.79518,22.41427,11.53376,0.58549,21.39,0,resolves to cell 234
+inst268,268,269,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,20.20476,13.96226,5.60783,0.19524,2.095,1,
+inst269,269,270,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,17.79518,12.91427,5.94124,0.58549,21.39,1,
+inst270,270,271,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,-20.20476,13.96226,5.61717,0.19524,2.095,1,
+inst271,271,272,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,-17.79518,12.91427,5.28376,0.58549,21.39,1,
+inst272,272,273,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,20.20476,23.46226,5.60783,0.19524,2.095,1,
+inst273,273,274,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,17.79518,22.41427,5.94124,0.58549,21.39,1,
+inst274,274,275,p0059,DIN 127 - A 20,clean,Scania 6x4/Redutor 1-2/DIN 127 - A 20,-20.20476,23.46226,5.61717,0.19524,2.095,1,
+inst275,275,276,p0060,DIN 6912 - M20 x 50,clean,Scania 6x4/Redutor 1-2/DIN 6912 - M20 x 50,-17.79518,22.41427,5.28376,0.58549,21.39,1,
+inst276,276,277,p0061,Cruzeta18-1,clean,Scania 6x4/Redutor 1-2/Cruzeta18-1,0.04010,-0.72646,12.46952,2.06074,1366,1,
+inst277,277,278,p0061,Cruzeta18-1,clean,Scania 6x4/Redutor 1-2/Cruzeta18-1,-0.03757,36.55206,-10.09861,2.06074,1366,0,resolves to cell 233
+inst278,278,279,p0061,Cruzeta18-1,clean,Scania 6x4/Cruzeta18-1,-0.00000,-0.72646,12.48859,2.06074,1366,0,resolves to cell 277
+inst279,279,280,p0063,Cruzeta18-4,clean,Scania 6x4/Cruzeta18-4,-1.49389,-9.16131,12.43690,2.97411,641.4,1,
+inst280,280,281,p0062,Cruzeta18-5,clean,Scania 6x4/Cruzeta18-5,0.06023,-38.63720,10.94299,5.20689,6952,0,resolves to cell 231
+inst281,281,282,p0063,Cruzeta18-4,clean,Scania 6x4/Cruzeta18-4,0.56679,43.63004,-11.43341,2.97411,641.4,1,
+inst282,282,283,p0064,Cruzeta18-3,clean,Scania 6x4/Cruzeta18-3,-1.83120,67.50607,-14.64071,3.80288,2630,0,resolves to cell 232
+inst283,283,284,p0065,Coxim1,clean,Scania 6x4/Suporte do Caixa/Coxim1,24.67272,-136.43750,27.87951,0.66816,199.5,1,
+inst284,284,285,p0065,Coxim1,clean,Scania 6x4/Suporte do Caixa/Coxim1,-24.66360,-136.43750,30.99424,0.66816,199.5,1,
+inst285,285,286,p0066,Suporte da Caixa1,clean,Scania 6x4/Suporte do Caixa/Suporte da Caixa1,0.00456,-139.25166,38.78009,0.39066,1576,1,
+inst286,286,287,p0065,Coxim1,clean,Scania 6x4/Suporte do Caixa/Coxim1,24.67272,-103.03750,27.87951,0.66816,199.5,1,
+inst287,287,288,p0065,Coxim1,clean,Scania 6x4/Suporte do Caixa/Coxim1,-24.66360,-103.03750,30.99424,0.66816,199.5,1,
+inst288,288,289,p0066,Suporte da Caixa1,clean,Scania 6x4/Suporte do Caixa/Suporte da Caixa1,0.00456,-105.85166,38.78009,0.39066,1576,1,
+inst289,289,290,p0067,Suporte da Caixa2,clean,Scania 6x4/Suporte do Caixa/Suporte da Caixa2,38.81300,-136.06290,21.45412,0.61468,1344,1,
+inst290,290,291,p0067,Suporte da Caixa2,clean,Scania 6x4/Suporte do Caixa/Suporte da Caixa2,-38.80387,-103.41210,21.45412,0.61468,1344,1,
+inst291,291,292,p0068,Suporte da Caixa3,clean,Scania 6x4/Suporte do Caixa/Suporte da Caixa3,33.08826,-66.50029,40.18687,0.25000,3358,1,
+inst292,292,293,p0070,Tank Body,clean,Scania 6x4/003-008-028/Tank Sub Assy/Tank Body,-10.84832,-73.53434,43.84129,0.15056,3760,1,
+inst293,293,294,p0071,Tank Cap,clean,Scania 6x4/003-008-028/Tank Sub Assy/Tank Cap,-48.32049,-91.99274,67.32045,0.17951,641.6,1,
+inst294,294,295,p0071,Tank Cap,clean,Scania 6x4/003-008-028/Tank Sub Assy/Tank Cap,48.32049,-85.38226,67.32045,0.17951,641.6,1,
+inst295,295,296,p0088,Part 1 Tank Meter,clean,Scania 6x4/003-008-028/Tank Meter/Part 1 Tank Meter,41.92325,-81.21303,108.24094,1.79594,46.36,1,
+inst296,296,297,p0072,Rubber Tank,clean,Scania 6x4/003-008-028/Rubber Tank,-25.58301,-73.27457,106.16388,0.20800,177.1,1,
+inst297,297,298,p0072,Rubber Tank,clean,Scania 6x4/003-008-028/Rubber Tank,29.41699,-73.27457,106.16388,0.20800,177.1,1,
+inst298,298,299,p0073,Tank Bracket,clean,Scania 6x4/003-008-028/Tank Bracket,-22.48065,-104.64466,41.93945,0.14399,302.1,1,
+inst299,299,300,p0073,Tank Bracket,clean,Scania 6x4/003-008-028/Tank Bracket,32.51935,-104.64466,41.93945,0.14399,302.1,1,
+inst300,300,301,p0074,Bracket Support 1,clean,Scania 6x4/003-008-028/Bracket Support/Bracket Support 1,-27.19318,-104.68750,107.78450,0.09762,2.916,1,
+inst301,301,302,p0075,Bracket Support Screw,clean,Scania 6x4/003-008-028/Bracket Support/Bracket Support Screw,-27.46907,-70.78318,44.63891,0.46898,7.75,1,
+inst302,302,303,p0076,Flat Bracket Support ,clean,Scania 6x4/003-008-028/Bracket Support/Flat Bracket Support ,-28.66686,-74.07609,106.75815,0.05868,25.61,1,
+inst303,303,304,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028/Bracket Support/Rivet 6  mm,-27.50000,-103.89464,107.73558,0.14871,0.08482,0,volume 0.0848 cm3
+inst304,304,305,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028/Bracket Support/Rivet 6  mm,-27.50000,-102.49464,107.73558,0.14871,0.08482,0,volume 0.0848 cm3
+inst305,305,306,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028/Bracket Support/Rivet 6  mm,-27.49286,-70.78621,50.38687,0.14871,0.08482,0,volume 0.0848 cm3
+inst306,306,307,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028/Bracket Support/Rivet 6  mm,-27.49286,-70.78621,48.98687,0.14871,0.08482,0,volume 0.0848 cm3
+inst307,307,308,p0074,Bracket Support 1,clean,Scania 6x4/003-008-028/Bracket Support/Bracket Support 1,27.80682,-104.68750,107.78450,0.09762,2.916,1,
+inst308,308,309,p0075,Bracket Support Screw,clean,Scania 6x4/003-008-028/Bracket Support/Bracket Support Screw,27.53093,-70.78318,44.63891,0.46898,7.75,1,
+inst309,309,310,p0076,Flat Bracket Support ,clean,Scania 6x4/003-008-028/Bracket Support/Flat Bracket Support ,26.33314,-74.07609,106.75815,0.05868,25.61,1,
+inst310,310,311,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028/Bracket Support/Rivet 6  mm,27.50000,-103.89464,107.73558,0.14871,0.08482,0,volume 0.0848 cm3
+inst311,311,312,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028/Bracket Support/Rivet 6  mm,27.50000,-102.49464,107.73558,0.14871,0.08482,0,volume 0.0848 cm3
+inst312,312,313,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028/Bracket Support/Rivet 6  mm,27.50714,-70.78621,50.38687,0.14871,0.08482,0,volume 0.0848 cm3
+inst313,313,314,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028/Bracket Support/Rivet 6  mm,27.50714,-70.78621,48.98687,0.14871,0.08482,0,volume 0.0848 cm3
+inst314,314,315,p0119,ISO 4036 - M10,clean,Scania 6x4/003-008-028/ISO 4036 - M10,-27.78073,-70.30127,41.88377,0.14265,0.8102,0,volume 0.81 cm3
+inst315,315,316,p0119,ISO 4036 - M10,clean,Scania 6x4/003-008-028/ISO 4036 - M10,27.21927,-71.27373,41.88377,0.14265,0.8102,0,volume 0.81 cm3
+inst316,316,317,p0077,Filtro de Ar Com Bocal de enchimento - FSB-25-10 - Verion,degraded,Scania 6x4/003-008-028/Filtro de Ar Com Bocal de enchimento - FSB-25-10 - Verion,-0.03582,-88.68750,111.73511,1.31176,198.8,1,
+inst317,317,318,p0078,V8 Scania,clean,Scania 6x4/003-008-028/V8 Scania,0.00000,-71.13707,64.68289,0.04957,70.52,0,clearance 0.50 mm
+inst318,318,319,p0079,Tank Body_1,clean,Scania 6x4/Scania Fuel Tank/Tank Body_1,84.56993,67.39903,-53.03750,0.60000,4591,1,
+inst319,319,320,p0080,Tank Cap_1,clean,Scania 6x4/Scania Fuel Tank/Tank Cap_1,110.00627,74.93532,-52.08448,0.07313,828.2,1,
+inst320,320,321,p0080,Tank Cap_1,clean,Scania 6x4/Scania Fuel Tank/Tank Cap_1,110.00627,-25.21094,6.80948,0.07313,828.2,1,
+inst321,321,322,p0081,Cup,clean,Scania 6x4/Scania Fuel Tank/Cup,117.37793,25.49426,6.63685,0.09812,26.41,1,
+inst322,322,323,p0082,Bracket Cup,clean,Scania 6x4/Scania Fuel Tank/Bracket Cup,114.26531,27.69600,10.08387,0.09146,11.27,1,
+inst323,323,324,p0083,Part Cup,clean,Scania 6x4/Scania Fuel Tank/Cup_1/Part Cup,116.99747,26.53778,8.39803,0.05237,9.342,1,
+inst324,324,325,p0084,Part Cup 2,clean,Scania 6x4/Scania Fuel Tank/Cup_1/Part Cup 2,115.83096,24.47695,9.02266,0.09914,1.96,1,
+inst326,326,327,p0085,Part Cup 3,clean,Scania 6x4/Scania Fuel Tank/Cup_1/Part Cup 3,114.39589,24.77587,11.90999,0.04911,8.11,0,clearance 0.49 mm
+inst327,327,328,p0086,Rubber Cup,clean,Scania 6x4/Scania Fuel Tank/Cup_1/Rubber Cup,117.69966,26.21241,7.89856,0.07435,2.417,1,
+inst328,328,329,p0106,Ring Screw,clean,Scania 6x4/Scania Fuel Tank/Ring Screw,67.80029,24.86219,7.56077,0.19827,7.02,1,
+inst329,329,330,p0087,Rubber Hole,clean,Scania 6x4/Scania Fuel Tank/Rubber Hole,65.35894,27.80623,7.91121,0.14871,5.11,1,
+inst330,330,331,p0106,Ring Screw,clean,Scania 6x4/Scania Fuel Tank/Ring Screw,104.76601,-20.43776,7.56423,0.19827,7.02,1,
+inst331,331,332,p0087,Rubber Hole,clean,Scania 6x4/Scania Fuel Tank/Rubber Hole,101.21164,-19.02566,7.91379,0.14871,5.11,1,
+inst332,332,333,p0088,Part 1 Tank Meter,clean,Scania 6x4/Scania Fuel Tank/Tank Meter/Part 1 Tank Meter,103.77537,-17.63781,8.16656,1.79594,46.36,1,
+inst333,333,334,p0108,Base Tank Pipe,clean,Scania 6x4/Scania Fuel Tank/Tank Pipe/Base Tank Pipe,65.52850,24.86219,8.16824,0.09426,8.471,1,
+inst334,334,335,p0109,Long Pipe,clean,Scania 6x4/Scania Fuel Tank/Tank Pipe/Long Pipe,64.92041,25.82537,9.09889,0.06258,11.07,1,
+inst335,335,336,p0110,Pipe Dia 6,clean,Scania 6x4/Scania Fuel Tank/Tank Pipe/Pipe Dia 6,63.82979,24.58972,10.86891,0.02669,0.9513,0,volume 0.951 cm3; clearance 0.27 mm
+inst336,336,337,p0111,Short Pipe,clean,Scania 6x4/Scania Fuel Tank/Tank Pipe/Short Pipe,60.13093,23.11182,11.16250,0.04963,2.388,0,clearance 0.50 mm
+inst337,337,338,p0089,Rubber Tank_1,clean,Scania 6x4/Scania Fuel Tank/Rubber Tank_1,54.16421,-3.22082,-48.87411,0.15792,210.3,1,
+inst338,338,339,p0089,Rubber Tank_1,clean,Scania 6x4/Scania Fuel Tank/Rubber Tank_1,113.54829,56.77918,3.59911,0.15792,210.3,1,
+inst339,339,340,p0090,Tank Bracket_1,clean,Scania 6x4/Scania Fuel Tank/Tank Bracket_1,53.88328,-6.43084,-49.07818,0.10528,363.1,1,
+inst340,340,341,p0090,Tank Bracket_1,clean,Scania 6x4/Scania Fuel Tank/Tank Bracket_1,53.88328,53.56916,-49.07818,0.10528,363.1,1,
+inst341,341,342,p0091,Bracket Support 1_1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Bracket Support 1_1,54.50625,-5.44463,7.71012,0.09762,2.916,1,
+inst342,342,343,p0092,Bracket Support Screw_1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Bracket Support Screw_1,114.26057,-5.16874,-50.43546,0.46898,7.75,1,
+inst343,343,344,p0093,Flat Bracket Support _1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Flat Bracket Support _1,114.05625,-3.97095,-43.79290,0.05000,31.44,1,
+inst344,344,345,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,55.29911,-5.13781,7.66121,0.14871,0.08482,0,volume 0.0848 cm3
+inst345,345,346,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,56.69911,-5.13781,7.66121,0.14871,0.08482,0,volume 0.0848 cm3
+inst346,346,347,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,114.25754,-5.14495,-44.68750,0.14871,0.08482,0,volume 0.0848 cm3
+inst347,347,348,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,114.25754,-5.14495,-46.08750,0.14871,0.08482,0,volume 0.0848 cm3
+inst348,348,349,p0091,Bracket Support 1_1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Bracket Support 1_1,54.50625,54.55537,7.71012,0.09762,2.916,1,
+inst349,349,350,p0092,Bracket Support Screw_1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Bracket Support Screw_1,114.26057,54.83126,-50.43546,0.46898,7.75,1,
+inst350,350,351,p0093,Flat Bracket Support _1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Flat Bracket Support _1,114.05625,56.02905,-43.79290,0.05000,31.44,1,
+inst351,351,352,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,55.29911,54.86219,7.66121,0.14871,0.08482,0,volume 0.0848 cm3
+inst352,352,353,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,56.69911,54.86219,7.66121,0.14871,0.08482,0,volume 0.0848 cm3
+inst353,353,354,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,114.25754,54.85505,-44.68750,0.14871,0.08482,0,volume 0.0848 cm3
+inst354,354,355,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,114.25754,54.85505,-46.08750,0.14871,0.08482,0,volume 0.0848 cm3
+inst355,355,356,p0094,DIN 555-5 - M10,clean,Scania 6x4/Scania Fuel Tank/DIN 555-5 - M10,114.52834,-4.66654,-53.78062,0.12538,1.461,1,
+inst356,356,357,p0094,DIN 555-5 - M10,clean,Scania 6x4/Scania Fuel Tank/DIN 555-5 - M10,114.52834,-4.66654,-52.29438,0.12538,1.461,1,
+inst357,357,358,p0094,DIN 555-5 - M10,clean,Scania 6x4/Scania Fuel Tank/DIN 555-5 - M10,114.52834,55.33346,-53.78062,0.12538,1.461,1,
+inst358,358,359,p0094,DIN 555-5 - M10,clean,Scania 6x4/Scania Fuel Tank/DIN 555-5 - M10,114.52834,55.33346,-52.29438,0.12538,1.461,1,
+inst359,359,360,p0095,ISO 4017 - M12 x 25,clean,Scania 6x4/Scania Fuel Tank/ISO 4017 - M12 x 25,83.88097,68.85442,-53.03250,0.57425,4.793,1,
+inst360,360,361,p0096,SCANIA1,clean,Scania 6x4/Scania Fuel Tank/SCANIA1,113.93190,19.33313,-24.39976,0.07435,37.73,1,
+inst361,361,362,p0079,Tank Body_1,clean,Scania 6x4/Scania Fuel Tank/Tank Body_1,-84.56993,-17.67465,-53.03750,0.60000,4591,1,
+inst362,362,363,p0080,Tank Cap_1,clean,Scania 6x4/Scania Fuel Tank/Tank Cap_1,-110.00627,-25.21094,-52.08448,0.07313,828.2,1,
+inst363,363,364,p0080,Tank Cap_1,clean,Scania 6x4/Scania Fuel Tank/Tank Cap_1,-110.00627,74.93532,6.80948,0.07313,828.2,1,
+inst364,364,365,p0081,Cup,clean,Scania 6x4/Scania Fuel Tank/Cup,-117.37793,24.23012,6.63685,0.09812,26.41,1,
+inst365,365,366,p0082,Bracket Cup,clean,Scania 6x4/Scania Fuel Tank/Bracket Cup,-114.26531,22.02838,10.08387,0.09146,11.27,1,
+inst366,366,367,p0083,Part Cup,clean,Scania 6x4/Scania Fuel Tank/Cup_1/Part Cup,-116.99747,23.18660,8.39803,0.05237,9.342,1,
+inst367,367,368,p0084,Part Cup 2,clean,Scania 6x4/Scania Fuel Tank/Cup_1/Part Cup 2,-115.83096,25.24743,9.02266,0.09914,1.96,1,
+inst369,369,370,p0085,Part Cup 3,clean,Scania 6x4/Scania Fuel Tank/Cup_1/Part Cup 3,-114.39589,24.94851,11.90999,0.04911,8.11,0,clearance 0.49 mm
+inst370,370,371,p0086,Rubber Cup,clean,Scania 6x4/Scania Fuel Tank/Cup_1/Rubber Cup,-117.69966,23.51197,7.89856,0.07435,2.417,1,
+inst371,371,372,p0106,Ring Screw,clean,Scania 6x4/Scania Fuel Tank/Ring Screw,-67.80029,24.86219,7.56077,0.19827,7.02,1,
+inst372,372,373,p0087,Rubber Hole,clean,Scania 6x4/Scania Fuel Tank/Rubber Hole,-65.35894,21.91815,7.91121,0.14871,5.11,1,
+inst373,373,374,p0106,Ring Screw,clean,Scania 6x4/Scania Fuel Tank/Ring Screw,-104.76601,70.16214,7.56423,0.19827,7.02,1,
+inst374,374,375,p0087,Rubber Hole,clean,Scania 6x4/Scania Fuel Tank/Rubber Hole,-101.21164,68.75004,7.91379,0.14871,5.11,1,
+inst375,375,376,p0088,Part 1 Tank Meter,clean,Scania 6x4/Scania Fuel Tank/Tank Meter/Part 1 Tank Meter,-103.77537,67.36219,8.16656,1.79594,46.36,1,
+inst376,376,377,p0108,Base Tank Pipe,clean,Scania 6x4/Scania Fuel Tank/Tank Pipe/Base Tank Pipe,-65.52850,24.86219,8.16824,0.09426,8.471,1,
+inst377,377,378,p0109,Long Pipe,clean,Scania 6x4/Scania Fuel Tank/Tank Pipe/Long Pipe,-64.92041,23.89901,9.09889,0.06258,11.07,1,
+inst378,378,379,p0110,Pipe Dia 6,clean,Scania 6x4/Scania Fuel Tank/Tank Pipe/Pipe Dia 6,-63.82979,25.13466,10.86891,0.02669,0.9513,0,volume 0.951 cm3; clearance 0.27 mm
+inst379,379,380,p0111,Short Pipe,clean,Scania 6x4/Scania Fuel Tank/Tank Pipe/Short Pipe,-60.13093,26.61256,11.16250,0.04963,2.388,0,clearance 0.50 mm
+inst380,380,381,p0089,Rubber Tank_1,clean,Scania 6x4/Scania Fuel Tank/Rubber Tank_1,-54.16421,52.94520,-48.87411,0.15792,210.3,1,
+inst381,381,382,p0089,Rubber Tank_1,clean,Scania 6x4/Scania Fuel Tank/Rubber Tank_1,-113.54829,-7.05480,3.59911,0.15792,210.3,1,
+inst382,382,383,p0090,Tank Bracket_1,clean,Scania 6x4/Scania Fuel Tank/Tank Bracket_1,-53.88328,56.15522,-49.07818,0.10528,363.1,1,
+inst383,383,384,p0090,Tank Bracket_1,clean,Scania 6x4/Scania Fuel Tank/Tank Bracket_1,-53.88328,-3.84478,-49.07818,0.10528,363.1,1,
+inst384,384,385,p0091,Bracket Support 1_1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Bracket Support 1_1,-54.50625,55.16901,7.71012,0.09762,2.916,1,
+inst385,385,386,p0092,Bracket Support Screw_1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Bracket Support Screw_1,-114.26057,54.89312,-50.43546,0.46898,7.75,1,
+inst386,386,387,p0093,Flat Bracket Support _1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Flat Bracket Support _1,-114.05625,53.69533,-43.79290,0.05000,31.44,1,
+inst387,387,388,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,-55.29911,54.86219,7.66121,0.14871,0.08482,0,volume 0.0848 cm3
+inst388,388,389,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,-56.69911,54.86219,7.66121,0.14871,0.08482,0,volume 0.0848 cm3
+inst389,389,390,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,-114.25754,54.86933,-44.68750,0.14871,0.08482,0,volume 0.0848 cm3
+inst390,390,391,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,-114.25754,54.86933,-46.08750,0.14871,0.08482,0,volume 0.0848 cm3
+inst391,391,392,p0091,Bracket Support 1_1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Bracket Support 1_1,-54.50625,-4.83099,7.71012,0.09762,2.916,1,
+inst392,392,393,p0092,Bracket Support Screw_1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Bracket Support Screw_1,-114.26057,-5.10688,-50.43546,0.46898,7.75,1,
+inst393,393,394,p0093,Flat Bracket Support _1,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Flat Bracket Support _1,-114.05625,-6.30467,-43.79290,0.05000,31.44,1,
+inst394,394,395,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,-55.29911,-5.13781,7.66121,0.14871,0.08482,0,volume 0.0848 cm3
+inst395,395,396,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,-56.69911,-5.13781,7.66121,0.14871,0.08482,0,volume 0.0848 cm3
+inst396,396,397,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,-114.25754,-5.13067,-44.68750,0.14871,0.08482,0,volume 0.0848 cm3
+inst397,397,398,p0118,Rivet 6  mm,clean,Scania 6x4/Scania Fuel Tank/Bracket Support_1/Rivet 6  mm,-114.25754,-5.13067,-46.08750,0.14871,0.08482,0,volume 0.0848 cm3
+inst398,398,399,p0094,DIN 555-5 - M10,clean,Scania 6x4/Scania Fuel Tank/DIN 555-5 - M10,-114.52834,54.39092,-53.78062,0.12538,1.461,1,
+inst399,399,400,p0094,DIN 555-5 - M10,clean,Scania 6x4/Scania Fuel Tank/DIN 555-5 - M10,-114.52834,54.39092,-52.29438,0.12538,1.461,1,
+inst400,400,401,p0094,DIN 555-5 - M10,clean,Scania 6x4/Scania Fuel Tank/DIN 555-5 - M10,-114.52834,-5.60908,-53.78062,0.12538,1.461,1,
+inst401,401,402,p0094,DIN 555-5 - M10,clean,Scania 6x4/Scania Fuel Tank/DIN 555-5 - M10,-114.52834,-5.60908,-52.29438,0.12538,1.461,1,
+inst402,402,403,p0095,ISO 4017 - M12 x 25,clean,Scania 6x4/Scania Fuel Tank/ISO 4017 - M12 x 25,-83.88097,-19.13004,-53.03250,0.57425,4.793,1,
+inst403,403,404,p0096,SCANIA1,clean,Scania 6x4/Scania Fuel Tank/SCANIA1,-113.93190,30.39125,-24.39976,0.07435,37.73,1,
+inst404,404,405,p0097,Tank Body_2,clean,Scania 6x4/003-008-028_1/Tank Sub Assy_1/Tank Body_2,62.61263,-73.53434,43.84129,0.15056,1146,1,
+inst405,405,406,p0098,Tank Cap_2,clean,Scania 6x4/003-008-028_1/Tank Sub Assy_1/Tank Cap_2,52.07951,-91.99274,67.32045,0.17951,641.6,1,
+inst406,406,407,p0098,Tank Cap_2,clean,Scania 6x4/003-008-028_1/Tank Sub Assy_1/Tank Cap_2,79.72049,-85.38226,67.32045,0.17951,641.6,1,
+inst407,407,408,p0099,Cup_2,clean,Scania 6x4/003-008-028_1/Tank Sub Assy_1/Cup_2,66.55423,-72.64257,110.22241,0.09812,26.41,1,
+inst408,408,409,p0100,Bracket Cup_1,clean,Scania 6x4/003-008-028_1/Tank Sub Assy_1/Bracket Cup_1,63.06619,-71.51122,109.42547,0.09146,11.27,1,
+inst409,409,410,p0101,Part Cup_1,clean,Scania 6x4/003-008-028_1/Cup_3/Part Cup_1,64.22441,-68.77907,107.73962,0.05237,9.342,1,
+inst410,410,411,p0102,Part Cup 2_1,clean,Scania 6x4/003-008-028_1/Cup_3/Part Cup 2_1,66.28524,-69.94557,108.36425,0.09914,1.96,1,
+inst412,412,413,p0104,Part Cup 3_1,clean,Scania 6x4/003-008-028_1/Cup_3/Part Cup 3_1,65.98632,-71.38065,111.25158,0.04911,8.11,0,clearance 0.49 mm
+inst413,413,414,p0105,Rubber Cup_1,clean,Scania 6x4/003-008-028_1/Cup_3/Rubber Cup_1,64.54978,-68.07687,107.24015,0.07435,2.417,1,
+inst414,414,415,p0106,Ring Screw,clean,Scania 6x4/003-008-028_1/Ring Screw,65.90000,-92.24346,107.63860,0.19827,7.02,1,
+inst415,415,416,p0107,Rubber Hole_1,clean,Scania 6x4/003-008-028_1/Rubber Hole_1,68.84404,-94.68481,107.98817,0.14871,5.11,1,
+inst416,416,417,p0108,Base Tank Pipe,clean,Scania 6x4/003-008-028_1/Tank Pipe/Base Tank Pipe,65.90000,-94.51525,108.24261,0.09426,8.471,1,
+inst417,417,418,p0109,Long Pipe,clean,Scania 6x4/003-008-028_1/Tank Pipe/Long Pipe,64.93682,-95.12334,109.17326,0.06258,11.07,1,
+inst418,418,419,p0110,Pipe Dia 6,clean,Scania 6x4/003-008-028_1/Tank Pipe/Pipe Dia 6,66.17247,-96.21396,110.94329,0.02669,0.9513,0,volume 0.951 cm3; clearance 0.27 mm
+inst419,419,420,p0111,Short Pipe,clean,Scania 6x4/003-008-028_1/Tank Pipe/Short Pipe,67.65037,-99.91282,111.23687,0.04963,2.388,0,clearance 0.50 mm
+inst420,420,421,p0112,IS 7483 - M5 x 8,clean,Scania 6x4/003-008-028_1/IS 7483 - M5 x 8,63.14564,-96.07221,107.98015,0.23816,0.3437,0,volume 0.344 cm3
+inst421,421,422,p0112,IS 7483 - M5 x 8,clean,Scania 6x4/003-008-028_1/IS 7483 - M5 x 8,64.19913,-92.82991,107.98015,0.23816,0.3437,0,volume 0.344 cm3
+inst422,422,423,p0112,IS 7483 - M5 x 8,clean,Scania 6x4/003-008-028_1/IS 7483 - M5 x 8,67.60828,-92.82991,107.98015,0.23816,0.3437,0,volume 0.344 cm3
+inst423,423,424,p0112,IS 7483 - M5 x 8,clean,Scania 6x4/003-008-028_1/IS 7483 - M5 x 8,65.90370,-98.07606,107.98015,0.23816,0.3437,0,volume 0.344 cm3
+inst424,424,425,p0112,IS 7483 - M5 x 8,clean,Scania 6x4/003-008-028_1/IS 7483 - M5 x 8,68.65396,-96.07235,107.98015,0.23816,0.3437,0,volume 0.344 cm3
+inst425,425,426,p0113,Rubber Tank_2,clean,Scania 6x4/003-008-028_1/Rubber Tank_2,57.95901,-73.27457,106.06128,0.10540,108.5,1,
+inst426,426,427,p0113,Rubber Tank_2,clean,Scania 6x4/003-008-028_1/Rubber Tank_2,75.95901,-73.27457,106.06128,0.10540,108.5,1,
+inst427,427,428,p0114,Tank Bracket_2,clean,Scania 6x4/003-008-028_1/Tank Bracket_2,61.91935,-104.64466,41.93945,0.14399,302.1,1,
+inst428,428,429,p0114,Tank Bracket_2,clean,Scania 6x4/003-008-028_1/Tank Bracket_2,79.91935,-104.64466,41.93945,0.14399,302.1,1,
+inst429,429,430,p0115,Bracket Support 1_2,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Bracket Support 1_2,57.20682,-104.68750,107.78450,0.09762,2.916,1,
+inst430,430,431,p0116,Bracket Support Screw_2,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Bracket Support Screw_2,56.93093,-70.78318,44.63891,0.46898,7.75,1,
+inst431,431,432,p0117,Flat Bracket Support _2,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Flat Bracket Support _2,55.73314,-74.07609,106.75815,0.05868,25.61,1,
+inst432,432,433,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Rivet 6  mm,56.90000,-103.89464,107.73558,0.14871,0.08482,0,volume 0.0848 cm3
+inst433,433,434,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Rivet 6  mm,56.90000,-102.49464,107.73558,0.14871,0.08482,0,volume 0.0848 cm3
+inst434,434,435,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Rivet 6  mm,56.90714,-70.78621,50.38687,0.14871,0.08482,0,volume 0.0848 cm3
+inst435,435,436,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Rivet 6  mm,56.90714,-70.78621,48.98687,0.14871,0.08482,0,volume 0.0848 cm3
+inst436,436,437,p0115,Bracket Support 1_2,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Bracket Support 1_2,75.20682,-104.68750,107.78450,0.09762,2.916,1,
+inst437,437,438,p0116,Bracket Support Screw_2,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Bracket Support Screw_2,74.93093,-70.78318,44.63891,0.46898,7.75,1,
+inst438,438,439,p0117,Flat Bracket Support _2,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Flat Bracket Support _2,73.73314,-74.07609,106.75815,0.05868,25.61,1,
+inst439,439,440,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Rivet 6  mm,74.90000,-103.89464,107.73558,0.14871,0.08482,0,volume 0.0848 cm3
+inst440,440,441,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Rivet 6  mm,74.90000,-102.49464,107.73558,0.14871,0.08482,0,volume 0.0848 cm3
+inst441,441,442,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Rivet 6  mm,74.90714,-70.78621,50.38687,0.14871,0.08482,0,volume 0.0848 cm3
+inst442,442,443,p0118,Rivet 6  mm,clean,Scania 6x4/003-008-028_1/Bracket Support_2/Rivet 6  mm,74.90714,-70.78621,48.98687,0.14871,0.08482,0,volume 0.0848 cm3
+inst443,443,444,p0119,ISO 4036 - M10,clean,Scania 6x4/003-008-028_1/ISO 4036 - M10,56.61927,-70.30127,41.88377,0.14265,0.8102,0,volume 0.81 cm3
+inst444,444,445,p0119,ISO 4036 - M10,clean,Scania 6x4/003-008-028_1/ISO 4036 - M10,74.61927,-71.27373,41.88377,0.14265,0.8102,0,volume 0.81 cm3
+inst445,445,446,p0120,Safety chain mount 19 mm,clean,Scania 6x4/Automatic Bolt Coupling/Safety chain mount 19 mm,-44.24074,368.37870,-33.45581,1.24074,343.1,1,
+inst446,446,447,p0120,Safety chain mount 19 mm,clean,Scania 6x4/Automatic Bolt Coupling/Safety chain mount 19 mm,39.75926,368.37870,-33.45581,1.24074,343.1,1,
+inst447,447,448,p0121,coupling bracket cross member,clean,Scania 6x4/Automatic Bolt Coupling/coupling bracket cross member,-0.00000,364.18337,-21.45255,0.86243,6583,1,
+inst448,448,449,p0122,coupling mount side plate,clean,Scania 6x4/Automatic Bolt Coupling/coupling mount side plate,-52.26229,357.28290,-18.93750,0.69396,2293,1,
+inst449,449,450,p0122,coupling mount side plate,clean,Scania 6x4/Automatic Bolt Coupling/coupling mount side plate,52.25021,357.28290,-18.93750,0.69396,2293,1,
+inst450,450,451,p0130,Ring-01,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Ring-01,-0.00000,368.02438,-27.10318,1.10641,544,1,
+inst451,451,452,p0123,Ring-02,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Ring-02,-0.19626,368.13079,-32.98496,3.54750,1609,1,
+inst452,452,453,p0124,Ring-03,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Ring-03,-6.75091,386.80526,-37.35759,1.07870,910.8,1,
+inst453,453,454,p0127,DIN 912 - M16 x 65,clean,Scania 6x4/Automatic Bolt Coupling/Ring/DIN 912 - M16 x 65,6.57694,379.09970,-37.28141,0.46839,18.57,1,
+inst454,454,455,p0125,Ring-04,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Ring-04,4.64153,371.16395,-32.93750,0.89153,336.8,1,
+inst455,455,456,p0126,Ring-05,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Ring-05,-0.00000,379.97735,-27.02161,0.91589,239.2,1,
+inst456,456,457,p0127,DIN 912 - M16 x 65,clean,Scania 6x4/Automatic Bolt Coupling/Ring/DIN 912 - M16 x 65,6.55127,379.09970,-29.26724,0.46839,18.57,1,
+inst457,457,458,p0127,DIN 912 - M16 x 65,clean,Scania 6x4/Automatic Bolt Coupling/Ring/DIN 912 - M16 x 65,-6.85278,379.09970,-29.30853,0.46839,18.57,1,
+inst458,458,459,p0127,DIN 912 - M16 x 65,clean,Scania 6x4/Automatic Bolt Coupling/Ring/DIN 912 - M16 x 65,-6.85278,379.09970,-37.30853,0.46839,18.57,1,
+inst459,459,460,p0128,Ring-06,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Ring-06,-0.38360,384.08559,-32.93750,1.51045,113.4,1,
+inst460,460,461,p0129,Ring-07,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Ring-07,-7.02176,370.18955,-12.49201,0.83489,88.89,1,
+inst461,461,462,p0129,Ring-07,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Ring-07,7.02176,370.21038,-12.47013,0.83489,88.89,1,
+inst462,462,463,p0130,Ring-01,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Ring-01,-0.00000,364.23720,-27.10318,1.10641,544,1,
+inst463,463,464,p0132,DIN 125 - A 19,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 125 - A 19,8.00000,369.27722,-36.84914,0.13836,1.873,1,
+inst464,464,465,p0131,DIN 933 - M18  x 85,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 933 - M18  x 85,7.96292,365.75580,-37.92585,0.86138,28.44,1,
+inst465,465,466,p0132,DIN 125 - A 19,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 125 - A 19,8.00000,362.98436,-36.84914,0.13836,1.873,1,
+inst466,466,467,p0133,DIN 934 - M18,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 934 - M18,8.97108,361.58926,-37.93750,0.20640,6.526,1,
+inst467,467,468,p0132,DIN 125 - A 19,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 125 - A 19,-8.00000,369.27722,-36.84914,0.13836,1.873,1,
+inst468,468,469,p0131,DIN 933 - M18  x 85,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 933 - M18  x 85,-8.03708,365.75580,-37.92585,0.86138,28.44,1,
+inst469,469,470,p0132,DIN 125 - A 19,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 125 - A 19,-8.00000,362.98436,-36.84914,0.13836,1.873,1,
+inst470,470,471,p0133,DIN 934 - M18,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 934 - M18,-7.02892,361.58926,-37.93750,0.20640,6.526,1,
+inst471,471,472,p0132,DIN 125 - A 19,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 125 - A 19,8.00000,369.27722,-26.84914,0.13836,1.873,1,
+inst472,472,473,p0131,DIN 933 - M18  x 85,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 933 - M18  x 85,7.96292,365.75580,-27.92585,0.86138,28.44,1,
+inst473,473,474,p0132,DIN 125 - A 19,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 125 - A 19,8.00000,362.98436,-26.84914,0.13836,1.873,1,
+inst474,474,475,p0133,DIN 934 - M18,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 934 - M18,8.97108,361.58926,-27.93750,0.20640,6.526,1,
+inst475,475,476,p0132,DIN 125 - A 19,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 125 - A 19,-8.00000,369.27722,-26.84914,0.13836,1.873,1,
+inst476,476,477,p0131,DIN 933 - M18  x 85,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 933 - M18  x 85,-8.03708,365.75580,-27.92585,0.86138,28.44,1,
+inst477,477,478,p0132,DIN 125 - A 19,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 125 - A 19,-8.00000,362.98436,-26.84914,0.13836,1.873,1,
+inst478,478,479,p0133,DIN 934 - M18,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Bolted Connection_6/DIN 934 - M18,-7.02892,361.58926,-27.93750,0.20640,6.526,1,
+inst479,479,480,p0134,Ring-08,clean,Scania 6x4/Automatic Bolt Coupling/Ring/Ring-08,-4.51637,362.26921,-32.93750,0.76637,396.7,1,
+inst480,480,481,p0187,Farolete 1,clean,Scania 6x4/Automatic Bolt Coupling/Farolete 1,-0.00000,363.02517,-10.75398,0.91771,849.5,1,
+inst481,481,482,p0135,trailer_airfittings_mounting_plate,degraded,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/trailer_airfittings_mounting_plate,-24.00000,367.00798,-33.07808,0.12281,96.79,1,
+inst482,482,483,p0136,solid_sldprt,degraded,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_sldprt,23.07011,370.22629,-27.91375,0.67989,29.02,1,
+inst483,483,484,p0137,solid_2_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_2_sldprt,22.30877,371.35553,-27.77389,0.35408,8.217,1,
+inst484,484,485,p0138,solid_4_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_4_sldprt,21.78317,368.81498,-30.43750,0.31683,16.07,1,
+inst485,485,486,p0139,solid_5_sldprt,healed,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_5_sldprt,22.44661,370.50579,-29.40062,0.03301,0.1524,0,volume 0.152 cm3; clearance 0.33 mm
+inst486,486,487,p0140,solid_6_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_6_sldprt,21.71049,370.50579,-30.67562,0.03301,0.1524,0,volume 0.152 cm3; clearance 0.33 mm
+inst487,487,488,p0141,solid_7_sldprt,healed,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_7_sldprt,22.44661,370.50579,-31.10062,0.03301,0.1524,0,volume 0.152 cm3; clearance 0.33 mm
+inst488,488,489,p0142,solid_8_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_8_sldprt,23.18273,370.50579,-29.82562,0.03301,0.1524,0,volume 0.152 cm3; clearance 0.33 mm
+inst489,489,490,p0143,solid_9_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_9_sldprt,22.30858,370.02645,-30.43966,0.19032,0.3468,0,volume 0.347 cm3
+inst490,490,491,p0144,solid_10_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_10_sldprt,21.45786,370.25192,-30.01509,0.19286,0.2831,0,volume 0.283 cm3
+inst491,491,492,p0145,solid_11_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_11_sldprt,22.93010,370.25192,-30.86509,0.19286,0.2831,0,volume 0.283 cm3
+inst492,492,493,p0146,solid_12_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_12_sldprt,22.34831,368.58079,-30.34406,0.01650,0.01944,0,volume 0.0194 cm3; clearance 0.17 mm
+inst493,493,494,p0147,solid_13_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_13_sldprt,23.80858,369.33079,-30.38703,0.18609,0.09327,0,volume 0.0933 cm3
+inst494,494,495,p0148,solid_14_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_14_sldprt,20.80858,369.33079,-30.38703,0.18609,0.09327,0,volume 0.0933 cm3
+inst495,495,496,p0149,solid_15_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_15_sldprt,22.25416,369.40730,-31.78750,0.12064,0.05456,0,volume 0.0546 cm3
+inst496,496,497,p0150,solid_16_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_16_sldprt,23.49991,369.40163,-31.15914,0.12084,0.05456,0,volume 0.0546 cm3
+inst497,497,498,p0151,solid_17_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_17_sldprt,23.35620,369.40163,-29.79884,0.12084,0.05456,0,volume 0.0546 cm3
+inst498,498,499,p0152,solid_18_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_18_sldprt,22.25416,369.40730,-29.08750,0.12064,0.05456,0,volume 0.0546 cm3
+inst499,499,500,p0153,solid_19_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_19_sldprt,21.01098,369.40163,-29.72215,0.12084,0.05456,0,volume 0.0546 cm3
+inst500,500,501,p0154,solid_20_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_20_sldprt,21.00009,369.40163,-31.15914,0.12084,0.05456,0,volume 0.0546 cm3
+inst501,501,502,p0155,solid_21_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_21_sldprt,22.72500,368.79803,-30.43916,0.09520,0.03504,0,volume 0.035 cm3
+inst502,502,503,p0156,solid_22_sldprt,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Trailer lights adapter_sldprt/solid_22_sldprt,22.25000,371.02782,-27.50545,0.07306,0.1473,0,volume 0.147 cm3
+inst503,503,504,p0157,Female trailer fitting,degraded,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Female trailer fitting,-19.98403,372.16878,-29.98151,0.50889,24.17,1,
+inst504,504,505,p0158,Male trailer fitting,clean,Scania 6x4/Automatic Bolt Coupling/127mm_ball_hitch/Male trailer fitting,-28.58874,372.78059,-30.21868,0.34445,17.89,1,
+inst505,505,506,p0160,DIN 125 - A 8;4,clean,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_7/DIN 125 - A 8;4,-30.12500,367.20889,-33.33914,0.07810,0.233,0,volume 0.233 cm3
+inst506,506,507,p0159,DIN 6912 - M8 x 30,healed,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_7/DIN 6912 - M8 x 30,-30.10954,365.71579,-33.84311,0.38380,2.001,1,
+inst507,507,508,p0160,DIN 125 - A 8;4,clean,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_7/DIN 125 - A 8;4,-30.12500,365.35269,-33.33914,0.07810,0.233,0,volume 0.233 cm3
+inst508,508,509,p0161,DIN 934 - M8,clean,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_7/DIN 934 - M8,-30.59256,364.93806,-33.83750,0.13521,0.6854,0,volume 0.685 cm3
+inst509,509,510,p0160,DIN 125 - A 8;4,clean,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_8/DIN 125 - A 8;4,-17.87500,367.20889,-33.33914,0.07810,0.233,0,volume 0.233 cm3
+inst510,510,511,p0159,DIN 6912 - M8 x 30,healed,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_8/DIN 6912 - M8 x 30,-17.85954,365.71579,-33.84311,0.38380,2.001,1,
+inst511,511,512,p0160,DIN 125 - A 8;4,clean,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_8/DIN 125 - A 8;4,-17.87500,365.35269,-33.33914,0.07810,0.233,0,volume 0.233 cm3
+inst512,512,513,p0161,DIN 934 - M8,clean,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_8/DIN 934 - M8,-18.34256,364.93806,-33.83750,0.13521,0.6854,0,volume 0.685 cm3
+inst513,513,514,p0163,DIN 125 - A 13,clean,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_9/DIN 125 - A 13,0.76825,358.53079,-19.05547,0.11825,0.7991,0,volume 0.799 cm3
+inst514,514,515,p0162,DIN 933 - M12  x 35,clean,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_9/DIN 933 - M12  x 35,0.02610,358.53899,-20.30250,0.57282,6.146,1,
+inst515,515,516,p0163,DIN 125 - A 13,clean,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_9/DIN 125 - A 13,-0.76825,358.53079,-20.95953,0.11825,0.7991,0,volume 0.799 cm3
+inst516,516,517,p0164,DIN 934 - M12,clean,Scania 6x4/Automatic Bolt Coupling/Bolted Connection_9/DIN 934 - M12,-0.68335,358.53079,-21.38887,0.17805,2.235,1,
+inst517,517,518,p0165,gniazdo15PIN_cz1,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz1,26.30400,361.91937,-28.13427,0.13151,18.51,1,
+inst518,518,519,p0166,gniazdo15PIN_cz2,healed,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz2,28.88341,358.35393,-29.52580,0.14134,1.764,1,
+inst519,519,520,p0167,gniazdo15PIN_cz3,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz3,27.94462,358.15449,-30.43242,0.23980,6.793,1,
+inst520,520,521,p0168,gniazdo15PIN_cz4,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz4,27.63869,364.83079,-31.11183,0.32588,23.62,1,
+inst521,521,522,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,29.70189,366.50477,-28.90974,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst522,522,523,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,26.75179,366.50477,-28.25682,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst523,523,524,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,27.54954,366.50477,-28.73828,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst524,524,525,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,27.29525,366.50477,-29.52090,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst525,525,526,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,28.62673,366.50477,-29.52090,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst526,526,527,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,28.41176,366.50477,-27.76940,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst527,527,528,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,27.51022,366.50477,-27.76940,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst528,528,529,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,29.17019,366.50477,-28.25682,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst529,529,530,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,28.37244,366.50477,-28.73828,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst530,530,531,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,26.37728,366.50477,-29.07689,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst531,531,532,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,29.41640,366.50477,-29.96926,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst532,532,533,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,28.13794,366.50477,-30.12760,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst533,533,534,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,26.50558,366.50477,-29.96926,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst534,534,535,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,27.09597,366.50477,-30.65060,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst535,535,536,p0169,PIN_gniazda15,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/PIN_gniazda15,28.82602,366.50477,-30.65060,0.08247,0.4111,0,resolves to cell 448; volume 0.411 cm3
+inst536,536,537,p0170,gniazdo15PIN_cz5,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz5,28.05711,364.77302,-31.59005,0.27189,56.72,1,
+inst537,537,538,p0171,gniazdo15PIN_uszczelnienie1,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_uszczelnienie1,30.44528,364.58208,-28.56047,0.13710,1.121,1,
+inst538,538,539,p0172,gniazdo15PIN_uszczelnienie2,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_uszczelnienie2,30.06005,365.70342,-28.25832,0.16203,2.71,0,resolves to cell 448
+inst539,539,540,p0173,gniazdo15PIN_cz6,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz6,25.25146,369.55331,-29.87454,0.02681,0.1462,0,volume 0.146 cm3; clearance 0.27 mm
+inst540,540,541,p0173,gniazdo15PIN_cz6,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz6,31.15146,369.46413,-29.89221,0.02681,0.1462,0,volume 0.146 cm3; clearance 0.27 mm
+inst541,541,542,p0174,gniazdo15PIN_cz7,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz7,31.37953,369.38426,-28.84006,0.27758,1.054,1,
+inst542,542,543,p0174,gniazdo15PIN_cz7,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz7,24.73469,369.37220,-28.84013,0.27758,1.054,1,
+inst543,543,544,p0175,gniazdo15PIN_cz8,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz8,26.76655,370.81840,-29.15149,0.18761,16.76,1,
+inst544,544,545,p0176,gniazdo15PIN_cz9,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz9,26.55725,370.27910,-25.33353,0.23568,1.01,1,
+inst545,545,546,p0177,gniazdo15PIN_uszczelnienie3,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_uszczelnienie3,29.98584,370.45851,-29.14114,0.13386,4.817,1,
+inst546,546,547,p0178,gniazdo15PIN_cz10,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz10,28.74205,370.26893,-27.96133,0.07836,1.217,1,
+inst547,547,548,p0179,gniazdo15PIN_cz11,clean,Scania 6x4/Automatic Bolt Coupling/gniazdo_15_PIN/gniazdo15PIN_cz11,27.47696,371.07588,-26.20994,0.07299,0.6214,0,volume 0.621 cm3
+inst548,548,549,p0180,PINTLE HOOK,clean,Scania 6x4/PINTLE HOOK,-45.61152,371.88439,2.86031,1.92064,914.4,1,
+inst549,549,550,p0181,OverHearts3,degraded,Scania 6x4/OverHearts3,-3.94470,-299.63881,63.27042,10.47448,6.965e+04,0,resolves to cell 2
+inst550,550,551,p0182,Farol A,clean,Scania 6x4/Farol A,-86.27251,-366.34516,-7.00543,4.23643,8640,0,resolves to cell 2
+inst551,551,552,p0183,Farol Direito,clean,Scania 6x4/Farol Direito,86.57092,-366.06384,-7.00543,4.46295,8640,0,resolves to cell 2
+inst552,552,553,p0184,Quebra-mato,clean,Scania 6x4/Quebra mato/Quebra-mato,-14.87406,-383.08881,-11.56873,4.49661,1.183e+04,1,
+inst553,553,554,p0187,Farolete 1,clean,Scania 6x4/Quebra mato/Farolete 1,-30.00000,-386.11938,4.32102,0.91771,849.5,1,
+inst554,554,555,p0185,Guincho,degraded,Scania 6x4/Quebra mato/Guincho,-14.06132,-394.12500,-26.19316,13.58066,3.877e+04,1,
+inst555,555,556,p0187,Farolete 1,clean,Scania 6x4/Quebra mato/Farolete 1,-9.92213,-386.11870,4.32102,0.91771,849.5,1,
+inst556,556,557,p0187,Farolete 1,clean,Scania 6x4/Quebra mato/Farolete 1,10.00000,-386.11938,4.32102,0.91771,849.5,1,
+inst557,557,558,p0187,Farolete 1,clean,Scania 6x4/Quebra mato/Farolete 1,30.00000,-386.11938,4.32102,0.91771,849.5,1,
+inst558,558,559,p0186,PRT0015.stp,clean,Scania 6x4/Quebra mato/PRT0015.stp,8.25042,-394.12500,-35.73950,0.62542,2745,1,
+inst559,559,560,p0187,Farolete 1,clean,Scania 6x4/Farolete 1,44.97273,-133.99278,153.67553,0.91771,849.5,1,

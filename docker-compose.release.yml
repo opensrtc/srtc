@@ -1,0 +1,83 @@
+# SRTC web viewer from PREBUILT images — no source tree, no local build.
+# This is the file end users receive; the images ship binaries + data only.
+#
+#   export SRTC_IMAGE_REPO=ghcr.io/opensrtc        # or your registry
+#   export SRTC_IMAGE_TAG=latest                    # or a release tag
+#   docker login ghcr.io                            # if the images are private
+#   docker compose -f docker-compose.release.yml --profile init up data-init
+#   docker compose -f docker-compose.release.yml up -d
+#   # open http://<host>:8080
+#
+# Images (published by scripts/release_docker.sh, linux/amd64 + linux/arm64):
+#   ${SRTC_IMAGE_REPO}/srtc-backend    viewer server + srtc + srtc-cad binaries
+#   ${SRTC_IMAGE_REPO}/srtc-frontend   nginx + built web app
+#   ${SRTC_IMAGE_REPO}/srtc-data       processed physics libraries (HDF5)
+services:
+  # One-shot loader: copy the physics libraries from the data image into the
+  # shared volume (rerun after pulling a newer data image).
+  data-init:
+    image: ${SRTC_IMAGE_REPO:-ghcr.io/opensrtc}/srtc-data:${SRTC_IMAGE_TAG:-latest}
+    profiles: ["init"]
+    volumes:
+      - srtc-data:/dst
+
+  # Accounts, sessions and saved-record metadata. See docker-compose.yml for why
+  # user files stay on the filesystem rather than in here.
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: srtc
+      POSTGRES_USER: srtc
+      POSTGRES_PASSWORD: ${SRTC_DB_PASSWORD:?set SRTC_DB_PASSWORD in .env}
+    volumes:
+      - srtc-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U srtc -d srtc"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  backend:
+    image: ${SRTC_IMAGE_REPO:-ghcr.io/opensrtc}/srtc-backend:${SRTC_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SRTC_DATA_DIR: /data/jendl-5
+      SRTC_AUTH: "on"
+      SRTC_DATABASE_URL: postgres://srtc:${SRTC_DB_PASSWORD}@db:5432/srtc
+      SRTC_SIGNUP: ${SRTC_SIGNUP:-disabled}
+      SRTC_COOKIE_SECURE: ${SRTC_COOKIE_SECURE:-0}
+    volumes:
+      - srtc-data:/data:ro
+      - srtc-work:/work
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    image: ${SRTC_IMAGE_REPO:-ghcr.io/opensrtc}/srtc-frontend:${SRTC_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  srtc-data:
+  srtc-work:
+  # Accounts. `docker compose down -v` deletes every one of them.
+  srtc-db:

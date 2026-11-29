@@ -1,0 +1,4 @@
+particle,shield_mm,geant4_rad_day,edep_MeV,n_events,det_mm,shield2dose_rad_day,ratio_g4_over_s2d
+gamma,2.0,6.754995e-16,3.353119e+00,2000000,0.2,nan,nan
+gamma,10.0,7.237902e-16,2.545941e+01,2000000,1,nan,nan
+gamma,30.0,6.164860e-16,6.939080e+01,2000000,3,nan,nan

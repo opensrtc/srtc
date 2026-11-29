@@ -1,0 +1,11 @@
+c Matched to tests/phits_fwd/phits_forward3d_gen.py: Si sphere r=1 inside an
+c Al shell r=2, pencil 100 MeV proton from z=-20. Materials are compendium ids.
+1 so 1.0
+2 so 2.0
+99 so 50.0
+c cells
+10 88 -2.33 -1 imp=1.0
+20 182 -2.70 1 -2 imp=1.0
+30 0 2 -99 imp=1.0
+100 0 99 imp=0.0
+FC1 NAME si_sphere TYPE VOLUME region_id=0

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/opensrtc/srtc/security/advisories/new
+    about: Please report security issues privately, not as a public issue.
+  - name: Validation status and known limitations
+    url: https://github.com/opensrtc/srtc/blob/main/docs/VALIDATION.md
+    about: Measured agreement against Geant4, PHITS, OLTARIS and Shield2Dose, and the gaps we know about.

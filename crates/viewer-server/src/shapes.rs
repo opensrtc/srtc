@@ -1,0 +1,427 @@
+//! User-authored primitives added from the GUI.
+//!
+//! Each shape becomes new `geometry` surfaces + a region so it renders (and later
+//! saves) exactly like deck geometry. A non-zero `thickness` makes the shape hollow
+//! by subtracting an inner macrobody — the region becomes `inside(outer) AND
+//! outside(inner)`, which the voxel mesher renders as a correct shell.
+
+use geometry::region::{Region, RegionNode, Sense};
+use geometry::{Geometry, Surface};
+use serde::Deserialize;
+
+/// A primitive requested by the GUI. Coordinates are world centimetres.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum UserShape {
+    /// Axis-aligned rectangular prism (`RPP`). `size` is the full extent per axis.
+    Box {
+        center: [f64; 3],
+        size: [f64; 3],
+        /// Euler rotation in degrees, applied about the fixed world axes in
+        /// X → Y → Z order. Zero/absent keeps the axis-aligned `RPP` card; any
+        /// non-zero component switches to a `BOX` macrobody.
+        #[serde(default)]
+        rotation: Option<[f64; 3]>,
+        #[serde(default)]
+        thickness: f64,
+        material_id: usize,
+        #[serde(default)]
+        density: f64,
+        #[serde(default)]
+        name: Option<String>,
+    },
+    /// Right circular cylinder / disc (`RCC`): base centre + axis vector + radius.
+    /// Hollow reduces the radius (a tube).
+    Cylinder {
+        base: [f64; 3],
+        axis: [f64; 3],
+        radius: f64,
+        #[serde(default)]
+        thickness: f64,
+        material_id: usize,
+        #[serde(default)]
+        density: f64,
+        #[serde(default)]
+        name: Option<String>,
+    },
+    /// Sphere (`SPH`). Hollow makes a spherical shell.
+    Sphere {
+        center: [f64; 3],
+        radius: f64,
+        #[serde(default)]
+        thickness: f64,
+        material_id: usize,
+        #[serde(default)]
+        density: f64,
+        #[serde(default)]
+        name: Option<String>,
+    },
+    /// STEP-imported mesh part: one prototype from an srtc-cad `geometry.h5`
+    /// artifact (saved as a `MESH` surface card). `file` should be an absolute
+    /// server path (the upload/import endpoints return absolute paths).
+    MeshPart {
+        file: String,
+        #[serde(default)]
+        part: Option<String>,
+        /// Assembly instance selector (index or occurrence path): places the
+        /// prototype with its stored rigid transform.
+        #[serde(default)]
+        instance: Option<String>,
+        #[serde(default = "default_scale")]
+        scale: f64,
+        /// Placement rotation, Euler degrees about the fixed world axes (X → Y → Z)
+        /// — same convention as `Box::rotation`. Applied about the parent frame's
+        /// origin, before `offset`, so (rotation, offset) is one rigid placement.
+        #[serde(default)]
+        rotation: Option<[f64; 3]>,
+        /// Placement translation (cm) — how GUI group moves reposition a part.
+        #[serde(default)]
+        offset: [f64; 3],
+        material_id: usize,
+        #[serde(default)]
+        density: f64,
+        #[serde(default)]
+        name: Option<String>,
+    },
+}
+
+fn default_scale() -> f64 {
+    1.0
+}
+
+/// Per-appended-region metadata for the scene/info panel.
+pub struct ShapeMeta {
+    pub material_id: usize,
+    pub density: f64,
+}
+
+impl UserShape {
+    fn material_id(&self) -> usize {
+        match self {
+            UserShape::Box { material_id, .. }
+            | UserShape::Cylinder { material_id, .. }
+            | UserShape::Sphere { material_id, .. }
+            | UserShape::MeshPart { material_id, .. } => *material_id,
+        }
+    }
+    fn density(&self) -> f64 {
+        match self {
+            UserShape::Box { density, .. }
+            | UserShape::Cylinder { density, .. }
+            | UserShape::Sphere { density, .. }
+            | UserShape::MeshPart { density, .. } => *density,
+        }
+    }
+    fn name(&self) -> Option<&str> {
+        match self {
+            UserShape::Box { name, .. }
+            | UserShape::Cylinder { name, .. }
+            | UserShape::Sphere { name, .. }
+            | UserShape::MeshPart { name, .. } => name.as_deref(),
+        }
+    }
+    /// (outer surface, optional inner surface) for the hollow subtract.
+    fn surfaces(&self) -> (Surface, Option<Surface>) {
+        match self {
+            UserShape::Box {
+                center,
+                size,
+                rotation,
+                thickness,
+                ..
+            } => {
+                let rot = rotation.filter(|r| r.iter().any(|a| *a != 0.0));
+                let mk = |sz: [f64; 3]| match rot {
+                    Some(r) => rotated_box_surface(*center, sz, r),
+                    None => box_surface(*center, sz),
+                };
+                let outer = mk(*size);
+                let inner = if *thickness > 0.0 {
+                    let inner_size = [
+                        size[0] - 2.0 * thickness,
+                        size[1] - 2.0 * thickness,
+                        size[2] - 2.0 * thickness,
+                    ];
+                    if inner_size.iter().all(|d| *d > 0.0) {
+                        Some(mk(inner_size))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                (outer, inner)
+            }
+            UserShape::Cylinder {
+                base,
+                axis,
+                radius,
+                thickness,
+                ..
+            } => {
+                let outer = Surface::Rcc {
+                    vx: base[0],
+                    vy: base[1],
+                    vz: base[2],
+                    hx: axis[0],
+                    hy: axis[1],
+                    hz: axis[2],
+                    r: *radius,
+                };
+                let inner = if *thickness > 0.0 && radius - thickness > 0.0 {
+                    Some(Surface::Rcc {
+                        vx: base[0],
+                        vy: base[1],
+                        vz: base[2],
+                        hx: axis[0],
+                        hy: axis[1],
+                        hz: axis[2],
+                        r: radius - thickness,
+                    })
+                } else {
+                    None
+                };
+                (outer, inner)
+            }
+            UserShape::Sphere {
+                center,
+                radius,
+                thickness,
+                ..
+            } => {
+                let outer = Surface::Sph {
+                    cx: center[0],
+                    cy: center[1],
+                    cz: center[2],
+                    r: *radius,
+                };
+                let inner = if *thickness > 0.0 && radius - thickness > 0.0 {
+                    Some(Surface::Sph {
+                        cx: center[0],
+                        cy: center[1],
+                        cz: center[2],
+                        r: radius - thickness,
+                    })
+                } else {
+                    None
+                };
+                (outer, inner)
+            }
+            UserShape::MeshPart {
+                file,
+                part,
+                instance,
+                scale,
+                rotation,
+                offset,
+                ..
+            } => (
+                // Unresolved reference; scene/deck builders resolve it via
+                // geometry::resolve_mesh_refs (needs the step-import feature).
+                Surface::MeshRef {
+                    file: file.clone(),
+                    part: part.clone(),
+                    instance: instance.clone(),
+                    scale: *scale,
+                    rotate: *rotation,
+                    offset: *offset,
+                },
+                None,
+            ),
+        }
+    }
+}
+
+fn box_surface(center: [f64; 3], size: [f64; 3]) -> Surface {
+    Surface::Rpp {
+        xmin: center[0] - size[0] / 2.0,
+        xmax: center[0] + size[0] / 2.0,
+        ymin: center[1] - size[1] / 2.0,
+        ymax: center[1] + size[1] / 2.0,
+        zmin: center[2] - size[2] / 2.0,
+        zmax: center[2] + size[2] / 2.0,
+    }
+}
+
+/// Rotated box → `BOX` macrobody: rotate the three edge vectors by the Euler
+/// angles (degrees, fixed world axes, X → Y → Z order) and anchor the corner
+/// so the box stays centred on `center`.
+fn rotated_box_surface(center: [f64; 3], size: [f64; 3], rot_deg: [f64; 3]) -> Surface {
+    let (sx, cx) = rot_deg[0].to_radians().sin_cos();
+    let (sy, cy) = rot_deg[1].to_radians().sin_cos();
+    let (sz, cz) = rot_deg[2].to_radians().sin_cos();
+    // R = Rz · Ry · Rx (row-major rows).
+    let r = [
+        [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx],
+        [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx],
+        [-sy, cy * sx, cy * cx],
+    ];
+    let col = |j: usize, len: f64| [r[0][j] * len, r[1][j] * len, r[2][j] * len];
+    let a1 = col(0, size[0]);
+    let a2 = col(1, size[1]);
+    let a3 = col(2, size[2]);
+    let v = [
+        center[0] - (a1[0] + a2[0] + a3[0]) / 2.0,
+        center[1] - (a1[1] + a2[1] + a3[1]) / 2.0,
+        center[2] - (a1[2] + a2[2] + a3[2]) / 2.0,
+    ];
+    Surface::BoxMb { v, a1, a2, a3 }
+}
+
+/// Append `shapes` to `geometry` as new surfaces + regions. Returns one
+/// [`ShapeMeta`] per appended region, aligned to the new region ids.
+pub fn append_shapes(geometry: &mut Geometry, shapes: &[UserShape]) -> Vec<ShapeMeta> {
+    let mut metas = Vec::with_capacity(shapes.len());
+    for (i, shape) in shapes.iter().enumerate() {
+        let (outer, inner) = shape.surfaces();
+
+        let outer_id = geometry.surfaces.len();
+        geometry.surfaces.push(outer);
+
+        let tree = if let Some(inner) = inner {
+            let inner_id = geometry.surfaces.len();
+            geometry.surfaces.push(inner);
+            RegionNode::Intersection(vec![
+                RegionNode::Halfspace {
+                    surface_id: outer_id,
+                    sense: Sense::Negative,
+                },
+                RegionNode::Halfspace {
+                    surface_id: inner_id,
+                    sense: Sense::Positive,
+                },
+            ])
+        } else {
+            RegionNode::Halfspace {
+                surface_id: outer_id,
+                sense: Sense::Negative,
+            }
+        };
+
+        let region_id = geometry.regions.len();
+        let name = shape
+            .name()
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("shape_{}", i + 1));
+        geometry.regions.push(Region {
+            id: region_id,
+            name,
+            material_id: shape.material_id(),
+            importance: 1.0,
+            is_void: shape.material_id() == 0,
+            is_world: false,
+            tree,
+        });
+        metas.push(ShapeMeta {
+            material_id: shape.material_id(),
+            density: shape.density(),
+        });
+    }
+    // Surfaces/regions changed: the TLAS must rebuild before the next query.
+    geometry.invalidate_accel();
+    metas
+}
+
+/// An empty geometry to append shapes onto when there is no base deck. Surface
+/// index 0 is a placeholder (matches the parser's 1-indexed surface convention).
+pub fn empty_geometry() -> Geometry {
+    Geometry::new(vec![Surface::Pz(f64::INFINITY)], vec![], vec![])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::DVec3;
+
+    #[test]
+    fn solid_sphere_shape_appends_region() {
+        let mut g = empty_geometry();
+        let metas = append_shapes(
+            &mut g,
+            &[UserShape::Sphere {
+                center: [0.0, 0.0, 0.0],
+                radius: 5.0,
+                thickness: 0.0,
+                material_id: 1,
+                density: 2.7,
+                name: None,
+            }],
+        );
+        assert_eq!(metas.len(), 1);
+        assert_eq!(g.regions.len(), 1);
+        let r = &g.regions[0];
+        assert!(r.tree.contains(DVec3::ZERO, &g.surfaces));
+        assert!(!r.tree.contains(DVec3::new(6.0, 0.0, 0.0), &g.surfaces));
+    }
+
+    #[test]
+    fn hollow_sphere_is_a_shell() {
+        let mut g = empty_geometry();
+        append_shapes(
+            &mut g,
+            &[UserShape::Sphere {
+                center: [0.0, 0.0, 0.0],
+                radius: 5.0,
+                thickness: 1.0,
+                material_id: 1,
+                density: 2.7,
+                name: Some("shell".into()),
+            }],
+        );
+        let r = &g.regions[0];
+        // Centre is hollow (outside inner r=4).
+        assert!(!r.tree.contains(DVec3::ZERO, &g.surfaces));
+        // Wall between r=4 and r=5.
+        assert!(r.tree.contains(DVec3::new(4.5, 0.0, 0.0), &g.surfaces));
+        // Outside r=5.
+        assert!(!r.tree.contains(DVec3::new(5.5, 0.0, 0.0), &g.surfaces));
+        assert_eq!(r.name, "shell");
+    }
+
+    #[test]
+    fn hollow_box_wall() {
+        let mut g = empty_geometry();
+        append_shapes(
+            &mut g,
+            &[UserShape::Box {
+                center: [0.0, 0.0, 0.0],
+                size: [10.0, 10.0, 10.0],
+                rotation: None,
+                thickness: 1.0,
+                material_id: 2,
+                density: 1.0,
+                name: None,
+            }],
+        );
+        let r = &g.regions[0];
+        assert!(!r.tree.contains(DVec3::ZERO, &g.surfaces)); // hollow interior
+        assert!(r.tree.contains(DVec3::new(4.5, 0.0, 0.0), &g.surfaces)); // wall
+        assert!(!r.tree.contains(DVec3::new(6.0, 0.0, 0.0), &g.surfaces)); // outside
+    }
+
+    #[test]
+    fn rotated_box_45_deg_containment() {
+        // 4×4×4 box at the origin rotated 45° about z: xy cross-section is a
+        // diamond with vertices at (±2√2, 0) and (0, ±2√2).
+        let mut g = empty_geometry();
+        append_shapes(
+            &mut g,
+            &[UserShape::Box {
+                center: [0.0, 0.0, 0.0],
+                size: [4.0, 4.0, 4.0],
+                rotation: Some([0.0, 0.0, 45.0]),
+                thickness: 0.0,
+                material_id: 1,
+                density: 2.7,
+                name: None,
+            }],
+        );
+        let r = &g.regions[0];
+        assert!(r.tree.contains(DVec3::ZERO, &g.surfaces));
+        // The unrotated corner region (2.2, 2.2) is outside the diamond…
+        assert!(!r.tree.contains(DVec3::new(2.2, 2.2, 0.0), &g.surfaces));
+        // …while (2.5, 0) is inside it (|x|+|y| < 2√2 ≈ 2.83).
+        assert!(r.tree.contains(DVec3::new(2.5, 0.0, 0.0), &g.surfaces));
+        assert!(!r.tree.contains(DVec3::new(3.0, 0.0, 0.0), &g.surfaces));
+    }
+}

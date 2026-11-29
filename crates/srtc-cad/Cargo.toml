@@ -1,0 +1,38 @@
+[package]
+name = "srtc-cad"
+version = "0.1.0"
+edition = "2021"
+description = "STEP CAD import: OCCT-backed conversion of STEP parts to SRTC mesh artifacts"
+license = "MIT"
+
+# NOTE: this crate builds a static OpenCASCADE from source on first compile
+# (~10-30 min). It is a workspace member but nothing depends on it, so plain
+# `cargo build` / CI never touch it; build explicitly with
+# `cargo build -p srtc-cad --release`.
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "srtc-cad"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+cxx = "1"
+glam = "0.27"
+hdf5 = "0.8"
+ndarray = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+
+[build-dependencies]
+cxx-build = "1"
+occt-sys = "0.6"
+
+[dev-dependencies]
+tempfile = "3"
+# CSG-vs-STEP raytrace parity test: build Geometry / Surface::Mesh and cast rays.
+geometry = { path = "../geometry" }

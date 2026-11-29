@@ -1,0 +1,52 @@
+# PHITS forward validation (canonical under tests/phits_fwd).
+# Primary: sphere exit spectrum via `srtc compare-sphere-exit-spectrum --suite`
+# Scoring smoke: `srtc compare-phits`
+
+[[case]]
+id = "pencil_beam_void"
+deck = "scoring/pencil_beam_void.inp"
+category = "scoring"
+srtc_kind = "transport_pencil"
+description = "1 cm void box; pencil proton; flux conservation"
+
+[[case]]
+id = "void_slab_isotropic"
+deck = "scoring/void_slab_isotropic.inp"
+category = "scoring"
+srtc_kind = "transport_planar_isotropic"
+description = "Void z-slab; forward-hemisphere isotropic planar source"
+
+[[case]]
+id = "void_slab_cosine"
+deck = "scoring/void_slab_cosine.inp"
+category = "scoring"
+srtc_kind = "transport_planar_cosine"
+description = "Void z-slab; Lambert cosine planar source"
+
+[[case]]
+id = "sphere_point_void_proton"
+deck = "scoring/sphere_point_void_proton.inp"
+category = "scoring"
+srtc_kind = "sphere_exit_void"
+description = "Rustino void solid sphere; isotropic point 100 MeV proton; exit spectrum normalization"
+
+[[case]]
+id = "sphere_point_al_electron_5mev"
+deck = "dose/sphere_point_al_electron_5mev.inp"
+category = "dose"
+srtc_kind = "sphere_exit_al_electron"
+description = "1 cm Al solid sphere; isotropic point 5 MeV electron; exit e/gamma spectrum"
+
+[[case]]
+id = "proton_al_slab"
+deck = "dose/proton_al_slab.inp"
+category = "dose"
+srtc_kind = "dose_slab"
+description = "Legacy slab smoke — prefer sphere exit spectrum for forward PHITS"
+
+[[case]]
+id = "electron_al_slab_1gcm2"
+deck = "dose/electron_al_slab_1gcm2.inp"
+category = "dose"
+srtc_kind = "dose_slab_electron"
+description = "Legacy slab smoke — prefer sphere exit spectrum for forward PHITS"

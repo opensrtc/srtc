@@ -1,0 +1,986 @@
+# SRTC Web Viewer — User Guide
+
+The SRTC web viewer is a browser front-end for the whole SRTC workflow: build and
+edit CSG geometry in 3D, define the source environment, and launch **raytrace** and
+**adjoint Monte Carlo** calculations — all from a tabbed side menu. The written
+deck/config is always the **source of truth**: every run assembles a real SRTC deck
+and executes the `srtc` binary.
+
+- **Backend** — `crates/viewer-server` (Rust, axum). Depends only on the `geometry`
+  crate (no HDF5), and runs physics by **subprocessing `srtc`**.
+- **Frontend** — `web/` (React + react-three-fiber + Vite).
+
+---
+
+## 0. Quick start (worked example)
+
+On first load the viewer opens its **default geometry**:
+`examples/viewer/al1mm_si_detector.mcnp` — a **1 mm aluminium spherical shell** with a
+**silicon point detector at the centre** (the canonical "dose behind 1 mm Al to a Si
+detector" setup). Walk through it to learn the workflow:
+
+1. **Geometry tab** — the **Geometry tree** shows the loaded deck under **deck geometry**:
+   `cell_10 (void)` (the cavity) and `cell_20 (m182)` (the 1 mm Al shell). The
+   **detectors** section lists `★ FC1 (point)` at the centre. Click any of them to
+   highlight it in 3D.
+2. **Environment tab** — the default AP9 proton / AE9 electron 350 km spectra are
+   already loaded and plotted.
+3. **Run ▸ Raytrace** — pick the `ap9_proton_al.csv` curve, particle **proton**, and the
+   **FC1** detector (or type `0 0 0`). **Run raytrace**: it casts rays from the point
+   detector out through the shell — every ray traverses **0.27 g/cm² = exactly 1 mm Al**
+   — and reports a **dose** (≈0.05 Gy/day for the default proton environment). This is
+   a **point-detector** calculation end to end.
+4. Assign the detector a **Silicon** dose response via its dropdown in the tree (or the
+   raytrace detector material) to score dose-to-silicon.
+
+To build your own: add shells/detectors from the Geometry tab, or **Load path** /
+**Upload deck** a different `.mcnp`.
+
+---
+
+## 1. Running the viewer
+
+There are two ways to run it, and they are **not interchangeable**:
+
+| | Command | Port | Work dir |
+|---|---|---|---|
+| **Shared server** (everyone on the network) | `scripts/deploy.sh` | 8080 | `srtc-work` volume |
+| **Private dev instance** (you, on your own checkout) | `scripts/restart_viewer.sh` | 8081 | `work-dev/` |
+
+Keeping them on separate ports and separate state is deliberate. A native process
+and a container sharing one work directory is how `work/step/` ended up owned by
+root and unwritable by the next run — and how a viewer once served a two-day-old
+binary while its rebuilt replacement sat on disk. Do not override
+`SRTC_PORT`/`SRTC_WORK_DIR` to point the dev instance at the deployed values.
+
+### Shared server (the deployment path)
+```bash
+# one-time: build the physics data on the host, load it into the shared volume
+cargo build --release --features geometry_3d
+docker compose --profile init up data-init
+
+scripts/deploy.sh          # build + start + wait for healthy
+scripts/deploy.sh --pull   # git pull first
+scripts/deploy.sh --down   # stop (volumes preserved)
+```
+Frontend and backend go up and down together, `restart: unless-stopped` brings
+them back after a host reboot, and the deployed commit is stamped into the image
+and reported by `/api/health`. Nothing needs restarting by hand.
+
+### Local dev (hot reload)
+```bash
+# terminal 1 — backend API on :8080
+cargo run -p viewer-server --bin srtc-viewer -- --port 8080
+# terminal 2 — Vite dev server on :5173 (proxies /api → :8080)
+cd web && npm install && npm run dev        # open http://localhost:5173
+```
+To run calculations you also need the `srtc` binary built with the 3D feature:
+```bash
+cargo build --release --features geometry_3d --bin srtc
+```
+
+### Served build (single process)
+```bash
+cd web && npm install && npm run build && cd ..
+cargo run -p viewer-server --bin srtc-viewer -- --web-dir web/dist   # http://localhost:8080
+```
+
+### Restart your dev instance
+`scripts/restart_viewer.sh` stops any `srtc-viewer` **owned by you** (it never
+touches the containerised backend, which runs as uid 10001), rebuilds the release
+binary, and relaunches it in the background from the repo root (logs →
+`$TMPDIR/srtc-viewer.log`):
+```bash
+scripts/restart_viewer.sh            # rebuild binary + restart on :8081, work-dev/
+scripts/restart_viewer.sh --web      # also rebuild the frontend (web/dist)
+scripts/restart_viewer.sh --no-build # just restart the existing binary
+```
+
+### Docker Compose directly
+`scripts/deploy.sh` wraps this and is what you should normally use — it also stamps
+the build commit, which a bare `docker compose up` leaves as `unknown`:
+```bash
+docker compose --profile init up data-init   # one-time data load
+docker compose up --build                    # open http://localhost:8080
+```
+See [WEB_GUI_3D_PLAN.md](WEB_GUI_3D_PLAN.md) for the container/Kubernetes/AWS design.
+
+### Knowing which build is running
+`/api/health` reports `version`, `git_commit` and `built_at`, the viewer logs the
+same line at startup, and the UI shows the commit bottom-right. If the backend's
+commit changes while a tab is open, that tab shows a "server was updated — reload"
+banner: `index.html` is served `no-store` and Vite's assets are fingerprinted, so a
+plain reload is always sufficient to get the matching frontend.
+```bash
+curl -s http://localhost:8080/api/health
+# {"built_at":"2026-08-01T14:36:13Z","git_commit":"dee653dd1c96",...,"version":"0.1.0"}
+```
+
+### Physics-data version checking
+The cross-section libraries live in a volume loaded independently of the image, so
+nothing about a successful deploy implies they match the code reading them — and a
+mismatch produces plausible-looking dose, not an error. `srtc data build-multigroup`
+and `srtc data process-run` therefore stamp every library they write with
+`data_version.toml`, a digest of the cross-section sources
+(`scripts/data_version.sh`: `srtc-data/src`, `data/manifests`, `data/compendium`,
+`data/reference/isotopes.csv` and the committed `data/reference/{stopping,hadron_he,ion_frag}`
+databases — the same set `ci_run_tests.sh` guards staleness with).
+The backend bakes in the digest it expects and compares:
+
+| `data_status` | Meaning | Effect |
+|---|---|---|
+| `current` | Stamp matches the server's build | Normal operation |
+| `stale` | Libraries built from other cross-section sources | **Physics jobs refused (409)**; red banner in the UI; `deploy.sh` exits non-zero |
+| `unstamped` | No `data_version.toml` — built before stamping existed | Allowed, reported; rebuild to stamp |
+| `unknown` | Server built without the source tree | Nothing to compare |
+
+A stale volume does **not** fail the container healthcheck. That would stop the
+frontend starting (`depends_on: service_healthy`) and take the whole GUI down —
+geometry editing, STEP import and deck authoring are unaffected by stale cross
+sections, so the block is applied where the physics actually happens.
+
+To clear a stale state, rebuild and reload:
+```bash
+srtc data build-multigroup --materials Al,Si,Iron,Tungsten --out data/processed/jendl-5
+docker compose --profile init up data-init      # copies the stamp into the volume
+```
+The GUI's "Build adjoint data" job rewrites the library in place and re-stamps it, so
+it also clears the state without a redeploy.
+
+### LAN access
+The server binds `0.0.0.0` by default and prints its LAN URL on startup
+(`http://<server-ip>:8080`). Restrict to localhost with `--host 127.0.0.1`. If a
+remote machine can't reach it, open the port in the host firewall
+(`sudo ufw allow 8080/tcp`).
+
+### Configuration (env vars / flags)
+| Env var | Flag | Default | Purpose |
+|---|---|---|---|
+| `SRTC_VIEWER_HOST`*/ `--host` | `--host` | `0.0.0.0` | Bind address |
+| — | `--port` | `8080` | Port |
+| `SRTC_WEB_DIR` | `--web-dir` | — | Serve a built frontend |
+| `SRTC_WORK_DIR` | `--work-dir` | `work` | Job scratch/outputs (a volume in containers) |
+| `SRTC_BIN` | `--srtc-bin` | `target/release/srtc` | Path to the `srtc` binary |
+| `SRTC_DATA_DIR` | `--data-dir` | `data/processed/jendl-5` | Physics data for adjoint MC |
+| `SRTC_G4_BIN` | `--geant4-bin` | unset | Geant4 adjoint binary (`exampleRMC01`); enables the Geant4 engine on the Adjoint tab (§6) |
+| `SRTC_CURVES_DIR` | `--curves-dir` | `examples/raytrace/curves` | Dose-depth curves |
+| `SRTC_MATERIALS_CSV` | `--materials-csv` | `data/compendium/materials.csv` | Material registry |
+| `SRTC_DEFAULT_PROTON_CSV` / `SRTC_DEFAULT_ELECTRON_CSV` | | AP9/AE9 350 km | Default Environment spectra |
+| `SRTC_HI_ENV_DIR` | `--hi-env-dir` | `test_spectrums/oltaris_bon2020_hi/spectrums` | Heavy-ion (BON2020) environment files |
+| `SRTC_DEFAULT_HI_ENV` | `--default-hi-env` | `hi_flux_boundary.dat` | Heavy-ion environment loaded on startup |
+| `VITE_API_BASE` (frontend build) | | `""` (same-origin) | Point the UI at a remote backend |
+
+---
+
+## 2. The 3D view
+
+- **Orbit**: drag. **Zoom**: scroll. **Pan**: right-drag.
+- **View toolbar** (top-left): `XY` / `XZ` / `YZ` snap to axis-aligned views; `⟳ Reset`
+  frames the whole model (isometric).
+- **Axis gizmo** (bottom-right): shows orientation; click an axis to snap.
+- Geometry is meshed **on the backend** to match transport truth exactly: macrobodies
+  (`RPP`/`RCC`/`SPH`) and spheres render as crisp primitives; complex/hollow CSG is
+  voxel-meshed (blocky is expected — it reflects the sampling resolution).
+
+### Selecting geometry and the context popup
+Click any cell to select it. A **context popup** opens at the cursor with:
+- **Cell/shape name, material, density**.
+- **Visibility**: `solid` · `wireframe` · `hidden` — set per geometry so you can see
+  inside assemblies (e.g. wireframe the outer shell to view interior cells).
+- **Assign material** (GUI-built shapes only): pick any SRTC material; the shape's
+  material id + density update and the deck/runs follow. Base-deck cells show their
+  material read-only (edit the deck to change those).
+
+The bottom-right **info panel** mirrors the current selection. Detectors render as
+markers (point detectors) or highlight their region (volume detectors); click a point
+detector to select it.
+
+---
+
+## 3. Geometry tab
+
+### Add geometry
+Build a primitive with the **Add geometry** form:
+- **Rect. prism** (`RPP`), **Disc/Cyl** (`RCC`), **Sphere** (`SPH`).
+- **Coordinates**: box/sphere use a centre; cylinder uses a base point + axis vector.
+- **wall (0 = solid)**: a non-zero wall makes the shape **hollow** (a boolean subtract
+  of an inner body) — a shell/tube.
+- **material + density**: a searchable select over the full material compendium
+  (~411 entries) — type to filter by name; picking a material fills its density
+  (editable after). Each entry shows a fidelity badge:
+  - `prebuilt` — tabulated hadronic physics (run_materials.txt);
+  - `adjoint` — present in `multigroup_coupled.h5`, usable by the 3D adjoint;
+  - `analytic` — not yet in the pointwise library: raytrace and 1D forward build it
+    from its own elemental data on first use (source checkout with an evaluated
+    library), and refuse it otherwise — no material borrows another's tables;
+  - `user` — a material you defined (see below).
+
+  **Any compendium material can be used in a 3D/adjoint run.** If it has no
+  multigroup data yet, `srtc mc3d` builds it from JENDL before transporting
+  (`ensure_multigroup_materials_present`) — roughly 1.5 s for the new material
+  plus a rebuild of the ones already in the library, once. The readiness strip
+  says which materials will be built. The rebuild **preserves the installed
+  energy mesh** (reconstructed from the library's stored group bounds), so
+  adding a material never regrids the ones already there.
+
+  Before this, a material missing from the library was silently transported with
+  the *default* material's cross sections (`MultigroupXs::matrices` falls back to
+  `materials[0]`) — an argon sphere ran as aluminium.
+- **+ Add to `<group>`** adds the shape into the currently selected tree group.
+
+### User-defined materials (periodic-table builder)
+
+Every material select has a pinned **＋ New material…** row that opens the builder:
+click elements on the periodic table, set each one's **atom %** (normalized on
+save; the live `wt%` preview shows the conversion), then a name and bulk density.
+Saved materials get ids ≥ 411, live in `user_materials.csv` /
+`user_material_elements.csv` in the server work dir, and appear in every select
+with a `user` badge. The dialog also lists your materials for deletion.
+
+Physics reach: raytrace and 1D forward dose curves build the material into the
+pointwise library from its elements on first use (the server passes
+`SRTC_USER_MATERIALS_DIR` to every srtc job so the ids resolve); like any material
+missing from the library, it is refused where that build cannot run. The **3D adjoint
+needs multigroup data**, which is built automatically before the first run that
+uses the material (or on demand via **build adjoint data** in the builder — a
+`srtc data build-multigroup --merge` job). Either way needs a source checkout with
+the nuclear-data inputs. The badge flips to `adjoint` when the build lands.
+
+A user material's **stopping power is built from its elemental composition** out of
+the same Geant4 ICRU 49 / PSTAR / ASTAR / ESTAR element tables every compendium
+material comes from (`data/reference/stopping`): Bragg additivity for protons and
+alphas, and the ESTAR compound method (its own mean excitation energy and density
+effect) for electron collision stopping (`srtc-data/src/stopping_db.rs`; agreement
+with the directly tabulated compendium materials is checked by
+`user_path_matches_the_compendium`). This replaced an analytic Bethe synthesis that
+read sub-MeV protons 45–82% low; `srtc-data/tests/bragg_stopping.rs` still pins that
+older model, which no library is built from any more.
+
+The Adjoint tab flags any run that uses a synthesized material so the provenance is
+visible in the results, not just in the build log.
+
+### Geometry hierarchy tree (CAD-style)
+The tree opens with a read-only **deck geometry** section listing the cells parsed from
+the loaded input deck (e.g. `cell_10 (void)`, `cell_20 (m182)`) — so the hierarchy
+reflects the **whole** geometry, not just GUI-authored shapes. Click a deck cell with the
+**▧** icon to highlight it in 3D. GUI shapes you add live below it under the **model**
+group.
+
+The **Geometry tree** also organizes your shapes into nested **groups** (sub-assemblies):
+- **Click a group** to make it the target for new shapes.
+- **＋grp** adds a sub-group; **✕** removes a node.
+- **Drag & drop** a shape or group **onto a group** to nest it (file-explorer style).
+  A dropped item keeps its local coordinates, now **relative to the parent group**.
+- **offset x/y/z** on a group translates *all* its descendants together — move a whole
+  sub-assembly as one unit.
+- **pos x/y/z** on a shape edits its position relative to its parent group.
+- **Naming**: give a shape a **name** in the Add geometry form, or **double-click** any
+  shape/group label in the tree to rename it — makes complex models easy to navigate.
+
+Internally the tree is flattened to absolute geometry before it's sent to the backend,
+so runs and saves always see resolved coordinates.
+
+### Detectors in the tree
+Detectors appear at the bottom of the tree marked with a **★**. Click one to select it
+(highlighted in 3D). Use its dropdown to **assign a dose-response material** — the
+material whose response function converts the detector's flux to dose.
+- **+ add** creates a **point detector** (emitted as an `FC<id> TYPE POINT x y z` card,
+  so save/runs pick it up); edit its **x/y/z** inline and remove it with **✕**. Detectors
+  that came from the loaded deck are read-only here.
+
+**Point detectors are fully supported by the transport code.** Each `FC … TYPE POINT`
+card becomes a real `PointDetector` in `srtc mc3d` (an MCNP-style next-event estimator
+scoring fluence/dose) and is the origin the **Raytrace** tab casts rays from. So a point
+detector at the centre of a shield gives a dose end to end — the default deck demonstrates
+exactly this (Quick start, §0). Assign it a material to score dose in that material
+(e.g. **Silicon**).
+
+### Collapsing side panels
+Every side-menu panel has a **▾/▸** header — click it to **minimize/expand** the panel,
+so you can collapse menus you're done with while setting up a run.
+
+### Save deck
+The **Save deck** panel writes the base deck **plus** your GUI geometry:
+- **Save to server** writes to a path on the server (`out_path`).
+- **Download** saves the deck to your machine.
+Re-loading a saved deck reproduces the geometry exactly (shapes become real cells).
+
+### Load geometry
+Top bar: **Load path** (a server-side `.mcnp`/`.deck` path) or **Upload deck** (a local
+file). Loading a new base keeps your GUI-added shapes layered on top.
+
+---
+
+## 4. Environment tab
+
+Defines the **source spectra** that feed runs. On startup it loads default **AP9
+proton** and **AE9 electron** 350 km LEO spectra.
+- **Load CSV** replaces a species' spectrum from a two-column `energy,value` file (or an
+  IRENE export for electrons). It opens the **import prompt** below rather than parsing
+  silently.
+- The inline **plot** shows both spectra log–log; **⤢ expand** opens a large viewer with
+  labelled axes (**Energy [MeV]** vs **dN/dE**), a **differential ⇄ integral** toggle, and
+  a **table** view (scientific notation) for reading exact values.
+- The selected particle's spectrum is passed to the raytrace `SPECTRUM` card.
+
+### Spectrum import prompt (delimiter, flux vs fluence)
+
+Picking a file opens a dialog before anything is loaded, because every one of these
+choices is a silent-wrong-answer if it is guessed:
+
+| Control | Options | Why it matters |
+|---|---|---|
+| **column delimiter** | auto-detect, comma, tab, space, semicolon, any whitespace | A space-delimited export read as comma-delimited yields **zero** points and looks like an empty file. Auto-detect picks whichever delimiter parses the most rows. |
+| **quantity** | fluence (already time-integrated) / flux (rate) | A flux is scaled to SRTC's per-day convention and its dose is reported as **rad/day**; a fluence is a one-shot exposure and its dose is **rad**. |
+| **form** | differential (/cm²/MeV) / integral above each energy (/cm²) | An integral table read as differential is wrong by the bin width at every energy. |
+| **per N ⟨unit⟩** (flux only) | seconds…years | Shown with the exact scale factor applied, e.g. `× 8.640e4 → /day`. |
+
+The dialog shows the **first lines of the file as split** under the current delimiter,
+the point count and energy span, and every line it could not use with the reason
+(`only 1 column under this delimiter`, `non-numeric energy or value`, …). It then
+plots the spectrum **as SRTC will read it**, so a wrong form or time base is visible
+as a shifted curve before it is committed.
+
+It **blocks** the load on: no usable rows, a single point (nothing to integrate over),
+or an all-zero/negative spectrum. It **warns** (without blocking) on negative values,
+duplicate energies, skipped lines, an energy range that looks like keV or eV rather
+than MeV, and a form/monotonicity mismatch — values that *rise* with energy while
+declared "integral above" mean the file is really differential.
+
+The declared convention lives with the source, so a later change to it re-normalizes
+the already-uploaded points; there is no need to re-upload.
+
+### Heavy-ion (GCR) environment
+
+Two formats are accepted, **detected from the file's content, not its name**:
+
+| Format | Recognised by | Axis as written | Flux as written |
+|---|---|---|---|
+| OLTARIS **BON2020** | its `… array dimensions and data` header cards | MeV/amu | #/(cm²·day·EU\*) |
+| **CREME96** | anything else | MeV/nucleon | #/(m²·s·sr·MeV/nuc) |
+
+BON2020 already writes SRTC's per-cm²-per-day, omnidirectional convention, so the
+only conversion is the per-nucleon energy axis. A CREME96 flux is a **directional
+rate** — per steradian, per second, per m² — and reaching SRTC's units multiplies by
+4π sr, by 1e-4 (m²→cm²) and by 86400 (s→day): a factor of ~108.6, which is exactly
+the kind of thing that silently produces a two-orders-of-magnitude wrong dose if
+guessed. So the units are read out of the file's own header when it states them,
+defaulted to CREME96's standard when it does not, and the assumption is **printed in
+the panel** rather than buried (`CREME96: #/(m²·s·sr·MeV/nuc) vs MeV/nucleon — ×1.0857e2
+to #/(cm²·day·MeV) vs total MeV`). Force a reader with `srtc hi-environment --format
+oltaris|creme96` if detection ever gets it wrong.
+
+CREME96 files may be laid out either as **per-element blocks** (a `Z = 26` / `Fe` /
+`Fe56` / `ION 26 56` header line, then `energy flux` rows, repeated) or as a **wide
+table** (`Energy H He Li …` header, then one energy and one flux column per element).
+Two-column data appearing before any species header is an error, not a guess. CREME96
+tabulates per **element**, so each Z transports as its most abundant isotope (Z=26 →
+Fe-56, Z=28 → Ni-58). `test_spectrums/creme96/format_example.flx` is a runnable layout
+example — illustrative numbers, not a physics reference.
+
+Below the NIEL controls, **environment file** lists the environment files
+under `SRTC_HI_ENV_DIR`, grouped into **Uploaded** and **Shipped**. On startup the
+panel loads `SRTC_DEFAULT_HI_ENV` (the BON2020 **boundary** flux — free-space GCR),
+so heavy ions arrive populated like the AP9/AE9 proton and electron spectra rather
+than needing a selection first. The `hi_Flux_*gcm2` files in the same directory are
+already-transported spectra behind aluminium; using one as a source double-counts
+that shielding.
+
+**Load file** uploads your own `.dat`/`.txt` (BON2020) or `.flx`/`.txt` (CREME96),
+which is then selected and parsed. Uploads land in `<work_dir>/hi_env/uploads/` (a
+volume in containers) and shadow a shipped file of the same name. Unlike the
+proton/electron **Load CSV** buttons — two-column files the browser parses itself —
+a multi-species environment file's reader lives in srtc-rs, so the bytes go to the
+server first.
+
+Selecting a file parses it server-side (`srtc hi-environment`) into per-species
+spectra — 28 species for the shipped boundary file — with energies converted from
+the file's per-nucleon axis to **total MeV per ion**.
+
+The parse is cached by (file, mtime, LET) for the session, so re-selecting an
+environment is instant, and the LET evaluation loads **only** `em_stopping.h5`
+(~5 MB) rather than the whole library set (~180 MB, almost all of it `hadronic.h5`) —
+LET is dE/dx and nothing else. Measured on the shipped boundary file: 0.70 s →
+0.16 s cold, 0.01 s cached. If a load is still slow, the time is I/O on the
+physics volume or an emulated-architecture container, not the parse — check
+`docs/DEPLOY_DOCKER.md` before looking anywhere else.
+
+- **species (n/m) ▾** opens a checkbox dropdown, one row per species with its
+  integral flux, plus an all/none toggle. H, He, C, O, Si and Fe are on by
+  default; the rest stay available rather than crowding a 28-series plot.
+- **⤢ inspect spectra** opens the large viewer — the practical way to read 28
+  curves, and where every control that decides *what* is plotted now lives:
+  species filter, x axis, differential ⇄ integral, flux time base, and the
+  tracking cut. There is no inline plot in the side panel; a 232 px log–log plot
+  of overlapping spectra was unreadable, and keeping one mounted meant rebuilding
+  it on every render of a tab whose job is form entry.
+- **x axis** switches between **Energy [MeV/u]** (default), **Energy [MeV]**
+  total per ion, and **LET in Si [MeV·cm²/mg]**. LET comes from the server's
+  stopping tables — the browser never computes stopping power, only unit
+  conversions.
+- Per-nucleon is a **change of variable**, not a relabelled tick: with x = E/A the
+  density is multiplied by A so ∫ dN/dx dx is unchanged. It is what puts Fe-56 and
+  a trapped proton on the same span instead of two decades apart.
+- **Flux** switches the y axis between particles/cm²/s and /cm²/day. Display only —
+  transport always runs in SRTC's native per-day convention.
+
+#### LET units
+
+LET is displayed in **MeV·cm²/mg in silicon**, which is *mass* stopping power: no
+density enters the quantity, and "in silicon" names the material whose stopping
+power it is. This is the unit device SEE cross-section curves σ(LET) are published
+against, so a spectrum here can be folded against a datasheet without converting.
+
+The internals stay in keV/µm — the `LetGrid` bins, the `# LET` section of a curve
+CSV, and `let_vs_depth.csv` from `hi-depth-sweep` all carry `keV/µm` column names,
+and `srtc hi-environment --with-let` emits `let_si_kev_um`. Only the GUI converts,
+by 233.0 keV/µm per MeV·cm²/mg (ρ_Si = 2.33 g/cm³). That factor is owned by
+`let_spectrum::kev_um_per_mev_cm2_mg` and pinned by a Rust test that names the
+web-side constant, so a compendium density edit fails a test instead of silently
+mislabelling every LET axis in the viewer.
+
+The **LET spectrum** mode bins each selected species' fluence onto the same grid
+`hi-depth-sweep` writes (24 bins/decade), sums them into an "all species" total,
+and offers differential (dN/dLET) or integral-above — the latter being the curve an
+SEE rate integral consumes. Neutral and leptonic species (photon, neutron,
+electron) are excluded from it, the same exclusion `raytrace::hi_depth` makes:
+photons and neutrons have no silicon LET at all, and an electron does, so leaving
+it in would quietly inflate the total.
+
+- The **cut slider** is live: dragging it re-bins in the browser with no server
+  round trip, which is the point — the top of the LET spectrum is made entirely of
+  the ions the cut is deciding about.
+- Colors group by Z (H/He, Li–B, CNO, mid, Fe-peak) since no categorical palette
+  resolves 28 series.
+
+### Heavy-ion tracking cut (min energy [MeV/u])
+
+**min energy [MeV/u]** (default **10**, the CREME96 convention) is the energy per
+nucleon below which an ion is **neither transported nor counted in any LET
+spectrum**. It is a transport cut, not a display filter: below it the ion is removed
+from the state and never scored.
+
+The reason is range against LET. Fe-56 at 10 MeV/u has a residual range of
+~0.03 g/cm² — it cannot cross a shield, and it cannot reach a sensitive volume from
+anywhere outside one. But LET *rises* as an ion slows, so an ion at that energy sits
+at the very top of the LET spectrum (~8 MeV·cm²/mg), which is precisely the region an
+SEE rate integral is most sensitive to. Without the cut, tracks that go nowhere
+dominate the part of the answer that matters most.
+
+Consequences worth knowing:
+
+- Dose from ions below the cut is **not** scored. That is what "stop transport"
+  means, and it is a small omission: sub-10 MeV/u ions carry a negligible share of
+  GCR dose precisely because they stop so fast.
+- Protons are exempt (they keep `TRANSPORT EMIN_MEV`): a 10 MeV cut on protons would
+  discard the bulk of shallow proton dose. The cut applies to A ≥ 2.
+- On the shipped BON2020 boundary environment the default barely does anything —
+  the environment itself starts near 11 MeV/u. It earns its keep on environments
+  that reach lower (a CREME96 spectrum down to 0.1 MeV/u) and on transmitted spectra
+  at depth, where slow ions accumulate.
+
+The same number reaches every consumer: the 1D Transport tab's curve (§4b), the
+Raytrace tab's per-ray ion transport, and the deck field
+`TRANSPORT ION_EMIN_MEV_PER_NUCLEON=` for hand-written decks.
+
+The panel states the two approximations inline: **no fragment production** in the
+deterministic engine these paths use (so each species misses what fragmentation of
+heavier ions would add at depth) and **unrestricted LET** (an upper bound for thin
+sensitive volumes).
+
+Selected species carry over to **both** run paths, and in both they ride the same
+job as the proton/electron pass rather than a job per species: the **1D Transport**
+tab's dose-depth curve (§4b) and the **Raytrace** tab (one deck with many `SPECTRUM`
+blocks).
+
+---
+
+## 4b. 1D Transport tab
+
+Pushes the environment through slab ladders. **One action transports everything
+loaded on the Environment tab** — proton and electron spectra plus, when one is
+selected, the heavy-ion (GCR) environment — through the same depth ladder, into one
+curve file. Generating them together is the point: one curve then carries the whole
+environment's dose, and a raytrace's `curve_dose_rad_day` cross-check read from a curve
+built without the ion leg would silently carry no GCR dose.
+
+Checkboxes pick which light species contribute; **transport N heavy-ion species
+(GCR)** (on by default whenever an environment is selected) adds the ion leg. The
+depth ladder, shield/detector material and curve naming work as before, and the
+curve feeds the Raytrace tab's dropdown.
+
+What the ion leg adds to the same curve file:
+
+| Where | Contents |
+|---|---|
+| `heavy_ion (rad/day)` column | ion dose at each depth, summed over the selected species, **inside the curve's total** — so a raytrace's curve cross-check includes GCR dose with no extra step |
+| `# HI` section | per depth and species: integral flux, dose, mean silicon LET |
+| `# LET` section | silicon **LET spectrum vs depth**, differential and integral-above per bin |
+| `# SPECTRA` section (only with *also spectrum vs depth*) | per-species ion flux vs depth, as `ion_<species>` alongside the `proton`/`electron`/`neutron`/`photon` rows |
+
+The curve viewer grows a **heavy ions (GCR) vs depth** panel for such a curve: a
+depth picker, the LET spectrum (integral-above by default — the SEE convention, since
+an event rate is a rate above a threshold) and the per-species table sorted by dose.
+
+The ion leg transports **exactly the species ticked on the Environment tab**, which by
+default includes the environment's own **H and He** rows. Those are GCR protons and
+alphas — a different population from a trapped-proton spectrum loaded as a source, so
+counting both is correct. Untick them if your proton source already covers the same
+population; the `# HI` table shows each species' contribution, so a double count is
+visible rather than hidden in a total.
+
+A heavy-ion environment is always a **rate**. If the proton/electron sources are a
+*fluence* (already time-integrated), the ion dose cannot be summed with them without
+a mission duration, so the column is still written — honestly labelled `rad/day` —
+but marked `[not in total]` and left out of the sum.
+
+The **min energy [MeV/u]** cut is set on the Environment tab (§4) beside the
+environment itself, so this curve and a raytrace of the same environment can never
+disagree about which ions exist. The chip here shows the value in force.
+
+**The ion leg runs the deterministic engine: stopping power plus attenuation by the
+Geant4 ion cross sections (`data/reference/ion_frag`), with the reaction products
+discarded** — heavy primaries are removed at the right rate, but the light ions and
+lighter fragments built up from fragmenting heavies are missing, so their flux at depth
+is a lower bound. The 1D forward MC (`srtc run`, `compare-oltaris-hi`) does produce them. LET is unrestricted (δ-rays counted at the track),
+an upper bound for thin sensitive volumes.
+
+### Standalone heavy-ion sweep (CLI / API)
+
+The separate per-species CSV bundle is still available outside the GUI, for scripted
+use where `flux_vs_depth.csv` itself is the product:
+
+```bash
+srtc hi-depth-sweep --environment <file> [--format oltaris|creme96] \
+  --species Fe56,O16,alpha --material AL --depths-g-cm2 0,1,5,10 --out <dir>
+```
+
+| File | Contents |
+|---|---|
+| `flux_vs_depth.csv` | `depth, species, z, a, bin_low_MeV, bin_high_MeV, fluence` — kept **per species** so LET can later be recomputed in another target material without re-transporting |
+| `let_vs_depth.csv` | silicon LET per depth, differential and integral-above |
+| `summary_vs_depth.csv` | per depth and species: integral flux, dose, mean LET |
+
+The same numbers, from the same code path (`raytrace::compute_hi_depth`), as the
+sections the curve file carries.
+
+---
+
+## 5. Raytrace (Run panel)
+
+Opened from **5 Run** in the top menu (or the ▶ 5 Run step in the readiness
+stepper), then the **Raytrace** engine chip. The menu's function entries are
+numbered in workflow order — **1 Geometry · 2 Materials · 3 Detectors ·
+4 Environment · 5 Run** — and the stepper under the menu mirrors them: each
+step shows a ✓ when complete or how many selections are missing (click for the
+list; items open the panel that fixes them).
+
+Solid-angle **dose from a detector point** through the CSG (ray-trace sectoring):
+- **Dose method (always on):** the Environment spectrum is transported through
+  **each ray's actual material stack**, with that material's own range,
+  attenuation and secondary-production tables interpolated through each
+  segment's thickness (multi-material aware, e.g. steel→Al→poly). Outputs
+  per-species doses and **transmitted spectra** per detector. Physics mirrors
+  the SRTC 1D forward MC (validated 0.93–1.02 proton, 0.97–1.19 electron against
+  it — `docs/RAYTRACE_DETERMINISTIC.md`). Since 2026-11-27 there is no
+  alternative: the dose-depth-curve lookup read every material as aluminium of
+  equal g/cm², and was removed as a dose method (the checkbox went with it).
+- **curve** (optional): a dose-depth curve whose lookup on the same rays is
+  reported beside the dose as a **cross-check column** only. The default is
+  **`ap9_proton_oltaris_al.csv`** — the OLTARIS-derived AP9 proton dose-to-Si vs Al
+  depth (rad/day vs g/cm²); its lookup reads **0.213 rad/day** behind 1 mm Al
+  (0.27 g/cm²) vs OLTARIS **0.207** (the other shipped curves are toy placeholders).
+
+  The list is **scoped to the applied mission**: the curves directory is cumulative
+  (every run adds to it, nothing is removed), so once a spacecraft has been flown
+  against several missions a flat list buries the curve that belongs to the mission
+  in hand. It offers the mission's own curve — the file its dose-depth settings
+  generate, plus anything under its output folder — and puts the rest behind a
+  **`+ N other curves`** toggle, since a run against a shipped reference is a
+  legitimate cross-check. Whatever is currently selected is always listed, so
+  narrowing the list can never quietly change which curve a run uses, and a mission
+  whose curve has not been generated yet still sees all of them. Only dose-depth
+  curves are listed at all: a `--spectra` run writes ~40 spectrum-vs-depth files
+  beside them, which used to show up as curves (and, if picked, parsed their energy
+  bins as depth/dose).
+- **transport N heavy-ion species** (checkbox, shown only once a heavy-ion
+  environment is selected on the Environment tab). The
+  selected ions ride the **first** species pass as extra `SPECTRUM` blocks, so the
+  whole GCR environment costs one job — attaching them to every pass would count
+  them twice when proton and electron are combined. The results table gains an
+  **of which ions** column (already included in the dose column), and the run
+  writes a silicon **LET spectrum** (`<out>.let.csv`, differential and integral
+  above each bin).
+- **particle**: proton/electron (uses the matching Environment spectrum).
+- **detector**: pick a scene point detector or type x/y/z.
+- **n azimuth / n polar**: angular sampling density.
+- **curve depth is mm Al**: on for mm-depth curves; **off** for the OLTARIS curve (g/cm²),
+  set automatically when an OLTARIS curve is the default.
+- **Run raytrace** launches `srtc raytrace`; a **progress bar** tracks completion, then
+  the result shows dose (rad/day), mean traversed depth, and ray count.
+
+**Absolute normalization.** The Environment spectra are absolute differential fluence
+(`per_day_cm2_mev`); deterministic doses are physical **rad/day** directly from them.
+A selected curve's cross-check column carries its own absolute dose-vs-depth. (An
+OLTARIS electron curve is not yet shipped — only the proton reference exists in-repo.)
+
+### Ray visualization (dose-entry directions)
+The **Rays (dose entry)** panel casts rays over 4π from a point and draws them
+**colored by traversed thickness** (a damage heatmap): **red = thin** (least shielding →
+most dose/damage), **blue = thick** (well shielded). A color legend shows the g/cm²
+range. **Trace** computes them; the **max-thickness slider** filters which rays show
+(default = least-material 10% — the highest-dose directions). Added shielding shapes
+are reflected in the rays.
+
+---
+
+## 6. Adjoint MC (Run panel)
+
+Opened from **5 Run** in the top menu, then the **Adjoint MC** engine chip.
+Two modes, chosen with the toggle at the top:
+
+### scoring volume (surface coupling)
+Volume-averaged **flux and dose inside a part**, obtained in two legs — the scheme
+Geant4, NOVICE and FASTRAD all offer. Protons, neutrons, photons and electrons transport
+together (the coupled multigroup group index carries the species).
+
+```
+   world sphere (environment)
+        ▲                  │
+ leg 1  │ adjoint          │ leg 2  forward
+        │                  ▼
+      ╔═╧══ scoring volume's own surface ══╗
+      ║              scoring volume        ║
+      ╚════════════════════════════════════╝
+```
+
+**You pick one thing: the volume to score in.** Its own boundary is the coupling
+surface — there is no second surface to choose, and no pair to get wrong.
+
+**Leg 1 (adjoint)** emits from that surface out to the **world sphere**, where the
+histories are folded against the environment and normalized. That yields the flux
+arriving at the surface, with its energy and direction distributions. This is
+reciprocity used directly: an adjoint history born on the surface, folded against the
+environment where it arrives, estimates the forward flux there. Running it in reverse
+costs one pass over the geometry *outside* the part, rather than transporting the whole
+environment inward and keeping the small fraction that reaches it — which is why it pays
+off exactly when the part is small and deeply buried. The result is cached to
+`boundary_flux.h5`; the outside of the problem does not change when the inside does.
+
+**Leg 2 (forward)** takes that distribution and transports it forward **through the
+scoring volume**, tallying track-length flux and dose. Unlike the point-detector mode,
+this gives you the **flux spectrum inside the volume**, not just a scalar dose.
+
+Controls:
+- **score in**: the part to average flux and dose over. Any CSG shape or imported STEP
+  part works — the server resolves the part to its own bounding surface, so you never
+  name a surface id. A region built as a *union* of bodies has no single boundary to
+  collect the flux on and is not offered.
+- **histories**: leg 1's budget, **spread over (energy group × angle bin) cells** and
+  allocated by variance after a short pilot. This is not a count of histories through the
+  problem, and the difference matters: a coupled library gives 600 groups × 10 bins =
+  6000 cells, so 60 000 histories is ten per cell. Below roughly twenty per cell the
+  collected boundary flux is still drifting and the run says so, naming the number to
+  raise it to. The default is 60 000; a run left at the old 200 was off by 28% on a real
+  geometry and reported nothing.
+- **forward / adjoint**: leg 2 histories per leg 1 history. This changes the uncertainty,
+  not the answer (`coupled_transport_reproduces_the_direct_adjoint_answer` pins that).
+- An **environment** must be loaded on the Environment tab: leg 1 folds against it, and
+  without one the run has nothing to score. **Every** loaded environment goes into the
+  same run — the coupled source vector is indexed by the coupled group and the species
+  blocks are disjoint, so a proton and an electron environment merge by addition rather
+  than needing a run each. This is not the same as summing two separate runs: a merged
+  run also captures the cross-species channel (a proton-born adjoint history that
+  converts to an electron and scores against the *electron* environment), which two
+  separate runs each discard. On a 2 cm Al shell over a 5 mm Si die that channel is worth
+  ~13% of the volume flux and ~1.7% of the dose.
+
+**Run adjoint MC** launches `srtc mc3d`. Results are absolute, in the environment's own
+units (per day for AP9/AE9), not per source particle.
+
+- **trace particle paths** (default on) draws **both legs**, which is the point of it
+  here — the adjoint leg renders **dashed**, the forward leg **solid**, both colored by
+  particle type (photon = yellow, electron = blue, proton = red). The track budget is
+  split between them so leg 1 cannot fill it before leg 2 runs. Forward tracks include
+  secondaries. A **Particle tracks** legend (bottom) toggles each species on/off. Tip:
+  set the surrounding geometry to **wireframe or hidden** (click-a-shape popup) to see
+  the tracks clearly.
+
+**Two things worth knowing.** Leg 2 treats the surface as a **black boundary**: a
+particle that leaves through it is done, because its re-entry is already counted in the
+collected inward current. And the surface has to bound a cell — which a part's own
+boundary always does, but a hand-written deck can name a surface no cell references, and
+that one is geometrically inert: the tracker never reports crossing it, so the restart
+silently would not happen. The run refuses rather than returning a wrong number.
+
+**Validation.** Two external codes and two closed forms.
+
+*Geant4* (`tests/comparisons/surface_coupled_geant4/`,
+`scripts/compare_surface_coupled.py`, not a gated test) — the same sphere geometry and
+IRENE environment, absolute rad/day on both sides. AP9 protons over 1–20 mm Al agree to
+0.99–1.07; AE9 electrons read 1.06 / 1.01 / 1.00 / 1.01 / 0.94 / 0.79 at 0.5 / 1 / 2 / 3 /
+5 / 8 mm — the 8 mm shortfall is the bremsstrahlung-carried dose, which this workflow's
+adjoint leg carries by the analog route only (`docs/VALIDATION.md`, 2026-11-25).
+
+*PHITS* (`tests/comparisons/surface_coupled_phits/`) — isotropic AP9 protons above
+50 MeV, compared as an Al/void **ratio** so each code's source normalisation cancels:
+SRTC 0.9389 ± 0.0010 against PHITS 0.9562 ± 0.0047, i.e. SRTC/PHITS 0.9819
+(`docs/SITE_PLOTS.md`).
+
+*Closed forms* (`tests/adjoint_surface_coupling.rs`, fast tier, no ENDF) — these need no
+reference code at all, which is what lets them catch an error that scales everything
+equally: a Lambertian sphere of radius R carrying current I must produce a uniform
+interior field of exactly `I/(πR²)`, and in vacuum an isotropic environment `J` across
+area `A` must be collected as `A·J/4`. On top of those: coupling on the scoring volume's
+own surface reproduces the direct adjoint, the answer does not depend on where the
+coupling surface sits, and a volume detector converges onto a point detector as it
+shrinks (volume/point 4 cm → 1.397, 2 cm → 1.105, 1 cm → 1.024, 0.25 cm → 1.000;
+`tests/comparisons/adjoint_convergence/convergence.csv`).
+
+**Where it is weaker.** A near-monoenergetic environment makes the adjoint fold
+heavy-tailed — seed to seed it moves ~50%, against 2.4% for a broad spectrum — so this is
+a solver for the broad environments it was built for (AP9, AE9, GCR), not for beam lines.
+And leg 2 transports only through the part you scored in; collecting on one surface and
+scoring somewhere deeper is reachable from a hand-written deck, not from here.
+
+### point detector (pure adjoint)
+Dose to a **point detector** through a spherical shield (the default deck's setup). This
+is the validated Shield2Dose-spherical physics — pure adjoint born at the point detector,
+scored against the environment with a **Silicon dose response** and a spherical exit
+correction:
+- **transport engine**: **SRTC (multigroup MC)** or **Geant4 (G4Adjoint)**, point mode
+  only. It **defaults to Geant4**, because the SRTC adjoint's electron dose is its weakest
+  result (see *Electron accuracy* below). The Geant4 option is greyed out unless the
+  server has `SRTC_G4_BIN` pointing at the compiled `exampleRMC01` binary; with it unset
+  the server runs SRTC whatever the choice says. Geant4 scores the **electron**/photon
+  (EM adjoint) and **proton** (adjoint ionisation) environments, fed the loaded
+  environment spectrum; a neutron environment has no Geant4 adjoint model and is refused.
+  It returns **dose only**: the transported-spectrum plot, the charging current and the
+  adjoint track view need the SRTC engine. The choice is remembered per browser.
+- **point det**: the `FC … POINT` detector; **source region**: the void the environment
+  fills (e.g. the surrounding space cell); **shield (mm Al)**: the shell thickness for the
+  exit correction; **histories**.
+- **environments**: check **proton** and/or **electron** — the run applies each loaded
+  Environment spectrum as a source and **sums the doses** (the adjoint dose is linear in
+  the source). The Results popup shows the total plus a **per-species breakdown**.
+- **modifiers: internal charging (pA/cm²)**: integrates each detector's transported
+  **electron** spectrum above an energy cut (default 0.1 MeV) into an **incident current
+  density** — the driver for deep-dielectric charging. The number is computed by `srtc`,
+  not the browser, and appears per detector in the Results popup next to the dose; hover
+  it for the exact conversion factor, cut and time base that produced it. Like the NIEL
+  toggle it needs the flux at run time, so **it adds a forward transport pass and the run
+  takes noticeably longer**. Incident current only — no charge deposition, conductivity
+  or leakage model, and **no threshold is applied**.
+  - **averaged over … days**: appears only when a contributing spectrum is a *fluence*.
+    A current is a rate, and a time-integrated fluence carries no time of its own — this
+    supplies it, and the result is the average across that span. Sources marked *flux*
+    on the Environment tab are per-day rates and ignore it. Note the Environment tab's
+    default for a newly loaded spectrum **is** fluence, so this normally appears; a
+    5-year mission fluence left at 1 day overstates the current by ~1800×.
+  See [`INTERNAL_CHARGING.md`](INTERNAL_CHARGING.md).
+- *Advanced*: the inner (cavity) and shield region ids for the exit correction (default
+  0 and 1, matching the default deck).
+- **Detector**: the response volume is the **same 0.01 cm slab of the response material
+  the Raytrace and 1D dose-depth decks score** (`runspec::DETECTOR_THICKNESS_CM`), so an
+  adjoint dose and a raytrace dose are two estimates of one quantity. They were not always:
+  the adjoint used a flat 0.1 g/cm², a 4.3× thicker detector — invisible for penetrating
+  particles, but a real offset for anything stopping in the detector. Adjoint electron
+  doses read ~1.10× higher than before that was unified; proton doses are unchanged.
+- **Electron accuracy** (SRTC engine): there is **no accuracy flag on the result any
+  more**. The viewer used to attach an amber "electron adjoint dose is probably LOW here"
+  warning; it was removed on 2026-08-31 because a one-line banner cannot carry a picture
+  that depends on the **detector convention** by up to 2.5× and on which reference is held
+  to at which depth. Current figures ([`VALIDATION.md`](VALIDATION.md), 2026-11-25,
+  `dose_depth_materials`): the production 3D adjoint gives AE9 electron dose **0.81–0.87**
+  of the Geant4 forward sphere through 5 mm Al and **1.18–1.31** at 8 mm; behind high-Z it
+  falls further short at matched areal depth (Cu **0.57–0.79**, W **0.46–0.50**). Past the
+  direct-electron range the dose is carried by bremsstrahlung photons, and the production
+  adjoint returns about **half** the photon-carried dose of a forward run on the same deck.
+  `SRTC_ADJ_BREMS_MESH=1` in the server's environment switches on a mesh estimator that
+  recovers it (0.93–1.00 of forward), but only with `SRTC_ADJ_BREMS_MESH_BINS` raised until
+  voxels are ~1 mm, at tens of GB. Read `VALIDATION.md` rather than a banner.
+- **Which forward leg to cross-check against**: for a solid sphere with a central detector,
+  use a 1D dose-depth curve in the **`spherical_4pi`** transport geometry — that is the leg
+  validated against the Geant4 sphere reference (AE9 **0.88–1.14** over 0.5–8 mm Al,
+  `dose_depth_materials`, `VALIDATION.md`).
+  The default `straight_ahead` convention, and the **Raytrace** tab (which transports along
+  straight chords per ray), run **2.5–3.6× hot for electrons** at depths comparable to their
+  range, because a straight chord skips the detour a real electron takes. Protons are
+  insensitive to the choice (identical to 4 significant figures at 4 mm).
+- Accuracy note: this is a **first-principles Monte Carlo** dose (4π spherical), distinct
+  from the ray-trace/OLTARIS curve. For **protons** the SRTC adjoint is validated against
+  a Geant4 forward sphere down to deep shielding: AP9 dose behind solid Al reads **1.05**
+  and **1.13** of Geant4 at 100 and 200 mm (`reference_deep_proton`, fixed 2026-11-25);
+  300 mm reads 1.64 and is pinned as a known residual (the p→n→p adjoint lineage).
+  For **electrons** see *Electron accuracy* above.
+
+- **Results popup**: when a run finishes, a **Results** panel (top-right) shows each
+  detector's **dose ± uncertainty** (and per-species breakdown for point mode), and
+  **auto-plots a per-species spectrum** (electron / photon / proton) with the same
+  **differential/integral/table** viewer via **⤢** as the Environment tab. No user input —
+  it comes from the run:
+  - **point-detector** mode → the **transported spectrum at the detector**: a forward
+    next-event estimate of the flux reaching the point, per species (proton / electron /
+    secondary photon). It matches the environment for penetrating energies and attenuates
+    below the shield cutoff, so it can be multiplied by DD / SEE response functions — or,
+    with the charging toggle on, integrated into a current density in pA/cm². (This
+    forward pass runs regardless of the tracks toggle; the dose still uses the validated
+    adjoint transport.)
+  - **surface→volume** mode → the forward **transported flux** at the volume detector.
+  **Minimize** (—) or **maximize** (⤢ on the panel header); close with ✕.
+
+---
+
+## 6b. Forward 3D tab
+
+Its own top-level panel, not part of Run. Forward Monte Carlo on the CSG
+geometry, scoring **volumetric** cells and an optional 3D mesh.
+
+It is separate because it shares nothing with the raytrace/adjoint forms: the
+source is a beam rather than an environment spectrum, the detectors are
+volumetric cells rather than points, and the main output is a `.vti` file opened
+in ParaView.
+
+**Source** — pick a kind (point / pencil / surface / environment), a species
+(proton, electron, photon, neutron) and an energy. Pencil takes a direction;
+surface takes a deck surface id, a disc radius for planes, and a cosine or
+isotropic hemisphere. The three Gaussian sigmas (beam spot, energy width,
+divergence) are 0 = exact.
+
+**Where the beam may start** — anywhere. A particle is only transported if some
+region claims the point it is born at; a point no cell contains is killed at
+birth, transporting nothing and scoring nothing (`which_region` in
+`src/mc3d/track.rs`), which reads as a clean run with zero dose and no tracks.
+GUI-authored geometry has no world cell at all, so for point and pencil sources
+the viewer appends a void space region sized to reach the source position. Two
+cases it cannot fix for you, both now reported by `mc3d` as
+`warning: N particles were born outside every region`:
+a hand-written deck whose own world does not reach the source, and a source
+placed inside a cell with `imp=0`.
+
+**Scoring cells** — tick the shapes to score in. Each becomes one volumetric
+tally: MCNP **F4** flux and **F6** dose, both per source particle. Users
+normally add a cube or sphere for the purpose. The selection is held by shape,
+not by region id, so editing the geometry drops a stale pick rather than
+silently moving it to a different shape.
+
+**3D mesh** — an axis-aligned box with its own origin, size and bin counts,
+independent of the geometry. Written as VTK ImageData for ParaView.
+
+**Scoring particles** — leave all unchecked to score every species (the usual
+case); check some to isolate one component in the mesh.
+
+**Trace particle paths (debug)** — records the first N paths of each species and
+draws them in the 3D view: **electrons red, protons blue, photons green,
+neutrons yellow**, with secondaries under their own species (proton/electron →
+bremsstrahlung photons → knock-on electrons). Recording runs on the serial
+transport path, so it is a small subset of the histories — a look at where
+particles go, never a tally. Off by default. The per-species checkboxes and the
+✕ (discard) are in the track legend overlay; wireframe or hide the outer shell
+to see inside. The "escaping (dose-contributing) only" filter is adjoint-only
+and is not offered for forward tracks.
+
+Outputs, in the run folder (Results tab): `forward3d.toml`, `geometry.mcnp`,
+`tally.json`, `forward_summary.csv`, `<name>.vti`, and `tracks.json` when path
+tracing is on. Runs are listed as **Forward 3D**.
+
+Units are per source particle: flux 1/cm²/source, dose MeV/g/source — the PHITS
+convention, so a run compares directly against a `mesh=reg` PHITS tally.
+With an environment (region) source, a "source particle" is one crossing the
+sphere just enclosing every part, and `tally.json` carries that sphere's
+`environment_area_cm2` (πR²): multiply by it for dose per unit environment
+fluence, i.e. rad/day for a per-day AP9/AE9 spectrum after MeV/g → rad.
+
+## 7. How runs execute (the deck is the source of truth)
+
+Each run assembles inputs into `WORK_DIR/<job>/` and runs `srtc`:
+- **Raytrace** → `geometry.mcnp` (from your geometry) + `raytrace.deck` →
+  `srtc raytrace -i raytrace.deck -o out.csv`.
+- **Adjoint** → `geometry.mcnp` + `config.toml` →
+  `srtc mc3d --config config.toml --tally-output tally.json`.
+Jobs run asynchronously; the panel polls status and streams the log. You can inspect
+the exact deck/config written under the work dir.
+
+---
+
+## 7b. Mission profiles (File → Mission profiles…)
+
+A **mission profile** saves the whole environment and everything computed from
+it under a name, so a mission can be reloaded — or handed to a colleague — in
+one action instead of re-picking three spectra, a species subset, a depth ladder
+and a charging window.
+
+It holds the proton and electron spectra, the heavy-ion environment and its
+species selection, the NIEL curves, the 1D Transport tab's dose-depth setup, the
+charging settings, and the mission duration. It does **not** hold geometry,
+detectors or materials — those stay in the project, so one spacecraft can be run
+against several missions. Selecting a mission fills all of it in.
+
+- **Save to server** stores it against your account; **Load** on a row applies it.
+  Saving under an existing name *overwrites* it (you are asked first).
+- **Export file** writes one self-contained `.srtcmission.json`. A heavy-ion
+  environment you uploaded is carried inside it, so the file works on a machine
+  that has never seen the original; a shipped environment is referenced by name.
+- **Import file…** applies one. A carried environment is saved under a
+  content-derived name like `their_gcr__11ade028.flx`, which never overwrites
+  your own file of the same name and makes importing twice a no-op.
+- **Mission duration** supplies the charging averaging window for time-integrated
+  (fluence) spectra. It does **not** rescale any spectrum — if every source is a
+  per-day flux, the dose curve is still `rad/day` whatever the duration says.
+
+Anything an import cannot honour is reported rather than silently dropped: an
+environment file this server does not have, or species the file lacks (a BON2020
+mission opened against a CREME96 file). A rejected import changes nothing.
+
+Note that a **project** also carries the spectra and NIEL curves, so loading one
+after a mission replaces them — the status line says so when it happens.
+
+Full contract, schema and storage: `docs/MISSION_PROFILES.md`.
+
+---
+
+## 8. HTTP API reference
+
+| Method | Path | Body / result |
+|---|---|---|
+| GET | `/api/health` | liveness `{status:"ok"}` |
+| POST | `/api/geometry/load` | `{deck_text?|path?, shapes[], grid?}` → `SceneModel` |
+| POST | `/api/geometry/save` | `{…, out_path?}` → `{deck_text, bytes, written_path}` |
+| POST | `/api/geometry/rays` | `{…, origin?, n_rays?}` → per-ray areal density |
+| GET | `/api/materials` | SRTC material registry |
+| GET | `/api/curves` | shipped dose-depth curve names |
+| GET | `/api/curves/detail` | `?name=` → `{x_label, series[]}` (main dose table only) |
+| GET | `/api/curves/spectra` | `?name=` → per-(particle, depth) spectrum slots |
+| GET | `/api/curves/heavy-ions` | `?name=` → `{source, species[], let_spectra[]}` from the curve's `# HI` / `# LET` sections; empty for a curve built without ions |
+| GET | `/api/hi-environments` | shipped + uploaded heavy-ion environment files |
+| GET | `/api/hi-environment` | `?file=&with_let=` → parsed per-species spectra (`format`, `flux_note`) |
+| POST | `/api/hi-environment/upload` | `?name=` + raw body (`.dat`/`.txt`/`.flx`) → `{file, bytes}` |
+| GET | `/api/hi-environment/raw` | `?file=` → `{file, text}`, the file's own bytes (for embedding in a mission profile) |
+| GET | `/api/mission-profiles` | saved mission summaries (no payloads) |
+| POST | `/api/mission-profiles` | `{name, description?, data}` → saved record; **upserts** on name |
+| GET | `/api/mission-profiles/:id` | one profile, with its payload |
+| DELETE | `/api/mission-profiles/:id` | remove one |
+| POST | `/api/mission-profiles/:id/rename` | `{name}`; 409 when the name is taken |
+| POST | `/api/jobs/dose_depth_curve` | `{sources[], depths_*, hi_environment?, hi_species[]?, …}` → `{job_id, curve}` |
+| GET | `/api/default-spectra` | `{proton[], electron[]}` |
+| POST | `/api/jobs/raytrace` | `{…, particle, curve, detector, spectrum[]}` → `{job_id}` |
+| POST | `/api/jobs/adjoint` | `{…, n_histories, surface_detector_id, volume_detector_id}` → `{job_id}` |
+| GET | `/api/jobs/:id` | `{status, log_tail, result, error}` |
+| GET | `/api/jobs` | job summaries |
+
+---
+
+## 9. Troubleshooting
+
+- **Adjoint fails immediately** — physics data missing. Check `SRTC_DATA_DIR` (and that
+  the shared volume is populated in Docker). The job's **log tail** shows the `srtc` error.
+- **Raytrace "requires a curve"** — pick a curve in the Raytrace tab; add curves under
+  the curves dir.
+- **A deck won't load** — the geometry parser reports the error verbatim (e.g. an
+  unsupported detector card syntax). Fix the deck line it names.
+- **Nothing renders / blank canvas** — check the browser console; ensure WebGL is
+  enabled. Complex regions mesh on the backend and may take a moment on first load.
+- **Can't reach it from another machine** — the backend binds `0.0.0.0`; open the host
+  firewall for the port. In Docker the frontend publishes host `8080`.
+- **Port already in use** — a bare `srtc-viewer` and `docker compose` both want host
+  8080; run only one, or change the port.

@@ -1,0 +1,32 @@
+# Example 3D Monte Carlo transport configuration (Phase 2, `geometry_3d`).
+#
+# Parsed by `srtc_rs::mc3d::config::TransportConfig::from_file`. This describes
+# Workflow B: an adjoint pass to a surface detector produces a surface source,
+# which then drives forward histories into a volume detector.
+
+mode = "adjoint"
+workflow = "adjoint_surface_forward"
+n_histories = 1000000
+
+output_path = "out/results.h5"
+geometry_path = "geometry/test_case.mcnp"
+xs_path = "data/multigroup.h5"
+source_path = "data/source_spectrum.h5"
+# Optional: dump particle tracks for the web viewer.
+track_output = "out/tracks.json"
+
+[workflow_params]
+surface_detector_id = 2
+volume_detector_id = 3
+surface_source_path = "out/surface_source.h5"
+forward_per_adjoint = 5
+
+[weight]
+ww_lo = 0.25
+ww_hi = 4.0
+ww_survival_multiplier = 2.0
+# Indexed by region id; region 3 (world) has importance 0 (kill).
+region_importances = [0.5, 1.0, 2.0, 0.0]
+# Per-energy-group detector response R(E).
+detector_response = [1.0, 1.0, 1.0, 1.0]
+weight_diagnostics = true

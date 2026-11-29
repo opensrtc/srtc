@@ -1,0 +1,57 @@
+[ T i t l e ]
+Rustino void sphere R=1.0 cm; isotropic point 100.0 MeV proton
+
+[ P a r a m e t e r s ]
+ icntl    =           0
+ maxcas   =       20000
+ maxbch   =          10
+ file(6)  = phits.out
+ negs     =          1
+ dmax(1)  =  200.0
+ emin(12) =  1.00000000E-03
+ emin(13) =  1.00000000E-03
+ emin(14) =  1.00000000E-03
+
+set: c10[1.00000000]
+set: c11[51.00000000]
+
+[ S o u r c e ]
+  totfact =   1.0000
+   s-type =   1
+     proj =  proton
+       e0 =  100
+       x0 =   0.0000
+       y0 =   0.0000
+       z0 =   0.0000
+      dir =  iso
+
+[ M a t e r i a l ]
+m1  H  1.0e-12
+
+[ S u r f a c e ]
+   1   so   c10
+  99   so   c11
+
+[ C e l l ]
+  10  0  -1
+  20   0   1  -99
+ 100  -1   99
+
+[ T - Cross ]
+    title = Outward current at sphere surface (proton)
+     mesh =  reg
+      reg =  1
+      non     r-in   r-out    area
+        1      10     20     4*pi*c10**2
+   output = flux
+   e-type =    3
+     emin = 1.000000e-03
+     emax = 2.000000e+02
+       ne = 40
+     unit =    1
+     axis =  eng
+     part = proton
+     file = cross_exit_proton.out
+   epsout =    1
+
+[ E n d ]

@@ -1,0 +1,26 @@
+# 3D forward MC: emission from a plane that exists in the geometry (surface 3),
+# over a bounded disc, into the +z hemisphere with a Lambert cosine law.
+#
+# 100 MeV protons: their ~3.6 cm CSDA range in Al clears the 1 cm shell, so the
+# scoring sphere actually sees the source.
+#
+#   srtc mc3d --config examples/mc3d_forward/surface.toml
+
+mode = "forward"
+workflow = "pure_forward"
+n_histories = 20000
+seed = 1
+
+output_path = "out/mc3d_forward_surface/results.h5"
+geometry_path = "examples/mc3d_forward/beam_target.mcnp"
+xs_path = "data/processed/jendl-5"
+source_path = "data/processed/jendl-5"
+
+[forward_source]
+kind = "surface"
+particle = "proton"
+energy_mev = 100.0
+surface_id = 3
+radius_cm = 5.0
+hemisphere = "cosine"
+along_normal = true

@@ -1,0 +1,18 @@
+c ---------------------------------------------------------------------------
+c Spherical 4pi forward demo: Si sphere + Al shell + external source void.
+c   surface 1: so 0.005   Si detector sphere (r = 50 um)
+c   surface 2: so 0.015   0.1 mm Al shell outside Si
+c   surface 3: so 101.015   outer kill
+c Regions: 0 Si, 1 Al, 2 source void, 3 world (kill).
+c ---------------------------------------------------------------------------
+c surfaces
+1 so 0.005
+2 so 0.015
+3 so 101.015
+c cells
+10 88 -2.33 -1 imp=1.0
+20 182 -2.6989 1 -2 imp=1.0
+30 0 2 -3 imp=1.0
+40 0 3 imp=0.0
+c detectors — point at Si sphere centre
+FC1 TYPE POINT pos=0,0,0

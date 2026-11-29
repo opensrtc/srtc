@@ -1,0 +1,84 @@
+# Suites the validation ledger tracks (scripts/validation_ledger.py).
+#
+# Each is one `cargo test --test <name>` target from the physics tier of
+# scripts/ci_run_tests.sh. A suite's key covers the engine sources, the
+# cross-section sources, its own test file and every tracked reference file the
+# test file names in a string literal; `inputs` adds paths it reaches some other
+# way (through a harness in src/validation, say). `package` runs it in another
+# workspace crate, `dir` says where its test file lives, `filter` passes a test
+# name filter.
+
+[[suite]]
+name = "production_transport_entrypoints"
+[[suite]]
+name = "scatter_angular_validation"
+[[suite]]
+name = "electron_coupling"
+[[suite]]
+name = "adjoint_rustino_conservation"
+[[suite]]
+name = "rustino_gate"
+[[suite]]
+name = "adjoint_regression"
+[[suite]]
+name = "reference_dose_depth"
+inputs = ["test_spectrums/350x350x53_export"]
+[[suite]]
+name = "reference_adjoint_dose"
+inputs = ["test_spectrums/350x350x53_export"]
+[[suite]]
+name = "reference_deep_proton"
+inputs = ["test_spectrums/350x350x53_export"]
+[[suite]]
+name = "reference_fe_w_dose_depth"
+inputs = ["test_spectrums/350x350x53_export"]
+[[suite]]
+name = "reference_fe_w_forward_3d"
+inputs = ["test_spectrums/350x350x53_export"]
+[[suite]]
+name = "adjoint_escape_fold"
+[[suite]]
+name = "forward_environment_source"
+[[suite]]
+name = "scania_truck_all_parts"
+inputs = ["tests/comparisons/scania_truck_all_parts", "test_spectrums/350x350x53_export"]
+[[suite]]
+name = "nist_photon_attenuation"
+[[suite]]
+name = "xs_provenance"
+[[suite]]
+name = "reference_slab_spectra"
+[[suite]]
+name = "reference_oltaris_spectra"
+[[suite]]
+name = "deterministic_raytrace"
+[[suite]]
+name = "reference_forward_3d"
+[[suite]]
+name = "forward_3d_normalization"
+[[suite]]
+name = "forward_3d_angular_distributions"
+[[suite]]
+name = "dose_depth_materials"
+inputs = ["test_spectrums/350x350x53_export"]
+[[suite]]
+name = "electron_secondary_deep_shield"
+[[suite]]
+name = "heavy_ion_oltaris"
+[[suite]]
+name = "response_kernel"
+[[suite]]
+name = "reproducibility"
+[[suite]]
+name = "electron_backscatter"
+filter = "production_electron_backscatter_is_physical"
+[[suite]]
+name = "helium_3d"
+[[suite]]
+name = "photon_electron_production_3d"
+[[suite]]
+name = "reciprocity_absolute_3d"
+inputs = ["test_spectrums/350x350x53_export", "geant4/sphere_dose/reference/shell_ae9", "geant4/sphere_dose/reference/shell_ap9"]
+[[suite]]
+name = "raytrace_vs_adjoint_shapes"
+inputs = ["test_spectrums/350x350x53_export"]

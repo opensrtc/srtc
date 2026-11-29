@@ -1,0 +1,74 @@
+[ T i t l e ]
+Solid Al sphere R=0.5 cm; isotropic point 5.0 MeV electron
+
+[ P a r a m e t e r s ]
+ icntl    =           0
+ maxcas   =       5000
+ maxbch   =          10
+ file(6)  = phits.out
+ negs     =          2
+ dmax(1)  =  20.0
+ emin(12) =  1.00000000E-03
+ emin(13) =  1.00000000E-03
+ emin(14) =  1.00000000E-03
+
+set: c10[0.50000000]
+set: c11[50.50000000]
+
+[ S o u r c e ]
+  totfact =   1.0000
+   s-type =   1
+     proj =  electron
+       e0 =  5
+       x0 =   0.0000
+       y0 =   0.0000
+       z0 =   0.0000
+      dir =  iso
+
+[ M a t e r i a l ]
+m1  Al  1.0
+
+[ S u r f a c e ]
+   1   so   c10
+  99   so   c11
+
+[ C e l l ]
+  10  1  -2.70  -1
+  20   0   1  -99
+ 100  -1   99
+
+[ T - Cross ]
+    title = Outward current at sphere surface (electron)
+     mesh =  reg
+      reg =  1
+      non     r-in   r-out    area
+        1      10     20     4*pi*c10**2
+   output = flux
+   e-type =    3
+     emin = 1.000000e-03
+     emax = 2.000000e+01
+       ne = 40
+     unit =    1
+     axis =  eng
+     part = electron
+     file = cross_exit_electron.out
+   epsout =    1
+
+[ T - Cross ]
+    title = Outward current at sphere surface (photon)
+     mesh =  reg
+      reg =  1
+      non     r-in   r-out    area
+        1      10     20     4*pi*c10**2
+   output = flux
+   e-type =    3
+     emin = 1.000000e-03
+     emax = 2.000000e+01
+       ne = 40
+     unit =    1
+     axis =  eng
+     part = photon
+     file = cross_exit_photon.out
+   epsout =    1
+
+[ E n d ]

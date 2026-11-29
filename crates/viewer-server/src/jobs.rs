@@ -1,0 +1,594 @@
+//! In-memory job registry that runs `srtc` as a subprocess, streams its output,
+//! and parses a result on success. This is the process boundary that later becomes
+//! a separate compute/worker container.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde_json::{json, Value};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::Command;
+
+const LOG_CAP: usize = 200_000;
+
+/// How many *terminal* (done/failed) jobs the in-memory registry keeps before
+/// evicting the oldest ones. Each retained job pins its `result` JSON and up to
+/// `LOG_CAP` bytes of log for the life of the server, so the registry must not
+/// grow without bound. Overridable via the `SRTC_JOB_HISTORY_CAP` env var
+/// (read once at registry construction). Running jobs are never evicted and
+/// don't count against the cap. Only the in-memory entry is dropped — job
+/// working directories on disk are left alone.
+const DEFAULT_JOB_HISTORY_CAP: usize = 50;
+
+fn history_cap_from_env() -> usize {
+    std::env::var("SRTC_JOB_HISTORY_CAP")
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(DEFAULT_JOB_HISTORY_CAP)
+}
+
+/// How many transport subprocesses may run at once (`SRTC_MAX_CONCURRENT_JOBS`).
+///
+/// Defaults to half the cores, at least one: `srtc` is itself parallel, so
+/// letting as many runs as there are cores start at once makes every one of them
+/// slower without finishing any sooner.
+fn max_concurrent_from_env() -> usize {
+    std::env::var("SRTC_MAX_CONCURRENT_JOBS")
+        .ok()
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(|n| n.get() / 2)
+                .unwrap_or(1)
+                .max(1)
+        })
+}
+
+struct Job {
+    id: String,
+    /// Opaque key for whoever started this job (`CurrentUser::owner_key`).
+    ///
+    /// Job ids are handed out from a per-process counter and are trivially
+    /// guessable, so "is this yours?" has to be checked rather than assumed —
+    /// otherwise `GET /api/jobs/raytrace-0003` is another user's run log,
+    /// results and particle tracks.
+    owner: String,
+    kind: String,
+    status: &'static str, // "running" | "done" | "failed"
+    log: String,
+    result: Option<Value>,
+    error: Option<String>,
+    created_unix: u64,
+    /// Monotonically increasing insertion sequence (from the id counter);
+    /// `created_unix` only has 1 s resolution, so eviction ordering uses this.
+    seq: u64,
+    /// Where this job's raw track dump lives on disk (path, default per-type cap),
+    /// if it recorded one. Tracks are served on demand from this file (see
+    /// `get_job_tracks` in main.rs) rather than embedded in `result` — the raw
+    /// dump can be tens of MB, and unlike `result` (small, kept forever in this
+    /// registry) that size must never end up resident in server or browser memory
+    /// for the life of the process just because a run happened once.
+    tracks: Option<TrackDump>,
+    /// Where this job's `tally.json` lives on disk, if the run parser strips
+    /// per-detector spectra (`flux`/`flux_unc`/`let_spectrum`) out of `result` —
+    /// see `strip_detector_spectra` in main.rs. `GET /api/jobs/:id/spectrum` reads
+    /// one detector's spectrum back out of this file on demand, the same reasoning
+    /// as `tracks` above: with many detectors those arrays add up, and most are
+    /// never looked at in a given session.
+    spectra: Option<PathBuf>,
+}
+
+/// A job's raw track dump on disk, plus how to serve it.
+#[derive(Clone, Debug)]
+pub struct TrackDump {
+    pub path: PathBuf,
+    /// Default cap on tracks returned per species.
+    pub per_type: usize,
+    /// True for adjoint runs, where a track's `reached_source` flag is meaningful
+    /// (the pseudo-particle got back to the source region and contributed dose).
+    /// Forward runs record the same field but it is always false there, so it is
+    /// dropped rather than handed to the viewer's "escaping only" filter — which
+    /// would otherwise hide every forward track.
+    pub adjoint: bool,
+}
+
+/// Result parser: reads output files from the job's working dir after a successful run.
+pub type ResultParser = Box<dyn FnOnce() -> anyhow::Result<Value> + Send + 'static>;
+
+#[derive(Clone)]
+pub struct JobRegistry {
+    jobs: Arc<Mutex<HashMap<String, Job>>>,
+    counter: Arc<Mutex<u64>>,
+    /// Caps how many transport subprocesses run at once.
+    ///
+    /// Every POST used to spawn one immediately with no queue. That is fine for
+    /// one person at a keyboard and is a trivial way to bury the box once the
+    /// server is shared — each `srtc` run is CPU-hungry and can last minutes.
+    /// Jobs over the cap are accepted and reported as running; they simply wait
+    /// here for a slot, which is what the browser's existing poll already
+    /// tolerates.
+    slots: Arc<tokio::sync::Semaphore>,
+    /// Max number of terminal jobs retained in memory (see `DEFAULT_JOB_HISTORY_CAP`).
+    history_cap: usize,
+}
+
+impl Default for JobRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl JobRegistry {
+    pub fn new() -> Self {
+        Self::with_history_cap(history_cap_from_env())
+    }
+
+    /// Registry with an explicit terminal-job history cap (tests; `new` reads
+    /// `SRTC_JOB_HISTORY_CAP`).
+    pub fn with_history_cap(history_cap: usize) -> Self {
+        Self {
+            jobs: Arc::default(),
+            counter: Arc::default(),
+            slots: Arc::new(tokio::sync::Semaphore::new(max_concurrent_from_env())),
+            history_cap,
+        }
+    }
+
+    fn next_id(&self, kind: &str) -> (String, u64) {
+        let mut c = self.counter.lock().unwrap();
+        *c += 1;
+        // The counter alone restarts at 1 with the process, so ids were both
+        // reused across restarts and guessable. The random suffix fixes both;
+        // the counter is kept because eviction orders by it.
+        let mut suffix = [0u8; 6];
+        rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut suffix);
+        let suffix: String = suffix.iter().map(|b| format!("{b:02x}")).collect();
+        (format!("{kind}-{:04}-{suffix}", *c), *c)
+    }
+
+    /// Drop the oldest terminal (done/failed) jobs beyond `history_cap`.
+    /// Running jobs are never evicted. Caller holds the lock.
+    fn evict_terminal(jobs: &mut HashMap<String, Job>, cap: usize) {
+        let mut terminal: Vec<(u64, String)> = jobs
+            .values()
+            .filter(|j| j.status != "running")
+            .map(|j| (j.seq, j.id.clone()))
+            .collect();
+        if terminal.len() <= cap {
+            return;
+        }
+        terminal.sort_unstable(); // oldest (smallest seq) first
+        let n_evict = terminal.len() - cap;
+        for (_, id) in terminal.into_iter().take(n_evict) {
+            jobs.remove(&id);
+        }
+    }
+
+    /// JSON snapshot of one job, with the log truncated to the last `log_tail` bytes.
+    pub fn snapshot(&self, id: &str, log_tail: usize, owner: &str) -> Option<Value> {
+        let jobs = self.jobs.lock().unwrap();
+        let j = jobs.get(id).filter(|j| j.owner == owner)?;
+        let tail = if j.log.len() > log_tail {
+            &j.log[j.log.len() - log_tail..]
+        } else {
+            &j.log[..]
+        };
+        Some(json!({
+            "id": j.id,
+            "kind": j.kind,
+            "status": j.status,
+            "log_tail": tail,
+            "result": j.result,
+            "error": j.error,
+            "created_unix": j.created_unix,
+        }))
+    }
+
+    /// Record where a job's raw track dump lives, so `GET /api/jobs/:id/tracks`
+    /// can serve it on demand later. Call once the job is known to have
+    /// requested track recording.
+    pub fn set_tracks(&self, id: &str, dump: TrackDump) {
+        let mut jobs = self.jobs.lock().unwrap();
+        if let Some(j) = jobs.get_mut(id) {
+            j.tracks = Some(dump);
+        }
+    }
+
+    /// Where a job's tracks live and how to read them, if it recorded any.
+    pub fn tracks(&self, id: &str, owner: &str) -> Option<TrackDump> {
+        let jobs = self.jobs.lock().unwrap();
+        jobs.get(id).filter(|j| j.owner == owner)?.tracks.clone()
+    }
+
+    /// Record where a job's `tally.json` lives, so `GET /api/jobs/:id/spectrum` can
+    /// read one detector's spectrum back out of it on demand later.
+    pub fn set_spectra(&self, id: &str, path: PathBuf) {
+        let mut jobs = self.jobs.lock().unwrap();
+        if let Some(j) = jobs.get_mut(id) {
+            j.spectra = Some(path);
+        }
+    }
+
+    /// The `tally.json` path for a job, if it has one on disk.
+    pub fn spectra(&self, id: &str, owner: &str) -> Option<PathBuf> {
+        let jobs = self.jobs.lock().unwrap();
+        jobs.get(id).filter(|j| j.owner == owner)?.spectra.clone()
+    }
+
+    /// Summary of all jobs (no logs), newest first.
+    pub fn list(&self, owner: &str) -> Vec<Value> {
+        let jobs = self.jobs.lock().unwrap();
+        let mut out: Vec<(u64, Value)> = jobs
+            .values()
+            .filter(|j| j.owner == owner)
+            .map(|j| {
+                (
+                    j.created_unix,
+                    json!({ "id": j.id, "kind": j.kind, "status": j.status, "created_unix": j.created_unix }),
+                )
+            })
+            .collect();
+        out.sort_by_key(|(k, _)| std::cmp::Reverse(*k));
+        out.into_iter().map(|(_, v)| v).collect()
+    }
+
+    /// Spawn `program args` in `cwd`, streaming output into the job log. On success
+    /// `parse` produces the result JSON. Returns the new job id immediately.
+    pub fn start(
+        &self,
+        owner: &str,
+        kind: &str,
+        program: PathBuf,
+        args: Vec<String>,
+        cwd: PathBuf,
+        parse: ResultParser,
+    ) -> String {
+        self.start_with_env(owner, kind, program, args, Vec::new(), cwd, parse)
+    }
+
+    /// Like [`start`], but with extra environment variables for the child process
+    /// (e.g. the Geant4 geometry spec for the alternate transport engine).
+    pub fn start_with_env(
+        &self,
+        owner: &str,
+        kind: &str,
+        program: PathBuf,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+        cwd: PathBuf,
+        parse: ResultParser,
+    ) -> String {
+        let (id, seq) = self.next_id(kind);
+        {
+            let mut jobs = self.jobs.lock().unwrap();
+            jobs.insert(
+                id.clone(),
+                Job {
+                    id: id.clone(),
+                    owner: owner.to_string(),
+                    kind: kind.to_string(),
+                    status: "running",
+                    log: String::new(),
+                    result: None,
+                    error: None,
+                    created_unix: now_unix(),
+                    seq,
+                    tracks: None,
+                    spectra: None,
+                },
+            );
+            Self::evict_terminal(&mut jobs, self.history_cap);
+        }
+        let reg = self.clone();
+        let id2 = id.clone();
+        tokio::spawn(async move { reg.run(id2, program, args, env, cwd, parse).await });
+        id
+    }
+
+    async fn run(
+        &self,
+        id: String,
+        program: PathBuf,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+        cwd: PathBuf,
+        parse: ResultParser,
+    ) {
+        // Wait for a slot before spawning. The job is already visible as
+        // "running", so a queued run shows up in the UI immediately rather than
+        // looking like a lost request.
+        let _slot = match self.slots.clone().acquire_owned().await {
+            Ok(permit) => permit,
+            Err(_) => {
+                self.finish_fail(&id, "server is shutting down");
+                return;
+            }
+        };
+        self.append(
+            &id,
+            &format!("$ {} {}\n", program.display(), args.join(" ")),
+        );
+        let mut cmd = Command::new(&program);
+        cmd.args(&args)
+            .envs(env)
+            .current_dir(&cwd)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                self.finish_fail(&id, &format!("failed to spawn {}: {e}", program.display()));
+                return;
+            }
+        };
+
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+        let (r1, i1) = (self.clone(), id.clone());
+        let out_task = tokio::spawn(async move {
+            if let Some(s) = stdout {
+                let mut lines = BufReader::new(s).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    r1.append(&i1, &format!("{line}\n"));
+                }
+            }
+        });
+        let (r2, i2) = (self.clone(), id.clone());
+        let err_task = tokio::spawn(async move {
+            if let Some(s) = stderr {
+                let mut lines = BufReader::new(s).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    r2.append(&i2, &format!("{line}\n"));
+                }
+            }
+        });
+
+        let status = child.wait().await;
+        let _ = tokio::join!(out_task, err_task);
+
+        match status {
+            Ok(st) if st.success() => match parse() {
+                Ok(v) => self.finish_ok(&id, v),
+                Err(e) => self.finish_fail(&id, &format!("parsing result: {e:#}")),
+            },
+            Ok(st) => {
+                // The generic exit code is useless on its own — surface the tail of the
+                // captured srtc output (stderr) so the real cause reaches the client.
+                let reason = self.last_error_lines(&id);
+                let msg = if reason.is_empty() {
+                    format!("srtc exited unsuccessfully ({st})")
+                } else {
+                    format!("srtc exited unsuccessfully ({st}): {reason}")
+                };
+                self.finish_fail(&id, &msg);
+            }
+            Err(e) => self.finish_fail(&id, &format!("waiting on srtc: {e}")),
+        }
+    }
+
+    fn append(&self, id: &str, s: &str) {
+        let mut jobs = self.jobs.lock().unwrap();
+        if let Some(j) = jobs.get_mut(id) {
+            j.log.push_str(s);
+            if j.log.len() > LOG_CAP {
+                let cut = j.log.len() - LOG_CAP;
+                j.log.drain(..cut);
+            }
+        }
+    }
+
+    /// The last few meaningful log lines — the actual srtc error message (anyhow prints
+    /// `Error: <context>: <cause>` to stderr). Skips the command echo and the progress
+    /// table so the reason isn't buried. Empty when there's nothing useful.
+    fn last_error_lines(&self, id: &str) -> String {
+        let jobs = self.jobs.lock().unwrap();
+        let Some(j) = jobs.get(id) else {
+            return String::new();
+        };
+        let mut lines: Vec<&str> = j
+            .log
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with("$ "))
+            .collect();
+        // Prefer an explicit `Error:`/`panic` line if present.
+        if let Some(pos) = lines.iter().rposition(|l| {
+            l.starts_with("Error:") || l.contains("panicked") || l.starts_with("error:")
+        }) {
+            return lines[pos..].join(" ").chars().take(600).collect();
+        }
+        // Otherwise fall back to the last couple of lines.
+        let start = lines.len().saturating_sub(2);
+        lines.drain(..start);
+        lines.join(" ").chars().take(600).collect()
+    }
+
+    fn finish_ok(&self, id: &str, v: Value) {
+        let mut jobs = self.jobs.lock().unwrap();
+        if let Some(j) = jobs.get_mut(id) {
+            j.status = "done";
+            j.result = Some(v);
+        }
+        Self::evict_terminal(&mut jobs, self.history_cap);
+    }
+
+    fn finish_fail(&self, id: &str, e: &str) {
+        let mut jobs = self.jobs.lock().unwrap();
+        if let Some(j) = jobs.get_mut(id) {
+            j.status = "failed";
+            j.error = Some(e.to_string());
+            j.log.push_str(&format!("\n[error] {e}\n"));
+        }
+        Self::evict_terminal(&mut jobs, self.history_cap);
+    }
+}
+
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Owner used by tests that are not about ownership.
+    const OWNER: &str = "test-owner";
+
+    /// Insert a running job directly (no subprocess), same shape as `start_with_env`.
+    fn insert_running(reg: &JobRegistry, kind: &str) -> String {
+        insert_running_for(reg, OWNER, kind)
+    }
+
+    fn insert_running_for(reg: &JobRegistry, owner: &str, kind: &str) -> String {
+        let (id, seq) = reg.next_id(kind);
+        let mut jobs = reg.jobs.lock().unwrap();
+        jobs.insert(
+            id.clone(),
+            Job {
+                id: id.clone(),
+                owner: owner.to_string(),
+                kind: kind.to_string(),
+                status: "running",
+                log: String::new(),
+                result: None,
+                error: None,
+                created_unix: now_unix(),
+                seq,
+                tracks: None,
+                spectra: None,
+            },
+        );
+        JobRegistry::evict_terminal(&mut jobs, reg.history_cap);
+        id
+    }
+
+    fn ids(reg: &JobRegistry) -> Vec<String> {
+        let mut v: Vec<String> = reg.jobs.lock().unwrap().keys().cloned().collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn terminal_jobs_beyond_cap_evicted_oldest_first() {
+        let reg = JobRegistry::with_history_cap(3);
+        let jobs: Vec<String> = (0..5).map(|_| insert_running(&reg, "run")).collect();
+        for id in &jobs {
+            reg.finish_ok(id, json!({"ok": true}));
+        }
+        // Cap 3: the two oldest terminal jobs are gone, three newest remain.
+        // Compared against the ids actually issued rather than literals — ids
+        // carry a random suffix so they cannot be guessed or reused.
+        let mut expected = jobs[2..].to_vec();
+        expected.sort();
+        assert_eq!(ids(&reg), expected);
+        assert!(reg.snapshot(&jobs[0], 0, OWNER).is_none());
+        assert!(reg.snapshot(&jobs[4], 0, OWNER).is_some());
+    }
+
+    /// Job ids come from a per-process counter and are handed to the browser, so
+    /// the only thing standing between one user and another user's run log,
+    /// results and particle tracks is this ownership check.
+    #[test]
+    fn one_users_job_is_invisible_to_another() {
+        let reg = JobRegistry::with_history_cap(10);
+        let mine = insert_running_for(&reg, "alice", "run");
+        let theirs = insert_running_for(&reg, "bob", "run");
+
+        assert!(reg.snapshot(&mine, 0, "alice").is_some());
+        assert!(
+            reg.snapshot(&theirs, 0, "alice").is_none(),
+            "bob's job leaked to alice"
+        );
+        assert!(reg.tracks(&theirs, "alice").is_none());
+        assert!(reg.spectra(&theirs, "alice").is_none());
+
+        let alice_ids: Vec<String> = reg
+            .list("alice")
+            .iter()
+            .map(|j| j["id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            alice_ids,
+            vec![mine],
+            "listing must not show another user's jobs"
+        );
+    }
+
+    /// Ids must not repeat across restarts: the counter alone starts again at 1,
+    /// so a stale bookmark would resolve to somebody else's later run.
+    #[test]
+    fn ids_are_unguessable_and_do_not_repeat_across_registries() {
+        let a = JobRegistry::with_history_cap(10);
+        let b = JobRegistry::with_history_cap(10);
+        let first_a = insert_running(&a, "run");
+        let first_b = insert_running(&b, "run");
+        assert_ne!(
+            first_a, first_b,
+            "a fresh registry must not reissue the same id"
+        );
+        assert!(first_a.starts_with("run-0001-"));
+        assert!(
+            first_a.len() > "run-0001-".len(),
+            "id carries a random suffix"
+        );
+    }
+
+    #[test]
+    fn running_jobs_never_evicted_even_over_cap() {
+        let reg = JobRegistry::with_history_cap(2);
+        let running: Vec<String> = (0..5).map(|_| insert_running(&reg, "run")).collect();
+        // No terminal jobs yet: nothing may be evicted despite being over cap.
+        assert_eq!(ids(&reg).len(), 5);
+
+        // Finish the three oldest; cap 2 evicts the oldest terminal one, but the
+        // two still-running jobs are untouched.
+        for id in &running[..3] {
+            reg.finish_fail(id, "boom");
+        }
+        let remaining = ids(&reg);
+        assert!(
+            !remaining.contains(&running[0]),
+            "oldest terminal must be evicted"
+        );
+        assert!(remaining.contains(&running[1]) && remaining.contains(&running[2]));
+        assert!(
+            remaining.contains(&running[3]) && remaining.contains(&running[4]),
+            "running jobs must never be evicted"
+        );
+    }
+
+    #[test]
+    fn eviction_also_runs_on_insert() {
+        let reg = JobRegistry::with_history_cap(1);
+        let a = insert_running(&reg, "run");
+        let b = insert_running(&reg, "run");
+        reg.finish_ok(&a, json!(1));
+        reg.finish_ok(&b, json!(2));
+        assert_eq!(ids(&reg).len(), 1);
+        // A fresh insert keeps the terminal backlog trimmed too.
+        let c = insert_running(&reg, "run");
+        assert!(reg.snapshot(&b, 0, OWNER).is_some());
+        assert!(reg.snapshot(&c, 0, OWNER).is_some());
+        assert_eq!(ids(&reg).len(), 2);
+    }
+
+    #[test]
+    fn history_cap_env_override() {
+        // `new()` reads SRTC_JOB_HISTORY_CAP once at construction.
+        std::env::set_var("SRTC_JOB_HISTORY_CAP", "2");
+        let reg = JobRegistry::new();
+        assert_eq!(reg.history_cap, 2);
+        std::env::remove_var("SRTC_JOB_HISTORY_CAP");
+        let reg = JobRegistry::new();
+        assert_eq!(reg.history_cap, DEFAULT_JOB_HISTORY_CAP);
+    }
+}

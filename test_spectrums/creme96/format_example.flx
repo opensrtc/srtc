@@ -1,0 +1,46 @@
+! -------------------------------------------------------------------------
+! ILLUSTRATIVE FORMAT EXAMPLE — NOT A PHYSICS REFERENCE.
+!
+! Shows the CREME96-style layout SRTC's heavy-ion reader accepts
+! (src/io/hi_env.rs). The numbers are round order-of-magnitude stand-ins for
+! a solar-minimum GCR spectrum, NOT a CREME96 run: do not use this file as a
+! source environment for real analysis. Use it to check that your own export
+! parses (srtc hi-environment --file <yours>) and to see what the reader
+! expects.
+!
+! Layout: a species header line, then `energy  flux` rows, repeated. The
+! species header may be `Z = 26`, a bare `26`, `Fe`, `Fe56`, or `ION 26 56`.
+! Two-column data before any species header is an error, not a guess.
+!
+! Energy (MeV/nucleon)   Flux (#/m2-s-sr-MeV/nuc)
+! -------------------------------------------------------------------------
+Z = 1
+  1.000E+01  4.000E-02
+  1.000E+02  1.900E-01
+  1.000E+03  6.000E-03
+  1.000E+04  2.000E-05
+Z = 2
+  1.000E+01  4.000E-03
+  1.000E+02  1.600E-02
+  1.000E+03  5.000E-04
+  1.000E+04  1.700E-06
+Z = 6
+  1.000E+01  8.000E-05
+  1.000E+02  3.500E-04
+  1.000E+03  1.100E-05
+  1.000E+04  3.600E-08
+Z = 8
+  1.000E+01  7.000E-05
+  1.000E+02  3.000E-04
+  1.000E+03  9.500E-06
+  1.000E+04  3.100E-08
+Z = 14
+  1.000E+01  1.400E-05
+  1.000E+02  6.000E-05
+  1.000E+03  1.900E-06
+  1.000E+04  6.200E-09
+Z = 26
+  1.000E+01  1.200E-05
+  1.000E+02  5.200E-05
+  1.000E+03  1.650E-06
+  1.000E+04  5.400E-09

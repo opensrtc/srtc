@@ -1,0 +1,7 @@
+# GEOMETRY=shell SHIELD_MATERIAL=G4_POLYETHYLENE PHYSLIST=FTFP_BERT_EMZ; sem_rad_day = standard error over the equal-size seed chunks, nonzero_chunks = chunks that scored
+particle,shield_mm,geant4_rad_day,edep_MeV,n_events,det_mm,shield2dose_rad_day,ratio_g4_over_s2d,sem_rad_day,nonzero_chunks
+proton,3.0,3.018331e+00,1.337905e+04,40000000,0.3,nan,nan,4.574e-02,40
+proton,5.0,2.176754e+00,1.791761e+04,40000000,0.5,nan,nan,3.159e-02,40
+proton,10.0,1.490670e+00,2.672066e+04,40000000,1,nan,nan,1.912e-02,40
+proton,20.0,9.670895e-01,3.622871e+04,40000000,2,nan,nan,1.519e-02,40
+proton,50.0,4.790969e-01,4.609042e+04,40000000,5,nan,nan,9.759e-03,40

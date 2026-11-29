@@ -1,0 +1,66 @@
+SRTC Version #:
+Input file location:
+Multipliers Present: NIEL
+
+#Detectors Total Dose:
+Detector Number, proton dose, electron Dose, neutron Dose, photon Dose
+Det1, 0,0,0,0
+Det2, 0,0,0,0
+
+
+#Detector Dose By Source
+Proton Source1:
+Detector Number, proton dose, electron Dose, neutron Dose, photon Dose
+Det1, 0,0,0,0
+Det2, 0,0,0,0
+
+Electron Source1:
+Detector Number, proton dose, electron Dose, neutron Dose, photon Dose
+Det1, 0,0,0,0
+Det2, 0,0,0,0
+
+#Spectrum Results
+Det1:
+Proton Sepectrum
+Electron Spectrum
+Neutron Spectrum
+Photon Spectrum
+
+Det2:
+Proton Sepectrum
+Electron Spectrum
+Neutron Spectrum
+Photon Spectrum
+
+#NIEL Section (If applicable)
+
+#Detectors Total Dose:
+Detector Number, proton dose, electron Dose, neutron Dose, photon Dose
+Det1, 0,0,0,0
+Det2, 0,0,0,0
+
+
+#Detector Dose By Source
+Proton Source1:
+Detector Number, proton dose, electron Dose, neutron Dose, photon Dose
+Det1, 0,0,0,0
+Det2, 0,0,0,0
+
+Electron Source1:
+Detector Number, proton dose, electron Dose, neutron Dose, photon Dose
+Det1, 0,0,0,0
+Det2, 0,0,0,0
+
+#Spectrum Results
+Det1:
+Proton Sepectrum
+Electron Spectrum
+Neutron Spectrum
+Photon Spectrum
+
+Det2:
+Proton Sepectrum
+Electron Spectrum
+Neutron Spectrum
+Photon Spectrum
+

@@ -1,0 +1,26 @@
+TITLE PROTON AND ELECTRON MIXED SOURCE TEST
+
+! Each SPECTRUM card is self-contained: particle type, units, and either a file path
+! (traceable external archive) or inline energy/value rows (self-contained in deck).
+
+MATERIAL NAME=AL Z=13 A=26.9815385 DENSITY_G_CM3=2.698
+MATERIAL NAME=SI Z=14 A=28.085 DENSITY_G_CM3=2.33
+
+! File-backed proton spectrum (OLTARIS 0 g/cm2 reference)
+SPECTRUM PARTICLE=PROTON FILE=../../test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv FORM=DIFFERENTIAL INTERP=LOG_LINEAR UNIT=PER_DAY_CM2_MEV
+
+! Inline electron spectrum (representative trapped-electron shape)
+SPECTRUM PARTICLE=ELECTRON FORM=DIFFERENTIAL INTERP=LOG_LINEAR UNIT=PER_DAY_CM2_MEV
+0.1 5.0e4
+1.0 2.0e4
+10.0 2.0e3
+100.0 1.0e2
+END_SPECTRUM
+
+SHIELD MATERIAL=AL
+DETECTOR MATERIAL=SI THICKNESS_CM=0.01 AREA_CM2=1.0
+
+PHYSICS DATA_DIR=../../data/processed PROVIDER=SAMPLE STOPPING=TOTAL EFFECTIVE_CHARGE_SCALING=NO
+TRANSPORT EMIN_MEV=0.05 MAX_STEPS=20000 STEP_FRACTION=0.03
+
+END

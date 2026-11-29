@@ -1,0 +1,76 @@
+# SRTC — offline image bundle. Shipped verbatim inside srtc-<tag>-<arch>.tar.gz
+# alongside the docker-archive tarballs that `install.sh` loads.
+#
+# Unlike docker-compose.release.yml (which pulls from a registry), every image
+# here is a bare local tag with `pull_policy: never`: the bundle must come up on
+# a machine with no registry credentials and no network at all.
+#
+# Tag and host port come from the `.env` file the release script writes next to
+# this one. Normal use is `./install.sh`; these are the same commands it runs.
+name: srtc
+
+services:
+  # One-shot copy of the physics libraries out of the data image and into the
+  # shared volume the backend mounts read-only. Idempotent — install.sh reruns
+  # it on every install so a newer bundle refreshes the volume in place.
+  data-init:
+    image: srtc-data:${SRTC_IMAGE_TAG:?set SRTC_IMAGE_TAG (see .env)}
+    pull_policy: never
+    profiles: ["init"]
+    volumes:
+      - srtc-data:/dst
+
+  backend:
+    image: srtc-backend:${SRTC_IMAGE_TAG:?set SRTC_IMAGE_TAG (see .env)}
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      SRTC_DATA_DIR: /data/${SRTC_DATA_LIB:-jendl-5}
+    volumes:
+      - srtc-data:/data:ro   # physics libraries, loaded by data-init
+      - srtc-work:/work      # job scratch: decks, uploads, run outputs
+      # SRTC_CURVES_DIR points inside the image, so dose-depth curves the user
+      # generates would live in the container layer and vanish the next time the
+      # container is recreated (every stop/start and every upgrade). Docker seeds
+      # a fresh named volume from the image directory, so this keeps the shipped
+      # reference curves AND persists new ones. Trade-off: once seeded the volume
+      # masks the image, so reference curves added in a LATER bundle will not
+      # appear until this volume is removed.
+      - srtc-curves:/app/examples/raytrace/curves
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    image: srtc-frontend:${SRTC_IMAGE_TAG:?set SRTC_IMAGE_TAG (see .env)}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${SRTC_PORT:-8080}:80"
+    healthcheck:
+      # 127.0.0.1, not localhost: inside the container `localhost` resolves to ::1
+      # first and nginx listens only on 0.0.0.0:80, so busybox wget (which, unlike
+      # curl, does not fall back to IPv4) got connection-refused every time and the
+      # container sat permanently "unhealthy" while serving fine.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  # Physics libraries. Read-only in the backend; only data-init writes here.
+  srtc-data:
+  # Job scratch — uploads, STEP import artifacts, run outputs. A named volume,
+  # not a host bind mount, so container-written files never land on the host
+  # owned by a uid that cannot be read back (see docker-compose.yml).
+  srtc-work:
+  # Dose-depth curves: the shipped reference set plus everything the user
+  # generates. See the mount comment above.
+  srtc-curves:

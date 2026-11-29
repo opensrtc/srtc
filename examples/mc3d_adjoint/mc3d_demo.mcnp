@@ -1,0 +1,18 @@
+c ---------------------------------------------------------------------------
+c mc3d demo geometry: concentric spheres for the `srtc mc3d` subcommand.
+c   surface 1: r=5, surface 2: r=10 (surface detector), surface 3: r=20.
+c   region 0: core r<5, region 1: 5<r<10, region 2: 10<r<20 (volume detector),
+c   region 3: world r>20 (imp=0, kill).
+c ---------------------------------------------------------------------------
+c surfaces
+1 SO 5
+2 SO 10
+3 SO 20
+c cells
+10 1 1.0 -1 imp=1.0
+20 1 1.0 1 -2 imp=1.0
+30 1 1.0 2 -3 imp=1.0
+40 0 3 imp=0.0
+c detectors
+FC2 TYPE SURFACE surf_id=2
+FC3 TYPE VOLUME region_id=2

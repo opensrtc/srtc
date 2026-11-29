@@ -1,0 +1,4 @@
+energy_mev,shield_mm,shield_g_cm2,fluence_1d_raw,fluence_1d_source_corrected,fluence_1d_per_history,track_length_3d_per_history,transmission_3d_est,rel_transmission_3d_vs_1d_pct,spectrum_l1_pct,mc3d_pencil_track_per_history,phits_track_per_history,rel_phits_vs_3d_pct,histories_1d,histories_3d
+100.000000,0.1000,0.027000,9.999913e-2,1.000491e0,1.999983e-5,1.072527e-4,4.012432e-4,-99.9599,NaN,2.673009e-1,1.232320e-2,11389.8764,5000,10000
+100.000000,1.0000,0.270000,1.000006e-1,1.000506e0,2.000012e-5,4.087700e-5,1.529250e-4,-99.9847,NaN,2.673009e-1,2.224200e-3,5341.2017,5000,10000
+100.000000,10.0000,2.700000,1.000003e-1,1.000503e0,2.000006e-5,1.953294e-6,7.307470e-6,-99.9993,NaN,2.673009e-1,2.304400e-4,11697.5102,5000,10000

@@ -1,0 +1,12 @@
+# Physics-data image: packages the host-built `data/processed` HDF5 libraries
+# so image-only deployments (docker-compose.release.yml) need neither the
+# source tree nor a local build. Build AFTER `cargo build --release --features
+# geometry_3d` (+ `srtc data build-multigroup` for the adjoint/3D libraries):
+#
+#   docker build -f Dockerfile.data -t srtc-data .
+#
+# The release compose file runs this image once to copy /srtc-data into the
+# shared `srtc-data` volume the backend mounts read-only at /data.
+FROM alpine:3.20
+COPY data/processed /srtc-data
+CMD ["sh", "-c", "cp -a /srtc-data/. /dst/ && echo 'physics data loaded'"]

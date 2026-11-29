@@ -1,0 +1,111 @@
+[ T i t l e ]
+SRTC vs PHITS: 100 MeV neutron pencil beam into a THICK Fe sphere with a Si
+scoring sphere at its centre. Thick enough (10 cm ~ 4 mfp) that the (n,xn)
+cascade develops, so the neutron flux is sensitive to the multiplicity nu.
+
+[ P a r a m e t e r s ]
+ icntl    =           0
+ maxcas   =       20000
+ maxbch   =          10
+ file(6)  = phits.out
+ negs     =           1
+ emin(12) =   1.0e-3
+ emin(13) =   1.0e-3
+ emin(14) =   1.0e-3
+ dmax(1)  =  200.0
+ dmax(2)  =  200.0
+
+[ S o u r c e ]
+  totfact =   1.0000
+   s-type =   1
+     proj =  neutron
+       e0 =  100.0
+       r0 =  0.0
+       z0 =  -30.0
+       z1 =  -30.0
+      dir =   1.0000
+
+[ M a t e r i a l ]
+m1   Fe 1.0
+m2   Si 1.0
+
+[ S u r f a c e ]
+   1   so   1.0
+   2   so  10.0
+  99   so  50.0
+
+[ C e l l ]
+  10   2  -2.33     -1               $ Si scoring sphere at the centre
+  20   1  -7.874     1  -2           $ thick Fe shell
+  30   0                 2  -99      $ surrounding void
+ 100  -1                99           $ outside world
+
+[ T - T r a c k ]
+    title = Si cell flux, neutrons
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4.18879020
+   e-type =    3
+     emin =  0.001
+     emax =  200.0
+       ne =  120
+     unit =    2
+     axis =  eng
+     file = track_si_neutron.out
+     part = neutron
+   epsout =    0
+
+[ T - T r a c k ]
+    title = Si cell flux, protons
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4.18879020
+   e-type =    3
+     emin =  0.001
+     emax =  200.0
+       ne =  120
+     unit =    2
+     axis =  eng
+     file = track_si_proton.out
+     part = proton
+   epsout =    0
+
+[ T - T r a c k ]
+    title = Si cell flux, photons
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4.18879020
+   e-type =    3
+     emin =  0.001
+     emax =  200.0
+       ne =  120
+     unit =    2
+     axis =  eng
+     file = track_si_photon.out
+     part = photon
+   epsout =    0
+
+[ T - T r a c k ]
+    title = Si cell flux, electrons
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4.18879020
+   e-type =    3
+     emin =  0.001
+     emax =  200.0
+       ne =  120
+     unit =    2
+     axis =  eng
+     file = track_si_electron.out
+     part = electron
+   epsout =    0
+
+[ E n d ]

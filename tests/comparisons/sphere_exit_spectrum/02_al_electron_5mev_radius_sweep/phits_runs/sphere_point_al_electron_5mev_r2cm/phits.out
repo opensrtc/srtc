@@ -1,0 +1,360 @@
+           _________________________________________________________
+          |                                                         |
+          |       _/_/_/_/                                          |
+          |      _/      _/                  _/_/_/_/_/_/           |
+          |     _/      _/  _/      _/   _/      _/      _/_/_/_/_/ |
+          |    _/_/_/_/    _/      _/   _/      _/      _/          |
+          |   _/          _/_/_/_/_/   _/      _/       _/_/_/_/    |
+          |  _/          _/      _/   _/      _/              _/    |
+          | _/          _/      _/   _/      _/      _/_/_/_/_/     |
+          |                                                         |
+          |                                                         |
+          |       Particle and Heavy Ion Transport code System      |
+          |                      Version =  3.330                   |
+          |                       developed by                      |
+          |                                                         |
+          |  Tatsuhiko SATO, Yosuke IWAMOTO, Shintaro HASHIMOTO,    |
+          |    Tatsuhiko OGAWA, Takuya FURUTA, Shinichiro ABE,      |
+          |    Takeshi KAI, Norihiro MATSUDA, Yusuke MATSUYA,       |
+          |      Yuho HIRATA, Takuya SEKIKAWA, Pi-En TSAI,          |
+          |                Hunter RATLIFF (JAEA),                   |
+          |                                                         |
+          |  Hiroshi IWASE, Yasuhito SAKAKI, Kenta SUGIHARA (KEK),  |
+          |                                                         |
+          |           Nobuhiro SHIGYO (Kyushu University),          |
+          |                                                         |
+          |      Lembit SIHVER (Technische Universitat Wien), and   |
+          |                                                         |
+          |                     Koji NIITA (RIST)                   |
+          |                                                         |
+          |                 Last Revised  2023-08-31                |
+          |_________________________________________________________|
+
+      ________________________ [ Job Title ] _______________________ 
+     |                                                              |
+     |  Solid Al sphere R=2.0 cm; isotropic point 5.0 MeV electron  |
+     |______________________________________________________________|
+
+                        Starting Date = 2026-06-22
+                        Starting Time = 15h 16m 12
+
+>>> Input Echo >>>=============================================================
+
+[ Title ]
+Solid Al sphere R=2.0 cm; isotropic point 5.0 MeV electron
+
+[ Parameters ]
+ icntl    =           0     # (D=0) 3:ECH 5:NOR 6:SRC 7,8:GSH 11:DSH 12:DUMP
+ maxcas   =        5000     # (D=10) number of particles per one batch
+ maxbch   =          10     # (D=10) number of batches
+ negs     =           2     # (D=-1) =-1:original, =0:No, =1:EGS, =2:EGS(HE)
+ dmax(1)  =  20.0000000     # (D=emin(1)) data max. energy of proton (MeV)
+ emin(12) = 1.000000000E-03 # (D=1.e+9) cut-off energy of electron (MeV)
+ emin(13) = 1.000000000E-03 # (D=1.e+9) cut-off energy of positron (MeV)
+ emin(14) = 1.000000000E-03 # (D=1.0e-3) cut-off energy of photon (MeV)
+ file(6)  = phits.out       # (D=phits.out) general output file name
+
+[ Source ]
+  totfact =   1.0000        # (D=1.0) global factor
+   s-type =   1             # cylindrical source
+     proj =  electron       # kind of incident particle         
+       e0 =   5.0000        # energy of beam [MeV/n]
+       r0 =   0.0000        # radius [cm]
+       x0 =   0.0000        # (D=0.0) center position of x-axis [cm]
+       y0 =   0.0000        # (D=0.0) center position of y-axis [cm]
+       z0 =   0.0000        # minimum position of z-axis [cm]
+       z1 =   0.0000        # maximum position of z-axis [cm]
+      dir =  -3.0000        # z-direction of beam [cosine]
+
+[ Material ]
+MAT[ 1 ] 
+           Al         1.0000000E+00
+
+[ Cell ]
+ 10          1 -2.7000000E+00  -1 
+ 20          0                 1 -99 
+ 100        -1                 99 
+
+[ Surface ]
+ 1             so    2.0000000E+00
+ 99            so    5.2000000E+01
+
+[ T-Cross ]
+    title = Outward current at sphere surface (electron)
+     mesh =  reg            # mesh type is region-wise
+      reg =    1            # number of crossing regions
+      non     r-from   r-to      area
+      1       10       20        50.26548    
+   e-type =    3            # e-mesh is log given by emin, emax and ne
+     emin =  1.0000000E-03  # minimum value of e-mesh points
+     emax =   20.00000      # maximum value of e-mesh points
+#    edel =  0.2475872      # mesh width of e-mesh points
+       ne =     40          # number of e-mesh points
+#    data = ( e(i), i = 1, ne + 1 )
+#           1.00000E-03  1.28093E-03  1.64078E-03  2.10173E-03  2.69217E-03
+#           3.44849E-03  4.41728E-03  5.65823E-03  7.24780E-03  9.28393E-03
+#           1.18921E-02  1.52329E-02  1.95123E-02  2.49939E-02  3.20155E-02
+#           4.10097E-02  5.25306E-02  6.72880E-02  8.61913E-02  1.10405E-01
+#           1.41421E-01  1.81151E-01  2.32042E-01  2.97230E-01  3.80731E-01
+#           4.87690E-01  6.24697E-01  8.00194E-01  1.02499E+00  1.31295E+00
+#           1.68179E+00  2.15426E+00  2.75946E+00  3.53468E+00  4.52768E+00
+#           5.79964E+00  7.42894E+00  9.51596E+00  1.21893E+01  1.56136E+01
+#           2.00000E+01
+  eng2let =    0            # (D=0) Flag to convert energy to LET, 0: not convert, 1: convert
+     unit =    1            # unit is [1/cm^2/source]
+     axis =  eng            # axis of output
+     file = cross_exit_electron.out  # file name of output for the above axis
+   output = flux            # surface crossing flux
+     part =  electron 
+# kf/name :  11       
+   epsout =    1            # (D=0) generate eps file by ANGEL
+#    used :        main (  %)        temp (  %)       total (  %)
+#  memory :          49 (  0)           0 (  0)          49 (  0)
+
+[ T-Cross ]
+    title = Outward current at sphere surface (photon)
+     mesh =  reg            # mesh type is region-wise
+      reg =    1            # number of crossing regions
+      non     r-from   r-to      area
+      1       10       20        50.26548    
+   e-type =    3            # e-mesh is log given by emin, emax and ne
+     emin =  1.0000000E-03  # minimum value of e-mesh points
+     emax =   20.00000      # maximum value of e-mesh points
+#    edel =  0.2475872      # mesh width of e-mesh points
+       ne =     40          # number of e-mesh points
+#    data = ( e(i), i = 1, ne + 1 )
+#           1.00000E-03  1.28093E-03  1.64078E-03  2.10173E-03  2.69217E-03
+#           3.44849E-03  4.41728E-03  5.65823E-03  7.24780E-03  9.28393E-03
+#           1.18921E-02  1.52329E-02  1.95123E-02  2.49939E-02  3.20155E-02
+#           4.10097E-02  5.25306E-02  6.72880E-02  8.61913E-02  1.10405E-01
+#           1.41421E-01  1.81151E-01  2.32042E-01  2.97230E-01  3.80731E-01
+#           4.87690E-01  6.24697E-01  8.00194E-01  1.02499E+00  1.31295E+00
+#           1.68179E+00  2.15426E+00  2.75946E+00  3.53468E+00  4.52768E+00
+#           5.79964E+00  7.42894E+00  9.51596E+00  1.21893E+01  1.56136E+01
+#           2.00000E+01
+  eng2let =    0            # (D=0) Flag to convert energy to LET, 0: not convert, 1: convert
+     unit =    1            # unit is [1/cm^2/source]
+     axis =  eng            # axis of output
+     file = cross_exit_photon.out  # file name of output for the above axis
+   output = flux            # surface crossing flux
+     part =  photon   
+# kf/name :  22       
+   epsout =    1            # (D=0) generate eps file by ANGEL
+#    used :        main (  %)        temp (  %)       total (  %)
+#  memory :          49 (  0)           0 (  0)          49 (  0)
+
+[END] of Input Echo <<<========================================================
+
+<<< Report of real Geometry memory >>>
+*           GG/CG memory =        2
+*     total memory: mdas = 80000000
+*                percent =     0.00 %
+
+<<< Report of material memory for high energy>>>
+*   high energy material =        1
+*     total memory: mdas = 80000000
+*                percent =     0.00 %
+
+<<< Report of material memory for low energy>>>
+*    low energy material =      501
+*     total memory: mdas = 80000000
+*                percent =     0.00 %
+
+<<< Report of real tally memory >>>
+*      real tally memory =       98
+*     total memory: mdas = 80000000
+*                percent =     0.00 %
+
+<<< Report of bank memory >>>
+*            bank memory =     4494
+*     total memory: mdas = 80000000
+*                percent =     0.01 %
+
+<<< Report of total memory >>>
+*      used total memory =     5001
+*     total memory: mdas = 80000000
+*                percent =     0.01 %
+*                ---------------------
+
+-------------------------------------------------------------------------------
+bat[       1] ncas =           5000.
+ bitrseed = 0100001010011000001011101100011110011000110110100110010000000000
+          cpu time =  31.644 s.
+
+-------------------------------------------------------------------------------
+bat[       2] ncas =          10000.
+ bitrseed = 1101111111001101100001000101010101010011110110101000101010011110
+          cpu time =  31.702 s.
+
+-------------------------------------------------------------------------------
+bat[       3] ncas =          15000.
+ bitrseed = 0111011010010100011001101100101001110100011011011011110011011010
+          cpu time =  31.658 s.
+
+-------------------------------------------------------------------------------
+bat[       4] ncas =          20000.
+ bitrseed = 1011100101110110110001110111011000111100110100001101101101110101
+          cpu time =  31.585 s.
+
+-------------------------------------------------------------------------------
+bat[       5] ncas =          25000.
+ bitrseed = 0010001001111000000001011101010001000101000111011100011011111001
+          cpu time =  31.565 s.
+
+-------------------------------------------------------------------------------
+bat[       6] ncas =          30000.
+ bitrseed = 0010111011011010101101101101010110110000111001100110110010111011
+          cpu time =  31.632 s.
+
+-------------------------------------------------------------------------------
+bat[       7] ncas =          35000.
+ bitrseed = 1100111110010100110001011111101110101011011100111100011110011001
+          cpu time =  31.638 s.
+
+-------------------------------------------------------------------------------
+bat[       8] ncas =          40000.
+ bitrseed = 1010101111011111100010011001110110011000000101010011000100100011
+          cpu time =  31.565 s.
+
+-------------------------------------------------------------------------------
+bat[       9] ncas =          45000.
+ bitrseed = 0100101001011011001000100100001001111001110011010001000110110101
+          cpu time =  31.585 s.
+
+-------------------------------------------------------------------------------
+bat[      10] ncas =          50000.
+ bitrseed = 1100111001011000110000010010000001010110111001111000010110101010
+          cpu time =  30.895 s.
+
+===============================================================================
+
+ Summary for the end of job
+
+-------------------------------------------------------------------------------
+ number of analyz call vs ncol
+-------------------------------------------------------------------------------
+     ncol          number
+        1              1.   : start of calculation            
+        2              1.   : end of calculation              
+        3             10.   : end of a batch                  
+        4          50000.   : source                          
+        5              0.   : detection of geometry error/warn
+        6              0.   : recovery from geometry warning  
+        7              0.   : termination by geometry error   
+        8              0.   : termination by weight cut-off   
+        9              0.   : termination by time cut-off     
+       10          18698.   : geometry boundary crossing      
+       11       16551639.   : termination by energy cut-off   
+       12          18698.   : termination by escape or leakage
+       13         351982.   : reaction : (n,x) type           
+       14      397922828.   : reaction : (n,n'x) type         
+       15              0.   : sequential transport for tally  
+
+-------------------------------------------------------------------------------
+ List of transport particles (not including source)
+-------------------------------------------------------------------------------
+     Name      kf-code        mass       charge   baryon
+     positron      -11          0.5         1       0
+     photon         22          0.0         0       0
+
+-------------------------------------------------------------------------------
+ prod. particles       number        weight        weight per source
+-------------------------------------------------------------------------------
+     photon                2.     2.0000000E+00     4.0000000E-05
+     positron              1.     1.0000000E+00     2.0000000E-05
+
+-------------------------------------------------------------------------------
+ particle decays       number        weight        weight per source
+-------------------------------------------------------------------------------
+     positron              1.     1.0000000E+00     2.0000000E-05
+
+-------------------------------------------------------------------------------
+ stop. particles.    number        weight        weight per source
+-------------------------------------------------------------------------------
+     electron       25674156.     2.5674156E+07     5.1348312E+02
+     photon                7.     7.0000000E+00     1.4000000E-04
+     positron              1.     1.0000000E+00     2.0000000E-05
+
+-------------------------------------------------------------------------------
+ leak. particles       number        weight        weight per source
+-------------------------------------------------------------------------------
+     photon            18664.     1.8664000E+04     3.7328000E-01
+     electron             34.     3.4000000E+01     6.8000000E-04
+
+-------------------------------------------------------------------------------
+ source: maxcas    maxbch      irskip   average weight          total source
+-------------------------------------------------------------------------------
+        5000          10           0    1.0000000E+00    5.0000000000000E+04
+
+-------------------------------------------------------------------------------
+ Geometry error summary
+-------------------------------------------------------------------------------
+ Number of lost particles     =     0 / nlost =       10
+ Number of geometry recovering =     0
+ Number of unrecovered errors =     0
+
+-------------------------------------------------------------------------------
+ initial random seed:
+   bitrseed = 0100001010011000001011101100011110011000110110100110010000000000
+ next initial random seed:
+   bitrseed = 1101100100010001111111011010111010000011100111001110011111110001
+
+-------------------------------------------------------------------------------
+ job termination date : 2026/06/22
+                 time :   15:21:28
+
+-------------------------------------------------------------------------------
+    CPU time and number of event called in PHITS
+-------------------------------------------------------------------------------
+
+                             sec
+total cpu time =          316.13
+
+
+                           count
+      analysis =      414913855.  : data processing
+         nevap =              0.  : evaporation
+        dexgam =              0.  : de-excitation
+         nreac =      398274810.  : atomic and nuclear reactions
+         dklos =              1.  : particle decay
+         hydro =              0.  : nucleon-nucleon scattering
+        n-data =              0.  : neutron data library
+        h-data =              0.  : p, d, a data library
+        p-data =              0.  : photon data library
+        e-data =              0.  : electron data library
+        p-egs5 =         352939.  : photon interaction with EGS5
+        e-egs5 =      397921870.  : electron interaction with EGS5
+      e-tsmode =              0.  : electron track structure mode
+    ion-tsmode =              0.  : ion track structure mode
+     photonucl =              0.  : photo-nuclear reaction
+ photonucl lib =              0.  : photo-nuclear reaction with library
+       mu-reac =              0.  : muon-induced nuclear reaction
+       mu-brem =              0.  : muon-induced bremsstrahlung
+       mu-pprd =              0.  : muon-induced pair production
+        mu-cap =              0.  : muon capture in nucleus
+         elast =              0.  : elastic scattering
+         ncasc =              0.  : nuclear reaction model
+
+       bertini =              0.  : Bertini model
+        isobar =              0.  : isobar model
+           JAM =              0.  : JAM model
+           QMD =              0.  : JQMD model
+        JAMQMD =              0.  : JAMQMD model
+          INCL =              0.  : INCL model
+        INCELF =              0.  : INCELF model
+     frag data =              0.  : user defined cross section
+       SCINFUL =              0.  : SCINFUL mode
+
+>>> Citation Request >>>=======================================================
+
+ This execution uses model(s) that must be explicitly cited in addition to
+ the PHITS original document: T.Sato et al., J.Nucl.Sci.Technol.55, 684-690 (2018).
+ Please refer the following document(s) in your publication using this result
+
+ The EGS5 code:
+    H. Hirayama et al., SLAC-R-730 (2005) and KEK Report 2005-8 (2005)
+
+ The KUROTAMA model:
+    K. Iida, A. Kohama, and K. Oyamatsu, J. Phys. Soc. Japan 76, 044201 (2007).
+
+ END 

@@ -1,0 +1,16 @@
+# Geant4 adjoint (exampleRMC01, G4AdjointPhysicsList) absorbed dose in central Si,
+# solid Al sphere, IRENE 350x350km AP9 proton / AE9 electron environment.
+# Generated: 2026-07-15, compare_srtc_vs_geant4_adjoint.py --g4-histories 400000,
+# geant4 11.4.1. shield2dose_rad = IRENE export reference (S2D/G4 = 0.94-1.11,
+# certifying the reference; docs/GEANT4_PHYSICS_AND_SELFCONSISTENCY.md).
+# srtc_rad column = snapshot of SRTC 3D adjoint at generation time (200 hist),
+# kept for context only — tests recompute the SRTC side.
+species,depth_mm,srtc_rad,geant4_rad,geant4_unc,shield2dose_rad,srtc_over_g4,s2d_over_g4
+proton,1.0,1.520287e+00,5.206800e+00,5.204650e-02,5.230794e+00,0.2920,1.0046
+proton,2.0,1.171963e+00,2.727340e+00,2.726320e-02,2.880083e+00,0.4297,1.0560
+proton,5.0,1.312753e+00,1.543270e+00,1.542810e-02,nan,0.8506,nan
+proton,10.0,5.587619e-01,1.026910e+00,1.026980e-02,1.087902e+00,0.5441,1.0594
+electron,1.0,8.716610e+02,3.094540e+02,3.082190e+00,2.905156e+02,2.8168,0.9388
+electron,2.0,1.705588e+02,5.264400e+01,5.243410e-01,5.866295e+01,3.2399,1.1143
+electron,5.0,1.313081e+00,1.140420e+00,1.846580e-02,nan,1.1514,nan
+electron,10.0,9.894425e-04,6.584470e-02,8.384290e-03,1.356119e-01,0.0150,2.0596

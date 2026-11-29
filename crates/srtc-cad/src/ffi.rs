@@ -1,0 +1,99 @@
+//! cxx bridge to the OCCT shim (`cpp/shim.cpp`).
+//!
+//! Deliberately minimal (see docs/STEP_IMPORT_PLAN.md §2): the C++ side does
+//! read → heal → mesh for one STEP file and returns plain vertex/index data;
+//! all orchestration, mesh repair, and artifact writing happen in Rust.
+
+use std::sync::Mutex;
+
+#[cxx::bridge(namespace = "srtc_cad")]
+mod bridge {
+    /// Conversion parameters forwarded to OCCT. Lengths in mm (STEP native).
+    #[derive(Debug, Clone)]
+    struct ImportParams {
+        /// BRepMesh linear deflection (max chord error), mm.
+        lin_defl_mm: f64,
+        /// BRepMesh angular deflection, radians.
+        ang_defl_rad: f64,
+        /// Sewing tolerance used when healing, mm.
+        sew_tol_mm: f64,
+        /// Run the sew + ShapeFix ladder even if the B-rep checks valid.
+        force_heal: bool,
+        /// Let BRepMesh triangulate faces in parallel.
+        parallel: bool,
+    }
+
+    /// One transferred STEP root: tessellation (un-welded, per-face nodes)
+    /// plus B-rep diagnostics. Coordinates are mm, xyz-interleaved.
+    #[derive(Debug)]
+    struct RawPart {
+        name: String,
+        vertices_mm: Vec<f64>,
+        triangles: Vec<u32>,
+        brep_valid_initial: bool,
+        healed: bool,
+        brep_valid_final: bool,
+        /// GProp volume of the (possibly healed) shape; <= 0.0 if unavailable.
+        brep_volume_mm3: f64,
+        brep_area_mm2: f64,
+        n_faces: u32,
+        n_faces_meshed: u32,
+        warnings: Vec<String>,
+    }
+
+    unsafe extern "C++" {
+        include!("cpp/shim.h");
+
+        fn import_step(path: &str, params: &ImportParams) -> Result<Vec<RawPart>>;
+        fn write_test_step(path: &str, kind: &str) -> Result<()>;
+        fn write_primitive_step(
+            path: &str,
+            kind: &str,
+            outer_mm: f64,
+            thickness_mm: f64,
+        ) -> Result<()>;
+        fn occt_version() -> String;
+    }
+}
+
+pub use bridge::{ImportParams, RawPart};
+
+/// OCCT is not thread-safe (global sessions in the STEP reader/writer, shared
+/// allocators); concurrent in-process calls segfault sporadically. Every entry
+/// point below serializes on this lock — parallelism belongs at the process
+/// level (the assembly worker pool), not here.
+static OCCT_LOCK: Mutex<()> = Mutex::new(());
+
+/// Read a STEP file, heal invalid roots, tessellate, and return one
+/// `RawPart` per transferred root.
+pub fn import_step(path: &str, params: &ImportParams) -> Result<Vec<RawPart>, cxx::Exception> {
+    let _g = OCCT_LOCK.lock().unwrap();
+    bridge::import_step(path, params)
+}
+
+/// Write a small synthetic STEP file (`box` | `cylinder` | `open-box`)
+/// for tests and demos.
+pub fn write_test_step(path: &str, kind: &str) -> Result<(), cxx::Exception> {
+    let _g = OCCT_LOCK.lock().unwrap();
+    bridge::write_test_step(path, kind)
+}
+
+/// Write a parametric primitive STEP file for CSG-vs-STEP parity tests. `kind`
+/// is `"sphere"` or `"cube"`; `outer_mm` is the sphere radius / cube half-extent
+/// (centered on the origin); `thickness_mm > 0` cuts a concentric inner
+/// primitive to make a shell.
+pub fn write_primitive_step(
+    path: &str,
+    kind: &str,
+    outer_mm: f64,
+    thickness_mm: f64,
+) -> Result<(), cxx::Exception> {
+    let _g = OCCT_LOCK.lock().unwrap();
+    bridge::write_primitive_step(path, kind, outer_mm, thickness_mm)
+}
+
+/// OCCT version string, e.g. "7.8.1".
+pub fn occt_version() -> String {
+    let _g = OCCT_LOCK.lock().unwrap();
+    bridge::occt_version()
+}

@@ -1,0 +1,27 @@
+# AE9 electron dose behind a polyethylene (G4_POLYETHYLENE, 0.94 g/cm3) shell
+# Geant4 11.4.1 forward sphere_dose, FTFP_BERT_EMZ (G4EMLOW 8.8 / G4NDL 4.7.1 /
+# G4PARTICLEXS 4.2; full statement geant4/GEANT4_PHYSICS.md), serial run manager.
+# GEOMETRY=shell: R (shield_mm) of shield OUTSIDE a Si ball of radius det_mm =
+# max(0.1 mm, R/10), so every radial ray crosses exactly R before the detector --
+# what the 1D Spherical4Pi and the 3D point adjoint mean by "R mm". The solid-sphere
+# references (pe_cu_curves/) embed the same ball INSIDE the R sphere instead (detector
+# behind R - det_mm).
+# Isotropic boundary source (cosine-law from a sphere SOURCE_GAP_MM = 0.5 mm outside
+# the shield), IRENE 350x350 km export: spectra/ae9_electron.txt, the same source and physics list as
+# the solid-sphere rows.
+# Generated 2026-11-28 as independent single-threaded 1e6-event chunks
+# (geant4/sphere_dose/scripts/run_sweep_parallel.py normalisation). geant4_rad_day is
+# the mean over chunks, sem_rad_day its standard error over chunks, nonzero_chunks
+# the chunks that scored at all; a row with few nonzero chunks is a handful of hits.
+# Per row: chunks, SEED values, standard error.
+#   3 mm: 30 chunks (3e+07 events), seeds 1116000-1116009, 1500000-1500019, SE 2.1%
+#   5 mm: 80 chunks (8e+07 events), seeds 1117000-1117059, 1500100-1500119, SE 2.3%
+#   10 mm: 400 chunks (4e+08 events), seeds 1120000-1120299, 1500200-1500299, SE 3.7%
+#   20 mm: 300 chunks (3e+08 events), seeds 1124000-1124149, 1500300-1500449, SE 9.5%
+#   50 mm: 201 chunks (2e+08 events), seeds 1125000-1125059, 1500500-1500640, SE 4.6%
+particle,shield_mm,geant4_rad_day,edep_MeV,n_events,det_mm,sem_rad_day,nonzero_chunks
+e-,3,1.432327e+02,3.911576e+02,30000000,0.3,3.042e+00,30
+e-,5,4.049218e+01,5.475980e+02,80000000,0.5,9.344e-01,80
+e-,10,2.444552e+00,3.599605e+02,400000000,1,8.950e-02,399
+e-,20,1.524170e-01,3.517797e+01,300000000,2,1.452e-02,295
+e-,50,5.260349e-02,2.088949e+01,201000000,5,2.438e-03,196

@@ -1,0 +1,412 @@
+id,name,slug,density_g_cm3,atomic_mass_g_mol,effective_z,aliases
+0,"Bone Equivalent Plastic, B-110",bone_equivalent_plastic_b_110,1.785,10.971168495,5.60069102453,"b-110;b_110;bone equivalent plastic, b-110;bone_equivalent_plastic_b_110"
+1,"Muscle Equivalent-Liquid, without sucrose",muscle_equivalent_liquid_without_sucrose,1.07,6.24615178104,3.43619548106,"muscle equivalent-liquid, without sucrose;muscle_equivalent_liquid_without_sucrose"
+2,"Bone, Compact (ICRU)",bone_compact_icru,1.85,8.31593545201,4.40832820023,"bone, compact (icru);bone_compact_icru"
+3,"Bone, Cortical (ICRP)",bone_cortical_icrp,1.85,10.1446273584,5.28841566406,"bone, cortical (icrp);bone_cortical_icrp"
+4,Diesel Fuel,diesel_fuel,0.849,4.78030357143,2.71428571429,diesel fuel;diesel_fuel
+5,Boron Carbide,boron_carbide,2.52,11.05292,5.2,boron carbide;boron_carbide
+6,Incoloy Alloy 800,incoloy_alloy_800,7.94,55.1365933591,25.8367723762,incoloy alloy 800;incoloy_alloy_800
+7,A-150 Tissue-Equivalent Plastic,a_150_tissue_equivalent_plastic,1.127,5.80580222868,3.18759611429,a-150 tep;a-150 tissue-equivalent plastic;a_150_tep;a_150_tissue_equivalent_plastic
+8,Polycarbonate,polycarbonate,1.2,7.70543787879,4.06060606061,lexan;makrolon;polycarbonate
+9,Cesium Iodide - 1 wt% Sodium doped,cesium_iodide_1_wt_percent_sodium_doped,4.51,129.37309891,53.7860913215,cesium iodide - 1 wt% sodium doped;cesium_iodide_1_wt_percent_sodium_doped
+10,"Brick, Fire",brick_fire,2.1,20.484853503,10.1351003842,"brick, fire;brick_fire"
+11,"Water, Liquid",water_liquid,0.997,6.00511666667,3.33333333333,"h2o;liquid_water;water;water, liquid;water_liquid"
+12,"Concrete, Ordinary (NBS 03)",concrete_ordinary_nbs_03,2.35,17.8022681309,8.94541994625,"concrete, ordinary (nbs 03);concrete_ordinary_nbs_03"
+13,"Tissue Equivalent-Gas, propane based  (TEG: PB)",tissue_equivalent_gas_propane_based_teg_pb,0.00182628,5.88007347137,3.23562532399,"teg;tissue equivalent-gas, propane based  (teg: pb);tissue_equivalent_gas_propane_based_teg_pb"
+14,Boral (Aluminum 10% boron alloy),boral_aluminum_10_percent_boron_alloy,2.6,23.5560353821,11.3039515054,boral (aluminum 10% boron alloy);boral_aluminum_10_percent_boron_alloy
+15,Gadolinium Silicate (GSO),gadolinium_silicate_gso,6.71,52.82275,22.75,gadolinium silicate (gso);gadolinium_silicate_gso;gso
+16,Ethylene Glycol,ethylene_glycol,1.114,6.206785,3.4,ethylene glycol;ethylene_glycol
+17,"Oil, Crude (Heavy, Cold Lake, Canada)",oil_crude_heavy_cold_lake_canada,0.97,5.7074104059,3.14341753454,"heavy oil;heavy_oil;oil, crude (heavy, cold lake, canada);oil_crude_heavy_cold_lake_canada;petroleum"
+18,Lithium Hydride,lithium_hydride,0.82,3.9877375,2,lithium hydride;lithium_hydride
+19,Zirconium Hydride (ZrH2),zirconium_hydride_zrh2,5.6,31.0799833333,14,zirconium hydride (zrh2);zirconium_hydride_zrh2
+20,Thorium Dioxide,thorium_dioxide,9.7,88.0121666667,35.3333333333,thorium dioxide;thorium_dioxide
+21,"Concrete, Hanford Dry",concrete_hanford_dry,2.18,19.7657170037,9.84176804579,"concrete, hanford dry;concrete_hanford_dry"
+22,Zircaloy-2,zircaloy_2,6.56,90.8555291375,39.8294912494,zircaloy-2;zircaloy_2
+23,"Concrete, Magnetite",concrete_magnetite,3.53,26.6734554857,12.8597128819,"concrete, magnetite;concrete_magnetite"
+24,Bronze (typical composition),bronze_typical_composition,8.4,62.055694059,28.291204357,bronze (typical composition);bronze_typical_composition
+25,"Concrete, Regulatory Concrete (developed for U.S. NRC)",concrete_regulatory_concrete_developed_for_u_s_nrc,2.3,16.937233215,8.51355819871,"concrete, regulatory concrete (developed for u.s. nrc);concrete_regulatory_concrete_developed_for_u_s_nrc"
+26,Methanol,methanol,0.7914,5.34031666667,3,methanol;methyl alcohol;methyl_alcohol
+27,Copper,copper,8.96,63.546,29,copper
+28,Gadolinium,gadolinium,7.9004,157.25,64,gadolinium
+29,Calcium Tungstate,calcium_tungstate,7.9,47.9859333333,21,calcium tungstate;calcium_tungstate
+30,"Concrete, Barite (Type BA)",concrete_barite_type_ba,3.35,30.8154383405,14.0869911673,"concrete, barite (type ba);concrete_barite_type_ba"
+31,Boron Fluoride (B2F4),boron_fluoride_b2f4,0.004057993216788089,16.2701021087,7.66666666667,boron fluoride (b2f4);boron_fluoride_b2f4
+32,Gadolinium Oxysulfide,gadolinium_oxysulfide,7.44,75.71326,32,gadolinium oxysulfide;gadolinium sulfoxylate;gadolinium_oxysulfide;gadolinium_sulfoxylate;gadox;gos
+33,"Steel, Stainless 409",steel_stainless_409,7.8,54.7219812786,25.4664756577,"steel, stainless 409;steel_stainless_409"
+34,Alanine,alanine,1.42,6.85358216727,3.69242367635,alanine
+35,Silicon Dioxide (Alpha-quartz),silicon_dioxide_alpha_quartz,2.648,20.0279333333,10,quartz;silicon dioxide (alpha-quartz);silicon_dioxide_alpha_quartz
+36,Silciate Yttrium - 0.5 atom% Cerium,silciate_yttrium_0_5_atom_percent_cerium,4.5,29.8707357434,14.1470364658,silciate yttrium - 0.5 atom% cerium;silciate_yttrium_0_5_atom_percent_cerium;yso
+37,"Oil, Crude (Light, Texas)",oil_crude_light_texas,0.875,5.14739626524,2.8838376144,"oil, crude (light, texas);oil_crude_light_texas;petroleum"
+38,Barium Fluoride,barium_fluoride,4.89,58.4412687753,24.6666666667,barium fluoride;barium_fluoride
+39,Polyvinylidene Chloride (PVDC),polyvinylidene_chloride_pvdc,1.7,16.1566916667,8,polyvinylidene chloride (pvdc);polyvinylidene_chloride_pvdc;pvdc;saran
+40,Tributyl Borate,tributyl_borate,0.8567,5.35242383721,2.97674418605,tributyl borate;tributyl_borate
+41,"Steel, Stainless 347",steel_stainless_347,8,54.8491184404,25.5593317215,"steel, stainless 347;steel_stainless_347"
+42,"Steel, Stainless 321",steel_stainless_321,8,54.6457230455,25.4771501056,"steel, stainless 321;steel_stainless_321"
+43,"Concrete, Ordinary (NIST)",concrete_ordinary_nist,2.3,13.9256268594,7.0926169035,"concrete, ordinary (nist);concrete_ordinary_nist"
+44,"Steel, Stainless 316L",steel_stainless_316l,8,55.3905786919,25.7966732489,"steel, stainless 316l;steel_stainless_316l"
+45,"Carbon, Amorphous",carbon_amorphous,2,12.0105986704,5.9999988893,"carbon, amorphous;carbon_amorphous"
+46,Plutonium Fluoride (PuF4),plutonium_fluoride_puf4,7.1,63.9987225304,26,plutonium fluoride (puf4);plutonium_fluoride_puf4
+47,P-5 gas,p_5_gas,0.0016109952348326373,32.2939375,14.6666666667,p-5 gas;p_5_gas
+48,"Concrete, Colemanite-baryte",concrete_colemanite_baryte,3.2,24.5662956373,11.4309760332,"concrete, colemanite-baryte;concrete_colemanite_baryte"
+49,Bismuth Germanate (BGO),bismuth_germanate_bgo,7.13,65.5686526316,27.5789473684,bgo;bismuth germanate (bgo);bismuth germanium oxide;bismuth_germanate_bgo;bismuth_germanium_oxide
+50,Benzene,benzene,0.87865,6.5092875,3.5,benzene
+51,"Coal, Anthracite",coal_anthracite,0.84,9.60114546705,4.9099160585,"coal, anthracite;coal_anthracite"
+52,Barium sulfate,barium_sulfate,4.5,38.8986833333,17.3333333333,barium sulfate;barium_sulfate
+53,Uranium Trioxide,uranium_trioxide,7.29,71.5067775,29,uranium trioxide;uranium_trioxide
+54,Bismuth Iodide,bismuth_iodide,5.778,147.4234525,60.5,bismuth iodide;bismuth_iodide
+55,Ammonia (liquid at T= -79 C),ammonia_liquid_at_t_79_c,0.771,4.257695,2.5,ammonia (liquid at t= -79 c);ammonia_liquid_at_t_79_c
+56,Skin (ICRP),skin_icrp,1.1,6.21248239822,3.41264977471,skin (icrp);skin_icrp
+57,"Explosive compound, NG",explosive_compound_ng,1.6,11.354342,5.8,"1,2,3-trinitroxypropane;1_2_3_trinitroxypropane;explosive compound, ng;explosive_compound_ng;glycerol trinitrate (gtn);glycerol_trinitrate_gtn;nitroglycerin (ng);nitroglycerin_ng;trinitroglycerol (tng);trinitroglycerol_tng"
+58,"Rock, Shale",rock_shale,2.6,19.9948180852,9.94240081665,"rock, shale;rock_shale"
+59,"Tissue, Lung (ICRP)",tissue_lung_icrp,1.05,6.30123907353,3.46344869467,"lung tissue;lung_tissue;tissue, lung (icrp);tissue_lung_icrp"
+60,Tributyl Phosphate (TBP),tributyl_phosphate_tbp,0.978,6.05258834086,3.31818181818,tbp;tributyl phosphate (tbp);tributyl_phosphate_tbp
+61,"Wax, Paraffin",wax_paraffin,0.812,4.58025584416,2.62337662338,"paraffin;pentacosane;wax, paraffin;wax_paraffin"
+62,"Earth, U.S. Average",earth_u_s_average,1.52,20.8856160473,10.353618,"dirt;earth, u.s. average;earth_u_s_average;soil"
+63,Bismuth,bismuth,9.747,208.9804,83,bismuth
+64,Quartz,quartz,2.62,20.0279333333,10,quartz
+65,Titanium Hydride,titanium_hydride,3.75,16.62765,8,titanium hydride;titanium_hydride
+66,"Glass, Plate",glass_plate,2.4,21.0119970075,10.4496650533,"glass, plate;glass_plate"
+67,"Carbon, Activated",carbon_activated,0.45,12.0105986704,5.9999988893,"carbon, activated;carbon_activated"
+68,"Aluminum, alloy 4043-O",aluminum_alloy_4043_o,2.69,27.1529233089,13.1020201884,"aluminum, alloy 4043-o;aluminum_alloy_4043_o"
+69,"Tissue, Soft (ICRP)",tissue_soft_icrp,1,6.0827092059,3.35282576552,"soft tissue;soft_tissue;tissue, soft (icrp);tissue_soft_icrp"
+70,"Plutonium, Fuel Grade",plutonium_fuel_grade,19.84,244,94,"plutonium, fuel grade;plutonium_fuel_grade"
+71,"Concrete, Ferro-phosphorus",concrete_ferro_phosphorus,4.8,31.9806449818,15.2905725301,"concrete, ferro-phosphorus;concrete_ferro_phosphorus"
+72,Uranium Dicarbide,uranium_dicarbide,11.28,87.3500366667,34.6666666667,uranium dicarbide;uranium_dicarbide
+73,Uranium Hydride,uranium_hydride,11.1,60.26320875,23.75,uranium hydride;uranium_hydride
+74,Kennertium,kennertium,16.8,124.565321202,51.9820450853,kennertium
+75,"Oil, Crude (Heavy, Mexican)",oil_crude_heavy_mexican,0.975,5.69429617266,3.13627698435,"heavy oil;heavy_oil;oil, crude (heavy, mexican);oil_crude_heavy_mexican;petroleum"
+76,"Coal, Bituminous",coal_bituminous,0.75,7.58527880198,3.99871450894,"coal, bituminous;coal_bituminous"
+77,Kapton Polyimide Film,kapton_polyimide_film,1.42,9.80337364293,5.02573321608,kapton polyimide film;kapton_polyimide_film;polyimide film;polyimide_film
+78,"Concrete, Iron-Portland",concrete_iron_portland,5.9,41.1554455501,19.3860632163,"concrete, iron-portland;concrete_iron_portland"
+79,Kerosene,kerosene,0.819,4.50881222775,2.59091,kerosene;kerosine;paraffin;paraffin oil;paraffin_oil
+80,Zinc,zinc,7.133,65.38,30,zinc
+81,Freon-13,freon_13,0.95,20.8914618978,10,freon-13;freon_13
+82,"Photographic Emulsion, Gel in",photographic_emulsion_gel_in,1.2914,6.79113546149,3.66539706314,"photographic emulsion, gel in;photographic_emulsion_gel_in"
+83,Wood (Southern Pine),wood_southern_pine,0.64,7.81496647588,4.13481312714,plywood;wood (southern pine);wood_southern_pine
+84,Cadmium Telluride,cadmium_telluride,6.2,120.007,50,cadmium telluride;cadmium_telluride
+85,Sand,sand,1.7,17.4239112608,8.74133235253,sand
+86,Lanthanum Bromide - 10 wt% Cerium and 0.10 wt% Strontium doped,lanthanum_bromide_10_wt_percent_cerium_and_0_10_wt_percent_strontium_doped,5.08,94.6717868693,40.5202413971,lanthanum bromide - 10 wt% cerium and 0.10 wt% strontium doped;lanthanum_bromide_10_wt_percent_cerium_and_0_10_wt_percent_strontium_doped
+87,"Uranium, HEU, Russian Average",uranium_heu_russian_average,18.732853958893422,238.02891,92,"higly enriched uranium (heu);higly_enriched_uranium_heu;uranium, heu, russian average;uranium_heu_russian_average"
+88,Silicon,silicon,2.33,28.085,14,si;silicon
+89,Calcium Carbonate,calcium_carbonate,2.8,20.01736,10,calcite;calcium carbonate;calcium_carbonate;limestone;marble
+90,"Tissue, Testes (ICRP)",tissue_testes_icrp,1.04,6.20611952692,3.4200464012,"testes tissue;testes_tissue;tissue, testes (icrp);tissue_testes_icrp"
+91,Melamine Formaldehyde,melamine_formaldehyde,1.35,8.39721972222,4.38888888889,formica;melamine formaldehyde;melamine resin;melamine_formaldehyde;melamine_resin
+92,TLYC,tlyc,4.58,71.734934,30.6,tlyc
+93,"Brick, Common Silica",brick_common_silica,1.8,20.2179944807,10.0884727528,"brick, common silica;brick_common_silica"
+94,Ceric Sulfate Dosimeter Solution,ceric_sulfate_dosimeter_solution,1.03,6.1743530137,3.41303000339,ceric sulfate dosimeter solution;ceric_sulfate_dosimeter_solution;dosimeter solution;dosimeter_solution
+95,"Rock, Basalt",rock_basalt,3.01,20.7924146877,10.3165114024,"rock, basalt;rock_basalt"
+96,Cat litter (clumping),cat_litter_clumping,1.1,10.914976954,5.64964768666,cat litter (clumping);cat_litter_clumping;kitty litter;kitty_litter
+97,"Explosive compound, TNT",explosive_compound_tnt,1.654,10.8157638095,5.52380952381,"2,4,6-trinitrotoluene;2_4_6_trinitrotoluene;explosive compound, tnt;explosive_compound_tnt;trinitrotoluene (tnt);trinitrotoluene_tnt"
+98,"Concrete, M-1",concrete_m_1,4.5,30.8291082861,14.6525462009,"concrete, m-1;concrete_m_1"
+99,"Glass Scintillator, Li Doped  (KG1, KG2, KG3)",glass_scintillator_li_doped_kg1_kg2_kg3,2.42,17.0242037986,8.32550028577,"glass scintillator, li doped  (kg1, kg2, kg3);glass_scintillator_li_doped_kg1_kg2_kg3;li doped glass scintillator;li_doped_glass_scintillator"
+100,Freon-12,freon_12,1.12,24.1820812652,11.6,freon-12;freon_12
+101,Inconel Alloy 718,inconel_alloy_718,8.19,57.7071795766,27.0523291739,inconel alloy 718;inconel_alloy_718
+102,"Concrete, Portland",concrete_portland,2.3,17.0099047472,8.55155787462,"concrete, portland;concrete_portland"
+103,"Paper, News print",paper_news_print,0.65,7.72096904762,4.09523809524,"paper, news print;paper_news_print"
+104,"Explosive compound, RDX",explosive_compound_rdx,1.858,10.5770085714,5.42857142857,"1,3,5-tinitro-1,3,5-triazacyclohexane;1_3_5_tinitro_1_3_5_triazacyclohexane;cyclonite;cyclotrimethylenetrinitramine;explosive compound, rdx;explosive_compound_rdx;hexogen;research department explosive (rdx);research_department_explosive_rdx;t4"
+105,Lutetium Aluminum Garnet (LuAG),lutetium_aluminum_garnet_luag,6.73,42.590044625,18.7,luag;lutetium aluminum garnet (luag);lutetium_aluminum_garnet_luag
+106,"Concrete, Luminite-colemanite-baryte",concrete_luminite_colemanite_baryte,3.1,22.7844301064,10.6436044044,"concrete, luminite-colemanite-baryte;concrete_luminite_colemanite_baryte"
+107,"Coal, Lignite",coal_lignite,0.75,8.57968517201,4.46436740574,"coal, lignite;coal_lignite"
+108,"Concrete, Iron-limonite",concrete_iron_limonite,4.4,36.6913849497,17.4114282722,"concrete, iron-limonite;concrete_iron_limonite"
+109,"Explosive compound, HMX",explosive_compound_hmx,1.91,10.5770085714,5.42857142857,"1,3,5,7-tetranitro-1,3,5,7-tetrazacyclooctane;1_3_5_7_tetranitro_1_3_5_7_tetrazacyclooctane;cyclotetramethylenetetranitramine;explosive compound, hmx;explosive_compound_hmx;hmx;octogen"
+110,"Helium, Natural",helium_natural,0.000166322,4.002602,2,"helium, natural;helium_natural"
+111,Freon-13I1,freon_13i1,1.8,39.1820558978,17.2,freon-13i1;freon_13i1
+112,Beryllium,beryllium,1.848,9.0121831,4,beryllium
+113,Potassium Aluminum Silicate,potassium_aluminum_silicate,1.1,21.4100029615,10.6153846154,aluminum potassium silicate;aluminum_potassium_silicate;microcline;naturally occurring radioactive material (norm);naturally_occurring_radioactive_material_norm;potassium aluminum silicate;potassium_aluminum_silicate
+114,Lucite,lucite,1.19,6.67437333333,3.6,acrylic;acrylic glass;acrylic_glass;acrylite;lucite;perspex;plexiglas;polymethyl methacrylate (pmma);polymethyl_methacrylate_pmma
+115,"Steel, Stainless 440C",steel_stainless_440c,7.8,52.7266090186,24.5333069872,"steel, stainless 440c;steel_stainless_440c"
+116,"Aluminum, alloy 5086-O",aluminum_alloy_5086_o,2.66,27.0226675301,13.0267191921,"aluminum, alloy 5086-o;aluminum_alloy_5086_o"
+117,"Steel, Stainless 440A",steel_stainless_440a,7.8,53.4567071023,24.8657156612,"steel, stainless 440a;steel_stainless_440a"
+118,"Aluminum, alloy 2090-T83",aluminum_alloy_2090_t83,2.59,25.7727524735,12.3679991603,"aluminum, alloy 2090-t83;aluminum_alloy_2090_t83"
+119,Iron Boride (Fe2B),iron_boride_fe2b,7.3,40.8345,19,ferro boron;ferro_boron;ferroboride;iron boride (fe2b);iron_boride_fe2b
+120,CELOTEX (Lignocellulosic Fiberboard),celotex_lignocellulosic_fiberboard,0.25,7.72096904762,4.09523809524,cellulose;celotex (lignocellulosic fiberboard);celotex_lignocellulosic_fiberboard;fiberboard
+121,"Steel, Boron Stainless",steel_boron_stainless,7.87,52.3901118453,24.431261685,"steel, boron stainless;steel_boron_stainless"
+122,Plutonium Chloride,plutonium_chloride,5.71,87.588625,36.25,plutonium chloride;plutonium_chloride
+123,"Concrete, Luminite-Portland-colemanite-baryte",concrete_luminite_portland_colemanite_baryte,3.1,22.492628565,10.5367357369,"concrete, luminite-portland-colemanite-baryte;concrete_luminite_portland_colemanite_baryte"
+124,Lithium Oxide,lithium_oxide,2.013,9.97813333333,4.66666666667,lithium oxide;lithium_oxide
+125,Magnesium Tetraborate,magnesium_tetraborate,2.53,14.9629416667,7.33333333333,magnesium borate;magnesium tetraborate;magnesium_borate;magnesium_tetraborate
+126,C-552 Air-Equivalent Plastic,c_552_air_equivalent_plastic,1.76,10.9697330747,5.48150582046,air-equivalent plastic;air_equivalent_plastic;c-552 air-equivalent plastic;c_552_air_equivalent_plastic
+127,Beryllium Oxide,beryllium_oxide,3.01,12.50579155,6,beryllium oxide;beryllium_oxide
+128,NE-213 Equivalent,ne_213_equivalent,0.874,5.89803055556,3.22222222222,ne-213 equivalent;ne_213_equivalent
+129,"Air (dry, near sea level)",air_dry_near_sea_level,0.001205,14.5476584911,7.26198220863,"air (dry, near sea level);air_dry_near_sea_level"
+130,"Wax, M3",wax_m3,1.05,5.57423795793,3.09435421832,"m3 wax;m3_wax;wax, m3;wax_m3"
+131,"Concrete, Serpentine",concrete_serpentine,2.1,15.5979933008,7.87722312278,"concrete, serpentine;concrete_serpentine"
+132,"Water, Vapor",water_vapor,0.000756182,6.00511666667,3.33333333333,"water, vapor;water_vapor"
+133,Uranium Oxide,uranium_oxide,8.38,76.5529027273,30.9090909091,triuranium octoxide;triuranium_octoxide;uranium oxide;uranium_oxide;yellowcake
+134,Gold,gold,19.32,196.966569,79,gold
+135,Beryllium Carbide,beryllium_carbide,1.9,10.0116554,4.66666666667,beryllium carbide;beryllium_carbide
+136,"Aluminum, alloy 6061-O",aluminum_alloy_6061_o,2.7,27.1294907466,13.0703863886,"aluminum, alloy 6061-o;aluminum_alloy_6061_o"
+137,Polyurethane Foam (PUR),polyurethane_foam_pur,0.021,8.85076488403,4.60162060162,polyurethane foam (pur);polyurethane_foam_pur;pu;pur
+138,"Plutonium, Aged WGPu (C: 16-19% Pu240)",plutonium_aged_wgpu_c_16_19_percent_pu240,19.84,237.284287298,94.0277980401,"plutonium, aged wgpu (c: 16-19% pu240);plutonium_aged_wgpu_c_16_19_percent_pu240;weapons grade plutonium (wgpu);weapons_grade_plutonium_wgpu"
+139,Polypropylene (PP),polypropylene_pp,0.9,4.67551666667,2.66666666667,polypropylene (pp);polypropylene_pp;pp
+140,Lead Iodide,lead_iodide,6.16,153.669646667,62.6666666667,lead iodide;lead_iodide
+141,Uranium Nitride,uranium_nitride,14.31,126.0178825,49.5,uranium nitride;uranium_nitride
+142,"Explosive compound, PETN",explosive_compound_petn,1.77,10.9012768291,5.586207,"baritrate;explosive compound, petn;explosive_compound_petn;pentaerythritol tetranitrate (petn);pentaerythritol_tetranitrate_petn"
+143,Ethyl Alcohol,ethyl_alcohol,0.7893,5.11871666667,2.88888888889,ethanol;ethyl alcohol;ethyl_alcohol
+144,Anthracene,anthracene,1.28,7.42617291667,3.91666666667,anthracene
+145,"Oil, Lard",oil_lard,0.915,5.31892931034,2.96551724138,"lard;oil, lard;oil_lard"
+146,"Paper, printer",paper_printer,0.69,7.72096904762,4.09523809524,"paper, printer;paper_printer"
+147,"Plutonium, Shefelbine WGPu",plutonium_shefelbine_wgpu,19.84,243.95207114,94.0001983897,"plutonium, shefelbine wgpu;plutonium_shefelbine_wgpu;weapons grade plutonium (wgpu);weapons_grade_plutonium_wgpu"
+148,Silicon Carbide (hexagonal),silicon_carbide_hexagonal,3.21,20.0478,10,carborundum;moisasanite;silicon carbide (hexagonal);silicon_carbide_hexagonal
+149,"Rubber, Natural",rubber_natural,0.92,5.23975384615,2.92307692308,"rubber, natural;rubber_natural"
+150,Concrete [Los Alamos (MCNP) Mix],concrete_los_alamos_mcnp_mix,2.25,18.8546295297,9.43084784305,concrete [los alamos (mcnp) mix];concrete_los_alamos_mcnp_mix
+151,Platinum,platinum,21.45,195.084,78,platinum
+152,Cesium Lithium Yttrium Chloride (CLYC) with 95% Li6 Enrichment,cesium_lithium_yttrium_chloride_clyc_with_95_percent_li6_enrichment,3.31,57.439324392,25.4,cesium lithium yttrium chloride (clyc) with 95% li6 enrichment;cesium_lithium_yttrium_chloride_clyc_with_95_percent_li6_enrichment
+153,Gallium Arsenide,gallium_arsenide,5.31,72.3222975,32,gallium arsenide;gallium_arsenide
+154,Palladium,palladium,12.02,106.42,46,palladium
+155,Cellulose,cellulose,1.5,7.72096904762,4.09523809524,cellulose
+156,ZnS:Ag PHOSPHOR POWDER EJ-600 for Neutron Detectors,zns_ag_phosphor_powder_ej_600_for_neutron_detectors,4.09,48.72375,23,zns:ag phosphor powder ej-600 for neutron detectors;zns_ag_phosphor_powder_ej_600_for_neutron_detectors
+157,"Water, Heavy",water_heavy,1.1044,6.00511666667,3.33333333333,"deuterium oxide;deuterium_oxide;heavy water;heavy_water;water, heavy;water_heavy"
+158,"Rubber, Silicon",rubber_silicon,1.0185,7.45563674582,4.01870020195,"rubber, silicon;rubber_silicon"
+159,Lithium Amide,lithium_amide,1.178,5.74757625,3,lithium amide;lithium_amide
+160,Cerium Fluoride,cerium_fluoride,6.16,49.2778023723,21.25,cerium fluoride;cerium_fluoride
+161,"Iron, Cast (gray)",iron_cast_gray,7.15,48.4326407517,22.6474265709,"iron, cast (gray);iron_cast_gray"
+162,"Tissue, Ovary",tissue_ovary,1.05,6.17477732262,3.40533479575,"ovary tissue;ovary_tissue;tissue, ovary;tissue_ovary"
+163,GAGG(CE),gagg_ce,6.63,46.34374385,20.35,gagg(ce);gagg_ce
+164,"Vermiculite, Exfoliated",vermiculite_exfoliated,0.085,16.7930898889,8.41087773102,"vermiculite, exfoliated;vermiculite_exfoliated"
+165,"Tissue, Breast",tissue_breast,1.02,5.95059257652,3.28447451726,"breast tissue;breast_tissue;tissue, breast;tissue_breast"
+166,Gasoline,gasoline,0.721,4.39339807692,2.53846153846,gasoline;petrol
+167,"Concrete, Hanford Wet",concrete_hanford_wet,2.35,16.8011210266,8.43958573481,"concrete, hanford wet;concrete_hanford_wet"
+168,Uranium Tetrafluoride,uranium_tetrafluoride,6.7,62.8045045304,25.6,uranium tetrafluoride;uranium_tetrafluoride
+169,Boron Oxide,boron_oxide,1.812,13.92504,6.8,boron oxide;boron trioxide;boron_oxide;boron_trioxide
+170,"Tissue, Adipose (ICRP)",tissue_adipose_icrp,0.92,5.35412283789,2.99011621916,"adipose tissue;adipose_tissue;tissue, adipose (icrp);tissue_adipose_icrp"
+171,Boron,boron,2.37,10.8135,5,boron
+172,P-10 gas,p_10_gas,0.0015613061961732106,26.82675,12.2857142857,p-10 gas;p_10_gas
+173,Methylene Chloride,methylene_chloride,1.3266,16.98591,8.4,dichloromethane;methylene chloride;methylene_chloride
+174,Gafchromic Sensor (GS),gafchromic_sensor_gs,1.3,6.27121844677,3.41059667781,gafchromic sensor (gs);gafchromic_sensor_gs;gs
+175,Argon,argon,0.00166201,39.948,18,argon
+176,"Steel, Stainless 304",steel_stainless_304,8.03,54.5802697422,25.4381839412,"ss;stainless;stainless-steel;stainless_steel;steel;steel, stainless 304;steel_stainless;steel_stainless_304"
+177,"Fiberglass, Type E",fiberglass_type_e,2.57,20.7461491729,10.3015913782,"fiberglass, type e;fiberglass_type_e"
+178,"Steel, High Carbon (1095)",steel_high_carbon_1095,7.872,53.7816250903,25.0566431579,"steel, high carbon (1095);steel_high_carbon_1095"
+179,"Sea Water, Simple Artificial",sea_water_simple_artificial,1.023343,6.17609153462,3.41230959558,"sea water, simple artificial;sea_water_simple_artificial"
+180,"Paper, glossy",paper_glossy,1.135,7.72096904762,4.09523809524,"paper, glossy;paper_glossy"
+181,Ferrous Sulfate Dosimeter Solution,ferrous_sulfate_dosimeter_solution,1.024,6.14520571899,3.39997490911,dosimeter solution;dosimeter_solution;ferrous sulfate dosimeter solution;ferrous_sulfate_dosimeter_solution;standard fricke;standard_fricke
+182,Aluminum,aluminum,2.6989,26.9815385,13,al;aluminium;aluminum
+183,"Glass, Foam",glass_foam,0.128,18.8662940244,9.3584254789,"glass, foam;glass_foam"
+184,Carbon Tetrachloride,carbon_tetrachloride,1.594,30.76332,14.8,carbon tetrachloride;carbon_tetrachloride
+185,Calcium Sulfate,calcium_sulfate,2.96,22.6905166667,11.3333333333,calcium sulfate;calcium_sulfate
+186,Brain (ICRP),brain_icrp,1.03,5.9631634791,3.304910534,brain (icrp);brain_icrp
+187,"Brick, Kaolin (white)",brick_kaolin_white,2.1,20.3300661268,10.0573339112,"brick, kaolin (white);brick_kaolin_white"
+188,Titanium,titanium,4.54,47.867,22,titanium
+189,Lead,lead,11.35,207.2,82,lead
+190,Nickel,nickel,8.902,58.6934,28,nickel
+191,Boral (65% Al-35% B4C),boral_65_percent_al_35_percent_b4c,2.53,17.9349719776,8.56999407754,boral (65% al-35% b4c);boral_65_percent_al_35_percent_b4c
+192,Cadmium Zinc Telluride (CZT),cadmium_zinc_telluride_czt,5.78,101.798,43.3333333333,cadmium zinc telluride (czt);cadmium_zinc_telluride_czt
+193,Inconel Alloy 600,inconel_alloy_600,8.47,56.8925597919,26.9454879733,inconel alloy 600;inconel_alloy_600
+194,"Steel, Medium Carbon (1045)",steel_medium_carbon_1045,7.872,54.7989577711,25.5184390097,"steel, medium carbon (1045);steel_medium_carbon_1045"
+195,Toluene,toluene,0.8669,6.14253333333,3.33333333333,f1063;methylbenzene;toluene
+196,Indium,indium,7.31,114.818,49,indium
+197,"Fiberglass, Type R",fiberglass_type_r,2.52,20.6590770876,10.265249,"fiberglass, type r;fiberglass_type_r"
+198,Cat litter (non-clumping),cat_litter_non_clumping,0.8,15.657749388,7.89144791698,cat litter (non-clumping);cat_litter_non_clumping;kitty litter;kitty_litter
+199,Asphalt pavement,asphalt_pavement,2.5784,17.3260593946,8.66738663949,asphalt pavement;asphalt_pavement;blacktop
+200,Yttrium Aluminum Perovslite - 0.5 atom% Cerium,yttrium_aluminum_perovslite_0_5_atom_percent_cerium,5.4,37.6847012445,17.404,yso;yttrium aluminum perovslite - 0.5 atom% cerium;yttrium_aluminum_perovslite_0_5_atom_percent_cerium
+201,Uranium Dioxide,uranium_dioxide,10.96,90.0092366667,36,uranium dioxide;uranium_dioxide
+202,Sodium Chloride,sodium_chloride,2.17,29.22063464,14,rock salt;rock_salt;salt;sodium chloride;sodium_chloride
+203,Asphalt,asphalt,1.3,5.70185714294,3.13948010686,asphalt;bitumen
+204,Magnesium,magnesium,1.74,24.3055,12,magnesium
+205,Mercuric Iodide,mercuric_iodide,6.36,151.46698,62,mercuric iodide;mercuric_iodide
+206,Sodium Iodide - 0.2 wt% Thalium Doped,sodium_iodide_0_2_wt_percent_thalium_doped,3.667,75.0764633736,32.0489654013,sodium iodide - 0.2 wt% thalium doped;sodium_iodide_0_2_wt_percent_thalium_doped
+207,"Muscle, Skeletal",muscle_skeletal,1.04,6.31929932021,3.47164511678,"muscle, skeletal;muscle_skeletal"
+208,Freon-13B1,freon_13b1,1.5,29.7819618978,13.6,freon-13b1;freon_13b1
+209,Lutetium Orthoaluminate (LuAP),lutetium_orthoaluminate_luap,8.4,49.9893077,21.6,luap;lutetium orthoaluminate (luap);lutetium_orthoaluminate_luap
+210,Mercury,mercury,13.546,200.592,80,mercury
+211,Cellulose Acetate,cellulose_acetate,1.42,7.72110234372,4.095299,cellophane;cellulose acetate;cellulose_acetate
+212,Plutonium Nitride,plutonium_nitride,14.25,129.0034275,50.5,plutonium nitride;plutonium_nitride
+213,"Photographic Emulsion, Kodak Type AA",photographic_emulsion_kodak_type_aa,2.2,14.5506624184,7.00997537379,"photographic emulsion, kodak type aa;photographic_emulsion_kodak_type_aa"
+214,Lanthanum Bromide - 5 wt% Cerium doped,lanthanum_bromide_5_wt_percent_cerium_doped,5.08,94.7559632271,40.5446674107,lanthanum bromide - 5 wt% cerium doped;lanthanum_bromide_5_wt_percent_cerium_doped
+215,Rayon,rayon,1.16,7.72096904762,4.09523809524,rayon
+216,"Titanium alloy, grade 5",titanium_alloy_grade_5,4.43,45.201053129,20.8322201652,"titanium alloy, grade 5;titanium_alloy_grade_5"
+217,"Steel, HT9 Stainless",steel_ht9_stainless,7.874,55.1144850168,25.615718735,"steel, ht9 stainless;steel_ht9_stainless"
+218,"Oil, Crude (Heavy, Qayarah, Iraq)",oil_crude_heavy_qayarah_iraq,0.97,5.83080641589,3.20546690806,"heavy oil;heavy_oil;oil, crude (heavy, qayarah, iraq);oil_crude_heavy_qayarah_iraq;petroleum"
+219,"Concrete, Magnetite and steel",concrete_magnetite_and_steel,4.64,36.5460685373,17.327021027,"concrete, magnetite and steel;concrete_magnetite_and_steel"
+220,"Concrete, Magnuson's",concrete_magnuson_s,2.147,18.1403687637,9.07245471176,"concrete, magnuson's;concrete_magnuson_s"
+221,Uranium Carbide,uranium_carbide,13.63,125.019755,49,uranium carbide;uranium_carbide
+222,Polytetrafluoroethylene (PTFE),polytetrafluoroethylene_ptfe,2.25,16.669135442,8,polytetrafluoroethylene (ptfe);polytetrafluoroethylene_ptfe;ptfe;teflon
+223,"Concrete, Ordinary (NBS 04)",concrete_ordinary_nbs_04,2.35,18.7854679779,9.39784628537,"concrete, ordinary (nbs 04);concrete_ordinary_nbs_04"
+224,"Iron, Wrought (Byers No.1)",iron_wrought_byers_no_1,7.7,55.5606198529,25.8728044882,"iron, wrought (byers no.1);iron_wrought_byers_no_1"
+225,"Concrete, Barytes-Limonite",concrete_barytes_limonite,3.36,23.1728117286,10.9001970942,"concrete, barytes-limonite;concrete_barytes_limonite"
+226,Lithium,lithium,0.534,6.9675,3,lithium
+227,Polyvinyl Acetate (PVA),polyvinyl_acetate_pva,1.19,7.1740875,3.83333333333,polyvinyl acetate (pva);polyvinyl_acetate_pva;pva;school glue;school_glue;wood glue;wood_glue
+228,Molybdenum,molybdenum,10.22,95.95,42,molybdenum
+229,Thorium,thorium,11.72,232.0377,90,thorium
+230,"Explosive compound, NC",explosive_compound_nc,1.49,10.3765838416,5.33603677902,"cellulose nitrate;cellulose_nitrate;explosive compound, nc;explosive_compound_nc;nc;nitrocellulose"
+231,Cesium Iodide - 1 wt% Thalium doped,cesium_iodide_1_wt_percent_thalium_doped,4.51,130.275487964,54.1343236688,cesium iodide - 1 wt% thalium doped;cesium_iodide_1_wt_percent_thalium_doped
+232,Plutonium Fluoride (PuF3),plutonium_fluoride_puf3,9.33,75.2488023722,30.25,plutonium fluoride (puf3);plutonium_fluoride_puf3
+233,Sodium Bismuth Tungstate (NBWO),sodium_bismuth_tungstate_nbwo,7.57,60.6371141067,25.5,nbwo;sodium bismuth tungstate (nbwo);sodium_bismuth_tungstate_nbwo
+234,Tin,tin,7.31,118.71,50,tin
+235,"Polyethylene, Non-borated",polyethylene_non_borated,0.93,4.67551666667,2.66666666667,"pe;poly;polyethylene;polyethylene, non-borated;polyethylene_non_borated"
+236,Polyvinyl Chloride (PVC),polyvinyl_chloride_pvc,1.406,10.4161041667,5.33333333333,polyvinyl chloride (pvc);polyvinyl_chloride_pvc;pvc
+237,Salt Water (T=20 C),salt_water_t_20_c,1.0223941310230285,6.17103569,3.40956791797,salt water (t=20 c);salt_water_t_20_c
+238,"Iron, Armco Ingot",iron_armco_ingot,7.866,55.6554502852,25.9145031097,"iron, armco ingot;iron_armco_ingot"
+239,Calcium Fluoride,calcium_fluoride,3.18,26.024935442,12.6666666667,calcium fluoride;calcium_fluoride
+240,"Glass, Lead",glass_lead,6.22,60.6373362054,25.5288340871,"glass, lead;glass_lead"
+241,Zirconium Hydride (Zr5H8),zirconium_hydride_zr5h8,5.61,35.7064461538,16,zirconium hydride (zr5h8);zirconium_hydride_zr5h8
+242,Iron Boride (FeB),iron_boride_feb,7.15,33.32925,15.5,iron boride (feb);iron_boride_feb
+243,Fertilizer (Muriate of Potash),fertilizer_muriate_of_potash,1.121,36.9542075872,17.8432190346,agrium;evergo;fertilizer (muriate of potash);fertilizer_muriate_of_potash;muriate of potash;muriate_of_potash
+244,"Photographic Emulsion, Standard Nuclear",photographic_emulsion_standard_nuclear,3.815,29.1007066446,13.227194282,"photographic emulsion, standard nuclear;photographic_emulsion_standard_nuclear"
+245,Lanthanum Bromide - 10 wt% Cerium doped,lanthanum_bromide_10_wt_percent_cerium_doped,5.08,94.7613891827,40.5534787898,lanthanum bromide - 10 wt% cerium doped;lanthanum_bromide_10_wt_percent_cerium_doped
+246,"Glass Scintillator, Li Doped  (GSF1, GSF2, and GSF3)",glass_scintillator_li_doped_gsf1_gsf2_and_gsf3,2.42,18.5427264024,9.13072694313,"glass scintillator, li doped  (gsf1, gsf2, and gsf3);glass_scintillator_li_doped_gsf1_gsf2_and_gsf3;li doped glass scintillator;li_doped_glass_scintillator"
+247,Aluminum Oxide,aluminum_oxide,3.97,20.3922554,10,alumina;aluminum oxide;aluminum_oxide;corundum
+248,"Earth, Typical Western U.S.",earth_typical_western_u_s,1.52,13.3997572282,6.83156152003,"dirt;earth, typical western u.s.;earth_typical_western_u_s;soil"
+249,Potassium Iodide,potassium_iodide,3.13,83.001385,36,potassium iodide;potassium_iodide
+250,"Tissue, Testis (ICRU)",tissue_testis_icru,1.04,6.13504677762,3.38652870601,"tissue, testis (icru);tissue_testis_icru"
+251,"Uranium, Enriched, Typical Commercial",uranium_enriched_typical_commercial,18.944492296569006,238.02891,92,"commercial grade;commercial_grade;low enriched uranium (leu);low_enriched_uranium_leu;reactor grade;reactor_grade;uranium, enriched, typical commercial;uranium_enriched_typical_commercial"
+252,Ethane,ethane,0.00125324,3.75863125,2.25,ethane
+253,Zeolite (Natrolite),zeolite_natrolite,2.25,16.5314050243,8.26086956522,natrolite;zeolite (natrolite);zeolite_natrolite
+254,Brass (typical composition),brass_typical_composition,8.07,63.8399031838,29.1900697396,brass (typical composition);brass_typical_composition
+255,Kynar,kynar,1.79,10.6723260543,5.33333333333,kynar;polyvinylidene fluoride;polyvinylidene_fluoride
+256,Zinc Selenide,zinc_selenide,5.27,72.1755,32,zinc selenide;zinc_selenide
+257,Salt Water (T=0 C),salt_water_t_0_c,1.2098648484824486,7.5899723092,4.06151669661,salt water (t=0 c);salt_water_t_0_c
+258,"Glass, Borosilicate (Pyrex Glass)",glass_borosilicate_pyrex_glass,2.23,19.0103634158,9.44942422845,"glass, borosilicate (pyrex glass);glass_borosilicate_pyrex_glass;pyrex"
+259,"Explosive compound, AN",explosive_compound_an,1.72,8.89375666667,4.66666666667,"ammonium nitrate;ammonium_nitrate;an;explosive compound, an;explosive_compound_an"
+260,Polyethylene Terephthalate (PET),polyethylene_terephthalate_pet,1.38,8.73488181818,4.54545454545,dacron;mylar;pet;pete;polyester;polyethylene terephthalate (pet);polyethylene_terephthalate_pet
+261,"Steel, Stainless 316",steel_stainless_316,8,55.2905043999,25.7510058435,"steel, stainless 316;steel_stainless_316"
+262,Gadolinium Aluminum Galium Oxide - 0.5 atom% Cerium doped,gadolinium_aluminum_galium_oxide_0_5_atom_percent_cerium_doped,6.6,46.8126051308,20.53825,gadolinium aluminum galium oxide - 0.5 atom% cerium doped;gadolinium_aluminum_galium_oxide_0_5_atom_percent_cerium_doped
+263,Lithium Gadolinium Borate (LGB),lithium_gadolinium_borate_lgb,3.5,19.7626368421,8.89473684211,lgb;lithium gadolinium borate (lgb);lithium_gadolinium_borate_lgb
+264,"Tissue, Soft (ICRU four component)",tissue_soft_icru_four_component,1,6.28592235941,3.45565110515,"tissue, soft (icru four component);tissue_soft_icru_four_component"
+265,"Wax, Mix D",wax_mix_d,0.99,4.95467667788,2.79836772552,"wax, mix d;wax_mix_d"
+266,Plutonium Dioxide,plutonium_dioxide,11.46,91.9996,36.6666666667,plutonium dioxide;plutonium_dioxide
+267,Eye Lens (ICRP),eye_lens_icrp,1.1,6.27841160475,3.44535896179,eye lens (icrp);eye_lens_icrp
+268,"Uranium-Plutonium, Mixed Oxide (MOX)",uranium_plutonium_mixed_oxide_mox,11,90.1016835811,36.0309671926,"uranium-plutonium, mixed oxide (mox);uranium_plutonium_mixed_oxide_mox"
+269,Tungsten,tungsten,19.3,183.84,74,tungsten;w
+270,Cesium Lithium Yttrium Chloride (CLYC),cesium_lithium_yttrium_chloride_clyc,3.31,57.439324392,25.4,cesium lithium yttrium chloride (clyc);cesium_lithium_yttrium_chloride_clyc
+271,Iron,iron,7.874,55.845,26,fe;iron
+272,"Uranium, Depleted, Typical",uranium_depleted_typical,18.951157,238.02891,92,"depleted uranium;depleted_uranium;du;uranium, depleted, typical;uranium_depleted_typical"
+273,"Carbon, Graphite (reactor grade)",carbon_graphite_reactor_grade,1.7,12.0105986704,5.9999988893,"carbon, graphite (reactor grade);carbon_graphite_reactor_grade;graphite"
+274,Silicon Dioxide (Silica),silicon_dioxide_silica,2.32,20.0279333333,10,silica;silicon dioxide (silica);silicon_dioxide_silica
+275,ZnS(Ag):LiF 95wt% 6Li PHOSPHOR POWDER Neutron Detectors,zns_ag_lif_95wt_percent_6li_phosphor_powder_neutron_detectors,4.09,44.4020089579,20.9443772672,zns(ag):lif 95wt% 6li phosphor powder neutron detectors;zns_ag_lif_95wt_percent_6li_phosphor_powder_neutron_detectors
+276,"Concrete, Rocky Flats",concrete_rocky_flats,2.321,17.9147229719,8.99364931252,"concrete, rocky flats;concrete_rocky_flats"
+277,"Aluminum, alloy 2024-O",aluminum_alloy_2024_o,2.78,27.8012046486,13.3629361699,"aluminum, alloy 2024-o;aluminum_alloy_2024_o"
+278,Propane (gas),propane_gas,0.00187939,4.00869090909,2.36363636364,propane (gas);propane_gas
+279,Uranium Hexafluoride,uranium_hexafluoride,5.09,50.2884755683,20.8571428571,uranium hexafluoride;uranium_hexafluoride
+280,Nitrogen,nitrogen,0.00116528,14.006855,7,nitrogen
+281,Calcium Oxide,calcium_oxide,3.3,28.0387,14,calcium oxide;calcium_oxide
+282,Neon,neon,0.000838505,20.1797,10,neon
+283,Lithium Iodide (high density),lithium_iodide_high_density,4.08,66.935985,28,lithium iodide (high density);lithium_iodide_high_density
+284,P-terphenyl,p_terphenyl,1.28,7.1969515625,3.8125,p-terphenyl;p_terphenyl
+285,"Nylon, Dupont ELVAmide 8062",nylon_dupont_elvamide_8062,1.08,5.77809919148,3.18158230301,"nylon, dupont elvamide 8062;nylon_dupont_elvamide_8062"
+286,CLLB(Ce) - Cesium Lithium Lanthanum Bromide - 0.3 wt% Cerium doped,cllb_ce_cesium_lithium_lanthanum_bromide_0_3_wt_percent_cerium_doped,4.2,89.1261399456,38.006019994,cllb(ce) - cesium lithium lanthanum bromide - 0.3 wt% cerium doped;cllb_ce_cesium_lithium_lanthanum_bromide_0_3_wt_percent_cerium_doped
+287,Strontium Iodide - 2.5 atom% Europium doped,strontium_iodide_2_5_atom_percent_europium_doped,4.59,114.133017906,48.12713,strontium iodide - 2.5 atom% europium doped;strontium_iodide_2_5_atom_percent_europium_doped
+288,Potassium Oxide,potassium_oxide,2.32,31.3986666667,15.3333333333,potassium oxide;potassium_oxide
+289,Oxygen,oxygen,0.00133151,15.9994,8,oxygen
+290,"Steel, Stainless 440B",steel_stainless_440b,7.8,53.1318731276,24.7177770354,"steel, stainless 440b;steel_stainless_440b"
+291,"Steel, Stainless 202",steel_stainless_202,7.86,53.9110731433,25.0683681187,"steel, stainless 202;steel_stainless_202"
+292,Sulphur,sulphur,2,32.0675,16,sulphur
+293,"Rock, Granite",rock_granite,2.69,21.9755409936,10.8500414382,"rock, granite;rock_granite"
+294,Cerium Bromide,cerium_bromide,5.2,94.957,40.75,cerium bromide;cerium_bromide
+295,Plutonium Carbide,plutonium_carbide,13.6,128.0053,50,plutonium carbide;plutonium_carbide
+296,He-3 proportional gas,he_3_proportional_gas,0.0001252645124733361,4.002602,2,he-3 proportional gas;he_3_proportional_gas
+297,"Concrete, Boron Frits-baryte",concrete_boron_frits_baryte,3.1,26.4282530915,12.2491212826,"concrete, boron frits-baryte;concrete_boron_frits_baryte"
+298,"Bone Equivalent Plastic, B-100",bone_equivalent_plastic_b_100,1.45,7.91032043573,4.17194369618,"b-100;b_100;bone equivalent plastic, b-100;bone_equivalent_plastic_b_100"
+299,Felt,felt,0.185,8.7580607271,4.56751949428,felt
+300,"Rubber, Butyl",rubber_butyl,0.92,4.67551666667,2.66666666667,"polyisobutylene;rubber, butyl;rubber_butyl"
+301,Stilbene (trans-stilbene isomer),stilbene_trans_stilbene_isomer,0.9707,6.93246538462,3.69230769231,stilbene (trans-stilbene isomer);stilbene_trans_stilbene_isomer;trans-stilbene;trans_stilbene
+302,"Oil, Fuel (Calif.)",oil_fuel_calif,0.955,5.0749556619,2.84984193607,"oil, fuel (calif.);oil_fuel_calif"
+303,Sterotex,sterotex,0.862,5.15305115607,2.8901734104,sterotex
+304,Lanthanum Bromide - 0.5 wt% Cerium doped,lanthanum_bromide_0_5_wt_percent_cerium_doped,5.08,94.3021560003,40.3693554839,lanthanum bromide - 0.5 wt% cerium doped;lanthanum_bromide_0_5_wt_percent_cerium_doped
+305,Rock (Average of 5 types),rock_average_of_5_types,2.662,19.9177804239,9.89988477303,aggregate;gravel;rock (average of 5 types);rock_average_of_5_types
+306,Plutonium Oxide (PuO),plutonium_oxide_puo,14,129.9997,51,plutonium oxide (puo);plutonium_oxide_puo
+307,Uranyl Fluoride,uranyl_fluoride,6.37,61.6049032652,25.2,uranyl fluoride;uranyl_fluoride
+308,Mortar,mortar,1.97,20.4890256278,10.1245717569,mortar
+309,Sodium Nitrate,sodium_nitrate,2.261,16.998964856,8.4,sodium nitrate;sodium_nitrate
+310,Plutonium Iodide,plutonium_iodide,6.92,156.1783525,63.25,plutonium iodide;plutonium_iodide
+311,"Tissue Equivalent, MS20",tissue_equivalent_ms20,1,6.78276200702,3.65494606217,"ms20;tissue equivalent, ms20;tissue_equivalent_ms20"
+312,Lithium Tetraborate,lithium_tetraborate,2.44,13.0142153846,6.30769230769,lithium tetraborate;lithium_tetraborate
+313,"Rubber, Neoprene",rubber_neoprene,1.23,8.8533775,4.6,"neoprene;polychloroprene;rubber, neoprene;rubber_neoprene"
+314,Polystyrene (PS),polystyrene_ps,1.06,6.5092875,3.5,polystyrene (ps);polystyrene_ps;ps;styrofoam
+315,Silver,silver,10.5,107.8682,47,silver
+316,Diatomaceous Earth,diatomaceous_earth,0.2563,17.0292540083,8.56444232068,de;diatomaceous earth;diatomaceous_earth;diatomite
+317,Ethyl Acetate,ethyl_acetate,0.901,6.29320900048,3.428569,ethyl acetate;ethyl_acetate
+318,Tantalum,tantalum,16.654,180.94788,73,tantalum
+319,Lithium Iodide (low density),lithium_iodide_low_density,3.494,66.935985,28,lithium iodide (low density);lithium_iodide_low_density
+320,"Glass Scintillator, Li Doped  (GS10, GS20, GS30)",glass_scintillator_li_doped_gs10_gs20_gs30,2.5,17.4192884368,8.51775470912,"glass scintillator, li doped  (gs10, gs20, gs30);glass_scintillator_li_doped_gs10_gs20_gs30;li doped glass scintillator;li_doped_glass_scintillator"
+321,"Fiberglass, Type C",fiberglass_type_c,2.54,20.3897199931,10.1323695718,"fiberglass, type c;fiberglass_type_c"
+322,He-4 gas detector,he_4_gas_detector,0.03,4.002602,2,he-4 gas detector;he_4_gas_detector
+323,"Steel, Low Carbon (1008)",steel_low_carbon_1008,7.872,55.5990233156,25.885789366,"steel, low carbon (1008);steel_low_carbon_1008"
+324,Cadmium Nitrate Tetrahydrate,cadmium_nitrate_tetrahydrate,2.45,14.6897861905,7.14285714286,cadmium nitrate tetrahydrate;cadmium_nitrate_tetrahydrate
+325,"Glass Scintillator, Li Doped  (GS1, GS2, GS3)",glass_scintillator_li_doped_gs1_gs2_gs3,2.66,19.4617358921,9.59030018085,"glass scintillator, li doped  (gs1, gs2, gs3);glass_scintillator_li_doped_gs1_gs2_gs3;li doped glass scintillator;li_doped_glass_scintillator"
+326,Polyvinyl Toluene (PVT),polyvinyl_toluene_pvt,1.032,6.21974473684,3.36842105263,plastic scintillator;plastic_scintillator;polyvinyl toluene (pvt);polyvinyl_toluene_pvt;pvt;vinyltoluene
+327,Gypsum (Plaster of Paris),gypsum_plaster_of_paris,2.32,14.3478166667,7.33333333333,drywall;gypsum (plaster of paris);gypsum_plaster_of_paris;plaster of paris;plaster_of_paris;wallboard
+328,"Uranium, Low Enriched (LEU)",uranium_low_enriched_leu,18.944385522215608,238.02891,92,"uranium, low enriched (leu);uranium_low_enriched_leu"
+329,"Plutonium, Aged WGPu (B: 10-13% Pu240)",plutonium_aged_wgpu_b_10_13_percent_pu240,19.84,241.93824911,94.0085341104,"plutonium, aged wgpu (b: 10-13% pu240);plutonium_aged_wgpu_b_10_13_percent_pu240;weapons grade plutonium (wgpu);weapons_grade_plutonium_wgpu"
+330,Plutonium Fluoride (PuF6),plutonium_fluoride_puf6,5.08,51.1414884254,21.1428571429,plutonium fluoride (puf6);plutonium_fluoride_puf6
+331,"Concrete, Oak Ridge (ORNL)",concrete_oak_ridge_ornl,2.2994,17.3819708625,8.7243249406,"concrete, oak ridge (ornl);concrete_oak_ridge_ornl"
+332,Freon-12B2,freon_12b2,1.8,41.9630812652,18.8,freon-12b2;freon_12b2
+333,"Muscle, Striated",muscle_striated,1.04,6.25647606293,3.44134351804,"muscle, striated;muscle_striated"
+334,Boron Fluoride (BF3),boron_fluoride_bf3,0.002831466088198437,16.9521773722,8,boron fluoride (bf3);boron trifluoride;boron_fluoride_bf3;boron_trifluoride
+335,Borax,borax,1.73,8.8693683386,4.60465116279,borax
+336,"Aluminum, alloy 3003",aluminum_alloy_3003,2.73,27.241389031,13.1146707117,"aluminum, alloy 3003;aluminum_alloy_3003"
+337,Melamine,melamine,1.573,8.408052,4.4,"1,3,5-triazine-2,4,6-triamine;1_3_5_triazine_2_4_6_triamine;cyanuramide;cyanurotriamide;melamine"
+338,Zircaloy-4,zircaloy_4,6.56,90.8236980958,39.8162458162,zircaloy-4;zircaloy_4
+339,Clay,clay,2.2,20.9196806382,10.3624802861,clay
+340,Lutetium Oxyorthosilicate (LSO),lutetium_oxyorthosilicate_lso,7.4,57.25195,24.5,lso;lutetium oxyorthosilicate (lso);lutetium_oxyorthosilicate_lso
+341,"Plutonium, Power Grade",plutonium_power_grade,19.84,244,94,"plutonium, power grade;plutonium_power_grade"
+342,Blood (ICRP),blood_icrp,1.06,6.27939065703,3.45332713255,blood (icrp);blood_icrp
+343,Glycerol,glycerol,1.2613,6.57812857143,3.57142857143,glycerin;glycerol
+344,Lutetium Yttrium OxyorthoSilicate (LYSO),lutetium_yttrium_oxyorthosilicate_lyso,7.3,63.582728,27.4,lutetium yttrium oxyorthosilicate (lyso);lutetium_yttrium_oxyorthosilicate_lyso;lyso
+345,Lead Tungstate (PWO),lead_tungstate_pwo,8.24,75.8396,31.3333333333,lead tungstate (pwo);lead_tungstate_pwo;pwo
+346,Cadmium Tungstate (CWO),cadmium_tungstate_cwo,7.9,60.0419333333,25.6666666667,cadmium tungstanate;cadmium tungstate (cwo);cadmium_tungstanate;cadmium_tungstate_cwo;cwo
+347,Xenon,xenon,0.00548536,131.293,54,xenon
+348,Acetylene,acetylene,0.0010967,6.5092875,3.5,acetylene
+349,"Nylon, Type 6 and Type 6/6",nylon_type_6_and_type_6_6,1.14,5.95566210526,3.26315789474,"nylon, type 6 and type 6/6;nylon_type_6_and_type_6_6;polyamide"
+350,Carbon Dioxide,carbon_dioxide,0.00184212,14.6698,7.33333333333,carbon dioxide;carbon_dioxide
+351,Plutonium Bromide,plutonium_bromide,6.75,120.928,49.75,plutonium bromide;plutonium_bromide
+352,Ferric Oxide,ferric_oxide,5.2,31.93764,15.2,ferric oxide;ferric_oxide;iron oxide;iron_oxide
+353,Hydrogen,hydrogen,8.3748e-05,1.007975,1,hydrogen
+354,"Rock, Sandstone",rock_sandstone,2.37,20.3367219298,10.132781317,"rock, sandstone;rock_sandstone"
+355,"Nylon, Type 6/10",nylon_type_6_10,1.14,5.6484272,3.12,"nylon, type 6/10;nylon_type_6_10"
+356,Polyisocyanurate (PIR),polyisocyanurate_pir,0.0482,8.6293537931,4.48275862069,iso;isocyanurate;pir;polyiso;polyisocyanurate (pir);polyisocyanurate_pir
+357,Boral (Aluminum 5% boron alloy),boral_aluminum_5_percent_boron_alloy,2.6,25.1982011457,12.1162186585,boral (aluminum 5% boron alloy);boral_aluminum_5_percent_boron_alloy
+358,"Rock, Limestone",rock_limestone,2.6,20.0179062468,10.0000087974,"rock, limestone;rock_limestone"
+359,Zirconium,zirconium,6.52,91.224,40,zirconium
+360,Inconel Alloy 625,inconel_alloy_625,8.44,58.8596251948,27.5522125865,inconel alloy 625;inconel_alloy_625
+361,"Uranium, HEU, US Average",uranium_heu_us_average,18.72476046627714,238.02891,92,"higly enriched uranium (heu);higly_enriched_uranium_heu;uranium, heu, us average;uranium_heu_us_average"
+362,"Steel, Stainless 304L",steel_stainless_304l,8,54.6907806594,25.4918998828,"steel, stainless 304l;steel_stainless_304l"
+363,Titanium Dioxide,titanium_dioxide,4.26,26.6219333333,12.6666666667,titanium dioxide;titanium_dioxide
+364,Methane,methane,0.000667151,3.2085,2,methane
+365,"Concrete, Limonite and steel",concrete_limonite_and_steel,4.54,30.8917826344,14.7391717973,"concrete, limonite and steel;concrete_limonite_and_steel"
+366,Uranyl Nitrate,uranyl_nitrate,2.81,35.82162,15.4545454545,uranyl nitrate;uranyl_nitrate
+367,Sodium Iodide with 0.8 wt% Lithium - 0.10 wt% Thalium doped,sodium_iodide_with_0_8_wt_percent_lithium_0_10_wt_percent_thalium_doped,3.66,70.9582131479,30.254216,nail;sodium iodide with 0.8 wt% lithium - 0.10 wt% thalium doped;sodium_iodide_with_0_8_wt_percent_lithium_0_10_wt_percent_thalium_doped
+368,Masonite,masonite,1.3,7.72096904762,4.09523809524,cellulose;hardboard;masonite
+369,Sodium Oxide,sodium_oxide,2.27,20.6596461867,10,sodium oxide;sodium_oxide
+370,"Uranium, Natural (NU)",uranium_natural_nu,18.95,238.02891,92,"nu;uranium, natural (nu);uranium_natural_nu"
+371,"Muscle Equivalent-Liquid, with sucrose",muscle_equivalent_liquid_with_sucrose,1.11,6.35416548564,3.48383318573,"muscle equivalent-liquid, with sucrose;muscle_equivalent_liquid_with_sucrose"
+372,Kernite,kernite,1.95,10.9316295424,5.52,kernite
+373,Kaowool,kaowool,0.096,20.3518573118,10.0669724766,kaolinite;kaowool
+374,Zinc Sulfide,zinc_sulfide,4.09,48.72375,23,zinc sulfide;zinc_sulfide
+375,"Explosive compound, EGDN",explosive_compound_egdn,1.49,10.8616578571,5.57142857143,"egdn;ethylene glycol dinitrate;ethylene_glycol_dinitrate;explosive compound, egdn;explosive_compound_egdn"
+376,"Uranium, HEU, Health Physics Society",uranium_heu_health_physics_society,18.724867588072136,238.02891,92,"higly enriched uranium (heu);higly_enriched_uranium_heu;uranium, heu, health physics society;uranium_heu_health_physics_society"
+377,"Germanium, High Purity",germanium_high_purity,5.323,72.63,32,"germanium, high purity;germanium_high_purity"
+378,Sodium,sodium,0.971,22.98976928,11,sodium
+379,"Polyethylene, Borated",polyethylene_borated,1,5.04775986114,2.81454190002,"polyethylene, borated;polyethylene_borated"
+380,"Plutonium, DOE 3013 WGPu",plutonium_doe_3013_wgpu,19.84,244,94,"plutonium, doe 3013 wgpu;plutonium_doe_3013_wgpu;weapons grade plutonium (wgpu);weapons_grade_plutonium_wgpu"
+381,Niobium,niobium,8.57,92.90637,41,niobium
+382,Chromium,chromium,7.18,51.9961,24,chromium
+383,Acetone,acetone,0.7899,5.807905,3.2,acetone
+384,Lithium Fluoride,lithium_fluoride,2.635,12.9829515815,6,lithium fluoride;lithium_fluoride
+385,Ethylene,ethylene,0.00117497,4.67551666667,2.66666666667,ethylene
+386,"Radiochromic Dye Film, Nylon Base  (RDF: NB)",radiochromic_dye_film_nylon_base_rdf_nb,1.08,5.8214184336,3.20108597043,"radiochromic dye film, nylon base  (rdf: nb);radiochromic_dye_film_nylon_base_rdf_nb"
+387,"Steel, Stainless 302",steel_stainless_302,7.86,54.3125137776,25.315595012,"steel, stainless 302;steel_stainless_302"
+388,Bakelite,bakelite,1.25,7.57691215502,4.00007030875,bakelite;phenol-formaldehyde resin;phenol_formaldehyde_resin;polymer
+389,"Nylon, Type 11 (Rilsan)",nylon_type_11_rilsan,1.425,5.39089205882,3,"nylon, type 11 (rilsan);nylon_type_11_rilsan"
+390,Sulfuric acid,sulfuric_acid,1.84,14.0115785714,7.14285714286,sulfuric acid;sulfuric_acid
+391,Krypton,krypton,0.00347832,83.798,36,krypton
+392,Boric Acid,boric_acid,1.5,8.83366071429,4.57142857143,boric acid;boric_acid
+393,"Plutonium, Aged WGPu (A: 4-7% Pu240)",plutonium_aged_wgpu_a_4_7_percent_pu240,19.84,243.664493073,94.0013887484,"plutonium, aged wgpu (a: 4-7% pu240);plutonium_aged_wgpu_a_4_7_percent_pu240;weapons grade plutonium (wgpu);weapons_grade_plutonium_wgpu"
+394,"Aluminum, alloy 7075-O",aluminum_alloy_7075_o,2.81,28.2074578756,13.5476990202,"aluminum, alloy 7075-o;aluminum_alloy_7075_o"
+395,Quartz Glass,quartz_glass,2.2,20.0279333333,10,quartz glass;quartz_glass
+396,Propane (liquid),propane_liquid,0.43,4.00869090909,2.36363636364,propane (liquid);propane_liquid
+397,"Sea Water, Standard",sea_water_standard,1.023343,6.17633611375,3.41240498307,"sea water, standard;sea_water_standard"
+398,Magnesium Oxide,magnesium_oxide,3.58,20.15245,10,magnesium oxide;magnesium_oxide
+399,Lutetium Iodide(Cerium),lutetium_iodide_cerium,5.6,138.9200525,57.5,lutetium iodide(cerium);lutetium_iodide_cerium
+400,Cadmium,cadmium,8.65,112.414,48,cadmium
+401,"Tissue Equivalent-Gas, methane based  (TEG: MB)",tissue_equivalent_gas_methane_based_teg_mb,0.00106409,5.98873584152,3.29336299518,"teg;tissue equivalent-gas, methane based  (teg: mb);tissue_equivalent_gas_methane_based_teg_mb"
+402,Yttrium Aluminum Oxide - 1 atom% Cerium,yttrium_aluminum_oxide_1_atom_percent_cerium,4.56,28.78111325,13.6,yag;yttrium aluminum oxide - 1 atom% cerium;yttrium_aluminum_oxide_1_atom_percent_cerium
+403,Asbestos (Chrysotile),asbestos_chrysotile,2.53,15.3951666667,7.77777777778,asbestos (chrysotile);asbestos_chrysotile
+404,Sepiolite,sepiolite,2.14,13.7836138298,7.02127659574,sepiolite
+405,Viton Fluoroelastomer,viton_fluoroelastomer,1.8,14.27053066,6.93338744847,viton fluoroelastomer;viton_fluoroelastomer
+406,Plutonium Oxide (Pu2O3),plutonium_oxide_pu2o3,10.5,107.19964,42.4,plutonium oxide (pu2o3);plutonium_oxide_pu2o3
+407,"Monosodium Titanate, MST",monosodium_titanate_mst,1,22.1920826978,10.6666666667,"monosodium titanate, mst;monosodium_titanate_mst;mst"
+408,"Oil, Hydraulic",oil_hydraulic,0.871,9.77818496426,5.02380952381,"oil, hydraulic;oil_hydraulic"
+409,"Concrete, MO",concrete_mo,5.5,37.8097767198,17.8255759926,"concrete, mo;concrete_mo"
+410,Plutonium Nitrate,plutonium_nitrate,2.447,28.9423658824,12.8235294118,plutonium nitrate;plutonium_nitrate

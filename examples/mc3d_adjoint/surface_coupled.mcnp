@@ -1,0 +1,30 @@
+c ---------------------------------------------------------------------------
+c Surface-coupled adjoint demo: boundary flux on a part's surface, then forward
+c into the part's interior.
+c
+c   surface 1: so 0.5    Si scoring volume
+c   surface 2: so 1.0    COUPLING SURFACE — the boundary the flux is collected on
+c   surface 3: so 2.0    Al shield outer
+c   surface 4: so 101.0  outer kill
+c
+c Stage 1 reverse-transports from surface 2 out through 1 cm of Al to the source
+c void, giving the flux crossing surface 2. Stage 2 re-emits that inward and
+c tallies the volume-averaged flux and dose in the Si ball.
+c
+c Regions: 0 Si, 1 Al inner, 2 Al outer, 3 source void, 4 world (kill).
+c ---------------------------------------------------------------------------
+c surfaces
+1 so 0.5
+2 so 1.0
+3 so 2.0
+4 so 101.0
+c cells
+10 88 -2.33 -1 imp=1.0
+20 182 -2.6989 1 -2 imp=1.0
+30 182 -2.6989 2 -3 imp=1.0
+40 0 3 -4 imp=1.0
+50 0 4 imp=0.0
+c detectors
+FC1 NAME centre TYPE POINT pos=0,0,0
+FC2 NAME part_surface TYPE SURFACE surf_id=2
+FC3 NAME si_ball TYPE VOLUME region_id=0

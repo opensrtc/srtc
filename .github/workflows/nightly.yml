@@ -1,0 +1,151 @@
+name: Nightly validation
+
+# The slow, high-statistics half of the validation suite, plus the gates that are
+# path-filtered out of the PR run. Nothing here gates a merge; the point is to
+# notice a slow drift that cheap statistics cannot resolve, and to keep the
+# expensive paths from rotting unobserved.
+#
+# Budget: a few hours. Public-repository standard runners are free, so the cost
+# is wall-clock, not money.
+on:
+  schedule:
+    # 09:00 UTC daily -- after a working day in the Americas, before one in Europe.
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+    inputs:
+      histories:
+        description: "Histories per bin for the reference curves (default 20000)"
+        required: false
+        default: "20000"
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  SRTC_DATA_DIR: data/processed/jendl-5
+  SRTC_SKIP_DATA_BUILD: "1"
+
+jobs:
+  slow-physics:
+    name: High-statistics reference curves
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      # Scoped to the job that builds a library; see the note in ci.yml.
+      SRTC_REQUIRE_DATA: "1"
+    steps:
+      - uses: actions/checkout@v4
+      # One source of truth for the toolchain: rust-toolchain.toml. The action
+      # cannot read that file, so the channel is lifted out of it rather than
+      # repeated here -- writing `toolchain: stable` instead looks like a pin and
+      # is not, because rustup honours the file on the first cargo call and
+      # installs the pinned version anyway, leaving the action's toolchain unused.
+      - id: toolchain
+        run: |
+          channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
+          : "${channel:?could not read channel from rust-toolchain.toml}"
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: nightly
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev libhdf5-dev ca-certificates wget
+
+      - name: Cache evaluated ENDF subset
+        uses: actions/cache@v4
+        with:
+          path: data/reference/endf/jendl-5
+          key: endf-raw-v2-${{ hashFiles('scripts/ci_fetch_endf_minimal.sh') }}
+
+      - name: Build release binary
+        run: cargo build --release --features geometry_3d
+
+      - name: Fetch evaluated data
+        env:
+          # The IAEA refuses scripted downloads (browser challenge); the script then
+          # reads the GitHub release mirror, which gh needs a token for while private.
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/ci_fetch_endf_minimal.sh
+
+      # A wider material set than the PR gate: the Z spread is what surfaced the
+      # tungsten electron deficit, and compounds are the only thing that can
+      # detect a mixture-weighting error (atom and weight fractions coincide for
+      # a pure element).
+      - name: Build physics libraries
+        run: |
+          eval "$(./scripts/ci_run_tests.sh print-materials)"
+          ./target/release/srtc data process-run \
+            --materials "${POINTWISE_MATERIALS}" --out "${SRTC_DATA_DIR}" --library jendl5
+          ./target/release/srtc data build-multigroup \
+            --materials "${MG_MATERIALS}" --out "${SRTC_DATA_DIR}"
+
+      - name: Full physics tier at raised statistics
+        env:
+          SRTC_REF_HIST: ${{ github.event.inputs.histories || '20000' }}
+          SRTC_REF_ADJ_HIST: ${{ github.event.inputs.histories || '20000' }}
+        run: ./scripts/ci_run_tests.sh physics
+
+      # The known-bad pins carry an #[ignore]d tight target that flips green when
+      # the underlying physics gap closes. Nothing watches for that, so a fix
+      # could land and nobody would notice the band could be tightened. Reported,
+      # never failed: these are expected to fail until the gap closes.
+      - name: Known-gap targets (report only)
+        continue-on-error: true
+        run: |
+          echo "::group::ignored flip-green targets"
+          cargo test --release --features geometry_3d \
+            --test reference_dose_depth --test reference_adjoint_dose \
+            --test reference_fe_w_dose_depth --test dose_depth_materials \
+            --test reference_oltaris_spectra --test deterministic_raytrace \
+            -- --ignored || true
+          echo "::endgroup::"
+
+      - name: Upload validation measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-validation-measurements
+          path: |
+            tests/comparisons/**/*.json
+            tests/comparisons/**/*.csv
+          if-no-files-found: ignore
+          retention-days: 90
+
+  cad:
+    name: CAD import (STEP)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      # One source of truth for the toolchain: rust-toolchain.toml. The action
+      # cannot read that file, so the channel is lifted out of it rather than
+      # repeated here -- writing `toolchain: stable` instead looks like a pin and
+      # is not, because rustup honours the file on the first cargo call and
+      # installs the pinned version anyway, leaving the action's toolchain unused.
+      - id: toolchain
+        run: |
+          channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
+          : "${channel:?could not read channel from rust-toolchain.toml}"
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cad
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev libhdf5-dev cmake ca-certificates
+      - name: STEP import and CSG-vs-STEP ray parity
+        run: cargo test --release -p srtc-cad

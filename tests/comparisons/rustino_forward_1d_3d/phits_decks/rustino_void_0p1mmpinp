@@ -1,0 +1,57 @@
+[ T i t l e ]
+SRTC rustino void geometry check: 100 MeV proton (trace density), Si sphere + Al shell
+
+[ P a r a m e t e r s ]
+ icntl    =           0
+ maxcas   =      10000
+ maxbch   =           4
+ file(6)  = phits.out
+ negs     =           1
+ dmax(1)  =  200.0
+
+set: c1[0.133650]          $ Si sphere radius [cm]
+set: c2[0.010000]                 $ Al shell thickness [cm]
+set: c3[0.143650]               $ Al outer radius [cm]
+
+[ S o u r c e ]
+  totfact =   1.0000
+   s-type =   1
+     proj =  proton
+       e0 =  100.000
+       r0 =   0.0000
+       z0 =  -5.0000
+       z1 =  -5.0000
+      dir =   1.0000
+
+[ M a t e r i a l ]
+m1  H  1.0e-12
+
+[ S u r f a c e ]
+   1   so   c1
+   2   so   c3
+  99   so   50.0
+
+[ C e l l ]
+  10   1  -1.e-12  -1
+  20   1  -1.e-12   1  -2
+  30   1  -1.e-12   2  -99
+ 100  -1   99
+
+[ T - Track ]
+    title = Track length fluence in Si sphere (void materials)
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4/3*pi*c1**3
+   e-type =    3
+     emin =  100.000000
+     emax =  100.000000
+       ne =    1
+     unit =    2
+     axis =  eng
+     file = track_si.out
+     part = all
+   epsout =    0
+
+[ E n d ]

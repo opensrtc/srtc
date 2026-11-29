@@ -1,0 +1,535 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  awaitJob,
+  DetectorDoseRow,
+  DetectorSpectrumRow,
+  listCurves,
+  PointDetector,
+  RaytraceSpectrum,
+  SceneModel,
+  SpectrumPoint,
+  startRaytrace,
+  traceRays,
+  UserShape,
+} from "./api";
+import { CollapsibleSection } from "./CollapsibleSection";
+import { CurveSelect } from "./CurveSelect";
+import { DetectorChecklist, usePointDetectorSelection } from "./DetectorChecklist";
+import type { HeavyIonSelection } from "./HeavyIonPanel";
+import { OutputExport } from "./OutputExport";
+import { ProgressBar } from "./ProgressBar";
+import { RunProblems } from "./RunProblems";
+import { DetectorMaterialMap, deckMaterialWarnings, runProblems, shieldingVerdict } from "./runValidation";
+import { SpectrumPlot } from "./SpectrumPlot";
+import { SpectrumViewer } from "./SpectrumViewer";
+import type { RawSpectrum } from "./spectra";
+import type { Species, SpectrumSourceMeta } from "./spectrumUnits";
+import { doseUnitLabel } from "./spectrumUnits";
+import type { DoseDepthSettings } from "./TransportTab";
+import { usePersisted } from "./usePersisted";
+
+const PARTICLE_COLOR: Record<string, string> = {
+  proton: "#ff6b6b",
+  neutron: "#ffd166",
+  electron: "#4ea1ff",
+  photon: "#b085f5",
+};
+
+// Convert raytrace spectra (bin edges + fluence) to plot points / RawSpectrum,
+// using the geometric-mean energy of each bin and dropping empty bins.
+function toPlotSeries(spectra: RaytraceSpectrum[]) {
+  return spectra
+    .map((s) => ({
+      label: s.particle,
+      color: PARTICLE_COLOR[s.particle] ?? "#9aa7b4",
+      points: s.bin_low_MeV
+        .map((lo, i) => [Math.sqrt(lo * s.bin_high_MeV[i]), s.fluence[i]] as [number, number])
+        .filter(([e, v]) => e > 0 && v > 0),
+    }))
+    .filter((s) => s.points.length > 1);
+}
+
+function toRawSpectrum(spectra: RaytraceSpectrum[]): RawSpectrum[] {
+  return toPlotSeries(spectra).map((s) => ({
+    label: s.label,
+    color: s.color,
+    energy: s.points.map((p) => p[0]),
+    value: s.points.map((p) => p[1]),
+  }));
+}
+
+// Interpolated per-particle spectra at one detector (energy midpoint vs fluence),
+// expandable into the large SpectrumViewer like the Environment-tab plots.
+function DetectorSpectra({ name, spectra }: { name: string; spectra: RaytraceSpectrum[] }) {
+  const [expand, setExpand] = useState(false);
+  const series = toPlotSeries(spectra);
+  if (series.length === 0) return null;
+  return (
+    <div style={{ marginTop: 6 }}>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <span className="rayhint">spectrum @ {name}</span>
+        <button className="chip" title="expand into a large viewer" onClick={() => setExpand(true)}>
+          ⤢ expand
+        </button>
+      </div>
+      <SpectrumPlot width={232} height={150} xLabel="Energy [MeV]" yLabel="dN/dE" series={series} />
+      {expand && (
+        <SpectrumViewer
+          title={`Spectrum @ ${name}`}
+          series={toRawSpectrum(spectra)}
+          onClose={() => setExpand(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+export type BaseSource = { path?: string; deck_text?: string } | null;
+
+interface Props {
+  base: BaseSource;
+  shapes: UserShape[];
+  detectors: PointDetector[];
+  scene: SceneModel | null;
+  detectorMaterials: DetectorMaterialMap;
+  proton: SpectrumPoint[];
+  electron: SpectrumPoint[];
+  /** Heavy-ion environment selected on the Environment tab, if any. */
+  heavyIon: HeavyIonSelection | null;
+  meta: Record<Species, SpectrumSourceMeta>;
+  /** The applied mission's dose-depth settings — scopes the curve picker to it. */
+  doseDepth: DoseDepthSettings;
+  onReport?: (r: { particle: string; curve: string; rows: Row[] }) => void;
+}
+
+interface Row {
+  name: string;
+  dose: number;
+  unit: string;
+  meanDepth: number;
+  nRays: number;
+  /** Curve-lookup dose alongside a deterministic run (cross-check). */
+  curveDose?: number;
+  /** Heavy-ion contribution to `dose`, when ions were transported. */
+  ionDose?: number;
+  spectra?: RaytraceSpectrum[];
+}
+
+export function RaytraceTab({
+  base,
+  shapes,
+  detectors,
+  scene,
+  detectorMaterials,
+  proton,
+  electron,
+  heavyIon,
+  meta,
+  doseDepth,
+  onReport,
+}: Props) {
+  const [curves, setCurves] = useState<string[]>([]);
+  // Run-config knobs persist across an accidental refresh (localStorage) —
+  // never the run results (busy/status/rows/prog stay plain useState below).
+  const [curve, setCurve] = usePersisted("srtc.raytrace.curve", "");
+  const [particle, setParticle] = usePersisted<"proton" | "electron">(
+    "srtc.raytrace.particle",
+    "proton",
+  );
+  // A mission dose is generally both species together (mirrors the Environment
+  // tab's dose-depth curve, which sums proton + electron by default). On by
+  // default whenever both are loaded; the particle dropdown below only matters
+  // when this is off, or only one species has a spectrum.
+  const [combine, setCombine] = usePersisted("srtc.raytrace.combine", true);
+  const [nAz, setNAz] = usePersisted("srtc.raytrace.nAz", 72);
+  const [nPol, setNPol] = usePersisted("srtc.raytrace.nPol", 36);
+  const [depthMm, setDepthMm] = usePersisted("srtc.raytrace.depthMm", true);
+  // The raytrace always transports through each ray's own materials (per-material
+  // range/attenuation tables); the curve-lookup dose method is gone.
+  const deterministic = true;
+  // Heavy ions ride the FIRST species pass as extra SPECTRUM blocks, so a whole
+  // GCR environment costs one job rather than one per species. Deterministic-only,
+  // because this is what transports them per ray; in curve mode the ion dose has to
+  // come from the curve itself (generate one with the ion leg on the Transport tab —
+  // its heavy_ion column sits inside the total the curve estimator reads).
+  const [withIons, setWithIons] = usePersisted("srtc.raytrace.withIons", true);
+  const ionsAvailable = (heavyIon?.species.length ?? 0) > 0;
+  const ionsOn = withIons && ionsAvailable && deterministic;
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [prog, setProg] = useState<{ done: number; total: number; name: string } | null>(null);
+
+  useEffect(() => {
+    listCurves()
+      .then((c) => {
+        setCurves(c);
+        // Prefer an OLTARIS-normalized curve (absolute rad/day, depth in g/cm²) over the
+        // toy placeholders so the default raytrace dose is physical.
+        const preferred = c.find((x) => x.toLowerCase().includes("oltaris")) ?? c[0] ?? "";
+        setCurve((prev) => prev || preferred);
+        if (preferred.toLowerCase().includes("oltaris")) setDepthMm(false);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const pointDetectors = useMemo(
+    () =>
+      (scene?.detectors.filter((d) => d.kind === "point") ?? []) as Extract<
+        SceneModel["detectors"][number],
+        { kind: "point" }
+      >[],
+    [scene],
+  );
+  const sel = usePointDetectorSelection(pointDetectors);
+
+  // Blocking pre-run problems (scene-only). The shielding-mass check needs a ray cast,
+  // so it runs at Run time inside runAll.
+  const problems = useMemo(
+    () => runProblems({ scene, shapes, selectedIds: sel.selected, detectorMaterials }),
+    [scene, shapes, sel.selected, detectorMaterials],
+  );
+  // Both species together whenever combine is on and both are loaded; falls
+  // back to the single dropdown selection otherwise.
+  const speciesToRun = useMemo<("proton" | "electron")[]>(() => {
+    if (combine) {
+      const list: ("proton" | "electron")[] = [];
+      if (proton.length >= 2) list.push("proton");
+      if (electron.length >= 2) list.push("electron");
+      if (list.length > 0) return list;
+    }
+    return [particle];
+  }, [combine, proton, electron, particle]);
+  const bothLoaded = proton.length >= 2 && electron.length >= 2;
+  const doseUnit = useMemo(
+    () => doseUnitLabel(speciesToRun.map((sp) => meta[sp].quantity)),
+    [speciesToRun, meta],
+  );
+
+  // Full reason list for the run button: shared scene problems plus the
+  // mode-specific input requirements, so a blocked button always says why.
+  const blockers = useMemo(
+    () => [
+      ...problems,
+      ...(deterministic || curve
+        ? []
+        : ["No dose-depth curve selected — pick one above (create curves from the Environment tab)."]),
+      ...(deterministic && speciesToRun.every((sp) => (sp === "proton" ? proton : electron).length < 2)
+        ? [
+            `No ${speciesToRun.join("/")} source spectrum — set one on the Environment tab (deterministic transport propagates it).`,
+          ]
+        : []),
+    ],
+    [problems, curve, deterministic, speciesToRun, proton, electron],
+  );
+  const warnings = useMemo(() => deckMaterialWarnings(scene), [scene]);
+
+  const runAll = async () => {
+    setBusy(true);
+    setStatus(null);
+    setRows([]);
+    try {
+      const chosen = pointDetectors.filter((d) => sel.selected.has(d.id));
+      if (chosen.length === 0) throw new Error("select at least one detector");
+
+      // Shielding-mass gate: cast 4π from each detector and refuse to run any that sit
+      // in open vacuum (no material in any direction). Warnings (not fully enclosed) are
+      // surfaced but don't block.
+      setStatus("checking detector shielding…");
+      const blocks: string[] = [];
+      const warns: string[] = [];
+      for (const d of chosen) {
+        const rays = await traceRays({ ...(base ?? {}), shapes, origin: d.position, n_rays: 400 });
+        const v = shieldingVerdict(d.name, rays);
+        if (v.blocked) blocks.push(v.blocked);
+        if (v.warning) warns.push(v.warning);
+      }
+      if (blocks.length > 0) throw new Error(blocks.join(" "));
+
+      const out: Row[] = [];
+      const totalPasses = chosen.length * speciesToRun.length;
+      let passIdx = 0;
+      for (let i = 0; i < chosen.length; i++) {
+        const d = chosen[i];
+        let dose = 0;
+        // The curve cross-check depends only on depth + the selected curve file
+        // (already a combined total, not per-particle) — it's identical across
+        // every species pass for this detector, so it's overwritten, not summed,
+        // to avoid double-counting when combining proton + electron.
+        let curveDose: number | undefined;
+        let unit = "";
+        let meanDepth = 0;
+        let nRays = 0;
+        let ionDose: number | undefined;
+        const spectraByParticle = new Map<string, RaytraceSpectrum>();
+        for (const sp of speciesToRun) {
+          const first = sp === speciesToRun[0];
+          setProg({ done: passIdx, total: totalPasses, name: `${d.name} · ${sp}` });
+          setStatus(
+            `raytrace @ ${d.name} (${sp}${first && ionsOn ? ` + ${heavyIon!.species.length} ions` : ""})…`,
+          );
+          const id = await startRaytrace({
+            ...(base ?? {}),
+            shapes,
+            detectors,
+            particle: sp,
+            spectrum: sp === "proton" ? proton : electron,
+            // Ions go on the FIRST pass only. They are one set of species, not a
+            // per-light-species quantity, so attaching them to every pass would
+            // count the whole GCR environment twice when proton+electron combine.
+            extra_sources:
+              first && ionsOn
+                ? heavyIon!.species.map((s) => ({
+                    particle: "ion",
+                    z: s.z,
+                    a: s.a,
+                    spectrum: s.points.map((p) => ({
+                      energy_mev: p.energy_mev,
+                      value: p.value,
+                    })),
+                  }))
+                : undefined,
+            // Heavy-ion tracking cut, from the Environment tab — the same number
+            // the Transport tab's curve leg uses, so a curve-mode cross-check
+            // and the per-ray transport agree on which ions exist.
+            ion_min_energy_mev_per_nucleon: heavyIon?.minEnergyMevPerNucleon,
+            curve,
+            detector: d.position,
+            detector_material: detectorMaterials[d.id]?.slug,
+            n_azimuth: nAz,
+            n_polar: nPol,
+            depth_in_mm: depthMm,
+            deterministic,
+          });
+          const r = await awaitJob(id);
+          dose += Number(r?.dose_rad_day) || 0;
+          const idose = Number(r?.dose_ion);
+          if (Number.isFinite(idose) && idose > 0) ionDose = (ionDose ?? 0) + idose;
+          const cd = Number(r?.curve_dose_rad_day);
+          if (Number.isFinite(cd)) curveDose = cd;
+          unit = r?.dose_unit || unit;
+          meanDepth = Number(r?.mean_depth_g_cm2) || meanDepth;
+          nRays = r?.n_rays ?? nRays;
+          for (const s of (r?.spectra as RaytraceSpectrum[] | undefined) ?? []) {
+            spectraByParticle.set(s.particle, s);
+          }
+          passIdx++;
+        }
+        out.push({
+          name: d.name,
+          dose,
+          unit,
+          meanDepth,
+          nRays,
+          curveDose,
+          ionDose,
+          spectra: spectraByParticle.size > 0 ? [...spectraByParticle.values()] : undefined,
+        });
+        setRows([...out]);
+      }
+      setStatus(
+        `done — ${out.length} detector(s)` +
+          (warns.length ? ` · ${warns.length} warning(s): ${warns.join(" ")}` : ""),
+      );
+      onReport?.({ particle: speciesToRun.join("+"), curve, rows: out });
+    } catch (e) {
+      setStatus("error: " + (e instanceof Error ? e.message : String(e)));
+    } finally {
+      setBusy(false);
+      setProg(null);
+    }
+  };
+
+  const exportDose: DetectorDoseRow[] = useMemo(
+    () =>
+      rows.map((r) => ({
+        detector: r.name,
+        particle: speciesToRun.join("+"),
+        dose: r.dose,
+        unit: doseUnit.unit,
+        mean_depth_g_cm2: r.meanDepth,
+        n_rays: r.nRays,
+      })),
+    [rows, speciesToRun, doseUnit],
+  );
+  const exportSpectrum: DetectorSpectrumRow[] = useMemo(
+    () =>
+      rows.flatMap((r) =>
+        (r.spectra ?? []).flatMap((s) =>
+          s.bin_low_MeV.map((lo, i) => ({
+            detector: r.name,
+            particle: s.particle,
+            bin_low_MeV: lo,
+            bin_high_MeV: s.bin_high_MeV[i],
+            fluence: s.fluence[i],
+          })),
+        ),
+      ),
+    [rows],
+  );
+
+  return (
+    <CollapsibleSection title="Raytrace dose (per detector)" className="tabpanel">
+      <p className="rayhint">
+        Solid-angle raytrace through the geometry from each selected detector.
+        Deterministic transport propagates the source spectrum through each ray's
+        material stack (multi-material aware); uncheck it to fold slant depths with a
+        1D dose-depth curve instead. Runs one pass per selected detector per species —
+        two passes when combining proton + electron, so the total is comparable to the
+        Environment tab's combined mission dose-depth curve.
+      </p>
+
+      {ionsAvailable && (
+        <label className="checkrow" title={heavyIon!.file}>
+          <input
+            type="checkbox"
+            checked={withIons}
+            disabled={!deterministic}
+            onChange={(e) => setWithIons(e.target.checked)}
+          />
+          <span>
+            transport {heavyIon!.species.length} heavy-ion species
+            {!deterministic &&
+              " (needs deterministic transport — in curve mode, ion dose comes from a curve generated with its heavy-ion leg)"}
+          </span>
+        </label>
+      )}
+
+      <CurveSelect
+        curves={curves}
+        value={curve}
+        onChange={setCurve}
+        doseDepth={doseDepth}
+        label={`curve${deterministic ? " (optional cross-check)" : ""}`}
+        noneLabel={deterministic ? "(none)" : undefined}
+      />
+
+      {bothLoaded && (
+        <label className="checkrow">
+          <input type="checkbox" checked={combine} onChange={(e) => setCombine(e.target.checked)} />
+          <span>combine proton + electron (mission total)</span>
+        </label>
+      )}
+
+      {(!combine || !bothLoaded) && (
+        <label className="fieldrow">
+          <span>particle</span>
+          <select value={particle} onChange={(e) => setParticle(e.target.value as any)}>
+            <option value="proton">proton</option>
+            <option value="electron">electron</option>
+          </select>
+        </label>
+      )}
+
+      <div className="row">
+        <label className="num">
+          <span>n azimuth</span>
+          <input type="number" value={nAz} onChange={(e) => setNAz(parseInt(e.target.value || "0", 10))} />
+        </label>
+        <label className="num">
+          <span>n polar</span>
+          <input type="number" value={nPol} onChange={(e) => setNPol(parseInt(e.target.value || "0", 10))} />
+        </label>
+      </div>
+
+      <label className="checkrow">
+        <input type="checkbox" checked={depthMm} onChange={(e) => setDepthMm(e.target.checked)} />
+        <span>curve depth is mm Al</span>
+      </label>
+
+      <DetectorChecklist
+        detectors={pointDetectors}
+        selected={sel.selected}
+        onToggle={sel.toggle}
+        onAll={sel.all}
+        onNone={sel.none}
+      />
+
+      <RunProblems problems={blockers} warnings={warnings} />
+
+      <div className="jobrunner" style={{ marginTop: 8 }}>
+        <button
+          disabled={busy}
+          onClick={() => {
+            if (blockers.length > 0) {
+              console.warn("Run raytrace: run blocked —", blockers);
+              setStatus(
+                `error: ${blockers.length} selection${blockers.length > 1 ? "s" : ""} missing — see the list above`,
+              );
+              return;
+            }
+            runAll();
+          }}
+        >
+          {busy ? "Running…" : `Run raytrace (${sel.selected.size})`}
+        </button>
+        {prog && (
+          <ProgressBar
+            label={`pass ${prog.done}/${prog.total}${prog.name ? ` · ${prog.name}` : ""}`}
+            pct={(prog.done / Math.max(prog.total, 1)) * 100}
+          />
+        )}
+        {status && <div className={status.startsWith("error") ? "save-err" : "rayhint"}>{status}</div>}
+      </div>
+
+      {rows.length > 0 && (
+        <div className="spectrum-table-scroll" style={{ maxHeight: 260, marginTop: 8 }}>
+          <table className="spectrum-table">
+            <thead>
+              <tr>
+                <th style={{ textAlign: "left" }}>detector</th>
+                <th title={doseUnit.title}>dose [{doseUnit.unit}]</th>
+                {rows.some((r) => r.ionDose !== undefined) && <th>of which ions</th>}
+                {rows.some((r) => r.curveDose !== undefined) && <th>curve dose</th>}
+                <th>mean depth [g/cm²]</th>
+                <th>rays</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i}>
+                  <td style={{ textAlign: "left" }}>{r.name}</td>
+                  <td title={doseUnit.title}>{r.dose.toExponential(3)}</td>
+                  {rows.some((x) => x.ionDose !== undefined) && (
+                    <td title="heavy-ion contribution, already included in the dose column">
+                      {r.ionDose !== undefined ? r.ionDose.toExponential(3) : "—"}
+                    </td>
+                  )}
+                  {rows.some((x) => x.curveDose !== undefined) && (
+                    <td title="dose-depth-curve lookup on the same rays">
+                      {r.curveDose !== undefined ? r.curveDose.toExponential(3) : "—"}
+                    </td>
+                  )}
+                  <td>{r.meanDepth.toFixed(2)}</td>
+                  <td>{r.nRays}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {rows.some((r) => r.spectra && r.spectra.length > 0) && (
+        <div style={{ marginTop: 8 }}>
+          <div className="rayhint">
+            {deterministic
+              ? "Transmitted particle spectra at each detector (deterministic transport through each ray's material stack, incl. secondaries)."
+              : "Spectrum vs depth detected — interpolated particle spectra at each detector (proton+neutron / electron+photon). Straight-line slant-depth estimate."}
+          </div>
+          {rows.map(
+            (r, i) =>
+              r.spectra &&
+              r.spectra.length > 0 && <DetectorSpectra key={i} name={r.name} spectra={r.spectra} />,
+          )}
+        </div>
+      )}
+
+      <OutputExport
+        dose={exportDose}
+        spectrum={exportSpectrum}
+        hasSpectrum={exportSpectrum.length > 0}
+        defaultFolder={`raytrace_${speciesToRun.join("_")}`}
+      />
+    </CollapsibleSection>
+  );
+}

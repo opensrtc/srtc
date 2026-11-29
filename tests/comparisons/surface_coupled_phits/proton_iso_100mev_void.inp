@@ -1,0 +1,121 @@
+[ T i t l e ]
+UNATTENUATED control: identical source and geometry with the Al shell replaced
+by void. The Si flux is then the incident fluence itself, which calibrates the
+source normalisation empirically instead of reasoning about totfact — so the
+attenuated/unattenuated ratio compared against SRTC is normalisation-free.
+SRTC surface-coupled vs PHITS: isotropic 100 MeV proton boundary source into an
+Al shell around a Si scoring sphere. The coupled solver takes an ISOTROPIC
+environment, so the pencil-beam case in ../forward3d_phits_species cannot
+exercise it; this is the same geometry with the source PHITS's own recommended
+inputs use for an isotropic field (s-type=9, dir=iso, totfact=pi*r^2 — see
+phits/recommendation/{CosmicRay,DetectorResponse}).
+
+With totfact = pi*R^2 the tallies come out PER UNIT INCIDENT FLUENCE, which is
+the same convention the Geant4 sphere app uses (Phi = N / pi R_s^2) and the one
+SRTC's spherical_4pi fluence scale matches. So both sides report the flux in the
+Si sphere per unit incident isotropic fluence, with no cross-code unit step.
+
+[ P a r a m e t e r s ]
+ icntl    =           0
+ maxcas   =       50000
+ maxbch   =          20
+ file(6)  = phits.out
+ negs     =           1
+ emin(12) =   1.0e-3
+ emin(13) =   1.0e-3
+ emin(14) =   1.0e-3
+ dmax(1)  =  200.0
+
+[ S o u r c e ]
+  totfact =  pi*3.0**2
+   s-type =   9
+     proj =  proton
+       e0 =  100.0
+       x0 =   0.0
+       y0 =   0.0
+       z0 =   0.0
+       r1 =   3.0
+       r2 =   3.0
+      dir =  iso
+
+[ M a t e r i a l ]
+m1   Al 1.0
+m2   Si 1.0
+
+[ S u r f a c e ]
+   1   so   1.0
+   2   so   2.0
+   3   so   3.0
+  99   so   50.0
+
+[ C e l l ]
+  10   2  -2.33     -1                $ Si scoring sphere
+  20   0             1  -2            $ VOID in place of the Al shell
+  30   0             2  -99           $ surrounding void (source shell at r=3)
+ 100  -1            99                $ outside world
+
+[ T - T r a c k ]
+    title = Si cell flux, protons
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4.18879020
+   e-type =    3
+     emin =  0.001
+     emax =  200.0
+       ne =  120
+     unit =    2
+     axis =  eng
+     file = track_si_proton.out
+     part = proton
+   epsout =    0
+
+[ T - T r a c k ]
+    title = Si cell flux, photons
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4.18879020
+   e-type =    3
+     emin =  0.001
+     emax =  200.0
+       ne =  120
+     unit =    2
+     axis =  eng
+     file = track_si_photon.out
+     part = photon
+   epsout =    0
+
+[ T - T r a c k ]
+    title = Si cell flux, electrons
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4.18879020
+   e-type =    3
+     emin =  0.001
+     emax =  200.0
+       ne =  120
+     unit =    2
+     axis =  eng
+     file = track_si_electron.out
+     part = electron
+   epsout =    0
+
+[ T - D e p o s i t ]
+    title = Si cell dose
+     mesh =  reg
+      reg = 10
+   volume
+   non     reg      vol
+    1      10   4.18879020
+   unit =    1
+   output = dose
+     axis =  reg
+     file = deposit_si.out
+   epsout =    0
+
+[ E n d ]

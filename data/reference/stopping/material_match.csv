@@ -1,0 +1,412 @@
+material_id,name,source,geant4_material,mean_excitation_ev
+0,"Bone Equivalent Plastic; B-110",composition,SRTC_0,99.905
+1,"Muscle Equivalent-Liquid; without sucrose",nist_compound,G4_MUSCLE_WITHOUT_SUCROSE,74.2
+2,"Bone; Compact (ICRU)",nist_compound,G4_BONE_COMPACT_ICRU,91.9
+3,"Bone; Cortical (ICRP)",composition,SRTC_3,97.909
+4,"Diesel Fuel",composition,SRTC_4,57.164
+5,"Boron Carbide",nist_compound,G4_BORON_CARBIDE,84.7
+6,"Incoloy Alloy 800",composition,SRTC_6,285.56
+7,"A-150 Tissue-Equivalent Plastic",nist_compound,G4_A-150_TISSUE,65.1
+8,"Polycarbonate",nist_compound,G4_POLYCARBONATE,73.1
+9,"Cesium Iodide - 1 wt% Sodium doped",composition,SRTC_9,488.88
+10,"Brick; Fire",composition,SRTC_10,128.22
+11,"Water; Liquid",nist_compound,G4_WATER,78
+12,"Concrete; Ordinary (NBS 03)",composition,SRTC_12,124.22
+13,"Tissue Equivalent-Gas; propane based  (TEG: PB)",nist_compound,G4_TISSUE-PROPANE,59.5
+14,"Boral (Aluminum 10% boron alloy)",composition,SRTC_14,154.37
+15,"Gadolinium Silicate (GSO)",composition,SRTC_15,359.81
+16,"Ethylene Glycol",composition,SRTC_16,67.723
+17,"Oil; Crude (Heavy; Cold Lake; Canada)",composition,SRTC_17,63.958
+18,"Lithium Hydride",nist_compound,G4_LITHIUM_HYDRIDE,36.5
+19,"Zirconium Hydride (ZrH2)",composition,SRTC_19,340.38
+20,"Thorium Dioxide",composition,SRTC_20,608.78
+21,"Concrete; Hanford Dry",composition,SRTC_21,131.26
+22,"Zircaloy-2",composition,SRTC_22,393.02
+23,"Concrete; Magnetite",composition,SRTC_23,178.98
+24,"Bronze (typical composition)",composition,SRTC_24,320.89
+25,"Concrete; Regulatory Concrete (developed for U.S. NRC)",composition,SRTC_25,121.27
+26,"Methanol",nist_compound,G4_METHANOL,67.6
+27,"Copper",element,G4_Cu,322
+28,"Gadolinium",element,G4_Gd,591
+29,"Calcium Tungstate",composition,SRTC_29,350.7
+30,"Concrete; Barite (Type BA)",composition,SRTC_30,220.78
+31,"Boron Fluoride (B2F4)",composition,SRTC_31,105.1
+32,"Gadolinium Oxysulfide",nist_compound,G4_GADOLINIUM_OXYSULFIDE,493.3
+33,"Steel; Stainless 409",composition,SRTC_33,280.73
+34,"Alanine",nist_compound,G4_ALANINE,71.9
+35,"Silicon Dioxide (Alpha-quartz)",composition,SRTC_35,125.66
+36,"Silciate Yttrium - 0.5 atom% Cerium",composition,SRTC_36,191.44
+37,"Oil; Crude (Light; Texas)",composition,SRTC_37,59.908
+38,"Barium Fluoride",nist_compound,G4_BARIUM_FLUORIDE,375.9
+39,"Polyvinylidene Chloride (PVDC)",nist_compound,G4_POLYVINYLIDENE_CHLORIDE,134.3
+40,"Tributyl Borate",composition,SRTC_40,61.448
+41,"Steel; Stainless 347",composition,SRTC_41,281.89
+42,"Steel; Stainless 321",composition,SRTC_42,280.93
+43,"Concrete; Ordinary (NIST)",composition,SRTC_43,112.56
+44,"Steel; Stainless 316L",composition,SRTC_44,284.4
+45,"Carbon; Amorphous",composition,SRTC_45,81
+46,"Plutonium Fluoride (PuF4)",composition,SRTC_46,513.24
+47,"P-5 gas",composition,SRTC_47,180.58
+48,"Concrete; Colemanite-baryte",composition,SRTC_48,194.67
+49,"Bismuth Germanate (BGO)",nist_compound,G4_BGO,534.1
+50,"Benzene",nist_compound,G4_BENZENE,63.4
+51,"Coal; Anthracite",composition,SRTC_51,76.397
+52,"Barium sulfate",nist_compound,G4_BARIUM_SULFATE,285.7
+53,"Uranium Trioxide",composition,SRTC_53,560.15
+54,"Bismuth Iodide",composition,SRTC_54,586.16
+55,"Ammonia (liquid at T= -79 C)",composition,SRTC_55,53.046
+56,"Skin (ICRP)",composition,SRTC_56,68.531
+57,"Explosive compound; NG",composition,SRTC_57,84.232
+58,"Rock; Shale",composition,SRTC_58,128.59
+59,"Tissue; Lung (ICRP)",composition,SRTC_59,70.014
+60,"Tributyl Phosphate (TBP)",composition,SRTC_60,69.486
+61,"Wax; Paraffin",composition,SRTC_61,55.917
+62,"Earth; U.S. Average",composition,SRTC_62,130.61
+63,"Bismuth",element,G4_Bi,823
+64,"Quartz",composition,SRTC_64,125.66
+65,"Titanium Hydride",composition,SRTC_65,189.24
+66,"Glass; Plate",nist_compound,G4_GLASS_PLATE,145.4
+67,"Carbon; Activated",composition,SRTC_67,81
+68,"Aluminum; alloy 4043-O",composition,SRTC_68,167.09
+69,"Tissue; Soft (ICRP)",composition,SRTC_69,68.09
+70,"Plutonium; Fuel Grade",element,G4_Pu,921
+71,"Concrete; Ferro-phosphorus",composition,SRTC_71,214.61
+72,"Uranium Dicarbide",nist_compound,G4_URANIUM_DICARBIDE,752
+73,"Uranium Hydride",composition,SRTC_73,788.42
+74,"Kennertium",composition,SRTC_74,582.87
+75,"Oil; Crude (Heavy; Mexican)",composition,SRTC_75,63.766
+76,"Coal; Bituminous",composition,SRTC_76,71.046
+77,"Kapton Polyimide Film",nist_compound,G4_KAPTON,79.6
+78,"Concrete; Iron-Portland",composition,SRTC_78,255.59
+79,"Kerosene",composition,SRTC_79,55.457
+80,"Zinc",element,G4_Zn,330
+81,"Freon-13",nist_compound,G4_FREON-13,126.6
+82,"Photographic Emulsion; Gel in",nist_compound,G4_GEL_PHOTO_EMULSION,74.8
+83,"Wood (Southern Pine)",composition,SRTC_83,74.146
+84,"Cadmium Telluride",nist_compound,G4_CADMIUM_TELLURIDE,539.3
+85,"Sand",composition,SRTC_85,121.63
+86,"Lanthanum Bromide - 10 wt% Cerium and 0.10 wt% Strontium doped",composition,SRTC_86,392.53
+87,"Uranium; HEU; Russian Average",element,G4_U,890
+88,"Silicon",element,G4_Si,173
+89,"Calcium Carbonate",nist_compound,G4_CALCIUM_CARBONATE,136.4
+90,"Tissue; Testes (ICRP)",composition,SRTC_90,69.625
+91,"Melamine Formaldehyde",composition,SRTC_91,71.766
+92,"TLYC",composition,SRTC_92,427.52
+93,"Brick; Common Silica",composition,SRTC_93,126.78
+94,"Ceric Sulfate Dosimeter Solution",nist_compound,G4_CERIC_SULFATE,76.7
+95,"Rock; Basalt",composition,SRTC_95,130.11
+96,"Cat litter (clumping)",composition,SRTC_96,100.25
+97,"Explosive compound; TNT",composition,SRTC_97,81.499
+98,"Concrete; M-1",composition,SRTC_98,228.79
+99,"Glass Scintillator; Li Doped  (KG1; KG2; KG3)",composition,SRTC_99,115.84
+100,"Freon-12",nist_compound,G4_FREON-12,143
+101,"Inconel Alloy 718",composition,SRTC_101,299.82
+102,"Concrete; Portland",nist_compound,G4_CONCRETE,135.2
+103,"Paper; News print",composition,SRTC_103,73.789
+104,"Explosive compound; RDX",composition,SRTC_104,80.667
+105,"Lutetium Aluminum Garnet (LuAG)",composition,SRTC_105,324.87
+106,"Concrete; Luminite-colemanite-baryte",composition,SRTC_106,188.33
+107,"Coal; Lignite",composition,SRTC_107,74.929
+108,"Concrete; Iron-limonite",composition,SRTC_108,222.67
+109,"Explosive compound; HMX",composition,SRTC_109,80.667
+110,"Helium; Natural",element,G4_He,41.8
+111,"Freon-13I1",nist_compound,G4_FREON-13I1,293.5
+112,"Beryllium",element,G4_Be,63.7
+113,"Potassium Aluminum Silicate",composition,SRTC_113,132.2
+114,"Lucite",nist_compound,G4_LUCITE,74
+115,"Steel; Stainless 440C",composition,SRTC_115,275.9
+116,"Aluminum; alloy 5086-O",composition,SRTC_116,166.52
+117,"Steel; Stainless 440A",composition,SRTC_117,277.37
+118,"Aluminum; alloy 2090-T83",composition,SRTC_118,164.42
+119,"Iron Boride (Fe2B)",composition,SRTC_119,254.61
+120,"CELOTEX (Lignocellulosic Fiberboard)",composition,SRTC_120,73.789
+121,"Steel; Boron Stainless",composition,SRTC_121,277.54
+122,"Plutonium Chloride",composition,SRTC_122,508.55
+123,"Concrete; Luminite-Portland-colemanite-baryte",composition,SRTC_123,185.67
+124,"Lithium Oxide",nist_compound,G4_LITHIUM_OXIDE,73.6
+125,"Magnesium Tetraborate",nist_compound,G4_MAGNESIUM_TETRABORATE,108.3
+126,"C-552 Air-Equivalent Plastic",nist_compound,G4_C-552,86.8
+127,"Beryllium Oxide",nist_compound,G4_BERYLLIUM_OXIDE,93.2
+128,"NE-213 Equivalent",nist_compound,G4_XYLENE,61.8
+129,"Air (dry; near sea level)",nist_compound,G4_AIR,85.7
+130,"Wax; M3",nist_compound,G4_M3_WAX,67.9
+131,"Concrete; Serpentine",composition,SRTC_131,119.92
+132,"Water; Vapor",nist_compound,G4_WATER_VAPOR,71.6
+133,"Uranium Oxide",composition,SRTC_133,584.04
+134,"Gold",element,G4_Au,790
+135,"Beryllium Carbide",composition,SRTC_135,70.609
+136,"Aluminum; alloy 6061-O",composition,SRTC_136,166.99
+137,"Polyurethane Foam (PUR)",composition,SRTC_137,75.817
+138,"Plutonium; Aged WGPu (C: 16-19% Pu240)",composition,SRTC_138,921.37
+139,"Polypropylene (PP)",nist_compound,G4_POLYPROPYLENE,56.5
+140,"Lead Iodide",composition,SRTC_140,615.06
+141,"Uranium Nitride",composition,SRTC_141,751.88
+142,"Explosive compound; PETN",composition,SRTC_142,83.093
+143,"Ethyl Alcohol",nist_compound,G4_ETHYL_ALCOHOL,62.9
+144,"Anthracene",nist_compound,G4_ANTHRACENE,69.5
+145,"Oil; Lard",composition,SRTC_145,60.823
+146,"Paper; printer",composition,SRTC_146,73.789
+147,"Plutonium; Shefelbine WGPu",composition,SRTC_147,921
+148,"Silicon Carbide (hexagonal)",composition,SRTC_148,137.78
+149,"Rubber; Natural",nist_compound,G4_RUBBER_NATURAL,59.8
+150,"Concrete [Los Alamos (MCNP) Mix]",composition,SRTC_150,125.83
+151,"Platinum",element,G4_Pt,790
+152,"Cesium Lithium Yttrium Chloride (CLYC) with 95% Li6 Enrichment",composition,SRTC_152,302.13
+153,"Gallium Arsenide",nist_compound,G4_GALLIUM_ARSENIDE,384.9
+154,"Palladium",element,G4_Pd,470
+155,"Cellulose",composition,SRTC_155,73.789
+156,"ZnS:Ag PHOSPHOR POWDER EJ-600 for Neutron Detectors",composition,SRTC_156,267.26
+157,"Water; Heavy",composition,SRTC_157,55.768
+158,"Rubber; Silicon",composition,SRTC_158,87.927
+159,"Lithium Amide",nist_compound,G4_LITHIUM_AMIDE,55.5
+160,"Cerium Fluoride",composition,SRTC_160,323.26
+161,"Iron; Cast (gray)",composition,SRTC_161,268.77
+162,"Tissue; Ovary",nist_compound,G4_TESTIS_ICRP,75
+163,"GAGG(CE)",composition,SRTC_163,310.79
+164,"Vermiculite; Exfoliated",composition,SRTC_164,124.2
+165,"Tissue; Breast",composition,SRTC_165,66.681
+166,"Gasoline",nist_compound,G4_OCTANE,54.7
+167,"Concrete; Hanford Wet",composition,SRTC_167,124.27
+168,"Uranium Tetrafluoride",composition,SRTC_168,500.49
+169,"Boron Oxide",nist_compound,G4_BORON_OXIDE,99.6
+170,"Tissue; Adipose (ICRP)",composition,SRTC_170,61.814
+171,"Boron",element,G4_B,76
+172,"P-10 gas",composition,SRTC_172,173.12
+173,"Methylene Chloride",composition,SRTC_173,140.45
+174,"Gafchromic Sensor (GS)",composition,SRTC_174,65.913
+175,"Argon",element,G4_Ar,188
+176,"Steel; Stainless 304",composition,SRTC_176,280.4
+177,"Fiberglass; Type E",composition,SRTC_177,129.17
+178,"Steel; High Carbon (1095)",composition,SRTC_178,281.84
+179,"Sea Water; Simple Artificial",composition,SRTC_179,70.802
+180,"Paper; glossy",composition,SRTC_180,73.789
+181,"Ferrous Sulfate Dosimeter Solution",nist_compound,G4_FERROUS_SULFATE,76.4
+182,"Aluminum",element,G4_Al,166
+183,"Glass; Foam",composition,SRTC_183,120.54
+184,"Carbon Tetrachloride",nist_compound,G4_CARBON_TETRACHLORIDE,166.3
+185,"Calcium Sulfate",nist_compound,G4_CALCIUM_SULFATE,152.3
+186,"Brain (ICRP)",composition,SRTC_186,68.321
+187,"Brick; Kaolin (white)",composition,SRTC_187,127.13
+188,"Titanium",element,G4_Ti,233
+189,"Lead",element,G4_Pb,823
+190,"Nickel",element,G4_Ni,311
+191,"Boral (65% Al-35% B4C)",composition,SRTC_191,127.46
+192,"Cadmium Zinc Telluride (CZT)",composition,SRTC_192,438.31
+193,"Inconel Alloy 600",composition,SRTC_193,298.93
+194,"Steel; Medium Carbon (1045)",composition,SRTC_194,283.82
+195,"Toluene",nist_compound,G4_TOLUENE,62.5
+196,"Indium",element,G4_In,488
+197,"Fiberglass; Type R",composition,SRTC_197,128.65
+198,"Cat litter (non-clumping)",composition,SRTC_198,116.86
+199,"Asphalt pavement",composition,SRTC_199,122.3
+200,"Yttrium Aluminum Perovslite - 0.5 atom% Cerium",composition,SRTC_200,232.34
+201,"Uranium Dioxide",nist_compound,G4_URANIUM_OXIDE,720.6
+202,"Sodium Chloride",composition,SRTC_202,163.71
+203,"Asphalt",composition,SRTC_203,63.671
+204,"Magnesium",element,G4_Mg,156
+205,"Mercuric Iodide",nist_compound,G4_MERCURIC_IODIDE,684.5
+206,"Sodium Iodide - 0.2 wt% Thalium Doped",composition,SRTC_206,400.72
+207,"Muscle; Skeletal",composition,SRTC_207,70.039
+208,"Freon-13B1",nist_compound,G4_FREON-13B1,210.5
+209,"Lutetium Orthoaluminate (LuAP)",composition,SRTC_209,375.54
+210,"Mercury",element,G4_Hg,800
+211,"Cellulose Acetate",nist_compound,G4_CELLULOSE_CELLOPHANE,77.6
+212,"Plutonium Nitride",composition,SRTC_212,776.35
+213,"Photographic Emulsion; Kodak Type AA",composition,SRTC_213,164.43
+214,"Lanthanum Bromide - 5 wt% Cerium doped",composition,SRTC_214,392.51
+215,"Rayon",composition,SRTC_215,73.789
+216,"Titanium alloy; grade 5",composition,SRTC_216,227.67
+217,"Steel; HT9 Stainless",composition,SRTC_217,282.76
+218,"Oil; Crude (Heavy; Qayarah; Iraq)",composition,SRTC_218,66.05
+219,"Concrete; Magnetite and steel",composition,SRTC_219,230.27
+220,"Concrete; Magnuson's",composition,SRTC_220,118.64
+221,"Uranium Carbide",nist_compound,G4_URANIUM_MONOCARBIDE,862
+222,"Polytetrafluoroethylene (PTFE)",nist_compound,G4_TEFLON,99.1
+223,"Concrete; Ordinary (NBS 04)",composition,SRTC_223,126.71
+224,"Iron; Wrought (Byers No.1)",composition,SRTC_224,285.33
+225,"Concrete; Barytes-Limonite",composition,SRTC_225,187.17
+226,"Lithium",element,G4_Li,40
+227,"Polyvinyl Acetate (PVA)",nist_compound,G4_POLYVINYL_ACETATE,73.7
+228,"Molybdenum",element,G4_Mo,424
+229,"Thorium",element,G4_Th,847
+230,"Explosive compound; NC",nist_compound,G4_CELLULOSE_NITRATE,87
+231,"Cesium Iodide - 1 wt% Thalium doped",composition,SRTC_231,491.31
+232,"Plutonium Fluoride (PuF3)",composition,SRTC_232,574.67
+233,"Sodium Bismuth Tungstate (NBWO)",composition,SRTC_233,464.03
+234,"Tin",element,G4_Sn,488
+235,"Polyethylene; Non-borated",nist_compound,G4_POLYETHYLENE,57.4
+236,"Polyvinyl Chloride (PVC)",composition,SRTC_236,106.24
+237,"Salt Water (T=20 C)",composition,SRTC_237,70.769
+238,"Iron; Armco Ingot",composition,SRTC_238,285.54
+239,"Calcium Fluoride",nist_compound,G4_CALCIUM_FLUORIDE,166
+240,"Glass; Lead",nist_compound,G4_GLASS_LEAD,526.4
+241,"Zirconium Hydride (Zr5H8)",composition,SRTC_241,349.92
+242,"Iron Boride (FeB)",nist_compound,G4_FERROBORIDE,261
+243,"Fertilizer (Muriate of Potash)",composition,SRTC_243,181.74
+244,"Photographic Emulsion; Standard Nuclear",nist_compound,G4_PHOTO_EMULSION,331
+245,"Lanthanum Bromide - 10 wt% Cerium doped",composition,SRTC_245,392.8
+246,"Glass Scintillator; Li Doped  (GSF1; GSF2; and GSF3)",composition,SRTC_246,121.3
+247,"Aluminum Oxide",nist_compound,G4_ALUMINUM_OXIDE,145.2
+248,"Earth; Typical Western U.S.",composition,SRTC_248,109.52
+249,"Potassium Iodide",nist_compound,G4_POTASSIUM_IODIDE,431.9
+250,"Tissue; Testis (ICRU)",nist_compound,G4_TESTIS_ICRP,75
+251,"Uranium; Enriched; Typical Commercial",element,G4_U,890
+252,"Ethane",nist_compound,G4_ETHANE,45.4
+253,"Zeolite (Natrolite)",composition,SRTC_253,119.25
+254,"Brass (typical composition)",composition,SRTC_254,323.74
+255,"Kynar",nist_compound,G4_POLYVINYLIDENE_FLUORIDE,88.8
+256,"Zinc Selenide",composition,SRTC_256,339.45
+257,"Salt Water (T=0 C)",composition,SRTC_257,84.554
+258,"Glass; Borosilicate (Pyrex Glass)",nist_compound,G4_Pyrex_Glass,134
+259,"Explosive compound; AN",composition,SRTC_259,77.675
+260,"Polyethylene Terephthalate (PET)",nist_compound,G4_MYLAR,78.7
+261,"Steel; Stainless 316",composition,SRTC_261,284.21
+262,"Gadolinium Aluminum Galium Oxide - 0.5 atom% Cerium doped",composition,SRTC_262,313.09
+263,"Lithium Gadolinium Borate (LGB)",composition,SRTC_263,174.25
+264,"Tissue; Soft (ICRU four component)",nist_compound,G4_TISSUE_SOFT_ICRU-4,74.9
+265,"Wax; Mix D",nist_compound,G4_MIX_D_WAX,60.9
+266,"Plutonium Dioxide",nist_compound,G4_PLUTONIUM_DIOXIDE,746.5
+267,"Eye Lens (ICRP)",composition,SRTC_267,68.831
+268,"Uranium-Plutonium; Mixed Oxide (MOX)",composition,SRTC_268,639.82
+269,"Tungsten",element,G4_W,727
+270,"Cesium Lithium Yttrium Chloride (CLYC)",composition,SRTC_270,301.19
+271,"Iron",element,G4_Fe,286
+272,"Uranium; Depleted; Typical",element,G4_U,890
+273,"Carbon; Graphite (reactor grade)",composition,SRTC_273,81
+274,"Silicon Dioxide (Silica)",nist_compound,G4_SILICON_DIOXIDE,139.2
+275,"ZnS(Ag):LiF 95wt% 6Li PHOSPHOR POWDER Neutron Detectors",composition,SRTC_275,257.73
+276,"Concrete; Rocky Flats",composition,SRTC_276,123.38
+277,"Aluminum; alloy 2024-O",composition,SRTC_277,171.44
+278,"Propane (gas)",nist_compound,G4_PROPANE,47.1
+279,"Uranium Hexafluoride",composition,SRTC_279,417.48
+280,"Nitrogen",element,G4_N,82
+281,"Calcium Oxide",nist_compound,G4_CALCIUM_OXIDE,176.1
+282,"Neon",element,G4_Ne,137
+283,"Lithium Iodide (high density)",composition,SRTC_283,429.06
+284,"P-terphenyl",nist_compound,G4_ANTHRACENE,69.5
+285,"Nylon; Dupont ELVAmide 8062",nist_compound,G4_NYLON-8062,64.3
+286,"CLLB(Ce) - Cesium Lithium Lanthanum Bromide - 0.3 wt% Cerium doped",composition,SRTC_286,395.33
+287,"Strontium Iodide - 2.5 atom% Europium doped",composition,SRTC_287,455.6
+288,"Potassium Oxide",nist_compound,G4_POTASSIUM_OXIDE,189.9
+289,"Oxygen",element,G4_O,95
+290,"Steel; Stainless 440B",composition,SRTC_290,276.71
+291,"Steel; Stainless 202",composition,SRTC_291,277.45
+292,"Sulphur",element,G4_S,180
+293,"Rock; Granite",composition,SRTC_293,137.78
+294,"Cerium Bromide",composition,SRTC_294,398.55
+295,"Plutonium Carbide",composition,SRTC_295,793.75
+296,"He-3 proportional gas",composition,SRTC_296,41.8
+297,"Concrete; Boron Frits-baryte",composition,SRTC_297,198.64
+298,"Bone Equivalent Plastic; B-100",nist_compound,G4_B-100_BONE,85.9
+299,"Felt",composition,SRTC_299,75.805
+300,"Rubber; Butyl",nist_compound,G4_RUBBER_BUTYL,56.5
+301,"Stilbene (trans-stilbene isomer)",nist_compound,G4_STILBENE,67.7
+302,"Oil; Fuel (Calif.)",composition,SRTC_302,59.304
+303,"Sterotex",composition,SRTC_303,59.922
+304,"Lanthanum Bromide - 0.5 wt% Cerium doped",composition,SRTC_304,390.86
+305,"Rock (Average of 5 types)",composition,SRTC_305,128.07
+306,"Plutonium Oxide (PuO)",composition,SRTC_306,768.09
+307,"Uranyl Fluoride",composition,SRTC_307,500.03
+308,"Mortar",composition,SRTC_308,128.2
+309,"Sodium Nitrate",nist_compound,G4_SODIUM_NITRATE,114.6
+310,"Plutonium Iodide",composition,SRTC_310,618.41
+311,"Tissue Equivalent; MS20",nist_compound,G4_MS20_TISSUE,75.1
+312,"Lithium Tetraborate",nist_compound,G4_LITHIUM_TETRABORATE,94.6
+313,"Rubber; Neoprene",nist_compound,G4_RUBBER_NEOPRENE,93
+314,"Polystyrene (PS)",nist_compound,G4_POLYSTYRENE,68.7
+315,"Silver",element,G4_Ag,470
+316,"Diatomaceous Earth",composition,SRTC_316,120.4
+317,"Ethyl Acetate",composition,SRTC_317,67.199
+318,"Tantalum",element,G4_Ta,718
+319,"Lithium Iodide (low density)",nist_compound,G4_LITHIUM_IODIDE,485.1
+320,"Glass Scintillator; Li Doped  (GS10; GS20; GS30)",composition,SRTC_320,117.17
+321,"Fiberglass; Type C",composition,SRTC_321,127.71
+322,"He-4 gas detector",composition,SRTC_322,41.8
+323,"Steel; Low Carbon (1008)",composition,SRTC_323,285.41
+324,"Cadmium Nitrate Tetrahydrate",composition,SRTC_324,143.43
+325,"Glass Scintillator; Li Doped  (GS1; GS2; GS3)",composition,SRTC_325,126.62
+326,"Polyvinyl Toluene (PVT)",nist_compound,G4_PLASTIC_SC_VINYLTOLUENE,64.7
+327,"Gypsum (Plaster of Paris)",nist_compound,G4_GYPSUM,129.7
+328,"Uranium; Low Enriched (LEU)",element,G4_U,890
+329,"Plutonium; Aged WGPu (B: 10-13% Pu240)",composition,SRTC_329,921.11
+330,"Plutonium Fluoride (PuF6)",composition,SRTC_330,426.86
+331,"Concrete; Oak Ridge (ORNL)",composition,SRTC_331,119.19
+332,"Freon-12B2",nist_compound,G4_FREON-12B2,284.9
+333,"Muscle; Striated",composition,SRTC_333,69.645
+334,"Boron Fluoride (BF3)",composition,SRTC_334,107.79
+335,"Borax",composition,SRTC_335,83.082
+336,"Aluminum; alloy 3003",composition,SRTC_336,167.53
+337,"Melamine",composition,SRTC_337,71.621
+338,"Zircaloy-4",composition,SRTC_338,392.94
+339,"Clay",composition,SRTC_339,131.05
+340,"Lutetium Oxyorthosilicate (LSO)",composition,SRTC_340,418.81
+341,"Plutonium; Power Grade",element,G4_Pu,921
+342,"Blood (ICRP)",composition,SRTC_342,69.864
+343,"Glycerol",nist_compound,G4_GLYCEROL,72.6
+344,"Lutetium Yttrium OxyorthoSilicate (LYSO)",composition,SRTC_344,407.07
+345,"Lead Tungstate (PWO)",nist_compound,G4_PbWO4,542.74
+346,"Cadmium Tungstate (CWO)",nist_compound,G4_CADMIUM_TUNGSTATE,468.3
+347,"Xenon",element,G4_Xe,482
+348,"Acetylene",nist_compound,G4_ACETYLENE,58.2
+349,"Nylon; Type 6 and Type 6/6",nist_compound,G4_NYLON-6-6,63.9
+350,"Carbon Dioxide",nist_compound,G4_CARBON_DIOXIDE,85
+351,"Plutonium Bromide",composition,SRTC_351,544.17
+352,"Ferric Oxide",nist_compound,G4_FERRIC_OXIDE,227.3
+353,"Hydrogen",element,G4_H,19.2
+354,"Rock; Sandstone",composition,SRTC_354,127.49
+355,"Nylon; Type 6/10",nist_compound,G4_NYLON-6-10,63.2
+356,"Polyisocyanurate (PIR)",composition,SRTC_356,74.044
+357,"Boral (Aluminum 5% boron alloy)",composition,SRTC_357,160.3
+358,"Rock; Limestone",composition,SRTC_358,123.36
+359,"Zirconium",element,G4_Zr,393
+360,"Inconel Alloy 625",composition,SRTC_360,305.5
+361,"Uranium; HEU; US Average",element,G4_U,890
+362,"Steel; Stainless 304L",composition,SRTC_362,280.71
+363,"Titanium Dioxide",nist_compound,G4_TITANIUM_DIOXIDE,179.5
+364,"Methane",nist_compound,G4_METHANE,41.7
+365,"Concrete; Limonite and steel",composition,SRTC_365,221.42
+366,"Uranyl Nitrate",composition,SRTC_366,314.94
+367,"Sodium Iodide with 0.8 wt% Lithium - 0.10 wt% Thalium doped",composition,SRTC_367,397.82
+368,"Masonite",composition,SRTC_368,73.789
+369,"Sodium Oxide",nist_compound,G4_SODIUM_MONOXIDE,148.8
+370,"Uranium; Natural (NU)",element,G4_U,890
+371,"Muscle Equivalent-Liquid; with sucrose",nist_compound,G4_MUSCLE_WITH_SUCROSE,74.3
+372,"Kernite",composition,SRTC_372,90.07
+373,"Kaowool",composition,SRTC_373,127.32
+374,"Zinc Sulfide",composition,SRTC_374,267.26
+375,"Explosive compound; EGDN",composition,SRTC_375,83.174
+376,"Uranium; HEU; Health Physics Society",element,G4_U,890
+377,"Germanium; High Purity",element,G4_Ge,350
+378,"Sodium",element,G4_Na,149
+379,"Polyethylene; Borated",composition,SRTC_379,58.445
+380,"Plutonium; DOE 3013 WGPu",element,G4_Pu,921
+381,"Niobium",element,G4_Nb,417
+382,"Chromium",element,G4_Cr,257
+383,"Acetone",nist_compound,G4_ACETONE,64.2
+384,"Lithium Fluoride",nist_compound,G4_LITHIUM_FLUORIDE,94
+385,"Ethylene",nist_compound,G4_ETHYLENE,50.7
+386,"Radiochromic Dye Film; Nylon Base  (RDF: NB)",nist_compound,G4_NYLON-8062,64.3
+387,"Steel; Stainless 302",composition,SRTC_387,279.93
+388,"Bakelite",nist_compound,G4_BAKELITE,72.4
+389,"Nylon; Type 11 (Rilsan)",nist_compound,G4_NYLON-11_RILSAN,61.6
+390,"Sulfuric acid",composition,SRTC_390,109.34
+391,"Krypton",element,G4_Kr,352
+392,"Boric Acid",composition,SRTC_392,78.973
+393,"Plutonium; Aged WGPu (A: 4-7% Pu240)",composition,SRTC_393,921.02
+394,"Aluminum; alloy 7075-O",composition,SRTC_394,174.34
+395,"Quartz Glass",composition,SRTC_395,125.66
+396,"Propane (liquid)",nist_compound,G4_lPROPANE,52
+397,"Sea Water; Standard",composition,SRTC_397,70.804
+398,"Magnesium Oxide",nist_compound,G4_MAGNESIUM_OXIDE,143.8
+399,"Lutetium Iodide(Cerium)",composition,SRTC_399,546.35
+400,"Cadmium",element,G4_Cd,469
+401,"Tissue Equivalent-Gas; methane based  (TEG: MB)",nist_compound,G4_TISSUE-METHANE,61.2
+402,"Yttrium Aluminum Oxide - 1 atom% Cerium",composition,SRTC_402,184.46
+403,"Asbestos (Chrysotile)",composition,SRTC_403,116.23
+404,"Sepiolite",composition,SRTC_404,111.14
+405,"Viton Fluoroelastomer",nist_compound,G4_VITON,98.6
+406,"Plutonium Oxide (Pu2O3)",composition,SRTC_406,708.82
+407,"Monosodium Titanate; MST",composition,SRTC_407,148.41
+408,"Oil; Hydraulic",composition,SRTC_408,90.536
+409,"Concrete; MO",composition,SRTC_409,251.44
+410,"Plutonium Nitrate",composition,SRTC_410,245.41

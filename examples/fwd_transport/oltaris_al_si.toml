@@ -1,0 +1,35 @@
+[source]
+particle = "proton"
+spectrum_csv = "../../test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv"
+spectrum_unit = "per_day_cm2_mev"
+
+[geometry]
+shield_material = "al"
+detector_material = "si"
+detector_thickness_cm = 0.01
+
+[scoring]
+# The source spectrum is differential fluence per cm2, so dose is normalized to
+# the silicon mass under a 1 cm2 scoring slab.
+detector_area_cm2 = 1.0
+
+[physics]
+data_dir = "../../data/processed/jendl-5"
+provider = "jendl"
+stopping_mode = "total"
+allow_effective_charge_scaling = false
+
+[transport]
+min_energy_mev = 0.1
+max_steps_per_history = 20000
+step_fraction = 0.03
+# GEOMETRY MATCHING: the OLTARIS "solid Al" dose-vs-depth reference and the
+# Shield2Dose "Spherical4pi" export are both dose at the CENTRE OF A SOLID Al SPHERE
+# (ShieldDose2 solid-sphere, omnidirectional). spherical_4pi models exactly that —
+# every path to the centre is radial (shield = X g/cm², no obliquity) and the
+# omnidirectional flux is carried by fluence_scale=1.0. This recovers 0.94-0.97
+# agreement over 0.5-10 g/cm². (infinite_slab applies ~2x isotropic-panel obliquity
+# for a flat detector; use it for a panel, not a sphere centre.) Residual shallow
+# (<0.2 g/cm²) and deep (>20) offsets are separate physics gaps: sub-MeV proton dose
+# and nuclear-secondary buildup.
+geometry = "spherical_4pi"

@@ -1,0 +1,18 @@
+# NIEL for electrons in germanium (Ge)
+# ⚠ SUSPECT (2026-07-17): this curve shares the anchoring error found in the
+#   old si/gaas electron curves (~7-25x hot above 0.5 MeV vs Akkerman 2001
+#   Fig. 1 / MFM calculation). Regenerate with scripts/niel_prototype.py once
+#   the displacement threshold is pinned. See docs/NIEL_EXPLORATION.md.
+# Columns: energy_MeV,niel_MeV_cm2_per_g
+# PROVISIONAL — Ge electron displacement threshold (~0.28 MeV). Si reference
+#   shape scaled by a composition factor (~1.55) pending an SR-NIEL export.
+#   NOT validated. Override with --niel-csv for quantitative work.
+energy_MeV,niel_MeV_cm2_per_g
+0.28,4.6e-6
+0.5,1.09e-4
+1.0,2.79e-4
+2.0,4.96e-4
+5.0,8.5e-4
+10.0,1.16e-3
+50.0,2.02e-3
+100.0,2.48e-3

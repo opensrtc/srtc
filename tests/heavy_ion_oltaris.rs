@@ -1,0 +1,392 @@
+//! Deterministic heavy-ion transport against OLTARIS BON2020.
+//!
+//! The external gate for the ion track added to `raytrace::deterministic`. The
+//! OLTARIS BON2020 boundary flux (a full GCR spectrum, Z = 1..28) is transported
+//! through aluminium slabs and the transmitted per-species integral flux is
+//! compared with OLTARIS's own transmitted files at the same depths, all of
+//! which are committed under `test_spectrums/oltaris_bon2020_hi/`.
+//!
+//! ## What this can and cannot agree on
+//!
+//! SRTC's ion transport is stopping power plus Tripathi/Kox attenuation, with
+//! **no fragment production**. So:
+//!
+//! - A **primary** species that only attenuates (Fe near the top of the
+//!   spectrum) should track OLTARIS reasonably.
+//! - A **light** species that OLTARIS builds up from fragmenting heavies must be
+//!   under-predicted, and the deficit must grow with depth. That is the physics
+//!   we left out, and this test exists to quantify it rather than hide it.
+//!
+//! Bands here are therefore descriptive: they record where the model lands today
+//! so a regression is visible, and they are deliberately not aspirational
+//! targets. The `..._target_...` test carries what closing the fragment gap
+//! would look like and is `#[ignore]`d.
+
+use std::path::{Path, PathBuf};
+
+use srtc_rs::io::TransportConfig;
+use srtc_rs::physics::cuts::ParticleCuts;
+use srtc_rs::physics::{MaterialKind, ParticleKind, PhysicsTables};
+use srtc_rs::raytrace::deterministic::{DeterministicEngine, SourceCharacteristics};
+use srtc_rs::raytrace::path::MaterialSegment;
+use srtc_rs::validation::oltaris_hi::{
+    boundary_source_spectra, integrate_oltaris_flux, oltaris_particle_spectrum,
+    parse_oltaris_hi_flux, OltarisHiFlux, BOUNDARY_SPECTRUM, OLTARIS_HI_DEPTH_CASES,
+};
+
+const DATA_DIR: &str = "data/processed/jendl-5";
+/// Characteristics per source spectrum. The GCR spectrum spans ~5 decades, so
+/// 256 keeps ~50 per decade — enough that the transmitted integral is not
+/// sampling-limited.
+const N_CHARACTERISTICS: usize = 256;
+
+fn spectrum_dir() -> PathBuf {
+    Path::new("test_spectrums/oltaris_bon2020_hi/spectrums").to_path_buf()
+}
+
+fn load_boundary() -> Option<OltarisHiFlux> {
+    let path = spectrum_dir().join(BOUNDARY_SPECTRUM);
+    if !path.is_file() {
+        srtc_rs::testsupport::note_skip(&format!("{} not on disk", path.display()));
+        return None;
+    }
+    Some(parse_oltaris_hi_flux(&path).expect("parsing boundary flux"))
+}
+
+fn load_tables() -> Option<PhysicsTables> {
+    if !Path::new(DATA_DIR).join("em_stopping.h5").is_file() {
+        srtc_rs::testsupport::note_skip(&format!("physics libraries ({DATA_DIR}) unavailable"));
+        return None;
+    }
+    Some(PhysicsTables::load(DATA_DIR).expect("loading physics tables"))
+}
+
+/// Transmitted integral flux [#/cm²/day] per species through `tau` g/cm² of Al.
+struct Transmitted {
+    /// Ion species and their transmitted integral flux, engine order.
+    ions: Vec<(ParticleKind, f64)>,
+    proton: f64,
+}
+
+fn transport(tables: &PhysicsTables, boundary: &OltarisHiFlux, tau_g_cm2: f64) -> Transmitted {
+    let sources: Vec<SourceCharacteristics> = boundary_source_spectra(boundary)
+        .into_iter()
+        .filter_map(|spec| {
+            // Neutral and leptonic boundary components are not part of this
+            // comparison: they are transported by the binned states, which the
+            // proton/electron/photon/neutron validation already covers.
+            if !matches!(
+                spec.particle,
+                ParticleKind::Photon | ParticleKind::Electron | ParticleKind::Neutron
+            ) {
+                let spectrum = srtc_rs::io::Spectrum::from_points(
+                    spec.points
+                        .iter()
+                        .map(|p| (p.energy_mev, p.value))
+                        .collect(),
+                );
+                SourceCharacteristics::from_spectrum(&spectrum, spec.particle, N_CHARACTERISTICS)
+                    .ok()
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert!(
+        sources.len() > 5,
+        "expected a multi-species GCR boundary, got {} sources",
+        sources.len()
+    );
+
+    let detector = MaterialKind::Si;
+    let engine = DeterministicEngine::build(
+        tables,
+        &[MaterialKind::Al],
+        detector,
+        detector.density_g_cm3() * 0.01,
+        ParticleCuts::from_transport(&TransportConfig::default()),
+        sources,
+    )
+    .expect("building deterministic engine");
+
+    let result = engine
+        .propagate_segments(&[MaterialSegment {
+            material: MaterialKind::Al,
+            thickness_g_cm2: tau_g_cm2,
+        }])
+        .expect("propagating");
+
+    let ions = engine
+        .ion_kinds()
+        .iter()
+        .enumerate()
+        .map(|(i, &kind)| (kind, result.ion_spectra[i].iter().sum::<f64>()))
+        .collect();
+    Transmitted {
+        ions,
+        proton: result.spectra[0].iter().sum(),
+    }
+}
+
+/// OLTARIS transmitted integral flux for one species at one depth.
+fn oltaris_flux(file: &OltarisHiFlux, particle: ParticleKind) -> Option<f64> {
+    (0..file.particles.len())
+        .filter_map(|i| oltaris_particle_spectrum(file, i))
+        .find(|s| s.particle == particle)
+        .map(|s| integrate_oltaris_flux(&s.points))
+}
+
+/// Ratios SRTC/OLTARIS for the species that carry the heavy-ion dose, printed at
+/// every depth so the fragment deficit is visible as a trend.
+fn ratio_table() -> Option<Vec<(f64, Vec<(ParticleKind, f64, f64)>)>> {
+    let tables = load_tables()?;
+    let boundary = load_boundary()?;
+    let mut out = Vec::new();
+    for (file, depth) in OLTARIS_HI_DEPTH_CASES {
+        let path = spectrum_dir().join(file);
+        if !path.is_file() {
+            srtc_rs::testsupport::note_skip(&format!("{} not on disk", path.display()));
+            continue;
+        }
+        let reference = parse_oltaris_hi_flux(&path).expect("parsing reference");
+        let srtc = transport(&tables, &boundary, depth);
+
+        let mut rows = Vec::new();
+        for (kind, flux) in &srtc.ions {
+            if let Some(ref_flux) = oltaris_flux(&reference, *kind) {
+                if ref_flux > 0.0 {
+                    rows.push((*kind, *flux, ref_flux));
+                }
+            }
+        }
+        if let Some(ref_p) = oltaris_flux(&reference, ParticleKind::Proton) {
+            if ref_p > 0.0 {
+                rows.push((ParticleKind::Proton, srtc.proton, ref_p));
+            }
+        }
+        out.push((depth, rows));
+    }
+    if out.is_empty() {
+        return None;
+    }
+    Some(out)
+}
+
+fn report(table: &[(f64, Vec<(ParticleKind, f64, f64)>)]) {
+    println!(
+        "\n{:<10}{:<10}{:>14}{:>14}{:>10}",
+        "depth", "species", "SRTC", "OLTARIS", "ratio"
+    );
+    for (depth, rows) in table {
+        for (kind, srtc, reference) in rows {
+            println!(
+                "{:<10}{:<10}{:>14.4e}{:>14.4e}{:>10.3}",
+                format!("{depth} g/cm²"),
+                kind.to_string(),
+                srtc,
+                reference,
+                srtc / reference
+            );
+        }
+    }
+    println!();
+}
+
+/// The thinnest shield is the one that tests *plumbing* rather than physics.
+///
+/// At 0.1 g/cm² Al almost nothing has happened yet (Fe survival is exp(-0.0038)
+/// = 0.996), so every species must reproduce OLTARIS to within a percent or two.
+/// This is what pins the whole ingestion chain: the BON2020 parse, the MeV/amu →
+/// total-MeV conversion, the differential-flux division by A, the characteristic
+/// sampling, and the integral estimator. Measured 2026-07-29: alpha 0.993,
+/// C12 0.995, Fe56 0.997, proton 0.989.
+///
+/// If this test fails, no downstream number means anything.
+#[test]
+fn boundary_flux_survives_a_thin_shield_intact() {
+    let Some(table) = ratio_table() else { return };
+    report(&table);
+
+    let (depth, rows) = &table[0];
+    assert!(
+        *depth <= 0.1,
+        "expected the thinnest case first, got {depth} g/cm²"
+    );
+    let mut worst: Option<(ParticleKind, f64)> = None;
+    for (kind, srtc, reference) in rows {
+        let ratio = srtc / reference;
+        if worst.is_none_or(|(_, w)| (ratio - 1.0).abs() > (w - 1.0f64).abs()) {
+            worst = Some((*kind, ratio));
+        }
+    }
+    let (kind, ratio) = worst.expect("species at the thinnest depth");
+    assert!(
+        (0.95..1.05).contains(&ratio),
+        "at {depth} g/cm² Al the worst species is {kind} at {ratio:.3}× OLTARIS; \
+         nothing has been transported yet, so this is an ingestion or \
+         normalisation error, not physics"
+    );
+}
+
+/// Iron over-predicts at depth, and by how much is a direct measurement of the
+/// reaction cross section.
+///
+/// Fe is fed by no fragment source here, and the ratio is 1.00 at 0.1 g/cm², so
+/// the depth trend is attenuation plus ranging-out and nothing else.
+///
+/// Measured, before and after the heavy-ion stopping fix of 2026-07-29 (ion mass
+/// stopping power had an extra 1/A, making iron's range 56× too long so that
+/// low-energy iron which should range out inside the slab survived instead):
+///
+/// | g/cm² Al | 0.1 | 0.4 | 1 | 2 | 5 | 10 | 20 |
+/// |---|---|---|---|---|---|---|---|
+/// | before | 0.997 | 1.002 | 1.016 | 1.034 | 1.122 | 1.271 | 1.524 |
+/// | after | 0.997 | 1.001 | 1.010 | 1.018 | 1.072 | 1.152 | 1.262 |
+///
+/// So about half the deep excess was the range error, not the cross section.
+/// The rest was the cross section: inverting 1.262 at 20 g/cm² gave OLTARIS an
+/// effective Σ ≈ 0.050 cm²/g against our 0.038 — about 2.2 barn against the
+/// placeholder model's 1.7. Since 2026-11-28 the ion cross section comes from
+/// Geant4's Glauber–Gribov tables (`data/reference/ion_frag`, 2.29 b for Fe+Al
+/// at 1 GeV/n), and iron tracks OLTARIS at every depth:
+///
+/// | g/cm² Al | 0.1 | 0.4 | 1 | 2 | 5 | 10 | 20 |
+/// |---|---|---|---|---|---|---|---|
+/// | Geant4 σ | 0.995 | 0.996 | 0.998 | 0.993 | 1.008 | 1.018 | 0.982 |
+///
+/// Transport here is deterministic, so there is no statistical scatter and the
+/// bands can be tight: any movement is a code or data change, which is the
+/// point.
+#[test]
+fn iron_at_depth_tracks_the_reaction_cross_section() {
+    let Some(table) = ratio_table() else { return };
+
+    let fe = ParticleKind::HeavyIon { z: 26, a: 56 };
+    let ratios: Vec<(f64, f64)> = table
+        .iter()
+        .filter_map(|(depth, rows)| {
+            rows.iter()
+                .find(|(k, _, _)| *k == fe)
+                .map(|(_, s, r)| (*depth, s / r))
+        })
+        .collect();
+    assert!(
+        ratios.len() >= 6,
+        "expected Fe at most depths, got {ratios:?}"
+    );
+
+    // Shallow: attenuation has barely acted, so the cross-section error cannot
+    // have accumulated yet.
+    let (shallow_depth, shallow) = ratios[0];
+    assert!(
+        (0.95..1.05).contains(&shallow),
+        "Fe at {shallow_depth} g/cm² is {shallow:.3}, expected ~1.00"
+    );
+
+    // Every depth within 5%: with the right cross section there is no
+    // compounding error left (deterministic, so no noise floor either). A drift
+    // back toward the old 1.26 at 20 g/cm² means the ion tables stopped loading.
+    for &(d, r) in &ratios {
+        assert!(
+            (0.95..1.05).contains(&r),
+            "Fe at {d} g/cm² is {r:.3}× OLTARIS, outside 1.00 ± 5% (measured \
+             0.982–1.018 with the Geant4 ion cross sections)"
+        );
+    }
+}
+
+/// Protons under-predict at depth: OLTARIS builds them up from fragmenting
+/// heavies and this deterministic engine makes no ion fragments (the 1D Monte
+/// Carlo does, since 2026-11-28 — `tests/comparisons/oltaris_hi_1d`). Measured
+/// 2026-07-29: 0.989 at 0.1 g/cm² falling to 0.560 at 20 g/cm². Since the
+/// >200 MeV proton tables (2026-11-28) proton reactions make their own
+/// secondary protons, and 20 g/cm² reads 0.789; what remains is the ion
+/// fragment source.
+#[test]
+fn proton_deficit_at_depth_is_the_missing_fragment_source() {
+    let Some(table) = ratio_table() else { return };
+
+    let ratios: Vec<(f64, f64)> = table
+        .iter()
+        .filter_map(|(depth, rows)| {
+            rows.iter()
+                .find(|(k, _, _)| *k == ParticleKind::Proton)
+                .map(|(_, s, r)| (*depth, s / r))
+        })
+        .collect();
+    assert!(ratios.len() >= 6, "expected protons at most depths");
+
+    let (_, shallow) = ratios[0];
+    let (deep_depth, deep) = *ratios.last().unwrap();
+    assert!(
+        (0.95..1.05).contains(&shallow),
+        "proton ratio at the thinnest depth is {shallow:.3}, expected ~1.00"
+    );
+    assert!(
+        (0.70..0.88).contains(&deep),
+        "proton at {deep_depth} g/cm² is {deep:.3}× OLTARIS, outside the measured \
+         0.789 ± 0.09 — this deficit IS the missing ion fragment source, so a big \
+         change means either fragments arrived or transport broke"
+    );
+}
+
+/// The fragment deficit, asserted as a trend rather than tolerated silently.
+///
+/// Helium is overwhelmingly a fragmentation product at depth, so with no
+/// fragment source SRTC must fall progressively further below OLTARIS. If this
+/// ever stops being true, either fragments were added (good — retire this test)
+/// or attenuation stopped working (bad).
+#[test]
+fn fragment_deficit_grows_with_depth() {
+    let Some(table) = ratio_table() else { return };
+
+    let alpha = ParticleKind::Alpha;
+    let ratios: Vec<(f64, f64)> = table
+        .iter()
+        .filter_map(|(depth, rows)| {
+            rows.iter()
+                .find(|(k, _, _)| *k == alpha)
+                .map(|(_, s, r)| (*depth, s / r))
+        })
+        .collect();
+    assert!(
+        ratios.len() >= 4,
+        "expected helium at several depths, got {ratios:?}"
+    );
+
+    let (shallow_depth, shallow) = ratios[0];
+    let (deep_depth, deep) = *ratios.last().unwrap();
+    assert!(
+        deep < shallow,
+        "helium ratio should degrade with depth (no fragment source): \
+         {shallow:.3} at {shallow_depth} g/cm² vs {deep:.3} at {deep_depth} g/cm²"
+    );
+    assert!(
+        deep < 1.0,
+        "helium at {deep_depth} g/cm² is {deep:.3}× OLTARIS; without fragment \
+         production it cannot exceed the reference"
+    );
+}
+
+/// What closing the fragment gap would look like: every compared species within
+/// ±30% at every depth. Ignored until fragment production exists.
+#[test]
+#[ignore = "needs heavy-ion fragment production; attenuation-only under-predicts light ions at depth"]
+fn srtc_deterministic_all_species_target_oltaris() {
+    let Some(table) = ratio_table() else { return };
+    report(&table);
+    let mut failures = Vec::new();
+    for (depth, rows) in &table {
+        for (kind, srtc, reference) in rows {
+            let ratio = srtc / reference;
+            if !(0.7..1.3).contains(&ratio) {
+                failures.push(format!("{kind} at {depth} g/cm²: {ratio:.3}"));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "species outside ±30% of OLTARIS:\n  {}",
+        failures.join("\n  ")
+    );
+}

@@ -1,0 +1,345 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  getJob,
+  listStepImports,
+  startStepImport,
+  StepImportSummary,
+  StepPartSummary,
+  uploadStep,
+  UserShape,
+} from "./api";
+import { CollapsibleSection } from "./CollapsibleSection";
+import { MaterialSelect } from "./MaterialSelect";
+import type { MaterialEntry } from "./api";
+
+const OUTCOME_HINT: Record<string, string> = {
+  clean: "valid B-rep, watertight mesh",
+  healed: "repaired (sewing / hole filling) and now watertight",
+  degraded: "not watertight — tracked with tolerant winding-number containment",
+  fallback: "unrepairable; replaced by its bounding box",
+  failed: "no usable mesh produced",
+};
+
+interface Props {
+  onAdd: (shape: UserShape) => void;
+  /// Full compendium list for the per-part material picker.
+  materials: MaterialEntry[];
+  onNewMaterial?: (assign: (m: MaterialEntry) => void) => void;
+  /// Place a whole assembly: all instances as one named group (flat).
+  onAddAssembly: (name: string, shapes: UserShape[]) => void;
+  /// Place a whole assembly with its STEP structure: occurrence paths become
+  /// nested sub-assembly folders in the geometry tree.
+  onAddAssemblyNested?: (name: string, parts: { path: string; shape: UserShape }[]) => void;
+}
+
+// Upload a STEP file, convert it with srtc-cad (as a backend job), then offer
+// the imported parts — with their repair outcomes — for placement in the scene.
+export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly, onAddAssemblyNested }: Props) {
+  const [imports, setImports] = useState<StepImportSummary[]>([]);
+  const [phase, setPhase] = useState<"idle" | "uploading" | "importing">("idle");
+  const [log, setLog] = useState("");
+  // Parts imported vs remaining, parsed from srtc-cad's "[import] …" lines.
+  const [progress, setProgress] = useState<{ stage: string; done: number; total: number } | null>(
+    null,
+  );
+  const [error, setError] = useState<string | null>(null);
+  // Per-part material choice, keyed `${geo_dir}:${part_id}`.
+  const [mats, setMats] = useState<Record<string, { id: number; density: number }>>({});
+  // Per-import "show all parts" toggle (default: only parts with issues).
+  const [showAll, setShowAll] = useState<Record<string, boolean>>({});
+  const fileInput = useRef<HTMLInputElement | null>(null);
+  const timer = useRef<number | null>(null);
+  // Imports that already existed on the server when this session started —
+  // hidden so each session starts fresh (re-upload to use a file again).
+  const preexisting = useRef<Set<string> | null>(null);
+
+  const refresh = useCallback(() => {
+    listStepImports()
+      .then((all) => {
+        if (preexisting.current === null) {
+          preexisting.current = new Set(all.map((i) => i.geo_dir));
+        }
+        const stale = preexisting.current;
+        setImports(all.filter((i) => !stale.has(i.geo_dir)));
+      })
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    refresh();
+    return () => {
+      if (timer.current) window.clearTimeout(timer.current);
+    };
+  }, [refresh]);
+
+  const pollJob = useCallback(
+    (id: string) => {
+      const tick = async () => {
+        try {
+          const snap = await getJob(id);
+          const tail = snap.log_tail ?? "";
+          setLog(tail);
+          const marks = [...tail.matchAll(/\[import\] (extract|part) (\d+)\/(\d+)/g)];
+          const last = marks[marks.length - 1];
+          setProgress(last ? { stage: last[1], done: +last[2], total: +last[3] } : null);
+          if (snap.status === "running") {
+            timer.current = window.setTimeout(tick, 1000);
+          } else {
+            setPhase("idle");
+            if (snap.status === "failed") {
+              setError(snap.error ?? "import failed");
+            }
+            refresh();
+          }
+        } catch (e) {
+          setPhase("idle");
+          setError(e instanceof Error ? e.message : String(e));
+        }
+      };
+      tick();
+    },
+    [refresh],
+  );
+
+  const importFile = useCallback(
+    async (file: File) => {
+      setError(null);
+      setLog("");
+      setProgress(null);
+      try {
+        setPhase("uploading");
+        const up = await uploadStep(file);
+        setPhase("importing");
+        const { job_id } = await startStepImport({ path: up.path });
+        pollJob(job_id);
+      } catch (e) {
+        setPhase("idle");
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [pollJob],
+  );
+
+  // Imported parts start UNASSIGNED (material 0 = void) — the run is blocked until the
+  // user picks a real material, so a STEP part can't silently trace as the wrong material.
+  const matFor = (key: string) => mats[key] ?? { id: 0, density: 0 };
+
+  const addPart = (imp: StepImportSummary, part: StepPartSummary) => {
+    const key = `${imp.geo_dir}:${part.id}`;
+    const m = matFor(key);
+    onAdd({
+      kind: "mesh_part",
+      file: `${imp.geo_dir}/geometry.h5`,
+      part: part.id,
+      offset: [0, 0, 0],
+      material_id: m.id,
+      density: m.density,
+      name: part.name,
+    });
+  };
+
+  const shortSource = (p: string) => p.split("/").pop() ?? p;
+
+  // One MeshPart per stored occurrence, each with its instance transform and
+  // the material currently chosen for its prototype.
+  const addAssembly = (imp: StepImportSummary) => {
+    const insts = imp.instance_list ?? [];
+    // A v3 artifact carries each occurrence's per-level chain, so the tree can
+    // rebuild the sub-assembly levels as real groups. The leaf then selects its
+    // prototype by `part` and carries only its own level's placement — using
+    // `instance` as well would apply the fully composed transform a second time.
+    // Older artifacts have no chain and keep the flat `instance=` placement.
+    const chained = insts.length > 0 && insts.every((i) => (i.chain?.length ?? 0) > 0);
+    const shapes: UserShape[] = insts.map((inst, k) => {
+      const m = matFor(`${imp.geo_dir}:${inst.prototype}`);
+      return {
+        kind: "mesh_part",
+        file: `${imp.geo_dir}/geometry.h5`,
+        ...(chained ? { part: inst.prototype } : { instance: String(k) }),
+        offset: [0, 0, 0],
+        material_id: m.id,
+        density: m.density,
+        name: inst.path,
+      };
+    });
+    const name = shortSource(imp.source_file).replace(/\.(step|stp)$/i, "");
+    if (onAddAssemblyNested) {
+      // Preserve the STEP product structure: each occurrence path (e.g.
+      // `as1/rod-assembly/rod`) becomes a folder chain in the tree.
+      onAddAssemblyNested(
+        name,
+        insts.map((inst, k) => ({
+          path: inst.path,
+          shape: shapes[k],
+          chain: chained ? inst.chain : undefined,
+        })),
+      );
+    } else {
+      onAddAssembly(name, shapes);
+    }
+  };
+
+  return (
+    <CollapsibleSection title="Import STEP" defaultOpen={false}>
+      <div className="row">
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".step,.stp"
+          style={{ display: "none" }}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) importFile(f);
+            e.target.value = "";
+          }}
+        />
+        <button
+          className="add"
+          disabled={phase !== "idle"}
+          onClick={() => fileInput.current?.click()}
+          title="Upload a .step/.stp file and convert it to transport meshes (srtc-cad)"
+        >
+          {phase === "uploading"
+            ? "Uploading…"
+            : phase === "importing"
+              ? "Converting…"
+              : "⤒ Upload .step / .stp"}
+        </button>
+      </div>
+      {phase === "importing" && progress && (
+        <div className="step-progress">
+          <div className="step-progress-label">
+            {progress.stage === "extract" ? "Extracting" : "Converting"} part {progress.done} of{" "}
+            {progress.total}
+            {progress.stage === "part" && progress.done < progress.total
+              ? ` — ${progress.total - progress.done} remaining`
+              : ""}
+          </div>
+          <div className="step-progress-track">
+            <div
+              className="step-progress-fill"
+              style={{ width: `${(100 * progress.done) / Math.max(progress.total, 1)}%` }}
+            />
+          </div>
+        </div>
+      )}
+      {phase === "importing" && log && (
+        <pre className="joblog" style={{ maxHeight: "6em", overflow: "auto" }}>
+          {log}
+        </pre>
+      )}
+      {error && <div className="error">{error}</div>}
+
+      {imports.map((imp) => {
+        const okParts = imp.parts.filter((p) => p.outcome === "clean" || p.outcome === "healed");
+        const problemParts = imp.parts.filter(
+          (p) => p.outcome !== "clean" && p.outcome !== "healed",
+        );
+        const expanded = showAll[imp.geo_dir] ?? false;
+        const listed = expanded ? imp.parts : problemParts;
+        return (
+        <div key={imp.geo_dir} className="step-import">
+          <div
+            className="builder-head step-import-head"
+            title={`${imp.source_file}\n${imp.totals.parts} part(s), ${imp.instances} instance(s)`}
+          >
+            <span>
+              {shortSource(imp.source_file)}
+              {imp.instances > 0 ? ` — ${imp.instances} instances` : ""}
+              <span className="step-part-meta step-total-vol">
+                Σ V = {imp.parts.reduce((s, p) => s + (p.volume_cm3 || 0), 0).toFixed(2)} cm³
+              </span>
+            </span>
+            {(imp.instance_list?.length ?? 0) > 0 && (
+              <button
+                className="add"
+                title="Place every assembly instance (with its stored transform) as one movable group. Parts start unassigned (void); bulk-assign materials from the assembly folder in the parts tree."
+                onClick={() => addAssembly(imp)}
+              >
+                + Add assembly
+              </button>
+            )}
+          </div>
+          <div className="step-part-meta step-import-summary">
+            <span>
+              {okParts.length} part(s) imported OK
+              {problemParts.length > 0 ? ` · ${problemParts.length} with issues (listed)` : ""}
+            </span>
+            <button
+              className="linklike"
+              onClick={() => setShowAll((prev) => ({ ...prev, [imp.geo_dir]: !expanded }))}
+            >
+              {expanded ? "show issues only" : "show all parts"}
+            </button>
+          </div>
+          <div className="step-part-meta step-import-hint">
+            Parts place as void until a material is assigned — use the assembly folder's
+            material select in the parts tree (bulk), or click a part in the 3D view. Runs
+            stay blocked while any part is unassigned.
+          </div>
+          {listed.map((part) => {
+            const key = `${imp.geo_dir}:${part.id}`;
+            const m = matFor(key);
+            const massG = part.volume_cm3 * m.density;
+            return (
+              <div className="step-part-wrap" key={key}>
+                <div className="row step-part">
+                  <span
+                    className={`outcome outcome-${part.outcome}`}
+                    title={`${OUTCOME_HINT[part.outcome] ?? part.outcome}${
+                      part.warnings.length ? "\n" + part.warnings.join("\n") : ""
+                    }`}
+                  >
+                    {part.outcome === "clean" || part.outcome === "healed"
+                      ? "●"
+                      : part.outcome === "failed"
+                        ? "✕"
+                        : "▲"}
+                  </span>
+                  <span className="step-part-name" title={`${part.triangles} triangles`}>
+                    {part.name}
+                  </span>
+                  <MaterialSelect
+                    materials={materials}
+                    value={m.id || undefined}
+                    onSelect={(sel) =>
+                      setMats((prev) => ({
+                        ...prev,
+                        [key]: { id: sel.id, density: sel.density_g_cm3 },
+                      }))
+                    }
+                    placeholder="(no material)"
+                    onNew={onNewMaterial}
+                  />
+                  <button
+                    className="add"
+                    disabled={part.outcome === "failed"}
+                    onClick={() => addPart(imp, part)}
+                  >
+                    + Add
+                  </button>
+                </div>
+                <div className="step-part-meta">
+                  <span title="Mesh volume (signed, divergence theorem)">
+                    V = {part.volume_cm3.toFixed(3)} cm³
+                  </span>
+                  <span title={`${part.volume_cm3.toFixed(3)} cm³ × ${m.density} g/cm³`}>
+                    ≈ {massG >= 1000 ? `${(massG / 1000).toFixed(3)} kg` : `${massG.toFixed(2)} g`}
+                  </span>
+                  {!part.watertight && (
+                    <span
+                      className="step-part-warn"
+                      title="Mesh is not watertight; the enclosed volume is approximate"
+                    >
+                      ⚠ not watertight — volume approximate
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        );
+      })}
+    </CollapsibleSection>
+  );
+}

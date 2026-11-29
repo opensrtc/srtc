@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+# Bootstrap SRTC from a fresh clone on Linux or macOS: system packages, the Rust
+# toolchain, release binaries, a real physics library and (optionally) the web GUI.
+#
+#   ./scripts/bootstrap.sh                 # packages + Rust + srtc + JENDL-5 library
+#   ./scripts/bootstrap.sh --viewer        # + web GUI (Node build + srtc-viewer)
+#   ./scripts/bootstrap.sh --no-data       # skip the physics library (see warning)
+#   ./scripts/bootstrap.sh --deps-only     # install packages + Rust, build nothing
+#
+# Supported: Debian/Ubuntu (apt), Fedora/RHEL (dnf/yum), Arch (pacman), macOS
+# (Homebrew; installed if missing), x86_64 and aarch64 — including Raspberry Pi 5.
+# Re-running is safe: installed packages are skipped and cargo only rebuilds what
+# changed.
+#
+# The physics library is the evaluated JENDL-5 subset that
+# scripts/fetch_physics_data.sh downloads from the IAEA (a few MB) and builds into
+# data/processed/jendl-5 — the directory every example points at. Without it you
+# have a binary and NO USABLE LIBRARY: `cargo build` fills data/processed/ from the
+# CSV seeds in data/xs_sample/, an engineering fixture, not physics.
+#
+# Small machines: the build is memory-limited, so parallel jobs are capped when RAM
+# is under 8 GB. The STEP-import converter (srtc-cad, static OpenCASCADE) is never
+# built here — `cargo build -p srtc-cad --release` when you need it.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+WITH_DATA=1
+WITH_VIEWER=0
+DEPS_ONLY=0
+for arg in "$@"; do
+  case "$arg" in
+    --viewer) WITH_VIEWER=1 ;;
+    --all) WITH_DATA=1; WITH_VIEWER=1 ;;
+    --no-data) WITH_DATA=0 ;;
+    --deps-only) DEPS_ONLY=1 ;;
+    # Old spellings: the library is now built by default.
+    --physics-data | --multigroup) WITH_DATA=1 ;;
+    -h|--help) sed -n '2,23p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    *) echo "unknown option: $arg (see --help)" >&2; exit 1 ;;
+  esac
+done
+
+say()  { printf '\n==> %s\n' "$*"; }
+die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+OS="$(uname -s)"
+say "SRTC bootstrap (root: $ROOT, $OS $(uname -m))"
+
+# ---------------------------------------------------------------------------
+# System packages: a C toolchain, pkg-config, HDF5 (the physics libraries are
+# HDF5; the Rust hdf5 crate links the system libhdf5), OpenSSL headers, git,
+# curl/unzip (data download) and python3 (helper scripts). Node for --viewer.
+# ---------------------------------------------------------------------------
+if [[ "$OS" == "Linux" ]]; then
+  SUDO=""
+  if [[ "${EUID}" -ne 0 ]]; then
+    SUDO="sudo"
+  fi
+  if command -v apt-get >/dev/null 2>&1; then
+    APT_PKGS=(build-essential pkg-config libssl-dev libhdf5-dev ca-certificates curl unzip git python3)
+    [[ "$WITH_VIEWER" == 1 ]] && APT_PKGS+=(nodejs npm)
+    # Only what is missing, so a provisioned machine never needs sudo. npm is
+    # skipped when a node install (e.g. nvm, NodeSource) already provides it.
+    MISSING=()
+    for p in "${APT_PKGS[@]}"; do
+      if [[ "$p" == nodejs || "$p" == npm ]] && command -v "${p/nodejs/node}" >/dev/null 2>&1; then
+        continue
+      fi
+      dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || MISSING+=("$p")
+    done
+    if [[ ${#MISSING[@]} -gt 0 ]]; then
+      say "Installing packages (apt): ${MISSING[*]}"
+      [[ -n "$SUDO" ]] && ! command -v sudo >/dev/null 2>&1 && die "run as root or install sudo"
+      $SUDO apt-get update -qq
+      $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${MISSING[@]}"
+    else
+      say "System packages already installed (apt)"
+    fi
+  elif command -v dnf >/dev/null 2>&1; then
+    say "Installing packages (dnf)"
+    $SUDO dnf install -y gcc gcc-c++ make pkgconf-pkg-config openssl-devel hdf5-devel \
+      ca-certificates curl unzip git python3
+    [[ "$WITH_VIEWER" == 1 ]] && $SUDO dnf install -y nodejs npm
+  elif command -v yum >/dev/null 2>&1; then
+    say "Installing packages (yum)"
+    $SUDO yum install -y gcc gcc-c++ make pkgconfig openssl-devel hdf5-devel \
+      ca-certificates curl unzip git python3
+    [[ "$WITH_VIEWER" == 1 ]] && $SUDO yum install -y nodejs npm
+  elif command -v pacman >/dev/null 2>&1; then
+    say "Installing packages (pacman)"
+    $SUDO pacman -Sy --needed --noconfirm base-devel pkgconf openssl hdf5 curl unzip git python
+    [[ "$WITH_VIEWER" == 1 ]] && $SUDO pacman -S --needed --noconfirm nodejs npm
+  else
+    echo "note: unknown package manager — install a C toolchain, pkg-config, OpenSSL and"
+    echo "      HDF5 headers, curl, unzip, git and python3 yourself if the build fails"
+  fi
+elif [[ "$OS" == "Darwin" ]]; then
+  # Apple's command-line tools provide clang, git and python3.
+  if ! xcode-select -p >/dev/null 2>&1; then
+    xcode-select --install >/dev/null 2>&1 || true
+    die "Xcode command-line tools are installing in a separate dialog; re-run this script when it finishes"
+  fi
+  if ! command -v brew >/dev/null 2>&1; then
+    say "Installing Homebrew"
+    NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  fi
+  # Apple Silicon and Intel install to different prefixes.
+  for p in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    [[ -x "$p" ]] && eval "$("$p" shellenv)" && break
+  done
+  command -v brew >/dev/null 2>&1 || die "Homebrew is not on PATH; open a new terminal and re-run"
+  say "Installing packages (Homebrew)"
+  BREW_PKGS=(hdf5 pkg-config)
+  [[ "$WITH_VIEWER" == 1 ]] && BREW_PKGS+=(node)
+  for pkg in "${BREW_PKGS[@]}"; do
+    brew list --versions "$pkg" >/dev/null 2>&1 || brew install "$pkg"
+  done
+  # The hdf5 crate's build script needs to be told where the Homebrew keg is.
+  HDF5_DIR="$(brew --prefix hdf5)"
+  export HDF5_DIR
+  export DYLD_FALLBACK_LIBRARY_PATH="${HDF5_DIR}/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}"
+  echo "    HDF5_DIR=$HDF5_DIR"
+else
+  die "unsupported OS: $OS (Linux and macOS are supported; on Windows use WSL2)"
+fi
+
+# ---------------------------------------------------------------------------
+# Rust (rustup, stable). Already-installed toolchains are left alone.
+# ---------------------------------------------------------------------------
+if ! command -v cargo >/dev/null 2>&1; then
+  if [[ -x "${HOME}/.cargo/bin/cargo" ]]; then
+    export PATH="${HOME}/.cargo/bin:${PATH}"
+  else
+    say "Installing the Rust toolchain (rustup)"
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+    export PATH="${HOME}/.cargo/bin:${PATH}"
+  fi
+fi
+echo "    $(cargo --version)"
+
+if [[ "$DEPS_ONLY" == 1 ]]; then
+  say "Dependencies installed (--deps-only)."
+  exit 0
+fi
+
+# Cap parallel compile/link jobs on memory-limited machines (a rustc link wants
+# ~2 GB; an 8 GB Pi 5 handles 4, a 4 GB board 2).
+if [[ -z "${CARGO_BUILD_JOBS:-}" ]]; then
+  if [[ -r /proc/meminfo ]]; then
+    MEM_GB=$(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
+    NCPU=$(nproc)
+  else
+    MEM_GB=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 17179869184) / 1024 / 1024 / 1024 ))
+    NCPU=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
+  fi
+  if (( MEM_GB < 8 )); then
+    JOBS=$(( MEM_GB / 2 )); (( JOBS < 1 )) && JOBS=1; (( JOBS > NCPU )) && JOBS=$NCPU
+    export CARGO_BUILD_JOBS=$JOBS
+    say "${MEM_GB} GB RAM: capping cargo at ${JOBS} parallel job(s)"
+  fi
+fi
+
+say "Building srtc (release, 1D + 3D)"
+mkdir -p data/processed
+# The build script's root-library step needs evaluated data a fresh clone does not
+# have yet; fetch_physics_data.sh builds the real library right after, so skip it.
+if [[ "$WITH_DATA" == 1 ]]; then
+  SRTC_SKIP_DATA_BUILD=1 cargo build --release --features geometry_3d --bin srtc
+else
+  cargo build --release --features geometry_3d --bin srtc
+fi
+
+if [[ "$WITH_DATA" == 1 ]]; then
+  # First choice: the prebuilt library published for exactly this code version
+  # (GitHub release data-jendl-5-<xs_source_version>, ~60 MB, checksum- and
+  # stamp-verified). Fallback: build it from the evaluated JENDL-5 files on the
+  # IAEA's server — which since late 2026 sits behind a browser challenge that
+  # refuses scripted downloads, so the fallback may fail there.
+  say "Installing the JENDL-5 physics library (prebuilt release)"
+  if ./scripts/refresh_physics_data.sh --download --no-deploy; then
+    :
+  else
+    say "No prebuilt library for this version; building one from the IAEA's JENDL-5 files"
+    if ! ./scripts/fetch_physics_data.sh; then
+      cat >&2 <<'EOF'
+
+error: no physics library could be installed.
+  - The prebuilt download failed: is this a private repository (run 'gh auth login'),
+    or a commit whose cross-section code has no published library yet?
+  - The IAEA download failed: www-nds.iaea.org refuses scripted downloads behind a
+    browser challenge. Download the JENDL-5 zip files listed in
+    scripts/ci_fetch_endf_minimal.sh by hand into data/reference/endf/jendl-5/, then
+    re-run ./scripts/fetch_physics_data.sh.
+The srtc binary itself is built: ./target/release/srtc
+EOF
+      exit 1
+    fi
+  fi
+fi
+
+if [[ "$WITH_VIEWER" == 1 ]]; then
+  say "Building the web GUI (frontend + srtc-viewer)"
+  ( cd web && npm ci && npm run build )
+  cargo build --release -p viewer-server --bin srtc-viewer
+fi
+
+say "Bootstrap complete."
+cat <<EOF
+
+  export PATH="\${HOME}/.cargo/bin:\${PATH}"     # in new shells, if rustup was just installed
+EOF
+if [[ "$OS" == "Darwin" ]]; then
+  echo "  export HDF5_DIR=\"$HDF5_DIR\"          # before any later 'cargo build'"
+fi
+if [[ "$WITH_DATA" == 1 ]]; then
+  cat <<'EOF'
+  ./target/release/srtc run examples/fwd_transport/oltaris_al_si.toml \
+      --depth-g-cm2 1.0 --histories 100000 --seed 1
+  ./target/release/srtc mc3d --config examples/mc3d_adjoint/mc3d_demo.toml
+EOF
+else
+  echo
+  echo "  NOTE: no physics library was built (--no-data). data/processed holds the CSV"
+  echo "  seed fixture, not physics. Build a real library with ./scripts/fetch_physics_data.sh"
+fi
+if [[ "$WITH_VIEWER" == 1 ]]; then
+  echo "  ./target/release/srtc-viewer --web-dir web/dist --data-dir data/processed/jendl-5"
+  echo "      # then open http://localhost:8080"
+fi
+echo
+echo "Check everything end to end in a clean clone: ./scripts/fresh_install_test.sh"

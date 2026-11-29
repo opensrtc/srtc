@@ -1,0 +1,11 @@
+c 100 MeV neutron pencil beam into a thick Fe sphere (r=10 cm) with a Si
+c scoring sphere at the centre. Matches neutron_100mev.inp cell for cell.
+1 so 1.0
+2 so 10.0
+99 so 50.0
+c cells
+10 88 -2.33 -1 imp=1.0
+20 271 -7.874 1 -2 imp=1.0
+30 0 2 -99 imp=1.0
+100 0 99 imp=0.0
+FC1 NAME si_sphere TYPE VOLUME region_id=0

@@ -1,0 +1,88 @@
+//! Memory and stack bounds for 3D Monte Carlo transport.
+//!
+//! Coupled lepton/hadron cascades can enqueue many secondaries. By default only
+//! sub-threshold particles are dropped (see [`MIN_TRACKABLE_SECONDARY_ENERGY_MEV`]).
+//! Optional explicit stack/per-track caps remain available via CLI for safety.
+
+use super::particle::Particle;
+
+/// Minimum secondary energy tracked in coupled cascades [MeV] (1 keV).
+pub const MIN_TRACKABLE_SECONDARY_ENERGY_MEV: f64 = 1e-3;
+
+/// Maximum pending secondaries per primary history (workflow LIFO stack).
+pub const DEFAULT_MAX_SECONDARY_STACK: usize = UNLIMITED_COUPLED_SECONDARIES;
+
+/// Maximum secondaries emitted from a single [`super::track::track_particle_3d`] call.
+pub const DEFAULT_MAX_SECONDARIES_PER_TRACK: usize = UNLIMITED_COUPLED_SECONDARIES;
+
+/// Practical "no cap" for brems/EGS electron forward benchmarks (still finite for safety).
+pub const UNLIMITED_COUPLED_SECONDARIES: usize = 1 << 20;
+
+/// Whether a secondary history should be tracked (energy at or above 1 keV cut).
+pub fn secondary_is_trackable(p: &Particle) -> bool {
+    p.energy >= MIN_TRACKABLE_SECONDARY_ENERGY_MEV
+}
+
+/// Whether a secondary at the given energy should be enqueued for tracking.
+pub fn secondary_energy_is_trackable(energy_mev: f64) -> bool {
+    energy_mev >= MIN_TRACKABLE_SECONDARY_ENERGY_MEV
+}
+
+/// True when an explicit (non-unlimited) secondary count cap is in effect.
+pub fn secondary_cap_enabled(max: usize) -> bool {
+    max < UNLIMITED_COUPLED_SECONDARIES
+}
+
+/// True when `current` has reached an enabled explicit cap.
+pub fn secondary_cap_reached(current: usize, max: usize) -> bool {
+    secondary_cap_enabled(max) && current >= max
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mc3d::particle::{Particle, TransportMode};
+    use geometry::DVec3;
+
+    #[test]
+    fn secondary_energy_threshold() {
+        assert!(secondary_energy_is_trackable(
+            MIN_TRACKABLE_SECONDARY_ENERGY_MEV
+        ));
+        assert!(!secondary_energy_is_trackable(
+            MIN_TRACKABLE_SECONDARY_ENERGY_MEV * 0.5
+        ));
+    }
+
+    #[test]
+    fn secondary_particle_threshold() {
+        let above = Particle::new(
+            DVec3::ZERO,
+            DVec3::Z,
+            MIN_TRACKABLE_SECONDARY_ENERGY_MEV,
+            crate::mc3d::ParticleType::Photon,
+            TransportMode::Forward,
+            1.0,
+        );
+        let below = Particle::new(
+            DVec3::ZERO,
+            DVec3::Z,
+            MIN_TRACKABLE_SECONDARY_ENERGY_MEV * 0.1,
+            crate::mc3d::ParticleType::Electron,
+            TransportMode::Forward,
+            1.0,
+        );
+        assert!(secondary_is_trackable(&above));
+        assert!(!secondary_is_trackable(&below));
+    }
+
+    #[test]
+    fn unlimited_cap_never_reached() {
+        assert!(!secondary_cap_reached(
+            1_000_000,
+            UNLIMITED_COUPLED_SECONDARIES
+        ));
+        assert!(secondary_cap_reached(64, 64));
+        assert!(!secondary_cap_reached(63, 64));
+    }
+}

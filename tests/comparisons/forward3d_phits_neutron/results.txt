@@ -1,0 +1,12 @@
+100 MeV neutron pencil -> Fe sphere r=10 cm -> Si sphere r=1 cm at centre
+Cell flux in the Si sphere, per source neutron [1/cm^2/source]
+
+species           PHITS         SRTC  SRTC/PHITS
+------------------------------------------------
+proton       1.4343e-03   5.3222e-04       0.371
+neutron      2.2108e-01   1.8882e-01       0.854
+photon       3.4651e-02   5.2069e-03       0.150
+electron     5.0649e-04   6.6611e-05       0.132
+
+SRTC detector volume 4.18764 cm^3 (PHITS used 4.18879), mass 9.7572 g
+SRTC total dose 1.7328e-01 MeV/g/source

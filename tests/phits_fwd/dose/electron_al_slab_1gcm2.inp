@@ -1,0 +1,83 @@
+[ T i t l e ]
+SRTC cross-check: mono electron through Al 1 g/cm² into Si slab
+
+[ P a r a m e t e r s ]
+ icntl    =           0
+ maxcas   =       20000
+ maxbch   =          10
+ file(6)  = phits.out
+ negs     =           2
+ dmax(1)  =  200
+ emin(12) =  1.00000000E-03
+ emin(13) =  1.00000000E-03
+ emin(14) =  1.00000000E-03
+ esmax    =  100000000.
+ ipnint   =           1
+
+set: c10[0.37037037]
+set: c11[0.1]
+set: c12[0.25]
+set: c13[5]
+set: c14[20]
+
+[ S o u r c e ]
+  totfact =   1.0000
+   s-type =   1
+     proj =  electron
+       e0 =  1
+       r0 =  c12
+       z0 =  -c13
+       z1 =  -c13
+      dir =   1.0000
+
+[ M a t e r i a l ]
+m1   Al 1.0
+m2   Si 1.0
+m3   H 1.0e-12
+
+[ S u r f a c e ]
+   1   pz   0.0
+   2   pz   c10
+   3   pz   c10+c11
+  99   so   c14
+
+[ C e l l ]
+  10   3  -1.0      -1  -99
+  20   1  -2.7  1  -2  -99
+  30   2  -2.33  2  -3  -99
+  40   3  -1.0       3  -99
+ 100  -1   99
+
+[ T - Deposit ]
+    title = Dose in Si detector (primary + secondary)
+     mesh =  reg
+      reg = 30
+   volume
+   non     reg      vol
+    1      30   pi*c12**2*c11
+     unit =    1
+ material =  all
+   output = dose
+     axis = reg
+     file = deposit_si.out
+     part = all
+   epsout =    0
+
+[ T - Track ]
+    title = Fluence spectrum in Si detector
+     mesh =  reg
+      reg = 30
+   volume
+   non     reg      vol
+    1      30   pi*c12**2*c11
+   e-type =    3
+     emin =  0.001
+     emax =  200
+       ne =  120
+     unit =    2
+     axis =  eng
+     file = track_si.out
+     part = all
+   epsout =    0
+
+[ E n d ]

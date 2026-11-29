@@ -1,0 +1,8 @@
+# Geant4 forward-vs-adjoint self-consistency (proton, E 0.05-60.0 MeV, Pow a=-1, SV r=3.0 mm)
+# fluence factor pi*R_s^2 = 28.274 cm^2 (R_s=3.0 cm)
+shield_mm      fwd/evt      fwd*fac  fwd_err%      adjoint  adj_err%   adj/fwd
+     1.00   5.5273e-03   1.5628e-01      1.24   1.5522e-01      1.05     0.993
+     2.00   2.3284e-02   6.5834e-01      0.63   6.5632e-01      0.50     0.997
+     4.00   2.6700e-02   7.5491e-01      0.66   7.4425e-01      0.50     0.986
+
+adj/fwd -> 1 (within forward stats) certifies the Geant4 adjoint method.

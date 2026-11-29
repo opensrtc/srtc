@@ -1,0 +1,22 @@
+Spherical shell benchmark — adjoint/forward verification case
+c ── Cell cards ──────────────────────────────────────────────
+1  1  -7.874  -1          imp:p,e=1   $ inner iron sphere r=5cm
+2  2  -1.0    1 -2        imp:p,e=1   $ water shell r=5-10cm
+3  0          2 -3        imp:p,e=1   $ vacuum gap r=10-20cm
+4  0          3           imp:p,e=0   $ outside world — kill
+c
+c ── Surface cards ───────────────────────────────────────────
+1  SO  5.0
+2  SO  10.0
+3  SO  20.0
+c
+c ── Detector cards ──────────────────────────────────────────
+FC1  TYPE  POINT   0.0 0.0 0.0   $ point detector at origin
+FC2  TYPE  SURFACE surf_id=2     $ surface detector on sphere r=10
+FC3  TYPE  VOLUME  region_id=1   $ volumetric detector in water shell
+c
+c ── Data cards ──────────────────────────────────────────────
+mode p e
+m1   26056.70c  1.0
+m2    1001.70c  2.0
+       8016.70c  1.0

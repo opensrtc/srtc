@@ -1,0 +1,21 @@
+# NIEL for protons in germanium (Ge)
+# Columns: energy_MeV,niel_MeV_cm2_per_g
+# PROVISIONAL — Ge proton NIEL (Jun 2003 tabulates Ge). Values here are the Si
+#   reference shape scaled by a composition factor (~1.55) pending an SR-NIEL
+#   export. NOT validated. Override with --niel-csv for quantitative work.
+energy_MeV,niel_MeV_cm2_per_g
+0.001,7.80
+0.01,2.48
+0.1,4.50e-1
+0.5,1.09e-1
+1.0,6.0e-2
+2.0,3.6e-2
+5.0,1.70e-2
+10.0,1.02e-2
+20.0,6.2e-3
+50.0,3.7e-3
+70.0,3.1e-3
+100.0,2.79e-3
+200.0,2.33e-3
+500.0,1.98e-3
+1000.0,1.80e-3

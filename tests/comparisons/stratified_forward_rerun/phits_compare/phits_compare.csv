@@ -1,0 +1,5 @@
+cluster_ap9_0p1mm,dose,IRENE AP9 proton; 5x5x5 Si cluster + 0.1 mm Al,dose_rad_day,4.322576e1,dose_rad_day,9.329983e2,-95.3670,IRENE AP9 proton; negs=1; part=all; totfact=(ΣJ²/ΣJ)²×C_ext
+cluster_ap9_1mm,dose,IRENE AP9 proton; 5x5x5 Si cluster + 1 mm Al,dose_rad_day,4.372017e-1,dose_rad_day,4.147170e1,-98.9458,IRENE AP9 proton; negs=1; part=all; totfact=(ΣJ²/ΣJ)²×C_ext
+cluster_ap9_10mm,dose,IRENE AP9 proton; 5x5x5 Si cluster + 10 mm Al,dose_rad_day,0.000000e0,dose_rad_day,0.000000e0,NaN,IRENE AP9 proton; negs=1; part=all; totfact=(ΣJ²/ΣJ)²×C_ext
+cluster_ap9_50mm,dose,IRENE AP9 proton; 5x5x5 Si cluster + 50 mm Al,dose_rad_day,0.000000e0,dose_rad_day,2.038261e-1,-100.0000,IRENE AP9 proton; negs=1; part=all; totfact=(ΣJ²/ΣJ)²×C_ext
+cluster_ap9_100mm,dose,IRENE AP9 proton; 5x5x5 Si cluster + 100 mm Al,dose_rad_day,0.000000e0,dose_rad_day,0.000000e0,NaN,IRENE AP9 proton; negs=1; part=all; totfact=(ΣJ²/ΣJ)²×C_ext

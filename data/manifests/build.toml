@@ -1,0 +1,62 @@
+cache_dir = "../cache"
+processed_dir = "../processed"
+
+[selection]
+particles = ["proton", "deuteron", "triton", "he3", "alpha", "neutron", "electron"]
+materials = ["Al", "Si", "Fe", "W"]
+
+[[sources]]
+name = "nist-pstar-al-fixture"
+kind = "nist_stopping"
+url = "file://../fixtures/nist_pstar_al.txt"
+cache_file = "nist_pstar_al.txt"
+enabled = false
+
+[[sources]]
+name = "xcom-photon-al-fixture"
+kind = "xcom_photon"
+url = "file://../fixtures/xcom_al.txt"
+cache_file = "xcom_al.txt"
+enabled = false
+
+[[sources]]
+name = "tendl-proton-al-fixture"
+kind = "tendl_endf"
+url = "file://../fixtures/endf_xs_fixture.endf"
+cache_file = "endf_xs_fixture.endf"
+enabled = false
+
+[[sources]]
+name = "nist-star"
+kind = "nist_stopping"
+url = "https://physics.nist.gov/PhysRefData/Star/Text/readme.html"
+cache_file = "nist/star_readme.html"
+enabled = false
+
+[[sources]]
+name = "nist-estar-electron-al"
+kind = "nist_stopping"
+url = "https://physics.nist.gov/PhysRefData/Star/Text/ESTAR.html"
+cache_file = "nist/estar_al.txt"
+enabled = false
+
+[[sources]]
+name = "xcom-photon-al"
+kind = "xcom_photon"
+url = "https://physics.nist.gov/PhysRefData/Xcom/html/xcom1.html"
+cache_file = "xcom/al.txt"
+enabled = false
+
+[[sources]]
+name = "tendl-2025"
+kind = "tendl_endf"
+url = "https://tendl.imperial.ac.uk/tendl_2025/tendl2025.html"
+cache_file = "tendl/tendl2025.html"
+enabled = false
+
+[[sources]]
+name = "jendl-5-neutron"
+kind = "jendl_endf"
+url = "https://wwwndc.jaea.go.jp/ftpnd/jendl/jendl-5-n.html"
+cache_file = "jendl/jendl-5-n.html"
+enabled = false

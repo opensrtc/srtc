@@ -1,0 +1,220 @@
+:root {
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #0d1117;
+  color: #d7dee6;
+  font: 14px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+.report {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 20px 20px 60px;
+}
+.rhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #26313d;
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+}
+.rhead h1 {
+  font-size: 20px;
+  margin: 0;
+}
+.rgen {
+  color: #7d8894;
+  font-size: 12px;
+}
+.card {
+  background: #131a22;
+  border: 1px solid #26313d;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+.card h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 10px;
+  color: #9fb0c0;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.scenebox {
+  position: relative;
+  width: 100%;
+  height: 460px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0d1117;
+}
+.infocard {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  min-width: 200px;
+  max-width: 300px;
+  background: rgba(19, 26, 34, 0.95);
+  border: 1px solid #2f3d4c;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  backdrop-filter: blur(3px);
+}
+.infohead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #2f3d4c;
+}
+.infohead button {
+  background: none;
+  border: none;
+  color: #7d8894;
+  cursor: pointer;
+  font-size: 13px;
+}
+.inforow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+.inforow > span:first-child {
+  color: #7d8894;
+}
+.inforow > span:last-child {
+  font-variant-numeric: tabular-nums;
+}
+.inforow.strong {
+  margin-top: 4px;
+  font-weight: 600;
+}
+.inforow.sub {
+  padding-left: 10px;
+  color: #9fb0c0;
+}
+.inforow.sub > span:first-child {
+  color: #7d8894;
+}
+/* Caption above a species breakdown — the two adjoint splits (by source species
+   vs by depositing species) are only readable if each is announced. */
+.inforow.sub.head {
+  padding-left: 6px;
+  margin-top: 3px;
+  text-transform: lowercase;
+  letter-spacing: 0.02em;
+}
+.inforow.sub.head > span:first-child {
+  color: #5d6874;
+}
+.layerspanel {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  max-width: 260px;
+  background: rgba(19, 26, 34, 0.95);
+  border: 1px solid #2f3d4c;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  backdrop-filter: blur(3px);
+}
+.layershead {
+  color: #7d8894;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+.layerrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.lname {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.modebtns {
+  display: inline-flex;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.modebtns button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 11px;
+  border: 1px solid #2f3d4c;
+  background: #0d1117;
+  color: #9fb0c0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.modebtns button.active {
+  background: #2b6cb0;
+  color: #fff;
+  border-color: #2b6cb0;
+}
+.rhint {
+  color: #7d8894;
+  font-size: 12px;
+  margin: 8px 0 0;
+}
+.rtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.rtable th,
+.rtable td {
+  text-align: left;
+  padding: 5px 10px;
+  border-bottom: 1px solid #1f2732;
+}
+.rtable th {
+  color: #7d8894;
+  font-weight: 600;
+  font-size: 12px;
+}
+.rtable td:nth-child(n + 3),
+.rtable th:nth-child(n + 3) {
+  text-align: right;
+}
+.plots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.plotcard {
+  background: #0d1117;
+  border: 1px solid #1f2732;
+  border-radius: 6px;
+  padding: 8px;
+}
+.plottitle {
+  font-size: 12px;
+  color: #9fb0c0;
+  margin-bottom: 4px;
+}

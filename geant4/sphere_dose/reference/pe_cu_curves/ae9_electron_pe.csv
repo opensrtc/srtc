@@ -1,0 +1,19 @@
+# Geant4 forward sphere_dose: polyethylene (G4_POLYETHYLENE, 0.94 g/cm3) solid-sphere shield, central Si detector,
+# IRENE 350x350 km AE9 electron isotropic boundary source (spectra/ae9_electron.txt).
+# Depths 3-50 mm = 0.28-4.70 g/cm2 - chosen so the areal ladder matches the Al/Fe/W sets.
+# Geant4 11.4.1, FTFP_BERT_EMZ, G4EMLOW 8.8 / G4NDL 4.7.1 / G4PARTICLEXS 4.2.
+# FULL physics statement (all data libraries, geometry conventions): geant4/GEANT4_PHYSICS.md
+#
+# REGENERATED 2026-11-25 at 3e7-3e8 events per depth, as independent single-threaded
+# 1e6-event chunks (seeds 700000+); sem_rad_day is the standard error over chunks and
+# nonzero_chunks counts the chunks that scored at all. The 2026-08-29 rows this
+# replaces used 3e6-6e6 events and were decided by a handful of hits past the primary
+# range (20 mm: 0.38 MeV total deposit); against these they read
+# 3 / 5 / 10 / 20 / 50 mm = 0.99 / 1.04 / 0.64 / 0.42 / 1.20x.
+# Detector radius R/10 (det_mm), as before; dose normalisation as run_sweep_parallel.py.
+particle,shield_mm,geant4_rad_day,edep_MeV,n_events,det_mm,sem_rad_day,nonzero_chunks
+e-,3.0,1.791968e+02,5.768608e+02,30000000,0.3,3.992e+00,30
+e-,5.0,5.075386e+01,3.063149e+02,30000000,0.5,1.558e+00,30
+e-,10.0,3.888713e+00,1.717191e+02,100000000,1,2.154e-01,100
+e-,20.0,1.629822e-01,4.531424e+01,300000000,2,1.258e-02,294
+e-,50.0,6.379397e-02,4.566897e+01,300000000,5,2.128e-03,297

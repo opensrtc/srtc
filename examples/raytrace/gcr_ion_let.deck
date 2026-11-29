@@ -1,0 +1,58 @@
+# Heavy-ion deterministic raytrace: GCR-like Fe/O/He/H through an Al shell,
+# scored as dose and as a silicon LET spectrum at the centre detector.
+#
+# Energies are TOTAL MeV per ion (SPECTRUM is always total energy), so the Fe-56
+# block spanning 1.12e4-1.68e5 MeV is 200 MeV/n to 3 GeV/n. Ion transport is
+# stopping power (z^2 S_p(E/A)) + attenuation by the Geant4 ion inelastic cross
+# sections (data/reference/ion_frag). This deterministic engine discards the
+# reaction products, so each species misses what fragmentation of heavier ions
+# would add at depth (the 1D forward MC produces them). See
+# docs/RAYTRACE_DETERMINISTIC.md.
+#
+#   ./target/release/srtc run examples/raytrace/gcr_ion_let.deck --output out/gcr.csv
+# writes out/gcr.csv, out/gcr.spectra.csv and out/gcr.let.csv.
+
+SPECTRUM PARTICLE=ION Z=26 A=56
+  1.12e4 2.0e-6
+  2.80e4 6.0e-6
+  5.60e4 4.0e-6
+  1.12e5 1.0e-6
+  1.68e5 2.0e-7
+END_SPECTRUM
+
+SPECTRUM PARTICLE=ION Z=8 A=16
+  3.2e3 2.0e-5
+  8.0e3 5.0e-5
+  1.6e4 3.0e-5
+  3.2e4 8.0e-6
+  4.8e4 1.5e-6
+END_SPECTRUM
+
+SPECTRUM PARTICLE=ION Z=2 A=4
+  8.0e2 3.0e-3
+  2.0e3 7.0e-3
+  4.0e3 4.0e-3
+  8.0e3 1.0e-3
+  1.2e4 2.0e-4
+END_SPECTRUM
+
+SPECTRUM PARTICLE=PROTON
+  2.0e2 3.0e-2
+  5.0e2 6.0e-2
+  1.0e3 3.5e-2
+  2.0e3 9.0e-3
+  3.0e3 2.0e-3
+END_SPECTRUM
+
+MATERIAL NAME=AL DENSITY_G_CM3=2.699
+MATERIAL NAME=SI DENSITY_G_CM3=2.33
+
+SHIELD MATERIAL=AL
+LAYER 1 MATERIAL=AL THICKNESS_G_CM2=2.699
+DETECTOR MATERIAL=SI THICKNESS_CM=0.01
+
+PHYSICS DATA_DIR=../../data/processed/jendl-5
+
+RAYTRACE N_AZIMUTH=48 N_POLAR=24 GEOMETRY=SPHERE DETERMINISTIC=1
+
+TRANSPORT METHOD=RAYTRACE

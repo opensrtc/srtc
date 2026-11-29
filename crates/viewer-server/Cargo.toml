@@ -1,0 +1,76 @@
+[package]
+name = "viewer-server"
+version = "0.1.4"
+edition = "2021"
+description = "Web backend for the SRTC 3D CSG geometry viewer"
+license = "MIT"
+
+[lints]
+workspace = true
+
+[lib]
+name = "viewer_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "srtc-viewer"
+path = "src/main.rs"
+
+[features]
+# STEP-imported mesh parts (MESH cards / srtc-cad geometry.h5 artifacts) in the
+# viewer: adds the hdf5 loader to the geometry dep (links system libhdf5 — the
+# only hdf5 cost this crate pays; srtc-rs's build.rs data pipeline stays out).
+# Disable with --no-default-features for a slim CSG-only build.
+default = ["step-import"]
+step-import = ["geometry/mesh_hdf5", "dep:hdf5"]
+
+[dependencies]
+hdf5 = { version = "0.8", optional = true }
+geometry = { path = "../geometry" }
+glam = { version = "0.27", features = ["serde"] }
+axum = "0.7"
+# "sync" is for the job-concurrency semaphore. It was previously reaching us only
+# because another workspace crate turned it on, which would break the moment that
+# crate stopped needing it.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "process", "io-util", "time", "sync"] }
+tower-http = { version = "0.5", features = ["fs", "cors", "trace"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rayon = "1.10"
+futures-util = "0.3"
+
+# --- accounts, sessions, and per-user metadata -------------------------------
+# Postgres via sqlx with rustls: no libpq, so the runtime image needs no new
+# system package. Queries are built at RUNTIME (`sqlx::query`/`query_as`), never
+# with the `query!` macros — those need a live database at *build* time, which
+# would break `cargo build` for anyone without Postgres and break the Docker
+# build outright.
+sqlx = { version = "0.8", default-features = false, features = [
+    "runtime-tokio",
+    "tls-rustls-ring",
+    "postgres",
+    "macros",
+    "migrate",
+    "uuid",
+    "chrono",
+    "json",
+] }
+argon2 = "0.5"
+password-hash = { version = "0.5", features = ["std"] }
+rand = "0.8"
+base64 = "0.22"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+axum-extra = { version = "0.9", features = ["cookie"] }
+
+[dev-dependencies]
+tempfile = "3"
+# Drive the router in-process (`ServiceExt::oneshot`) instead of binding a port.
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

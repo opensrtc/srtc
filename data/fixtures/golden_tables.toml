@@ -1,0 +1,83 @@
+# Expected lookup values after processing data/fixtures/manifest_fixture.toml.
+# Sources: nist_pstar_al.txt, endf_xs_fixture.endf (elastic + capture), xcom_al.txt
+
+[[stopping]]
+particle = "proton"
+material = "Al"
+energy_mev = 1.0
+dedx_mev_cm2_g = 25.0
+
+[[stopping]]
+particle = "proton"
+material = "Al"
+energy_mev = 10.0
+dedx_mev_cm2_g = 7.5
+
+[[stopping]]
+particle = "proton"
+material = "Al"
+energy_mev = 100.0
+dedx_mev_cm2_g = 4.0
+
+[[reaction_channel]]
+projectile = "proton"
+target = "Al"
+channel = "proton_Al_elastic"
+energy_mev = 1.0
+sigma_barn = 0.20
+
+[[reaction_channel]]
+projectile = "proton"
+target = "Al"
+channel = "proton_Al_capture"
+energy_mev = 10.0
+sigma_barn = 0.02
+
+[[reaction_channel]]
+projectile = "proton"
+target = "Al"
+channel = "proton_Al_elastic"
+energy_mev = 100.0
+sigma_barn = 0.50
+
+[[reaction_total]]
+projectile = "proton"
+target = "Al"
+energy_mev = 1.0
+sigma_barn = 0.21
+
+[[reaction_total]]
+projectile = "proton"
+target = "Al"
+energy_mev = 10.0
+sigma_barn = 0.37
+
+[[reaction_total]]
+projectile = "proton"
+target = "Al"
+energy_mev = 100.0
+sigma_barn = 0.53
+
+[[photon_total]]
+material = "Al"
+energy_mev = 1.0
+total_cm2_g = 0.0605
+
+[[photon_total]]
+material = "Al"
+energy_mev = 10.0
+total_cm2_g = 0.03305
+
+[[photon_partials]]
+material = "Al"
+energy_mev = 0.1
+photoelectric_cm2_g = 0.045
+compton_cm2_g = 0.145
+pair_cm2_g = 0.0
+
+[[photon_partials]]
+material = "Al"
+energy_mev = 10.0
+photoelectric_cm2_g = 0.00005
+compton_cm2_g = 0.022
+pair_cm2_g = 0.011

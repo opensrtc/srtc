@@ -1,0 +1,551 @@
+//! Ray-trace the CSG from a point over 4π and report per-ray traversed areal
+//! density, so the viewer can show where radiation reaches the detector through the
+//! least material (i.e. where most dose comes from).
+
+use std::collections::HashMap;
+
+use anyhow::Result;
+use geometry::raytrace::fibonacci_sphere;
+use geometry::{Aabb, DetectorKind, Geometry};
+use glam::DVec3;
+use serde::Serialize;
+
+use crate::scene::{build_geometry_and_meta, scene_bounds};
+use crate::shapes::UserShape;
+
+/// One traced ray: unit `dir`, total traversed areal density, and the geometric
+/// length to the world boundary (for drawing the segment).
+#[derive(Debug, Clone, Serialize)]
+pub struct RayOut {
+    pub dir: [f64; 3],
+    pub total_g_cm2: f64,
+    pub length_cm: f64,
+    /// Dose this direction contributes [rad/day / 4π-average terms], present
+    /// when a dose-depth curve was supplied: curve(total_g_cm2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dose_rad_day: Option<f64>,
+}
+
+/// Ray-trace result with the origin and the distribution range used for filtering.
+#[derive(Debug, Clone, Serialize)]
+pub struct RaysModel {
+    pub origin: [f64; 3],
+    pub rays: Vec<RayOut>,
+    pub min_g_cm2: f64,
+    pub max_g_cm2: f64,
+    /// 10th-percentile areal density — the default max-thickness threshold that
+    /// shows the 10% of rays traversing the least material.
+    pub p10_g_cm2: f64,
+    /// Model mass [g] from the same 4π cast (r²-weighted radial integral), so the
+    /// dose-entry trace doubles as a mass estimate.
+    pub mass_g: f64,
+    /// 4π-averaged raytrace dose [rad/day] when a curve was supplied
+    /// (mean over rays of curve(total) — the raytrace point-dose estimator).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_dose_rad_day: Option<f64>,
+}
+
+/// Minimal dose-depth curve for the rays overlay: mirrors
+/// `srtc::raytrace::curve` semantics (units header `depth (mm <Material>),
+/// dose (rad/day)` or g/cm² columns; clamped log-log interpolation when
+/// positive). viewer-server deliberately does not depend on srtc-rs.
+#[derive(Debug, Clone)]
+pub struct RayDoseCurve {
+    depths_g_cm2: Vec<f64>,
+    doses_rad_day: Vec<f64>,
+}
+
+impl RayDoseCurve {
+    pub fn from_csv_text(text: &str) -> Result<Self> {
+        let mut depth_scale = 1.0; // multiplier converting column-1 into g/cm²
+        let mut depths = Vec::new();
+        let mut doses = Vec::new();
+        for line in text.lines().map(str::trim) {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let cols: Vec<&str> = line.split(',').map(str::trim).collect();
+            if cols.len() < 2 {
+                continue;
+            }
+            if cols[0]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_alphabetic() || c == '"')
+            {
+                // Units header, e.g. `depth (mm Iron), dose (rad/day)`.
+                let lower = cols[0].to_ascii_lowercase();
+                if lower.contains("mm") {
+                    let rho = ["aluminum", "iron", "tungsten", "silicon"]
+                        .iter()
+                        .zip([2.699, 7.874, 19.3, 2.33])
+                        .find(|(name, _)| lower.contains(*name))
+                        .map(|(_, rho)| rho)
+                        .unwrap_or(2.699); // curve depths default to mm Al
+                    depth_scale = rho / 10.0; // mm → g/cm²
+                }
+                continue;
+            }
+            let (Ok(d), Ok(v)) = (cols[0].parse::<f64>(), cols[1].parse::<f64>()) else {
+                continue;
+            };
+            depths.push(d * depth_scale);
+            doses.push(v);
+        }
+        if depths.len() < 2 {
+            anyhow::bail!("dose curve needs at least two numeric rows");
+        }
+        Ok(Self {
+            depths_g_cm2: depths,
+            doses_rad_day: doses,
+        })
+    }
+
+    /// Clamped interpolation; log-log when the bracketing points allow it
+    /// (mirrors `DoseDepthCurve::dose_at`).
+    pub fn dose_at(&self, depth_g_cm2: f64) -> f64 {
+        let d = &self.depths_g_cm2;
+        let y = &self.doses_rad_day;
+        if depth_g_cm2 <= d[0] {
+            return y[0];
+        }
+        if depth_g_cm2 >= *d.last().unwrap() {
+            return *y.last().unwrap();
+        }
+        let idx = d.partition_point(|&x| x < depth_g_cm2).saturating_sub(1);
+        let (x0, x1, y0, y1) = (d[idx], d[idx + 1], y[idx], y[idx + 1]);
+        if x0 > 0.0 && x1 > 0.0 && y0 > 0.0 && y1 > 0.0 {
+            let t = (depth_g_cm2.ln() - x0.ln()) / (x1.ln() - x0.ln());
+            (y0.ln() + t * (y1.ln() - y0.ln())).exp()
+        } else {
+            let t = (depth_g_cm2 - x0) / (x1 - x0);
+            y0 + t * (y1 - y0)
+        }
+    }
+}
+
+/// Cast `n_rays` over a Fibonacci 4π sphere from `origin` (or the first point
+/// detector, or the scene centre).
+pub fn trace_rays(
+    base_text: Option<&str>,
+    base_dir: Option<&std::path::Path>,
+    shapes: &[UserShape],
+    origin: Option<[f64; 3]>,
+    n_rays: usize,
+    curve: Option<&RayDoseCurve>,
+) -> Result<RaysModel> {
+    let (mut geometry, mut metas, _mesh_display) =
+        build_geometry_and_meta(base_text, base_dir, shapes)?;
+
+    // GUI shapes are added shielding, so they should take precedence over the base
+    // cell they overlap. `which_region` returns the first matching region, so move
+    // the appended shape regions to the front (one region per shape).
+    let n_shapes = shapes.len();
+    if n_shapes > 0 && n_shapes < geometry.regions.len() {
+        let base = geometry.regions.len() - n_shapes;
+        let mut old = std::mem::take(&mut geometry.regions);
+        let shape_regions = old.split_off(base);
+        let mut regions = shape_regions;
+        regions.append(&mut old);
+        for (i, r) in regions.iter_mut().enumerate() {
+            r.id = i;
+        }
+        geometry.regions = regions;
+
+        let shape_metas = metas.split_off(base);
+        let mut reordered = shape_metas;
+        reordered.append(&mut metas);
+        metas = reordered;
+    }
+
+    // Density [g/cm³] per material id (first region wins; consistent for our decks).
+    let mut density_by_material: HashMap<usize, f64> = HashMap::new();
+    for (region, meta) in geometry.regions.iter().zip(metas.iter()) {
+        density_by_material
+            .entry(region.material_id)
+            .or_insert(meta.density);
+    }
+    let density = |material_id: usize| {
+        density_by_material
+            .get(&material_id)
+            .copied()
+            .unwrap_or(0.0)
+    };
+
+    let bounds = scene_bounds(&geometry);
+    let origin = origin
+        .map(|o| DVec3::new(o[0], o[1], o[2]))
+        .or_else(|| first_point_detector(&geometry))
+        .unwrap_or_else(|| aabb_center(&bounds));
+
+    let n = n_rays.clamp(16, 20_000);
+    let dirs = fibonacci_sphere(n);
+    let paths = geometry.slant_depths_from_point(origin, &dirs, &density, 256);
+
+    // Same 4π fan, r²-weighted, gives the model mass for free — reuse the
+    // traced paths instead of casting a second full fan.
+    let d_omega = 4.0 * std::f64::consts::PI / paths.len().max(1) as f64;
+    let mass_g: f64 = paths.iter().map(|p| p.radial_mass_moment() * d_omega).sum();
+
+    let fallback_len = aabb_diagonal(&bounds);
+    // Simulation boundary for the visualization: every ray is drawn out to the
+    // scene's bounding sphere about the origin, so rays visibly travel through
+    // world gaps (zero density) to a common boundary regardless of which parts
+    // they hit. Thickness/color still encodes the traversed areal density.
+    let boundary_len = {
+        let mut r: f64 = 0.0;
+        let (lo, hi) = (bounds.min, bounds.max);
+        for ix in 0..8usize {
+            let corner = DVec3::new(
+                if ix & 1 == 0 { lo[0] } else { hi[0] },
+                if ix & 2 == 0 { lo[1] } else { hi[1] },
+                if ix & 4 == 0 { lo[2] } else { hi[2] },
+            );
+            if corner.is_finite() {
+                r = r.max((corner - origin).length());
+            }
+        }
+        if r > 0.0 {
+            r * 1.02
+        } else {
+            fallback_len
+        }
+    };
+    let mut rays = Vec::with_capacity(paths.len());
+    let mut totals = Vec::with_capacity(paths.len());
+    for p in &paths {
+        let total = p.total_areal_density_g_cm2();
+        let len = {
+            let l = p.total_geometric_length();
+            if l.is_finite() && l > 1e-6 {
+                l.max(boundary_len)
+            } else {
+                boundary_len
+            }
+        };
+        rays.push(RayOut {
+            dir: [p.direction.x, p.direction.y, p.direction.z],
+            total_g_cm2: total,
+            length_cm: len,
+            dose_rad_day: curve.map(|c| c.dose_at(total)),
+        });
+        totals.push(total);
+    }
+
+    totals.sort_by(f64::total_cmp);
+    let total_dose_rad_day = curve.map(|c| {
+        let _ = c;
+        let n = rays.len().max(1) as f64;
+        rays.iter().filter_map(|r| r.dose_rad_day).sum::<f64>() / n
+    });
+    Ok(RaysModel {
+        origin: [origin.x, origin.y, origin.z],
+        rays,
+        min_g_cm2: totals.first().copied().unwrap_or(0.0),
+        max_g_cm2: totals.last().copied().unwrap_or(0.0),
+        p10_g_cm2: percentile(&totals, 0.10),
+        mass_g,
+        total_dose_rad_day,
+    })
+}
+
+fn first_point_detector(geometry: &Geometry) -> Option<DVec3> {
+    geometry.detectors.iter().find_map(|d| match d.kind {
+        DetectorKind::Point { position } => Some(position),
+        _ => None,
+    })
+}
+
+fn aabb_center(a: &Aabb) -> DVec3 {
+    DVec3::new(
+        0.5 * (a.min[0] + a.max[0]),
+        0.5 * (a.min[1] + a.max[1]),
+        0.5 * (a.min[2] + a.max[2]),
+    )
+}
+
+fn aabb_diagonal(a: &Aabb) -> f64 {
+    let dx = a.max[0] - a.min[0];
+    let dy = a.max[1] - a.min[1];
+    let dz = a.max[2] - a.min[2];
+    (dx * dx + dy * dy + dz * dz).sqrt().max(1.0)
+}
+
+/// Value at quantile `q` in `[0,1]` of an ascending-sorted slice.
+fn percentile(sorted: &[f64], q: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    let idx = ((sorted.len() as f64 - 1.0) * q).round() as usize;
+    sorted[idx.min(sorted.len() - 1)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DECK: &str = "\
+1 SO 5
+2 SO 10
+10 1 2.0 -1 imp=1.0
+20 3 1.0 1 -2 imp=1.0
+30 0 2 imp=0.0
+";
+
+    #[test]
+    fn rays_from_centre_have_expected_depth() {
+        // From the centre through a 5-cm core (rho 2) and a 5-cm shell (rho 1):
+        // total areal density = 5*2 + 5*1 = 15 g/cm² for every direction.
+        let model = trace_rays(Some(DECK), None, &[], Some([0.0, 0.0, 0.0]), 200, None).unwrap();
+        assert_eq!(model.rays.len(), 200);
+        for r in &model.rays {
+            assert!((r.total_g_cm2 - 15.0).abs() < 1e-6, "got {}", r.total_g_cm2);
+            assert!(r.length_cm > 9.9); // reaches the r=10 boundary
+        }
+        assert!((model.p10_g_cm2 - 15.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn thinner_direction_has_less_material() {
+        // A hollow box window: add a solid slab only on +x so that side is thicker.
+        let shapes = vec![UserShape::Box {
+            center: [8.0, 0.0, 0.0],
+            size: [2.0, 20.0, 20.0],
+            rotation: None,
+            thickness: 0.0,
+            material_id: 5,
+            density: 10.0,
+            name: None,
+        }];
+        let model =
+            trace_rays(Some(DECK), None, &shapes, Some([0.0, 0.0, 0.0]), 400, None).unwrap();
+        assert!(model.max_g_cm2 > model.min_g_cm2);
+        // +x ray passes through the extra slab; -x ray does not.
+        let plus_x = model
+            .rays
+            .iter()
+            .min_by(|a, b| (a.dir[0] - 1.0).abs().total_cmp(&(b.dir[0] - 1.0).abs()))
+            .unwrap();
+        let minus_x = model
+            .rays
+            .iter()
+            .min_by(|a, b| (a.dir[0] + 1.0).abs().total_cmp(&(b.dir[0] + 1.0).abs()))
+            .unwrap();
+        assert!(plus_x.total_g_cm2 > minus_x.total_g_cm2);
+    }
+}
+
+#[cfg(test)]
+mod detached_part_rays_tests {
+    use super::*;
+
+    /// Deck: detector cube (as a small dense sphere region here) + world only —
+    /// the DETACHED part comes in as a GUI shape with its own material/density,
+    /// exactly the reported scenario (detector in one part, separate part
+    /// elsewhere). Rays crossing the detached part must pull ITS material
+    /// (density 7.874) on top of the local part's, and every drawn ray must
+    /// extend to the common simulation boundary.
+    const DECK: &str = "\
+1 SO 5
+2 SO 100
+10 1 1.0 -1 imp=1.0
+20 0 1 -2 imp=1.0
+30 0 2 imp=0.0
+";
+
+    #[test]
+    fn rays_accumulate_detached_part_material_and_reach_boundary() {
+        let shapes = vec![UserShape::Sphere {
+            center: [20.0, 0.0, 0.0],
+            radius: 3.0,
+            thickness: 0.0,
+            material_id: 7,
+            density: 7.874,
+            name: None,
+        }];
+        let model =
+            trace_rays(Some(DECK), None, &shapes, Some([0.0, 0.0, 0.0]), 2000, None).unwrap();
+
+        let plus_x = model
+            .rays
+            .iter()
+            .min_by(|a, b| (a.dir[0] - 1.0).abs().total_cmp(&(b.dir[0] - 1.0).abs()))
+            .unwrap();
+        let minus_x = model
+            .rays
+            .iter()
+            .min_by(|a, b| (a.dir[0] + 1.0).abs().total_cmp(&(b.dir[0] + 1.0).abs()))
+            .unwrap();
+        // -x: local part only (5 cm × ρ1). +x: local part + ~6 cm of the
+        // detached iron-density sphere (the nearest Fibonacci direction is a
+        // near-diametral chord).
+        // Measured 2026-11-28: −x 4.9999999999 (origin nudge only; was ±0.2).
+        assert!(
+            (minus_x.total_g_cm2 - 5.0).abs() < 1e-6,
+            "-x should carry the local part only: {}",
+            minus_x.total_g_cm2
+        );
+        assert!(
+            plus_x.total_g_cm2 > 5.0 + 4.0 * 7.874,
+            "+x must accumulate the detached part's material: {}",
+            plus_x.total_g_cm2
+        );
+        // Visualization contract: every ray reaches the simulation boundary.
+        for r in &model.rays {
+            assert!(
+                r.length_cm >= 20.0,
+                "ray must extend to the scene boundary, got {}",
+                r.length_cm
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod user_deck_regression {
+    use super::*;
+
+    /// The exact reported deck (examples/raytrace/viewer_geometry.mcnp): two
+    /// overlapping r=3 spheres at the origin (first region wins) + a DETACHED
+    /// r=3 sphere at z=7, detector at the origin, and — crucially — NO world
+    /// cell, so the space between parts is region-less. All rays used to read
+    /// a uniform 3·0.7899 ≈ 2.37 g/cm²; +z rays must also accumulate the
+    /// detached sphere's ~6 cm chord.
+    #[test]
+    fn viewer_geometry_example_sees_the_detached_sphere() {
+        let deck = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/raytrace/viewer_geometry.mcnp"
+        ))
+        .expect("example deck");
+        let model = trace_rays(Some(&deck), None, &[], None, 4000, None).unwrap();
+
+        let local = 3.0 * 0.7899;
+        let with_detached = local + 6.0 * 0.7899;
+        // Distribution must NOT be uniform any more.
+        // Measured 2026-11-28: min 2.3696999999 (8e-11 off; was ±0.05), best
+        // +z ray 7.0969 vs the diametral 7.1091 (1.2e-2 short — the nearest
+        // of 4000 Fibonacci directions is not exactly +z; was ±0.3).
+        assert!(
+            (model.min_g_cm2 - local).abs() < 1e-6,
+            "min should be the local sphere only: {}",
+            model.min_g_cm2
+        );
+        assert!(
+            model.max_g_cm2 > local + 3.0 * 0.7899,
+            "max must include the detached sphere: {}",
+            model.max_g_cm2
+        );
+        // The best +z ray carries close to the full diametral chord.
+        let plus_z = model
+            .rays
+            .iter()
+            .min_by(|a, b| (a.dir[2] - 1.0).abs().total_cmp(&(b.dir[2] - 1.0).abs()))
+            .unwrap();
+        assert!(
+            (plus_z.total_g_cm2 - with_detached).abs() < 0.05,
+            "+z ray should traverse both spheres: {} vs {}",
+            plus_z.total_g_cm2,
+            with_detached
+        );
+    }
+}
+
+#[cfg(test)]
+mod ray_dose_curve_tests {
+    use super::*;
+
+    #[test]
+    fn curve_parses_mm_header_and_interpolates() {
+        // dose-depth-curve output format: mm depths with a material units header.
+        let csv = "depth (mm Aluminum), dose (rad/day)\n0.5,100.0\n1,50\n2,20\n5,5\n10,1\n";
+        let c = RayDoseCurve::from_csv_text(csv).unwrap();
+        // 1 mm Al = 0.2699 g/cm²; clamped ends; log-log interior.
+        assert!((c.dose_at(0.2699) - 50.0).abs() < 1e-9);
+        assert!((c.dose_at(0.0) - 100.0).abs() < 1e-9);
+        assert!((c.dose_at(99.0) - 1.0).abs() < 1e-9);
+        let mid = c.dose_at(0.5 * (0.2699 + 0.5398));
+        assert!(mid < 50.0 && mid > 20.0, "log-log interior: {mid}");
+    }
+
+    #[test]
+    fn rays_carry_per_ray_dose_and_band_signal() {
+        // Fixture deck (detached sphere at +z): with a monotone curve, the thick
+        // +z rays must carry LESS dose per ray than thin rays, and totals exist.
+        let deck = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/raytrace/viewer_geometry.mcnp"
+        ))
+        .unwrap();
+        let csv = "depth_g_cm2,dose_rad_day\n0.1,100\n1,50\n3,10\n8,1\n20,0.01\n";
+        let curve = RayDoseCurve::from_csv_text(csv).unwrap();
+        let model = trace_rays(Some(&deck), None, &[], None, 1000, Some(&curve)).unwrap();
+        assert!(model.total_dose_rad_day.unwrap() > 0.0);
+        let plus_z = model
+            .rays
+            .iter()
+            .min_by(|a, b| (a.dir[2] - 1.0).abs().total_cmp(&(b.dir[2] - 1.0).abs()))
+            .unwrap();
+        let minus_z = model
+            .rays
+            .iter()
+            .min_by(|a, b| (a.dir[2] + 1.0).abs().total_cmp(&(b.dir[2] + 1.0).abs()))
+            .unwrap();
+        assert!(
+            plus_z.dose_rad_day.unwrap() < minus_z.dose_rad_day.unwrap(),
+            "thicker (+z through the detached sphere) must contribute less dose"
+        );
+    }
+}
+
+#[cfg(test)]
+mod thin_slab_tests {
+    use super::*;
+
+    /// viewer_geometry-2.mcnp: a 10 µm Si slab with the point detector sitting
+    /// ON the slab's top face (z = 0 is both the detector position and the RPP
+    /// boundary) — the thin-solar-cell case. A boundary-exact ray origin used
+    /// to be degenerate (containment excludes the boundary + the t = 0 hit is
+    /// epsilon-rejected), so every ray read ZERO mass and the run gates
+    /// hard-blocked with "no shielding mass". The per-ray origin nudge in
+    /// `trace_ray` fixes it: down-going rays enter the cell, up-going rays see
+    /// open space (→ the not-fully-enclosed warning, which is correct for a
+    /// bare cell).
+    #[test]
+    fn thin_slab_detector_on_surface() {
+        let deck = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/raytrace/viewer_geometry-2.mcnp"
+        ))
+        .expect("example deck");
+        let model = trace_rays(Some(&deck), None, &[], None, 2000, None).unwrap();
+        // Downward hemisphere must see the slab: max > straight-down thickness.
+        let straight_down = 0.001 * 2.33; // 10 µm Si
+        assert!(
+            model.max_g_cm2 > straight_down,
+            "on-surface detector must see the slab below (max {})",
+            model.max_g_cm2
+        );
+        // Upward hemisphere is open space: min = 0 (warning, not a block).
+        assert!(
+            model.min_g_cm2.abs() < 1e-12,
+            "up-rays are unshielded: {}",
+            model.min_g_cm2
+        );
+
+        // Thin slabs have NO minimum thickness: a 2 µm cell traces exactly.
+        let deck_2um = deck
+            .replace("-0.001 0", "-0.0002 0")
+            .replace("FC1 TYPE POINT 0 0 0", "FC1 TYPE POINT 0 0 -0.0001");
+        let m3 = trace_rays(Some(&deck_2um), None, &[], None, 800, None).unwrap();
+        // 1 µm above the mid-cell detector. Measured 2026-11-28: 2.3315e-4 vs
+        // 2.33e-4 (6.5e-4 relative: the most vertical of 800 rays is slightly
+        // oblique). Was 20%.
+        let expect_min = 0.0001 * 2.33;
+        assert!(
+            (m3.min_g_cm2 - expect_min).abs() < 3e-3 * expect_min,
+            "2 µm cell: min should be the 1 µm overburden ({} vs {expect_min})",
+            m3.min_g_cm2
+        );
+    }
+}

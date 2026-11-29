@@ -1,0 +1,15 @@
+mode = "forward"
+workflow = "pure_forward"
+n_histories = 200000
+seed = 1
+output_path = "tests/comparisons/forward3d_phits/results.h5"
+geometry_path = "tests/comparisons/forward3d_phits/srtc_match.mcnp"
+xs_path = "data/processed/jendl-5"
+source_path = "data/processed/jendl-5"
+
+[forward_source]
+kind = "pencil"
+particle = "proton"
+energy_mev = 100.0
+position = [0.0, 0.0, -20.0]
+direction = [0.0, 0.0, 1.0]

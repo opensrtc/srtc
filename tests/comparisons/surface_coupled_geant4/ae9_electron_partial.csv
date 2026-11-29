@@ -1,0 +1,2 @@
+shield_mm,det_mm,geant4_rad_day,srtc_coupled_rad_day,srtc_coupled_unc_rad_day,srtc_direct_rad_day,ratio_coupled_over_g4,ratio_direct_over_g4,ratio_coupled_over_direct
+8.0,0.8,0.1318969,0.024172353028599453,1.6778317488724507e-05,0.10660478984807824,0.18326702923722582,0.8082433313298358,0.22674734468354854

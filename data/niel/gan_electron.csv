@@ -1,0 +1,18 @@
+# NIEL for electrons in gallium nitride (GaN)
+# ⚠ SUSPECT (2026-07-17): this curve shares the anchoring error found in the
+#   old si/gaas electron curves (~7-25x hot above 0.5 MeV vs Akkerman 2001
+#   Fig. 1 / MFM calculation). Regenerate with scripts/niel_prototype.py once
+#   the displacement threshold is pinned. See docs/NIEL_EXPLORATION.md.
+# Columns: energy_MeV,niel_MeV_cm2_per_g
+# PROVISIONAL — GaN electron displacement threshold (~0.4 MeV, high Td). Si
+#   reference shape scaled by a composition factor (~0.85) pending an SR-NIEL
+#   export. NOT validated. Override with --niel-csv for quantitative work.
+energy_MeV,niel_MeV_cm2_per_g
+0.40,2.6e-6
+0.5,5.95e-5
+1.0,1.53e-4
+2.0,2.72e-4
+5.0,4.68e-4
+10.0,6.38e-4
+50.0,1.11e-3
+100.0,1.36e-3

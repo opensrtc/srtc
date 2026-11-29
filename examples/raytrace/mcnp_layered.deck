@@ -1,0 +1,33 @@
+# Two-cell Al/Cu stack split at z=0 inside a 1 cm cube
+
+SPECTRUM PARTICLE=PROTON
+  100.0 1.0
+  100.1 1.0
+END_SPECTRUM
+
+MATERIAL NAME=AL DENSITY_G_CM3=2.699
+MATERIAL NAME=COPPER DENSITY_G_CM3=8.96
+MATERIAL NAME=SI DENSITY_G_CM3=2.33
+
+DETECTOR MATERIAL=SI THICKNESS_CM=0.01 X=0 Y=0 Z=-0.01
+
+SHIELD MATERIAL=AL THICKNESS_G_CM2=1.3495
+
+SURFACES
+1  RPP -0.5 0.5 -0.5 0.5 -0.5 0.5
+2  PZ 0.0
+END
+
+CELLS
+1  182 -2.699  -1 -2        imp:n=1   $ Al z < 0
+2  27  -8.96   -1  2        imp:n=1   $ Cu z > 0
+3  0          1           imp:n=0   $ outside
+END
+
+RAYTRACE_CURVE NAME=AL_SI FILE=curves/al_si_1d_dose_depth.csv
+# Raytrace dose is per-material deterministic transport: it needs the physics tables.
+PHYSICS DATA_DIR=../../data/processed/jendl-5
+
+RAYTRACE N_AZIMUTH=72 N_POLAR=36 GEOMETRY=MCNP CURVE=AL_SI
+
+TRANSPORT METHOD=RAYTRACE

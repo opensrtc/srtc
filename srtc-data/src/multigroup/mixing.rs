@@ -1,0 +1,1602 @@
+//! Macroscopic mixing of ENDF per-element cross sections into group-collapsed
+//! coupled-block inputs, reusing the same atom-/weight-fraction conventions as
+//! `evaluated.rs`.
+//!
+//! All macroscopic cross sections mix by **weight fraction**: the mass form
+//! `Sigma/rho = sum_i w_i sigma_i N_A / A_i` is what pairs with the per-nuclide
+//! `N_A / A` inside `barn_to_cm2_g`. Only per-collision averages (`mu_bar`,
+//! reaction yields) mix by atom fraction, since those weight by how often a
+//! collision happens on each nuclide rather than by mass.
+//!
+//! The photon and hadron blocks previously mixed by atom fraction, which is
+//! exact for a pure element (a = w = 1) and wrong for every compound —
+//! water's photon cross section read 1.47x NIST. Pinned by
+//! `tests/nist_photon_attenuation.rs`.
+//!
+//! Micro cross sections are converted barn -> cm^2/g with `barn_to_cm2_g` and
+//! then flux-weighted (1/E) into the requested group structure.
+//!
+//! Above the top of the proton evaluation (200 MeV for JENDL-5) this module
+//! has its OWN extension, used only by the 3D multigroup library: the (p,xn)
+//! multiplicity grows linearly with energy up to ~A/4 with a parameterised
+//! spallation spectrum (see `proton_secondary_production`), and other yields
+//! are clamped at their top value. It does not read the Geant4 tables in
+//! `data/reference/hadron_he`, which feed only the 1D pointwise library
+//! (`crate::hadron_he`).
+
+use anyhow::Result;
+
+use crate::electron_endf::parse_electron_endf;
+use crate::endf6::{
+    barn_to_cm2_g, parse_mf23_photon_sections, parse_mf3_sections, read_dat_from_zip, XsTable,
+};
+use crate::endf_catalog::{element_symbol, EndfCatalog};
+use crate::endf_mf2::{augment_with_resonances, parse_mf2, ResonanceRange};
+use crate::multigroup::groups::GroupStructure;
+use crate::multigroup::matrices::{ElectronGroupXS, HadronGroupXS, PhotonGroupXS};
+use crate::multigroup::stopping_lookup::{electron_slowdown_groups, ElectronStoppingLookup};
+use crate::types::ElementFraction;
+
+const GROUP_SUBNODES: usize = 32;
+
+/// Interpolation marker reproducing the historical `interp_loglin`: y linear in
+/// ln E over the whole range (ENDF INT=3). Used only where the file's real law
+/// is not available to us.
+const LIN_LOG: [(f64, u32); 1] = [(f64::INFINITY, 3)];
+
+/// Nonelastic cross section as `max(total - elastic, 0)`, evaluated on the
+/// **union of the two tables' own energy grids**.
+///
+/// No neutron evaluation in JENDL-5 carries MT3 (only MT1, MT2, MT4, MT102), so
+/// nonelastic has to be derived. Doing it here rather than after the group
+/// collapse matters twice over: ENDF only guarantees MT1 = MT2 + reactions at
+/// the tabulated energies (and MT1/MT2 may declare different interpolation laws
+/// over different regions), and a post-collapse subtraction puts the clamp at
+/// group level, which is non-linear and breaks Bragg additivity for compounds.
+///
+/// The result is a plain lin-lin table on a grid dense enough to carry both
+/// inputs' structure, so it mixes linearly like every other channel.
+fn nonelastic_from(total: &XsTable, elastic: &XsTable) -> XsTable {
+    if total.is_empty() {
+        return XsTable::default();
+    }
+    let mut grid: Vec<f64> = total.points.iter().map(|(e, _)| *e).collect();
+    grid.extend(elastic.points.iter().map(|(e, _)| *e));
+    grid.sort_by(f64::total_cmp);
+    grid.dedup_by(|a, b| a == b);
+    let points = grid
+        .into_iter()
+        .map(|e| (e, (total.at(e) - elastic.at(e)).max(0.0)))
+        .collect();
+    XsTable::lin_lin(points)
+}
+
+/// Warn once per nuclide when a resolved-resonance range exists but its
+/// formalism is not reconstructable (LRF=7 R-matrix limited, or an
+/// energy-dependent scattering radius). Those nuclides keep the MF3 background
+/// alone, which understates the cross section across their resonance region —
+/// the pre-existing behaviour, now at least visible.
+fn report_unreconstructed(z: u32, a: u32, ranges: &[ResonanceRange]) {
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    static SEEN: Mutex<Option<HashSet<(u32, u32)>>> = Mutex::new(None);
+    let mut guard = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let seen = guard.get_or_insert_with(HashSet::new);
+    if !seen.insert((z, a)) {
+        return;
+    }
+    let formalisms: Vec<String> = ranges
+        .iter()
+        .filter(|r| r.lru == 1 && !r.is_supported())
+        .map(|r| format!("LRF={} ({:.3e}-{:.3e} eV)", r.lrf, r.el, r.eh))
+        .collect();
+    eprintln!(
+        "srtc-data: {}-{a} has a resolved-resonance range we cannot reconstruct [{}]; \
+         its cross section there falls back to the MF3 background and will be understated",
+        element_symbol(z),
+        formalisms.join(", ")
+    );
+}
+
+/// Group-collapsed photon cross sections for a material.
+pub fn photon_group_xs(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+) -> Result<PhotonGroupXS> {
+    let mut compton_tab: Vec<XsTable> = Vec::new();
+    let mut pair_tab: Vec<XsTable> = Vec::new();
+    let mut pe_tab: Vec<XsTable> = Vec::new();
+    let mut weight_fracs: Vec<f64> = Vec::new();
+    let mut masses: Vec<f64> = Vec::new();
+
+    for element in fractions {
+        for share in catalog.resolve_element("photo", element.z)? {
+            let text = read_dat_from_zip(&share.path)?;
+            let sections = parse_mf23_photon_sections(&text);
+            compton_tab.push(sections.compton_barn);
+            pair_tab.push(sections.pair_barn);
+            pe_tab.push(sections.photoelectric_barn);
+            weight_fracs.push(element.weight_fraction * share.weight_share);
+            masses.push(share.mass);
+        }
+    }
+
+    let mix = |tabs: &[XsTable]| -> Vec<f64> {
+        collapse_macroscopic_weight(gs, tabs, &weight_fracs, &masses)
+    };
+
+    Ok(PhotonGroupXS {
+        compton: mix(&compton_tab),
+        pair: mix(&pair_tab),
+        photoelectric: mix(&pe_tab),
+    })
+}
+
+/// Group-collapsed electron cross sections for a material.
+///
+/// Elastic + bremsstrahlung mix by weight fraction (transport convention from
+/// `evaluated.rs`); `mu_bar` mixes by atom fraction. Continuous slowing-down
+/// downscatter uses **total** (collision + radiative) electron stopping from
+/// the stopping database (`crate::stopping_db`: Geant4's ESTAR implementation,
+/// passed in as `stopping`; checked against ESTAR in `stopping_db`'s tests),
+/// collapsed onto the electron group mesh with 1/E weighting like the
+/// integral cross sections. Total is intentional: the brems block below is
+/// production-only, so radiative loss must ride the CSD channel.
+///
+/// `k_min_ev` is the lowest photon energy the coupled mesh carries. The MT527
+/// bremsstrahlung cross section counts EVERY photon the evaluation emits, and
+/// its MF26 spectra run down to ~0.1 eV: in aluminium only 20–46 % of those
+/// photons are above 1 keV (they carry >91 % of the energy). The production
+/// block spreads its σ over `[k_min, E]`, so σ must be the cross section for
+/// `k > k_min` — the full MT527 scaled by the spectrum's number fraction above
+/// `k_min` ([`brems_number_fraction_above`]). Depositing the full σ there
+/// instead made the matrix radiate 2.4–4.6× the ESTAR radiative stopping power
+/// (docs/ELECTRON_ADJOINT_CHMS_LOG.md, M7–M8). Sub-`k_min` photons stay in the
+/// continuous (total-stopping) channel, as before.
+pub fn electron_group_xs(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+    material_id: u16,
+    stopping: &ElectronStoppingLookup,
+    k_min_ev: f64,
+) -> Result<ElectronGroupXS> {
+    let mut elastic_tab: Vec<XsTable> = Vec::new();
+    let mut brems_tab: Vec<XsTable> = Vec::new();
+    let mut spectra_tab: Vec<Vec<(f64, Vec<(f64, f64)>)>> = Vec::new();
+    let mut mubar_tab: Vec<XsTable> = Vec::new();
+    let mut weight_fracs: Vec<f64> = Vec::new();
+    let mut atom_fracs: Vec<f64> = Vec::new();
+    let mut masses: Vec<f64> = Vec::new();
+
+    for element in fractions {
+        for share in catalog.resolve_element("e", element.z)? {
+            let text = read_dat_from_zip(&share.path)?;
+            let parsed = parse_electron_endf(&text);
+            // `electron_endf` does not extract the TAB1 interpolation law, so
+            // these tables carry an explicit lin-log marker that reproduces the
+            // historical `interp_loglin` behaviour exactly. Changing them to
+            // lin-lin here would silently move the electron block, which the
+            // Fe/W control arm depends on. Reading the real law out of the
+            // electron sublibrary is the remaining piece.
+            elastic_tab.push(XsTable::new(parsed.elastic_barn, LIN_LOG.to_vec()));
+            let brems_above: Vec<(f64, f64)> = parsed
+                .bremsstrahlung_barn
+                .iter()
+                .map(|&(e, barn)| {
+                    (
+                        e,
+                        barn * brems_number_fraction_above(&parsed.brems_spectra, e, k_min_ev),
+                    )
+                })
+                .collect();
+            brems_tab.push(XsTable::new(brems_above, LIN_LOG.to_vec()));
+            spectra_tab.push(parsed.brems_spectra.clone());
+            mubar_tab.push(XsTable::new(parsed.mu_bar, LIN_LOG.to_vec()));
+            weight_fracs.push(element.weight_fraction * share.weight_share);
+            atom_fracs.push(element.atom_fraction * share.atom_share);
+            masses.push(share.mass);
+        }
+    }
+
+    let elastic = collapse_macroscopic_weight(gs, &elastic_tab, &weight_fracs, &masses);
+    let bremsstrahlung = collapse_macroscopic_weight(gs, &brems_tab, &weight_fracs, &masses);
+    let mu_bar = collapse_mu_bar(gs, &mubar_tab, &atom_fracs);
+
+    let stopping_points = stopping.material_points(material_id).unwrap_or(&[]);
+    let slowdown = electron_slowdown_groups(gs, stopping_points);
+
+    let brems_spectra_y = mix_brems_spectra_y(&spectra_tab, &brems_tab, &weight_fracs, &masses);
+
+    Ok(ElectronGroupXS {
+        elastic,
+        mu_bar,
+        bremsstrahlung,
+        slowdown,
+        brems_spectra_y,
+    })
+}
+
+/// Fraction of the bremsstrahlung photons emitted by an electron of energy
+/// `e_ev` that have `k > k_min_ev`, from the evaluation's MF26 MT527 spectra
+/// `rows = [(E_inc, [(k, p(k))])]` (lin-lin in k, any normalization).
+///
+/// The file tabulates only a handful of incident energies, so the fraction is
+/// evaluated at the SAME reduced energy `y = k_min/E` on the two bracketing rows
+/// and interpolated in ln E (unit-base), not at the same absolute k. Returns 1
+/// when no spectra are tabulated (the analytic-kernel fallback keeps the full
+/// σ, as it always has) and 0 when the electron cannot emit above `k_min`.
+pub fn brems_number_fraction_above(
+    rows: &[(f64, Vec<(f64, f64)>)],
+    e_ev: f64,
+    k_min_ev: f64,
+) -> f64 {
+    if rows.is_empty() {
+        return 1.0;
+    }
+    if e_ev <= k_min_ev {
+        return 0.0;
+    }
+    let y = k_min_ev / e_ev;
+    // Number fraction of one row above reduced energy y.
+    let row_frac = |row: &(f64, Vec<(f64, f64)>)| -> f64 {
+        let (e_r, pairs) = row;
+        let k_cut = y * e_r;
+        let (mut total, mut above) = (0.0f64, 0.0f64);
+        for w in pairs.windows(2) {
+            let ((k0, p0), (k1, p1)) = (w[0], w[1]);
+            if k1 <= k0 {
+                continue;
+            }
+            total += 0.5 * (p0 + p1) * (k1 - k0);
+            if k1 > k_cut {
+                let ka = k0.max(k_cut);
+                let pa = p0 + (p1 - p0) * (ka - k0) / (k1 - k0);
+                above += 0.5 * (pa + p1) * (k1 - ka);
+            }
+        }
+        if total > 0.0 {
+            (above / total).clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
+    };
+    let i = rows.partition_point(|(er, _)| *er < e_ev);
+    if i == 0 {
+        return row_frac(&rows[0]);
+    }
+    if i >= rows.len() {
+        return row_frac(&rows[rows.len() - 1]);
+    }
+    let (e0, e1) = (rows[i - 1].0, rows[i].0);
+    let t = ((e_ev / e0).ln() / (e1 / e0).ln()).clamp(0.0, 1.0);
+    (1.0 - t) * row_frac(&rows[i - 1]) + t * row_frac(&rows[i])
+}
+
+/// Mix per-element brems photon spectra in reduced-energy space `y = E_γ/E`.
+///
+/// Element grids differ (e.g. W), so each element's rows are first converted to
+/// y-densities `q_r(y) = p_r(y·E_r)·E_r`, resampled onto a fixed log-y grid,
+/// interpolated in ln E onto a common incident grid (union of element grids),
+/// then combined with weights ∝ (weight_fraction/mass)·σ_brems,i(E) — the
+/// element's share of the macroscopic brems production at that energy.
+fn mix_brems_spectra_y(
+    spectra_tab: &[Vec<(f64, Vec<(f64, f64)>)>],
+    brems_tab: &[XsTable],
+    weight_fracs: &[f64],
+    masses: &[f64],
+) -> Vec<(f64, Vec<(f64, f64)>)> {
+    const NY: usize = 48;
+    let y_grid: Vec<f64> = (0..NY)
+        .map(|i| 10f64.powf(-5.0 + 5.0 * (i as f64 + 0.5) / NY as f64))
+        .collect();
+
+    // Common incident grid: union of all element grids (deduped, sorted).
+    let mut e_grid: Vec<f64> = spectra_tab
+        .iter()
+        .flat_map(|rows| rows.iter().map(|(e, _)| *e))
+        .collect();
+    e_grid.sort_by(f64::total_cmp);
+    e_grid.dedup_by(|a, b| (*a / *b - 1.0).abs() < 1e-6);
+    if e_grid.is_empty() {
+        return Vec::new();
+    }
+
+    // Element row → q(y) on the fixed y grid (linear interp in y of p(E_γ)·E).
+    let row_q = |row: &(f64, Vec<(f64, f64)>)| -> Vec<f64> {
+        let (e_r, pairs) = row;
+        y_grid
+            .iter()
+            .map(|&y| {
+                let eg = y * e_r;
+                // linear interp of p at eg (pairs sorted in E_γ)
+                match pairs.binary_search_by(|(x, _)| x.total_cmp(&eg)) {
+                    Ok(i) => pairs[i].1 * e_r,
+                    Err(0) => 0.0,
+                    Err(i) if i >= pairs.len() => 0.0,
+                    Err(i) => {
+                        let (x0, p0) = pairs[i - 1];
+                        let (x1, p1) = pairs[i];
+                        let t = (eg - x0) / (x1 - x0).max(1e-300);
+                        (p0 + t * (p1 - p0)) * e_r
+                    }
+                }
+            })
+            .collect()
+    };
+    // Element q(y|E): ln-E interpolation between bracketing rows.
+    let elem_q = |rows: &Vec<(f64, Vec<(f64, f64)>)>, e: f64| -> Option<Vec<f64>> {
+        if rows.is_empty() {
+            return None;
+        }
+        let i = rows.partition_point(|(er, _)| *er < e);
+        if i == 0 {
+            return Some(row_q(&rows[0]));
+        }
+        if i >= rows.len() {
+            return Some(row_q(&rows[rows.len() - 1]));
+        }
+        let (e0, _) = rows[i - 1];
+        let (e1, _) = rows[i];
+        let t = ((e / e0).ln() / (e1 / e0).ln()).clamp(0.0, 1.0);
+        let q0 = row_q(&rows[i - 1]);
+        let q1 = row_q(&rows[i]);
+        Some(
+            q0.iter()
+                .zip(q1.iter())
+                .map(|(a, b)| a + t * (b - a))
+                .collect(),
+        )
+    };
+    // σ(E) per element, **linearly** interpolated.
+    //
+    // Deliberately not `tab.at(e)`. These σ values are only relative weights
+    // for blending per-element brems spectra, and the electron sublibrary's
+    // true interpolation law is not extracted (see `LIN_LOG`). Switching this
+    // to the lin-log marker moved the tungsten electron arm of
+    // `reference_fe_w_dose_depth` from 0.074 to 0.048 — a real change to a
+    // validated result, driven by a guess about the law rather than by
+    // knowledge of it. Keep the historical lin-lin blend until the electron
+    // parser reads the law.
+    let sigma_at = |tab: &XsTable, e: f64| -> f64 {
+        let pts = &tab.points;
+        if pts.is_empty() {
+            return 0.0;
+        }
+        let i = pts.partition_point(|(x, _)| *x < e);
+        if i == 0 {
+            return pts[0].1;
+        }
+        if i >= pts.len() {
+            return pts[pts.len() - 1].1;
+        }
+        let (x0, s0) = pts[i - 1];
+        let (x1, s1) = pts[i];
+        s0 + (e - x0) / (x1 - x0).max(1e-300) * (s1 - s0)
+    };
+
+    let mut out = Vec::with_capacity(e_grid.len());
+    for &e in &e_grid {
+        let mut q_mix = vec![0.0f64; NY];
+        let mut w_sum = 0.0;
+        for (((rows, tab), &wf), &m) in spectra_tab
+            .iter()
+            .zip(brems_tab.iter())
+            .zip(weight_fracs.iter())
+            .zip(masses.iter())
+        {
+            let Some(q) = elem_q(rows, e) else { continue };
+            let w = (wf / m.max(1e-300)) * sigma_at(tab, e).max(0.0);
+            if w <= 0.0 {
+                continue;
+            }
+            for (acc, qi) in q_mix.iter_mut().zip(q.iter()) {
+                *acc += w * qi;
+            }
+            w_sum += w;
+        }
+        if w_sum > 0.0 {
+            let pairs: Vec<(f64, f64)> = y_grid
+                .iter()
+                .zip(q_mix.iter())
+                .map(|(&y, &q)| (y, q / w_sum))
+                .collect();
+            out.push((e, pairs));
+        }
+    }
+    out
+}
+
+/// Group-collapsed neutron cross sections on an arbitrary log-spaced hadron mesh.
+pub fn neutron_group_xs(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+) -> Result<HadronGroupXS> {
+    charged_hadron_group_xs(catalog, fractions, gs, "n")
+}
+
+/// Group-collapsed proton cross sections on an arbitrary group mesh.
+pub fn proton_group_xs(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+) -> Result<HadronGroupXS> {
+    charged_hadron_group_xs(catalog, fractions, gs, "p")
+}
+
+/// Proton→neutron multigroup production: per proton group, the (p,xn) neutron
+/// multiplicity `y_n(E_p)` and the normalized emission distribution over neutron
+/// groups (both meshes are the shared hadron mesh). Feeds the cross-block p→n
+/// source in [`crate::multigroup::matrices::build_coupled`].
+#[derive(Debug, Clone)]
+pub struct PnProduction {
+    /// Neutron multiplicity per proton group (atom-fraction weighted).
+    pub yield_by_group: Vec<f64>,
+    /// `emission[g_p][g_n]`, normalized so Σ_gn == 1 per proton group with yield.
+    pub emission: Vec<Vec<f64>>,
+    /// `mu_bar[g_p][g_n]` — the lab-frame mean emission cosine for that
+    /// (incident, emitted) pair, from the MF6 LAW=7 cosine grid.
+    ///
+    /// This is the double-differential content. Without it every secondary was
+    /// deposited isotropically, and measured against PHITS for 1 GeV protons on
+    /// lead that put as many >100 MeV cascade neutrons at 135° as at 0°, where
+    /// PHITS has none past 60°. JENDL-5 Al-27 gives ⟨μ⟩ = 0.84 for a 184 MeV
+    /// neutron off a 190 MeV proton, falling to 0.12 for the soft evaporation
+    /// tail — exactly the forward-cascade / isotropic-evaporation split.
+    pub mu_bar: Vec<Vec<f64>>,
+}
+
+/// Build the proton→neutron production tables from the proton MF6 MT5 evaluation
+/// (neutron yield `y(E)` + LAW=7 emission spectra) collapsed onto `gs`.
+pub fn proton_neutron_production(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+) -> Result<PnProduction> {
+    proton_secondary_production(catalog, fractions, gs, 1, true, true)
+}
+
+/// Proton→proton (p,xp) secondary production, the same way: MF6 MT5 ZAP=1001
+/// yield and LAW=7 spectra, extended above the evaluation cap like (p,xn).
+///
+/// This is what a proton non-elastic reaction actually leaves behind. The
+/// hadron block used to model the reaction as the incident proton SURVIVING,
+/// downscattered by one group (~28% energy loss): nuclear attenuation of the
+/// primaries effectively vanished, and the 3D adjoint over-read AP9 dose behind
+/// thick aluminium by 1.1x at 27 g/cm², 1.7x at 54 and 2.5-4x at 81 against
+/// Geant4. Now the reaction removes the primary and emits these.
+///
+/// The evaporation blend is the (p,xn) PHITS calibration and is not applied:
+/// proton evaporation is Coulomb-suppressed, and the dose-relevant secondaries
+/// are the forward knock-out protons the evaluation carries.
+pub fn proton_proton_production(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+) -> Result<PnProduction> {
+    proton_secondary_production(catalog, fractions, gs, 1001, false, false)
+}
+
+/// Shared builder: secondary `zap` (1 = neutron, 1001 = proton) from the proton
+/// MF6 MT5 evaluation. `evaporation_blend` applies the (p,xn) softening toward
+/// a 2 MeV Maxwellian calibrated against PHITS neutron production.
+fn proton_secondary_production(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+    zap: i64,
+    evaporation_blend: bool,
+    extend_above_cap: bool,
+) -> Result<PnProduction> {
+    use crate::endf_mf6::{parse_mf6_spectra, parse_mf6_yields};
+    let n = gs.n_groups();
+    let mut yield_by_group = vec![0.0; n];
+    let mut emis_num = vec![vec![0.0; n]; n];
+    let mut emis_weight = vec![0.0; n];
+    // Emission-weighted Σ(w·μ) and Σw per (g_p, g_n), so the mixture's mean
+    // cosine is weighted by how much emission each nuclide actually contributes.
+    let mut mu_num = vec![vec![0.0; n]; n];
+    let mut mu_den = vec![vec![0.0; n]; n];
+
+    for element in fractions {
+        if element.atom_fraction <= 0.0 {
+            continue;
+        }
+        let Ok(shares) = catalog.resolve_element("p", element.z) else {
+            continue;
+        };
+        for share in shares {
+            let elem_fraction = element.atom_fraction * share.atom_share;
+            let text = read_dat_from_zip(&share.path)?;
+            let yields = parse_mf6_yields(&text, 5);
+            let Some(ny) = yields.iter().find(|p| p.zap == zap) else {
+                continue;
+            };
+            let spectra = parse_mf6_spectra(&text, 5, &[zap]);
+            let nspec = spectra.iter().find(|p| p.zap == zap);
+
+            // Evaluation cap: highest incident energy with (p,xn) emission data
+            // (JENDL proton files stop at ~200 MeV). Above it we extend with a
+            // parameterized spallation model (Phase 3) — multigroup-only, and
+            // unrelated to the Geant4 `_g4he` tables the 1D library uses.
+            let e_cap_ev = nspec
+                .and_then(|ps| ps.incident.last().map(|i| i.incident_ev))
+                .or_else(|| ny.yield_pairs.last().map(|p| p.0))
+                .unwrap_or(2.0e8);
+            let a_mass = share.mass.max(1.0);
+            let max_mult = (a_mass / 4.0).max(1.0);
+
+            for gp in 0..n {
+                let e_p_ev = gs.midpoint_energy(gp);
+                let y_clamped = ny.yield_at(e_p_ev.min(e_cap_ev));
+                if y_clamped <= 0.0 {
+                    continue;
+                }
+                // Spallation multiplicity growth above the cap: the (p,xn) cascade
+                // roughly scales the neutron count linearly with energy, capped near
+                // the nucleon budget (~A/4). Below the cap the evaluation is used as-is.
+                let y_n = if extend_above_cap && e_p_ev > e_cap_ev {
+                    (y_clamped * (e_p_ev / e_cap_ev)).min(max_mult)
+                } else {
+                    ny.yield_at(e_p_ev)
+                };
+                let w = elem_fraction * y_n;
+                yield_by_group[gp] += w;
+                emis_weight[gp] += w;
+
+                // Base emission from the nearest incident spectrum (clamped to the cap).
+                if let Some(ps) = nspec {
+                    let inc_target = e_p_ev.min(e_cap_ev);
+                    if let Some(inc) = ps.incident.iter().min_by(|a, b| {
+                        (a.incident_ev - inc_target)
+                            .abs()
+                            .total_cmp(&(b.incident_ev - inc_target).abs())
+                    }) {
+                        let mut base = vec![0.0; n];
+                        for seg in inc.secondary.windows(2) {
+                            let (e0, d0) = seg[0];
+                            let (e1, d1) = seg[1];
+                            let area = 0.5 * (d0 + d1) * (e1 - e0);
+                            if area <= 0.0 {
+                                continue;
+                            }
+                            let e_mid = 0.5 * (e0 + e1);
+                            let gn = match gs.group_index(e_mid) {
+                                Some(g) => g,
+                                None if e_mid >= gs.bounds_ev[0] => 0,
+                                None => n - 1,
+                            };
+                            base[gn] += area;
+                        }
+                        let base_sum: f64 = base.iter().sum();
+                        if base_sum <= 0.0 {
+                            continue;
+                        }
+                        for gn in 0..n {
+                            base[gn] /= base_sum;
+                        }
+
+                        // Base softening: the JENDL MF6 (p,xn) emission is ~2.8× harder in
+                        // the >20 MeV band than the PHITS spallation-production benchmark
+                        // (INCL, evaporation-dominated). Blend toward an evaporation
+                        // Maxwellian N(E) ∝ E·exp(-E/T) (per-group integral). EVAP_BLEND is
+                        // a compromise: it softens toward PHITS without fully discarding the
+                        // evaluated hard component, which the OLTARIS Fe-sphere dose favors.
+                        const EVAP_TEMP_MEV: f64 = 2.0;
+                        const EVAP_BLEND: f64 = 0.4;
+                        let mut maxwell = vec![0.0; n];
+                        for gn in 0..n {
+                            let e_mev = gs.midpoint_energy(gn) / 1.0e6;
+                            let width_mev = if gn + 1 < gs.bounds_ev.len() {
+                                (gs.bounds_ev[gn] - gs.bounds_ev[gn + 1]).abs() / 1.0e6
+                            } else {
+                                e_mev
+                            };
+                            maxwell[gn] = e_mev * (-e_mev / EVAP_TEMP_MEV).exp() * width_mev;
+                        }
+                        let mw_sum: f64 = maxwell.iter().sum();
+                        if evaporation_blend && mw_sum > 0.0 {
+                            for gn in 0..n {
+                                base[gn] = (1.0 - EVAP_BLEND) * base[gn]
+                                    + EVAP_BLEND * maxwell[gn] / mw_sum;
+                            }
+                        }
+
+                        // Phase 3: the extra (cascade) neutrons above the cap form a hard
+                        // tail spread log-uniformly over neutron groups in (E_cap, E_p];
+                        // the base y_clamped neutrons keep the evaluated spectrum shape.
+                        let combined = if extend_above_cap && e_p_ev > e_cap_ev && y_n > y_clamped {
+                            let cascade: Vec<usize> = (0..n)
+                                .filter(|&gn| {
+                                    let e = gs.midpoint_energy(gn);
+                                    e > e_cap_ev && e <= e_p_ev
+                                })
+                                .collect();
+                            // The extra neutrons above the cap are DOMINANTLY additional
+                            // evaporation (more excitation energy → more soft neutrons),
+                            // not hard cascade — PHITS spallation production stays
+                            // evaporation-peaked and *softens* with energy. So only a
+                            // small fraction forms the hard direct/cascade tail; the rest
+                            // follows the evaluated (soft) base shape. Calibrated against
+                            // the PHITS thick-target benchmark (docs/phits-spallation-*).
+                            const HARD_CASCADE_FRACTION: f64 = 0.15;
+                            let extra = y_n - y_clamped;
+                            let soft_mult = y_clamped + (1.0 - HARD_CASCADE_FRACTION) * extra;
+                            let hard_mult = HARD_CASCADE_FRACTION * extra;
+                            let mut c = vec![0.0; n];
+                            for gn in 0..n {
+                                c[gn] = soft_mult * base[gn] / y_n;
+                            }
+                            if !cascade.is_empty() && hard_mult > 0.0 {
+                                let each = hard_mult / (y_n * cascade.len() as f64);
+                                for &gn in &cascade {
+                                    c[gn] += each;
+                                }
+                            }
+                            c
+                        } else {
+                            base
+                        };
+                        for gn in 0..n {
+                            emis_num[gp][gn] += w * combined[gn];
+                        }
+
+                        // Mean emission cosine per neutron group, from the LAW=7
+                        // moments. Built as its own per-group curve first, then
+                        // weighted by what is ACTUALLY deposited (`combined`),
+                        // so the evaporation blend and the cascade extension
+                        // below carry the cosine that belongs to the emission
+                        // they add rather than the evaluation's raw weighting.
+                        let mut mu_by_group = vec![0.0f64; n];
+                        let mut mu_wt = vec![0.0f64; n];
+                        let mut mu_hard = 0.0f64;
+                        let mut e_hard = 0.0f64;
+                        for (e_out, moments) in &inc.secondary_moments {
+                            if moments.len() < 2 || moments[0] <= 0.0 {
+                                continue;
+                            }
+                            let mu = (moments[1] / moments[0]).clamp(-1.0, 1.0);
+                            // Remember the most energetic evaluated emission's
+                            // cosine — the direct/knockout end of the cascade.
+                            if *e_out > e_hard {
+                                e_hard = *e_out;
+                                mu_hard = mu;
+                            }
+                            let gn = match gs.group_index(*e_out) {
+                                Some(g) => g,
+                                None if *e_out >= gs.bounds_ev[0] => 0,
+                                None => continue,
+                            };
+                            mu_by_group[gn] += moments[0] * mu;
+                            mu_wt[gn] += moments[0];
+                        }
+                        for gn in 0..n {
+                            if mu_wt[gn] > 0.0 {
+                                mu_by_group[gn] /= mu_wt[gn];
+                            }
+                        }
+                        // Above the evaluation cap there are no moments at all,
+                        // and that is exactly where the hard cascade tail lives:
+                        // for a 1 GeV proton on lead every neutron is above
+                        // JENDL's 200 MeV cap, so leaving these at zero emitted
+                        // the most forward-peaked component of the whole
+                        // spectrum isotropically. Carry the cap's hardest
+                        // evaluated cosine forward — an extrapolation, but a
+                        // directed one: knockout neutrons do not become isotropic
+                        // as the projectile energy rises.
+                        if e_p_ev > e_cap_ev && mu_hard > 0.0 {
+                            for gn in 0..n {
+                                let e = gs.midpoint_energy(gn);
+                                if e > e_cap_ev && e <= e_p_ev && mu_wt[gn] <= 0.0 {
+                                    mu_by_group[gn] = mu_hard;
+                                }
+                            }
+                        }
+                        for gn in 0..n {
+                            let dep = w * combined[gn];
+                            if dep > 0.0 {
+                                mu_num[gp][gn] += dep * mu_by_group[gn];
+                                mu_den[gp][gn] += dep;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut emission = vec![vec![0.0; n]; n];
+    for gp in 0..n {
+        if emis_weight[gp] > 0.0 {
+            for gn in 0..n {
+                emission[gp][gn] = emis_num[gp][gn] / emis_weight[gp];
+            }
+        }
+    }
+    let mut mu_bar = vec![vec![0.0; n]; n];
+    for gp in 0..n {
+        for gn in 0..n {
+            if mu_den[gp][gn] > 0.0 {
+                mu_bar[gp][gn] = (mu_num[gp][gn] / mu_den[gp][gn]).clamp(-1.0, 1.0);
+            }
+        }
+    }
+    Ok(PnProduction {
+        yield_by_group,
+        emission,
+        mu_bar,
+    })
+}
+
+/// Hadron→photon multigroup production: per hadron (or neutron) group, the
+/// prompt photon multiplicity per nonelastic reaction and the normalized
+/// emission distribution over PHOTON groups.
+///
+/// This is the nuclear de-excitation / spallation γ cascade — the channel that
+/// makes a proton or neutron beam glow. It was structurally absent: the hadron
+/// loop in `build_coupled` emitted only p→n, so `T[p→γ]` was identically zero in
+/// every material of every library and a proton source produced literally no
+/// photons. PHITS, for the same 100 MeV proton on Al/Si, reports 0.18 γ per
+/// source proton.
+///
+/// The data is in the SAME MF6 MT5 section the (p,xn) build already reads —
+/// product ZAP=0, LAW=1 (continuum energy-angle). JENDL-5 proton Al-27 carries a
+/// yield of 1.295 γ per nonelastic reaction at 200 MeV; the neutron Al-27
+/// evaluation carries 1.316. Nothing new had to be fetched, only extracted.
+#[derive(Debug, Clone)]
+pub struct HadronPhotonProduction {
+    /// Photon multiplicity per nonelastic reaction, per hadron group
+    /// (atom-fraction weighted across the material).
+    pub yield_by_group: Vec<f64>,
+    /// `emission[g_hadron][g_photon]`, normalized so Σ_gγ == 1 per hadron group
+    /// that has any yield.
+    pub emission: Vec<Vec<f64>>,
+    /// `mu_bar[g_in][g_out]` — mean emission cosine from the MF6 LAW=7 cosine
+    /// grid. Stays zero (isotropic) for LAW=1 products, whose angular content
+    /// lives in LANG-dependent parameters this reader does not yet extract —
+    /// that covers p→γ and n→γ, which therefore remain isotropic. The (n,xn)
+    /// multiplicity product is LAW=7 and does pick it up.
+    pub mu_bar: Vec<Vec<f64>>,
+}
+
+impl HadronPhotonProduction {
+    /// All-zero tables on the given meshes — the "no evaluation data" result,
+    /// which leaves the channel exactly as absent as it was before.
+    pub fn empty(n_h: usize, n_g: usize) -> Self {
+        Self {
+            yield_by_group: vec![0.0; n_h],
+            emission: vec![vec![0.0; n_g]; n_h],
+            mu_bar: vec![vec![0.0; n_g]; n_h],
+        }
+    }
+
+    /// True when any group actually produces photons.
+    pub fn is_active(&self) -> bool {
+        self.yield_by_group.iter().any(|&y| y > 0.0)
+    }
+}
+
+/// Build the hadron→photon production tables from the MF6 MT5 ZAP=0 product of
+/// `projectile_folder` ("p" for the proton block, "n" for the neutron block),
+/// collapsed onto the hadron mesh `gs_h` (incident) and photon mesh `gs_g`
+/// (emitted).
+///
+/// Mirrors [`proton_neutron_production`] deliberately: same yield-vs-energy
+/// lookup, same nearest-incident-spectrum emission fold, same atom-fraction
+/// weighting. Above the evaluation cap the yield is CLAMPED rather than
+/// extrapolated — unlike the (p,xn) channel there is no benchmarked spallation
+/// multiplicity growth model for the γ cascade, and inventing one would put
+/// unvalidated photons in the answer.
+pub fn hadron_photon_production(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs_h: &GroupStructure,
+    gs_g: &GroupStructure,
+    projectile_folder: &str,
+) -> Result<HadronPhotonProduction> {
+    mf6_mt5_production(catalog, fractions, gs_h, gs_g, projectile_folder, 0)
+}
+
+/// Neutron→neutron multiplicity for the (n,xn) channel, from the neutron
+/// sublibrary's MF6 MT5 ZAP=1 product.
+///
+/// The neutron block previously emitted **exactly one** neutron per nonelastic
+/// reaction, into the next group down. JENDL-5 gives ν = 2.41 per reaction for
+/// Al-27 at 200 MeV (and MF6 MT16 states ν = 2 exactly for (n,2n)), so neutron
+/// production above the (n,2n) threshold was short by more than a factor of two
+/// and the emitted spectrum was a single group rather than the evaluated one.
+///
+/// Returned on the shared hadron/neutron mesh (`yield_by_group[g_in]`,
+/// `emission[g_in][g_out]`).
+pub fn neutron_multiplicity_production(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs_n: &GroupStructure,
+) -> Result<HadronPhotonProduction> {
+    mf6_mt5_production(catalog, fractions, gs_n, gs_n, "n", 1)
+}
+
+/// Shared MF6 MT5 product extractor: per incident group, the `zap` product's
+/// multiplicity per nonelastic reaction and its normalized emission spectrum on
+/// `gs_out`.
+fn mf6_mt5_production(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs_h: &GroupStructure,
+    gs_g: &GroupStructure,
+    projectile_folder: &str,
+    zap: i64,
+) -> Result<HadronPhotonProduction> {
+    use crate::endf_mf6::{parse_mf6_spectra, parse_mf6_yields};
+    let n_h = gs_h.n_groups();
+    let n_g = gs_g.n_groups();
+    let mut yield_by_group = vec![0.0; n_h];
+    let mut emis_num = vec![vec![0.0; n_g]; n_h];
+    let mut emis_weight = vec![0.0; n_h];
+    let mut mu_num = vec![vec![0.0; n_g]; n_h];
+    let mut mu_den = vec![vec![0.0; n_g]; n_h];
+
+    for element in fractions {
+        if element.atom_fraction <= 0.0 {
+            continue;
+        }
+        let Ok(shares) = catalog.resolve_element(projectile_folder, element.z) else {
+            continue;
+        };
+        for share in shares {
+            let elem_fraction = element.atom_fraction * share.atom_share;
+            let text = read_dat_from_zip(&share.path)?;
+            let yields = parse_mf6_yields(&text, 5);
+            let Some(gy) = yields.iter().find(|p| p.zap == zap) else {
+                continue;
+            };
+            let spectra = parse_mf6_spectra(&text, 5, &[zap]);
+            let gspec = spectra.iter().find(|p| p.zap == zap);
+
+            let e_cap_ev = gspec
+                .and_then(|ps| ps.incident.last().map(|i| i.incident_ev))
+                .or_else(|| gy.yield_pairs.last().map(|p| p.0))
+                .unwrap_or(2.0e8);
+
+            for gh in 0..n_h {
+                let e_in_ev = gs_h.midpoint_energy(gh);
+                // Clamp at the evaluation cap (see the doc comment).
+                let y_g = gy.yield_at(e_in_ev.min(e_cap_ev));
+                if y_g <= 0.0 {
+                    continue;
+                }
+                let w = elem_fraction * y_g;
+                yield_by_group[gh] += w;
+                emis_weight[gh] += w;
+
+                let Some(ps) = gspec else { continue };
+                let inc_target = e_in_ev.min(e_cap_ev);
+                let Some(inc) = ps.incident.iter().min_by(|a, b| {
+                    (a.incident_ev - inc_target)
+                        .abs()
+                        .total_cmp(&(b.incident_ev - inc_target).abs())
+                }) else {
+                    continue;
+                };
+                // Trapezoid-integrate the LAW=1 f0 density into photon groups.
+                let mut base = vec![0.0; n_g];
+                for seg in inc.secondary.windows(2) {
+                    let (e0, d0) = seg[0];
+                    let (e1, d1) = seg[1];
+                    let area = 0.5 * (d0 + d1) * (e1 - e0);
+                    if area <= 0.0 {
+                        continue;
+                    }
+                    let e_mid = 0.5 * (e0 + e1);
+                    // Photons below the photon mesh floor are dropped, not piled
+                    // into the bottom group: they are the soft X-ray tail, they
+                    // carry negligible energy, and the transport has no group to
+                    // put them in. Above the ceiling they clamp to the top group.
+                    let gg = match gs_g.group_index(e_mid) {
+                        Some(g) => g,
+                        None if e_mid >= gs_g.bounds_ev[0] => 0,
+                        None => continue,
+                    };
+                    base[gg] += area;
+                }
+                let base_sum: f64 = base.iter().sum();
+                if base_sum <= 0.0 {
+                    continue;
+                }
+                for gg in 0..n_g {
+                    emis_num[gh][gg] += w * base[gg] / base_sum;
+                }
+                // LAW=7 products carry a cosine grid; fold it in per emitted
+                // group. LAW=1 products have no moments, so this leaves them at
+                // zero — isotropic, exactly as before.
+                for (e_out, moments) in &inc.secondary_moments {
+                    if moments.len() < 2 || moments[0] <= 0.0 {
+                        continue;
+                    }
+                    let gg = match gs_g.group_index(*e_out) {
+                        Some(g) => g,
+                        None if *e_out >= gs_g.bounds_ev[0] => 0,
+                        None => continue,
+                    };
+                    let mu = (moments[1] / moments[0]).clamp(-1.0, 1.0);
+                    let wt = w * moments[0];
+                    mu_num[gh][gg] += wt * mu;
+                    mu_den[gh][gg] += wt;
+                }
+            }
+        }
+    }
+
+    let mut emission = vec![vec![0.0; n_g]; n_h];
+    for gh in 0..n_h {
+        if emis_weight[gh] > 0.0 {
+            for gg in 0..n_g {
+                emission[gh][gg] = emis_num[gh][gg] / emis_weight[gh];
+            }
+        }
+    }
+    let mut mu_bar = vec![vec![0.0; n_g]; n_h];
+    for gh in 0..n_h {
+        for gg in 0..n_g {
+            if mu_den[gh][gg] > 0.0 {
+                mu_bar[gh][gg] = (mu_num[gh][gg] / mu_den[gh][gg]).clamp(-1.0, 1.0);
+            }
+        }
+    }
+    Ok(HadronPhotonProduction {
+        yield_by_group,
+        emission,
+        mu_bar,
+    })
+}
+
+/// Neutron→proton multigroup production — the Phase-2 RETURN channel: per
+/// NEUTRON group, the proton multiplicity per nonelastic collision and the
+/// normalized emission distribution over PROTON groups (shared hadron mesh).
+/// Two data sources from the neutron sublibrary:
+/// - **≥ MT5 range (~20 MeV in JENDL-5)**: MF6 MT5 ZAP=1001 proton yield +
+///   LAW=7 emission spectra — the exact mirror of the (p,xn) build. Above the
+///   evaluation cap the yield is clamped at the cap value (no multiplicity
+///   growth extension in v1 — the neutron flux there is already spallation-fed
+///   and small; note vs the p→n Phase-3 extension).
+/// - **Below the MT5 range**: MF3 MT103 (n,p) σ converted to a per-nonelastic
+///   yield with the per-element nonelastic (MT3, else MT1−MT2), emitted at
+///   the kinematic first cut `E_p ≈ E_n − E_threshold` (threshold read from
+///   the first nonzero σ point — e.g. Al-27 ≈ 1.9 MeV, Fe-56 ≈ 2.9 MeV).
+/// Feeds the cross-block n→p source in
+/// [`crate::multigroup::matrices::build_coupled`].
+pub fn neutron_proton_production(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+) -> Result<PnProduction> {
+    use crate::endf6::parse_mf3_sections;
+    use crate::endf_mf6::{parse_mf6_spectra, parse_mf6_yields};
+    let n = gs.n_groups();
+    let mut yield_by_group = vec![0.0; n];
+    let mut emis_num = vec![vec![0.0; n]; n];
+    let mut emis_weight = vec![0.0; n];
+
+    let interp = |pts: &[(f64, f64)], e: f64| -> f64 {
+        if pts.is_empty() || e < pts[0].0 || e > pts[pts.len() - 1].0 {
+            return 0.0;
+        }
+        for w in pts.windows(2) {
+            if e <= w[1].0 {
+                let (e0, y0) = w[0];
+                let (e1, y1) = w[1];
+                if e1 == e0 {
+                    return y0;
+                }
+                return y0 + (y1 - y0) * (e - e0) / (e1 - e0);
+            }
+        }
+        pts[pts.len() - 1].1
+    };
+
+    for element in fractions {
+        if element.atom_fraction <= 0.0 {
+            continue;
+        }
+        let Ok(shares) = catalog.resolve_element("n", element.z) else {
+            continue;
+        };
+        for share in shares {
+            let elem_fraction = element.atom_fraction * share.atom_share;
+            let text = read_dat_from_zip(&share.path)?;
+
+            // High-energy (n,xp): MF6 MT5 proton product.
+            let yields = parse_mf6_yields(&text, 5);
+            let py = yields.iter().find(|p| p.zap == 1001);
+            let spectra = parse_mf6_spectra(&text, 5, &[1001]);
+            let pspec = spectra.iter().find(|p| p.zap == 1001);
+            let e_cap_ev = pspec
+                .and_then(|ps| ps.incident.last().map(|i| i.incident_ev))
+                .or_else(|| py.and_then(|y| y.yield_pairs.last().map(|p| p.0)))
+                .unwrap_or(2.0e8);
+
+            // Low-energy (n,p): MF3 MT103 with per-element nonelastic normalization.
+            let mf3 = parse_mf3_sections(&text);
+            let s103 = mf3.iter().find(|s| s.mt == 103).map(|s| s.points.clone());
+            let nonel: Option<Vec<(f64, f64)>> = mf3
+                .iter()
+                .find(|s| s.mt == 3)
+                .map(|s| s.points.clone())
+                .or_else(|| {
+                    let tot = mf3.iter().find(|s| s.mt == 1)?;
+                    let el = mf3.iter().find(|s| s.mt == 2)?;
+                    Some(
+                        tot.points
+                            .iter()
+                            .map(|&(e, t)| (e, (t - interp(&el.points, e)).max(0.0)))
+                            .collect(),
+                    )
+                });
+            let e_thresh_ev = s103
+                .as_ref()
+                .and_then(|pts| pts.iter().find(|p| p.1 > 0.0).map(|p| p.0))
+                .unwrap_or(f64::INFINITY);
+
+            for gn in 0..n {
+                let e_n_ev = gs.midpoint_energy(gn);
+
+                // MF6 MT5 share (clamped at the evaluation cap).
+                let y5 = py.map(|y| y.yield_at(e_n_ev.min(e_cap_ev))).unwrap_or(0.0);
+
+                // MT103 share, only where MT5 has no coverage (below its first
+                // nonzero yield the table reads 0, so the two regimes partition).
+                let y103 = match (&s103, &nonel) {
+                    (Some(pts), Some(ne)) if y5 <= 0.0 => {
+                        let s = interp(pts, e_n_ev);
+                        let sn = interp(ne, e_n_ev);
+                        if s > 0.0 && sn > 0.0 {
+                            (s / sn).clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        }
+                    }
+                    _ => 0.0,
+                };
+                let y_p = y5 + y103;
+                if y_p <= 0.0 {
+                    continue;
+                }
+                let w = elem_fraction * y_p;
+                yield_by_group[gn] += w;
+                emis_weight[gn] += w;
+
+                // Emission shape: MT5 spectra when in range; kinematic single-group
+                // first cut for the MT103 regime.
+                let mut shape = vec![0.0; n];
+                let mut have_shape = false;
+                if y5 > 0.0 {
+                    if let Some(ps) = pspec {
+                        let inc_target = e_n_ev.min(e_cap_ev);
+                        if let Some(inc) = ps.incident.iter().min_by(|a, b| {
+                            (a.incident_ev - inc_target)
+                                .abs()
+                                .total_cmp(&(b.incident_ev - inc_target).abs())
+                        }) {
+                            for seg in inc.secondary.windows(2) {
+                                let (e0, d0) = seg[0];
+                                let (e1, d1) = seg[1];
+                                let area = 0.5 * (d0 + d1) * (e1 - e0);
+                                if area <= 0.0 {
+                                    continue;
+                                }
+                                let e_mid = 0.5 * (e0 + e1);
+                                let gp = match gs.group_index(e_mid) {
+                                    Some(g) => g,
+                                    None if e_mid >= gs.bounds_ev[0] => 0,
+                                    None => n - 1,
+                                };
+                                shape[gp] += area;
+                            }
+                            have_shape = shape.iter().any(|&v| v > 0.0);
+                        }
+                    }
+                }
+                if !have_shape {
+                    // Kinematic first cut: E_p ≈ E_n − E_threshold (never above E_n).
+                    let e_p_ev = (e_n_ev - e_thresh_ev).max(0.0).min(e_n_ev);
+                    if e_p_ev <= 0.0 {
+                        // At/below threshold group midpoint: drop this group's share.
+                        yield_by_group[gn] -= w;
+                        emis_weight[gn] -= w;
+                        continue;
+                    }
+                    let gp = match gs.group_index(e_p_ev) {
+                        Some(g) => g,
+                        None if e_p_ev >= gs.bounds_ev[0] => 0,
+                        None => n - 1,
+                    };
+                    shape[gp] = 1.0;
+                }
+                let shape_sum: f64 = shape.iter().sum();
+                if shape_sum > 0.0 {
+                    for gp in 0..n {
+                        emis_num[gn][gp] += w * shape[gp] / shape_sum;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut emission = vec![vec![0.0; n]; n];
+    for gn in 0..n {
+        if emis_weight[gn] > 0.0 {
+            for gp in 0..n {
+                emission[gn][gp] = emis_num[gn][gp] / emis_weight[gn];
+            }
+        }
+    }
+    Ok(PnProduction {
+        yield_by_group,
+        emission,
+        // The n→p RETURN channel keeps isotropic emission for now: below the
+        // MT5 range it is built from an MF3 MT103 kinematic first cut that has
+        // no angular information at all, so a mean cosine would be half real
+        // and half invented. Wiring it needs the same LAW=7 treatment applied
+        // to the ≥20 MeV part only.
+        mu_bar: vec![vec![0.0; n]; n],
+    })
+}
+
+/// Material-effective mean logarithmic energy decrement ξ for neutron elastic
+/// slowing-down (atom-fraction weighted). Per elastic collision a neutron loses
+/// ~ξ lethargy units — large for light nuclei, small for heavy. Exact form
+/// `ξ = 1 + (A-1)²/(2A)·ln((A-1)/(A+1))` (≈ 2/(A+2/3)); A=1 → ξ=1.
+pub fn neutron_log_decrement(fractions: &[&ElementFraction]) -> f64 {
+    let mut num = 0.0;
+    let mut den = 0.0;
+    for element in fractions {
+        if element.atom_fraction <= 0.0 {
+            continue;
+        }
+        let a = element_atomic_mass(element.z).max(1.0);
+        let xi = if a <= 1.0 {
+            1.0
+        } else {
+            1.0 + (a - 1.0).powi(2) / (2.0 * a) * ((a - 1.0) / (a + 1.0)).ln()
+        };
+        num += element.atom_fraction * xi;
+        den += element.atom_fraction;
+    }
+    if den > 0.0 {
+        num / den
+    } else {
+        0.03
+    }
+}
+
+/// Legacy alias for the hadron block (neutron-backed).
+pub fn hadron_group_xs(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+) -> Result<HadronGroupXS> {
+    neutron_group_xs(catalog, fractions, gs)
+}
+
+fn charged_hadron_group_xs(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+    projectile_folder: &str,
+) -> Result<HadronGroupXS> {
+    let mut elastic_tab: Vec<XsTable> = Vec::new();
+    let mut total_tab: Vec<XsTable> = Vec::new();
+    let mut nonelastic_tab: Vec<XsTable> = Vec::new();
+    let mut capture_tab: Vec<XsTable> = Vec::new();
+    let mut weight_fracs: Vec<f64> = Vec::new();
+    let mut masses: Vec<f64> = Vec::new();
+    // Per-nuclide elastic angular distribution (MF4 MT2), for the real mean
+    // cosine. Parallel to `elastic_tab` / `weight_fracs` / `masses`.
+    let mut angular: Vec<crate::endf_mf4::AngularMoments> = Vec::new();
+
+    for element in fractions {
+        let shares = match catalog.resolve_element(projectile_folder, element.z) {
+            Ok(shares) => shares,
+            Err(err) => {
+                // Defect 6: this used to `continue` silently, dropping the
+                // element's contribution and quietly lowering the macroscopic
+                // cross section. Ten elements (Ne, S, La, Ce, Eu, Gd, Lu, Pt,
+                // Tl, Th) have no proton evaluation anywhere in the cascade and
+                // appear in 114 of 412 compendium materials.
+                eprintln!(
+                    "srtc-data: no {projectile_folder} evaluation for {} (Z={}) — its \
+                     contribution is missing from this material's hadron block ({err:#})",
+                    element_symbol(element.z),
+                    element.z
+                );
+                continue;
+            }
+        };
+        for share in shares {
+            let text = read_dat_from_zip(&share.path)?;
+            let sections = parse_mf3_sections(&text);
+            let mut elastic = XsTable::default();
+            let mut total = XsTable::default();
+            let mut nonelastic = XsTable::default();
+            let mut capture = XsTable::default();
+            for s in &sections {
+                match s.mt {
+                    2 => elastic = s.table(),    // elastic
+                    1 => total = s.table(),      // total
+                    5 => nonelastic = s.table(), // lumped nonelastic
+                    102 => capture = s.table(),  // radiative capture (n,γ)
+                    _ => {}
+                }
+            }
+            // Inside the resolved resonance region the evaluation carries its
+            // cross section as MF2 resonance *parameters*, and MF3 holds only a
+            // background — small, and for some nuclides negative. Reading MF3
+            // alone produced ~zero cross section throughout the RRR (aluminium
+            // read ~0 from 1 to 90 keV). Reconstruct and add the background.
+            // Neutron-only: MF2 does not exist in the proton sublibrary.
+            if projectile_folder == "n" {
+                let ranges = parse_mf2(&text);
+                if let Some((t, e, c)) =
+                    augment_with_resonances(&ranges, &total, &elastic, &capture)
+                {
+                    total = t;
+                    elastic = e;
+                    capture = c;
+                } else if ranges.iter().any(|r| r.lru == 1 && !r.is_supported()) {
+                    report_unreconstructed(element.z, share.a, &ranges);
+                }
+            }
+
+            // Nonelastic is DERIVED (no evaluation here carries MT3), so build
+            // it per nuclide at the tabulated points rather than by subtracting
+            // group averages afterwards. Two reasons:
+            //
+            // - ENDF guarantees MT1 = MT2 + reactions only AT the tabulated
+            //   energies, and MT1/MT2 can declare different interpolation laws
+            //   over different regions (Fe-56 switches law at 850 keV for MT1
+            //   and 7.1 MeV for MT2). Subtracting them at interpolated points
+            //   mixes two inconsistent curves.
+            // - Subtracting after the collapse put the max(.,0) clamp at group
+            //   level, which is non-linear and broke Bragg additivity for
+            //   compounds. Building the table per nuclide makes the mixture
+            //   linear by construction.
+            //
+            // Proton evaluations usually lack MT1 (the Coulomb total diverges)
+            // and lump reactions into MT5, which is used as-is.
+            let derived_nonelastic = if total.is_empty() {
+                nonelastic
+            } else {
+                nonelastic_from(&total, &elastic)
+            };
+
+            // Elastic angular distribution: JENDL-5 ships MF4 MT2 for every
+            // neutron evaluation. Absent (or LI=1) parses to an empty curve,
+            // which correctly means "isotropic in CM", not "unknown".
+            angular.push(crate::endf_mf4::parse_mf4_moments(&text, 2));
+
+            elastic_tab.push(elastic);
+            total_tab.push(total);
+            nonelastic_tab.push(derived_nonelastic);
+            capture_tab.push(capture);
+            weight_fracs.push(element.weight_fraction * share.weight_share);
+            masses.push(share.mass);
+        }
+    }
+
+    let n = gs.n_groups();
+    if elastic_tab.is_empty() {
+        return Ok(HadronGroupXS {
+            elastic: vec![0.0; n],
+            mu_bar: vec![0.0; n],
+            inelastic: vec![0.0; n],
+            csda: vec![0.0; n],
+            capture: vec![0.0; n],
+        });
+    }
+
+    let elastic = collapse_macroscopic_weight(gs, &elastic_tab, &weight_fracs, &masses);
+    let inelastic = collapse_macroscopic_weight(gs, &nonelastic_tab, &weight_fracs, &masses);
+    let capture = collapse_macroscopic_weight(gs, &capture_tab, &weight_fracs, &masses);
+    // `total_tab` is retained only so the elastic/nonelastic split above can be
+    // audited; the collapsed total itself is no longer needed, because
+    // nonelastic is now derived per nuclide in `nonelastic_from`.
+    let _ = &total_tab;
+
+    let mu_bar = collapse_elastic_mu_lab(gs, &elastic_tab, &angular, &weight_fracs, &masses);
+
+    Ok(HadronGroupXS {
+        elastic,
+        mu_bar,
+        inelastic,
+        csda: vec![0.0; n], // filled in from NIST PSTAR stopping by generate.rs
+        capture,
+    })
+}
+
+/// Mix per-element barn tables by weight fraction, convert to cm^2/g, and
+/// flux-weight (1/E) into the group structure.
+///
+/// The mass-macroscopic cross section of a mixture is
+///
+/// ```text
+/// Sigma/rho [cm^2/g] = sum_i (N_i/rho) sigma_i = sum_i w_i sigma_i N_A / A_i
+/// ```
+///
+/// with **w_i the weight fraction** — that is what pairs with the per-element
+/// `N_A / A_i` inside `barn_to_cm2_g`. This function used to be fed atom
+/// fractions instead, which is exact for a pure element (a = w = 1) but wrong
+/// for every compound: it over-weights light constituents by `A_bar / A_i`.
+/// Water's photon cross section measured 1.47x NIST as a result, while Al, Si,
+/// Fe and W — the entire historical validation set — were correct to 2-6%,
+/// which is why it went unnoticed.
+///
+/// Pinned by `tests/nist_photon_attenuation.rs`.
+fn collapse_macroscopic_weight(
+    gs: &GroupStructure,
+    tabs: &[XsTable],
+    weight_fracs: &[f64],
+    masses: &[f64],
+) -> Vec<f64> {
+    let n = gs.n_groups();
+    let sigma_fn = |e_ev: f64| -> f64 {
+        let mut acc = 0.0;
+        for ((tab, &frac), &mass) in tabs.iter().zip(weight_fracs).zip(masses) {
+            if tab.is_empty() {
+                continue;
+            }
+            let barn = tab.at(e_ev);
+            acc += frac * barn_to_cm2_g(barn, mass);
+        }
+        acc
+    };
+    (0..n)
+        .map(|g| gs.group_average(g, sigma_fn, GROUP_SUBNODES))
+        .collect()
+}
+
+/// Elastic-scattering **lab-frame** mean cosine collapsed onto the group mesh.
+///
+/// Replaces a hard-coded `0.1` that stood in for every material, every group and
+/// both hadron species. `mu_bar` sets the transport correction
+/// `Σ_tr = Σ_t − within-group l=1`, i.e. the effective mean free path, and the
+/// isotropic-CM lab value `2/(3A)` alone spans 0.67 (H) to 0.0036 (W) — no single
+/// constant can stand in for that.
+///
+/// Weighted by each nuclide's elastic cross section (times its number density),
+/// because that is the rate at which it actually contributes elastic deflections
+/// — an atom-fraction weight would let a high-abundance, low-σ nuclide dominate
+/// the average over the one doing the scattering.
+fn collapse_elastic_mu_lab(
+    gs: &GroupStructure,
+    elastic: &[XsTable],
+    angular: &[crate::endf_mf4::AngularMoments],
+    weight_fracs: &[f64],
+    masses: &[f64],
+) -> Vec<f64> {
+    use crate::endf_mf4::mu_lab_from_cm;
+    let n = gs.n_groups();
+    let mu_fn = |e_ev: f64| -> f64 {
+        let mut num = 0.0;
+        let mut den = 0.0;
+        for i in 0..elastic.len() {
+            let tab = &elastic[i];
+            if tab.is_empty() {
+                continue;
+            }
+            let mass = masses.get(i).copied().unwrap_or(1.0).max(1.0);
+            // Macroscopic elastic weight [cm²/g] — the deflection rate.
+            let w = weight_fracs.get(i).copied().unwrap_or(0.0) * barn_to_cm2_g(tab.at(e_ev), mass);
+            if w <= 0.0 {
+                continue;
+            }
+            let mu = match angular.get(i) {
+                // An evaluation given in the lab frame is already what we want.
+                Some(a) if a.lab_frame => a.mu_at(e_ev),
+                Some(a) => mu_lab_from_cm(a.mu_at(e_ev), mass),
+                // No MF4 at all ⇒ isotropic CM, whose lab value is 2/(3A) — NOT
+                // zero, and not 0.1 either.
+                None => mu_lab_from_cm(0.0, mass),
+            };
+            num += w * mu;
+            den += w;
+        }
+        if den > 0.0 {
+            num / den
+        } else {
+            0.0
+        }
+    };
+    (0..n)
+        .map(|g| gs.group_average(g, mu_fn, GROUP_SUBNODES).clamp(-1.0, 1.0))
+        .collect()
+}
+
+/// Atom-fraction-weighted mean cosine collapsed onto the group structure.
+fn collapse_mu_bar(gs: &GroupStructure, tabs: &[XsTable], atom_fracs: &[f64]) -> Vec<f64> {
+    let n = gs.n_groups();
+    let mu_fn = |e_ev: f64| -> f64 {
+        let mut acc = 0.0;
+        let mut wsum = 0.0;
+        for (tab, &frac) in tabs.iter().zip(atom_fracs) {
+            if tab.is_empty() {
+                continue;
+            }
+            acc += frac * tab.at(e_ev);
+            wsum += frac;
+        }
+        if wsum > 0.0 {
+            acc / wsum
+        } else {
+            0.0
+        }
+    };
+    (0..n)
+        .map(|g| gs.group_average(g, mu_fn, GROUP_SUBNODES).clamp(-1.0, 1.0))
+        .collect()
+}
+
+/// Standard atomic weights [g/mol].
+///
+/// This used to be a nine-element table with a `2·Z` fallback, which fed
+/// `barn_to_cm2_g` and so biased every macroscopic multigroup cross section for
+/// the other 58 compendium elements — by up to 23% for the actinides. The nine
+/// tabled elements were almost exactly the historically validated material set,
+/// which is why the error never surfaced. Now delegates to the single CIAAW
+/// table shared with the pointwise path.
+pub use crate::evaluated::element_atomic_mass;
+
+/// # Test category: unit conversions and cross-section mixing
+///
+/// Invariants tested:
+/// - Unit round-trips: barn→cm²/g and eV→MeV convert without loss.
+/// - Weight-fraction mixing is linear (Bragg additivity).
+/// - Atom-fraction mixing is linear.
+/// - Interpolation hits endpoints and midpoints correctly.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Gate 2: unit and mixing round-trips.
+    #[test]
+    fn unit_round_trips_barn_cm2g_and_ev_mev() {
+        use crate::endf6::{barn_to_cm2_g, energy_ev_to_mev};
+        // eV <-> MeV.
+        let e_ev = 2.5e6;
+        let e_mev = energy_ev_to_mev(e_ev);
+        assert!((e_mev - 2.5).abs() < 1e-12);
+        assert!((e_mev * 1.0e6 - e_ev).abs() < 1e-6);
+
+        // barn <-> cm^2/g for aluminium: cm2/g = barn * 1e-24 * N_A / A.
+        let a = element_atomic_mass(13);
+        let sigma_barn = 3.0;
+        let cm2g = barn_to_cm2_g(sigma_barn, a);
+        // Invert and recover the barn value.
+        const AVOGADRO: f64 = 6.022_140_76e23;
+        let recovered_barn = cm2g * a / (1.0e-24 * AVOGADRO);
+        assert!((recovered_barn - sigma_barn).abs() / sigma_barn < 1e-9);
+    }
+
+    #[test]
+    fn weight_fraction_mixing_is_linear() {
+        // Two synthetic elements with flat barn tables mix linearly by weight
+        // fraction after the barn -> cm^2/g conversion (gate 2: weight-fraction).
+        let gs = GroupStructure::make_log_structure(1.0e3, 1.0e8, 5);
+        let tab_a = vec![(1.0e3, 2.0), (1.0e8, 2.0)]; // 2 barn flat
+        let tab_b = vec![(1.0e3, 4.0), (1.0e8, 4.0)]; // 4 barn flat
+        let weight_fracs = [0.3_f64, 0.7];
+        let masses = [27.0_f64, 28.0];
+        let mixed = collapse_macroscopic_weight(
+            &gs,
+            &[
+                XsTable::lin_lin(tab_a.clone()),
+                XsTable::lin_lin(tab_b.clone()),
+            ],
+            &weight_fracs,
+            &masses,
+        );
+        use crate::endf6::barn_to_cm2_g;
+        let expected = 0.3 * barn_to_cm2_g(2.0, 27.0) + 0.7 * barn_to_cm2_g(4.0, 28.0);
+        for v in mixed {
+            assert!(
+                (v - expected).abs() / expected < 1e-6,
+                "mixed={v} expected={expected}"
+            );
+        }
+    }
+
+    /// A macroscopic mass cross section must be built from **weight** fractions,
+    /// because `barn_to_cm2_g` already carries the per-nuclide `N_A / A`.
+    ///
+    /// Worked in physical units so the failure mode is legible: water at 1 MeV,
+    /// where hydrogen is 2/3 of the atoms but only 11% of the mass. Feeding
+    /// atom fractions — which is what the photon and hadron blocks used to do —
+    /// over-weights hydrogen by `A_bar / A_H` ~ 6 and lands ~1.5x high, matching
+    /// the 1.47x measured against NIST before the fix.
+    #[test]
+    fn macroscopic_mixing_uses_weight_fractions_not_atom_fractions() {
+        use crate::endf6::barn_to_cm2_g;
+
+        // Water at 1 MeV: sigma chosen so barn_to_cm2_g reproduces the NIST
+        // elemental mu/rho (H 0.1263, O 0.06372 cm^2/g).
+        const A_H: f64 = 1.008;
+        const A_O: f64 = 15.999;
+        let sigma_h_barn = 0.1263 * A_H / (1.0e-24 * 6.022_140_76e23);
+        let sigma_o_barn = 0.06372 * A_O / (1.0e-24 * 6.022_140_76e23);
+
+        let w_h = 2.0 * A_H / (2.0 * A_H + A_O);
+        let w_o = 1.0 - w_h;
+        let a_h = 2.0 / 3.0;
+        let a_o = 1.0 / 3.0;
+
+        let gs = GroupStructure::make_log_structure(1.0e3, 1.0e8, 5);
+        let tabs = [
+            XsTable::lin_lin(vec![(1.0e3, sigma_h_barn), (1.0e8, sigma_h_barn)]),
+            XsTable::lin_lin(vec![(1.0e3, sigma_o_barn), (1.0e8, sigma_o_barn)]),
+        ];
+        let masses = [A_H, A_O];
+
+        let by_weight = collapse_macroscopic_weight(&gs, &tabs, &[w_h, w_o], &masses);
+        for v in &by_weight {
+            assert!(
+                (v - 0.0707).abs() / 0.0707 < 0.01,
+                "weight-fraction mixing should reproduce NIST water mu/rho 0.0707, got {v}"
+            );
+        }
+
+        // The old convention, kept here only to document how far off it was.
+        let by_atom = collapse_macroscopic_weight(&gs, &tabs, &[a_h, a_o], &masses);
+        assert!(
+            by_atom[0] / by_weight[0] > 1.4,
+            "atom-fraction mixing should read ~1.5x high for water; got {:.3}x",
+            by_atom[0] / by_weight[0]
+        );
+
+        // Linearity of the (correct) form.
+        let expected =
+            w_h * barn_to_cm2_g(sigma_h_barn, A_H) + w_o * barn_to_cm2_g(sigma_o_barn, A_O);
+        for v in by_weight {
+            assert!((v - expected).abs() / expected < 1e-6);
+        }
+    }
+
+    /// Why a pure element cannot reveal the defect, stated as a property of the
+    /// *fractions* rather than of the mixing function.
+    ///
+    /// For a single-constituent material the atom and weight fraction vectors
+    /// are both `[1.0]`, so the two conventions are fed identical inputs and
+    /// no discrepancy is possible. For a compound they diverge — sharply, when
+    /// the constituent masses differ. Al, Si, Fe and W are the entire historical
+    /// validation set, which is exactly why the photon and hadron blocks could
+    /// mix by the wrong convention undetected.
+    #[test]
+    fn pure_element_fractions_coincide_but_compound_fractions_do_not() {
+        // Atom -> weight fraction for a composition given as (A, atom_fraction).
+        let weight_fractions = |comp: &[(f64, f64)]| -> Vec<f64> {
+            let a_bar: f64 = comp.iter().map(|(a, f)| a * f).sum();
+            comp.iter().map(|(a, f)| f * a / a_bar).collect()
+        };
+
+        // Pure element: the two vectors are identical, so no test built only on
+        // Al/Si/Fe/W can distinguish the conventions.
+        let pure = [(26.982, 1.0)];
+        let w_pure = weight_fractions(&pure);
+        assert!((w_pure[0] - pure[0].1).abs() < 1e-12);
+
+        // Water: hydrogen is 2/3 of the atoms but ~11% of the mass. Feeding atom
+        // fractions to the mass-macroscopic sum over-weights it by A_bar/A_H ~ 6.
+        let water = [(1.008, 2.0 / 3.0), (15.999, 1.0 / 3.0)];
+        let w_water = weight_fractions(&water);
+        assert!(
+            (w_water[0] - 0.1119).abs() < 1e-3,
+            "expected w_H ~ 0.112, got {}",
+            w_water[0]
+        );
+        let over_weight = water[0].1 / w_water[0];
+        assert!(
+            over_weight > 5.0,
+            "atom-fraction mixing should over-weight hydrogen ~6x in water; got {over_weight:.2}x"
+        );
+    }
+}

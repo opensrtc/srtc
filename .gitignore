@@ -1,0 +1,175 @@
+/target/
+target/
+output/
+data/cache/
+data/processed/
+data/reference/*
+!data/reference/README.md
+# Natural isotopic composition — small, committed, and compiled into srtc-data
+# via include_str!. Kept as CSV so it stays auditable against the published
+# CIAAW/AME tables (see srtc-data/src/isotopes.rs).
+!data/reference/isotopes.csv
+# Stopping-power database every physics library is built from (6 MB; written by
+# geant4/stopping_tables, read by srtc-data/src/stopping_db.rs).
+!data/reference/stopping/
+# Proton/neutron nuclear data above 200 MeV (12 MB; written by
+# geant4/hadron_tables, read by srtc-data/src/hadron_he.rs).
+!data/reference/hadron_he/
+# Light/heavy-ion reaction tables (written by geant4/ion_tables, read by
+# srtc-data/src/ion_frag.rs).
+!data/reference/ion_frag/
+data/reference/.download-logs/
+.DS_Store
+*.tmp
+
+# Comparison run artifacts (README + phits_fwd inputs tracked)
+tests/comparisons/phits/
+tests/comparisons/oltaris/
+tests/comparisons/shield2dose/
+tests/comparisons/adjoint/
+tests/comparisons/triple/
+tests/comparisons/spherical_4pi/
+tests/comparisons/transport_modes/
+tests/comparisons/forward_1d_3d/
+tests/comparisons/slab_geometries/
+tests/comparisons/viewer_adjoint_vs_1d/
+tests/comparisons/adjoint_track/
+tests/comparisons/viewer_adjoint_vs_1d_hires/
+tests/comparisons/viewer_adjoint_vs_1d_finescan/
+tests/comparisons/geant4_adjoint_vs_1d_finescan/
+# Scania truck study: keep the scripts, decks and summaries; drop the bulk
+# per-probe raytrace artifacts and the adjoint results tree.
+tests/comparisons/scania_truck_fe_vs_al/__pycache__/
+tests/comparisons/scania_truck_fe_vs_al/gating_al/*
+!tests/comparisons/scania_truck_fe_vs_al/gating_al/gating_history.csv
+!tests/comparisons/scania_truck_fe_vs_al/gating_al/detectors_final.csv
+!tests/comparisons/scania_truck_fe_vs_al/gating_al/*.accepted_thickness.csv
+tests/comparisons/scania_truck_fe_vs_al/results/*
+!tests/comparisons/scania_truck_fe_vs_al/results/dose_compare.csv
+!tests/comparisons/README.md
+!tests/comparisons/logs/
+!tests/comparisons/logs/**/*
+!tests/comparisons/phits_fwd/
+!tests/comparisons/phits_fwd/**/*
+!tests/comparisons/phits/queue/README.md
+
+# PHITS run scratch for the surface-coupled isotropic case. The decks, the
+# tallies and the comparison script are kept (they are the reference data and
+# make the comparison reproducible without PHITS); the run logs and the SRTC
+# work dirs are not.
+tests/comparisons/surface_coupled_phits/phits.out
+tests/comparisons/surface_coupled_phits/*.log
+tests/comparisons/surface_coupled_phits/batch.out
+tests/comparisons/surface_coupled_phits/srtc_*/
+tests/comparisons/surface_coupled_phits/results*.json
+tests/comparisons/surface_coupled_phits/*.inp.log
+
+# PHITS run artifacts inside phits_fwd (after un-ignore above)
+tests/comparisons/phits_fwd/**/*.out
+tests/comparisons/phits_fwd/**/*.eps
+tests/comparisons/phits_fwd/**/phits.out
+tests/comparisons/phits_fwd/**/batch.out
+tests/comparisons/phits_fwd/**/phits.in
+
+# Legacy PHITS queue path (redirect only)
+tests/phits_fwd/runs/
+tests/phits_fwd/latest
+tests/phits_fwd/latest_summary.csv
+
+# viewer job scratch/outputs; work-dev/ is scripts/restart_viewer.sh's private
+# copy, kept separate from the deployed stack's state (see scripts/deploy.sh)
+work/
+work-dev/
+
+# srtc-cad import artifacts (regenerate: srtc-cad import <file>.step --out <file>.geo)
+*.geo/
+
+# Release bundles built by scripts/release_bundle.sh (multi-GB image archives)
+/dist/
+
+# Google Cloud SDK unpacked locally for the srtc.space deploy (see docs/WEBSITE_GCP.md)
+/google-cli/
+
+# Firebase CLI local deploy cache (hashes of uploaded files)
+/.firebase/
+
+# PHITS run scratch in the 2026-08 secondary-production comparison dirs. The
+# decks, the T-Track/T-Deposit tallies and the comparison scripts are kept (they
+# are the reference data and make the comparison reproducible without PHITS);
+# the EGS5 pegs work files, scratch units and per-run logs are not.
+tests/comparisons/angular_ddx/pegs5*
+tests/comparisons/angular_ddx/fort*
+tests/comparisons/angular_ddx/batch.out
+tests/comparisons/angular_ddx/phits_*.out
+tests/comparisons/angular_ddx/*.log
+tests/comparisons/forward3d_phits*/pegs5*
+tests/comparisons/forward3d_phits*/fort*
+tests/comparisons/forward3d_phits*/batch.out
+tests/comparisons/forward3d_phits*/phits.out
+tests/comparisons/forward3d_phits*/*.log
+tests/comparisons/forward3d_phits*/results.h5
+
+# Compose environment: holds the generated Postgres password for the accounts
+# store (scripts/deploy.sh writes it on the first deploy). Never commit it —
+# and never regenerate it, or the existing srtc-db volume becomes unopenable.
+/.env
+
+# Local scratch that `git add -A` will otherwise sweep into a commit. All of it
+# is regenerable, and one of these (a 281 MB STEP part) is over GitHub's 100 MB
+# blob limit — the push is rejected outright, after the commit is already made.
+/out/
+__pycache__/
+.vscode/
+# ~657 MB of CAD fixtures used by hand for STEP import checks; already excluded
+# from the Docker build context (.dockerignore).
+/test_geometry/
+# A 281 MB customer STEP assembly. examples/step/ is otherwise tracked (the small
+# AS1 fixtures are committed), so this is named rather than globbed.
+examples/step/Scania-8x4.stp
+
+# Development run scratch, untracked for the public repository (the files stay on
+# disk; they are regenerable and none of them is read by a test). Dated overnight
+# and post-run trees, the superseded comparison archive, the dose/spectrum report
+# tool's own output, and a customer-named vehicle study.
+tests/comparisons/overnight_*/
+tests/comparisons/postrun_*/
+tests/comparisons/postrun2_*/
+tests/comparisons/archive/
+tests/comparisons/dose_spectrum_report/
+tests/comparisons/scania_truck_fe_vs_al/
+
+# Operator infrastructure for ONE deployment, untracked for the public repository
+# (the files stay on disk, ready to move into a private srtc-site repo). The
+# srtc.space static site, its Firebase/GCP config, the Cloud Run download gate
+# that existed to keep a private beta out of circulation, and the scripts and
+# runbooks that drive them. What users need to self-host is kept: Dockerfile*,
+# docker-compose*.yml, packaging/, scripts/deploy.sh, scripts/release_bundle.sh,
+# scripts/release_docker.sh, docs/DEPLOY_DOCKER.md, docs/AUTH_AND_USERS.md.
+/site/
+/cloud/
+/firebase.json
+/.firebaserc
+scripts/setup_gcp_site.sh
+scripts/publish_release.sh
+scripts/setup_download_gate.sh
+scripts/make_site_plots.py
+scripts/make_convergence_plot.py
+scripts/deploy_aws_eb.sh
+scripts/mount_storage_and_download_endf.sh
+docs/WEBSITE_GCP.md
+docs/DEPLOY_GCP_CLOUD.md
+docs/AUTH_FIREBASE_PLAN.md
+docs/SITE_PLOTS.md
+docs/SESSION_NOTES_2026-08-01_release_and_site.md
+
+# Rendered white paper. The Typst sources are tracked; the PDF is a build output
+# (docs/whitepaper/build.sh), and committing it would put a binary that changes on
+# every edit into the history.
+docs/whitepaper/*.pdf
+docs/whitepaper/*.html
+
+# Local build of the stopping-power table generator (rebuild: see geant4/stopping_tables/CMakeLists.txt).
+geant4/stopping_tables/build/
+# Local build of the high-energy hadron table generator (see data/reference/hadron_he/README.md).
+geant4/hadron_tables/build/
+geant4/ion_tables/build/
