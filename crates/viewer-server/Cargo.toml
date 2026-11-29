@@ -25,7 +25,7 @@ default = ["step-import"]
 step-import = ["geometry/mesh_hdf5", "dep:hdf5"]
 
 [dependencies]
-hdf5 = { version = "0.8", optional = true }
+hdf5 = { package = "hdf5-metno", version = "0.12", optional = true }
 geometry = { path = "../geometry" }
 glam = { version = "0.27", features = ["serde"] }
 axum = "0.7"

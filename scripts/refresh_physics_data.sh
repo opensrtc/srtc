@@ -123,6 +123,17 @@ github_repo() {
   fi
 }
 
+# Where to look, in order: the repo above, then the public project home. A clone of
+# a private repo (or a fork that publishes nothing) still gets the public library,
+# without a `gh auth login`. SRTC_GITHUB_REPO, when set, is the only place tried.
+github_repos() {
+  local first
+  first="$(github_repo)"
+  echo "$first"
+  [[ -z "${SRTC_GITHUB_REPO:-}" && "$first" != "opensrtc/srtc" ]] && echo "opensrtc/srtc"
+  return 0
+}
+
 download_library() {
   local version lib tag asset parent work repo
   version="$(python3 -c 'import json,os; print(json.loads(os.environ["SRTC_STATUS_JSON"])["expected_version"])')"
@@ -135,20 +146,24 @@ download_library() {
   work="$(mktemp -d "$parent/.download-XXXXXX")"
   DL_WORK="$work"
   trap 'rm -rf "${DL_WORK:-}"' EXIT
-  repo="$(github_repo)"
-  echo "==> downloading $tag from $repo"
-  # Plain HTTPS first (works for a public repository, needs nothing installed);
-  # then gh, which also reads a private one when authenticated.
-  local url="https://github.com/${repo}/releases/download/${tag}"
-  if curl -fsSL --retry 3 -o "$work/$asset" "$url/$asset" \
-     && curl -fsSL --retry 3 -o "$work/$asset.sha256" "$url/$asset.sha256"; then
-    :
-  elif command -v gh >/dev/null 2>&1 \
-     && gh release download "$tag" -R "$repo" --pattern "$asset" --pattern "$asset.sha256" \
-          --dir "$work" --clobber; then
-    :
-  else
-    echo "could not download release $tag from $repo." >&2
+  local got="" tried=""
+  for repo in $(github_repos); do
+    echo "==> downloading $tag from $repo"
+    # Plain HTTPS first (works for a public repository, needs nothing installed);
+    # then gh, which also reads a private one when authenticated.
+    local url="https://github.com/${repo}/releases/download/${tag}"
+    if curl -fsSL --retry 3 -o "$work/$asset" "$url/$asset" \
+       && curl -fsSL --retry 3 -o "$work/$asset.sha256" "$url/$asset.sha256"; then
+      got="$repo"; break
+    elif command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 \
+       && gh release download "$tag" -R "$repo" --pattern "$asset" --pattern "$asset.sha256" \
+            --dir "$work" --clobber; then
+      got="$repo"; break
+    fi
+    tried="${tried:+$tried, }$repo"
+  done
+  if [[ -z "$got" ]]; then
+    echo "could not download release $tag (tried: $tried)." >&2
     echo "  - no library published for version $version? publish one from a host that" >&2
     echo "    can build it: scripts/publish_physics_data.sh" >&2
     echo "  - private repository? install gh and run 'gh auth login' first" >&2

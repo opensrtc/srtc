@@ -88,6 +88,16 @@ github_repo() {
   if [[ "$url" =~ github\.com[:/]([^/]+/[^/]+)$ ]]; then echo "${BASH_REMATCH[1]%.git}"; else echo "opensrtc/srtc"; fi
 }
 
+# Mirror lookup order: the repo above, then the public project home (see
+# refresh_physics_data.sh). SRTC_GITHUB_REPO, when set, is the only place tried.
+github_repos() {
+  local first
+  first="$(github_repo)"
+  echo "$first"
+  [[ -z "${SRTC_GITHUB_REPO:-}" && "$first" != "opensrtc/srtc" ]] && echo "opensrtc/srtc"
+  return 0
+}
+
 sha_check() {  # sha256sum on Linux, shasum on macOS
   if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "$1"; else shasum -a 256 -c "$1"; fi
 }
@@ -112,17 +122,21 @@ if [[ "${1:-}" == "--publish" ]]; then
 fi
 
 fetch_mirror() {
-  local repo url work
-  repo="$(github_repo)"
-  url="https://github.com/${repo}/releases/download/${MIRROR_TAG}"
+  local repo url work got=""
   work="$(mktemp -d)"
-  echo "==> IAEA download refused or failed; using mirror ${repo}@${MIRROR_TAG}"
-  if ! { curl -fsSL --retry 3 -o "$work/$MIRROR_ASSET" "$url/$MIRROR_ASSET" \
-         && curl -fsSL --retry 3 -o "$work/$MIRROR_ASSET.sha256" "$url/$MIRROR_ASSET.sha256"; }; then
-    command -v gh >/dev/null 2>&1 && gh release download "$MIRROR_TAG" -R "$repo" \
-      --pattern "$MIRROR_ASSET" --pattern "$MIRROR_ASSET.sha256" --dir "$work" --clobber \
-      || { echo "error: mirror ${MIRROR_TAG} unavailable (private repo? gh auth login)" >&2; rm -rf "$work"; exit 1; }
-  fi
+  for repo in $(github_repos); do
+    url="https://github.com/${repo}/releases/download/${MIRROR_TAG}"
+    echo "==> IAEA download refused or failed; using mirror ${repo}@${MIRROR_TAG}"
+    if curl -fsSL --retry 3 -o "$work/$MIRROR_ASSET" "$url/$MIRROR_ASSET" \
+       && curl -fsSL --retry 3 -o "$work/$MIRROR_ASSET.sha256" "$url/$MIRROR_ASSET.sha256"; then
+      got="$repo"; break
+    elif command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 \
+       && gh release download "$MIRROR_TAG" -R "$repo" \
+            --pattern "$MIRROR_ASSET" --pattern "$MIRROR_ASSET.sha256" --dir "$work" --clobber; then
+      got="$repo"; break
+    fi
+  done
+  [[ -n "$got" ]] || { echo "error: mirror ${MIRROR_TAG} unavailable (private repo? gh auth login)" >&2; rm -rf "$work"; exit 1; }
   ( cd "$work" && sha_check "$MIRROR_ASSET.sha256" )
   mkdir -p "$(dirname "$ENDF_ROOT")"
   # Only fill in what is missing; never overwrite a file already in the store.
