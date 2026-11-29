@@ -23,6 +23,16 @@ pub mod variance;
 #[cfg(feature = "geometry_3d")]
 pub mod mc3d;
 
+/// Without `geometry_3d`, only the coupled-group block layout is compiled: the
+/// adjoint data path (`adjoint::data`) needs it to find a species' block in the
+/// multigroup library, and it depends on nothing 3D.
+#[cfg(not(feature = "geometry_3d"))]
+pub mod mc3d {
+    pub type ParticleType = crate::physics::ParticleKind;
+    #[path = "coupled.rs"]
+    pub mod coupled;
+}
+
 /// Test helper: `true` when the built HDF5 physics libraries are present under
 /// `data/processed`. Data-dependent unit tests skip when they are absent — the CI
 /// "fast" tier builds no libraries (the full ENDF→HDF5 build needs data unavailable in
