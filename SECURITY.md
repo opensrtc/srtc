@@ -3,7 +3,8 @@
 ## Reporting a vulnerability
 
 Please report security issues privately, using GitHub's **Report a vulnerability**
-button on the Security tab of this repository, rather than opening a public issue.
+button on the Security tab of this repository, or by email to
+jeff.t.clemens@gmail.com, rather than opening a public issue.
 Include what you did, what happened, and the version or commit. We will confirm
 receipt and keep you posted on the fix.
 

@@ -103,7 +103,22 @@ In the PR, please say:
 2. **What number moved**, if a physics number moved, with the before and after.
 3. Whether any pinned band or `#[ignore]`d target needs re-measuring.
 
-Branch protection requires `lint`, `unit`, `web` and `physics` to pass.
+### How a change reaches `main`
+
+These rules apply to everyone, maintainers and AI-assisted sessions included:
+
+1. **Every change goes through a branch and a pull request.** Nothing is pushed
+   to `main` directly — not docs, not one-line fixes.
+2. **The maintainer approves it.** Every pull request needs Jeff Clemens's
+   approval ([CODEOWNERS](.github/CODEOWNERS) requests it automatically).
+3. **The full validation suite passes before merge.** That means all five CI checks
+   — `Lint (fmt + clippy)`, `Build and unit tests`, `Web (typecheck, unit, build)`,
+   `Physics validation` and `Validation ledger is current`. The last one is what
+   makes it the *full* suite: it fails unless `tests/validation/ledger.json` was
+   re-run (`./scripts/validation_ledger.py run`) on exactly the engine, data and
+   reference files in the pull request, so a change that touches physics cannot
+   merge without every reference suite it affects being re-measured.
+4. **Only the maintainer merges**, for now.
 
 Commit messages: say what changed and why it was wrong before. The existing log
 is a good guide — it is unusually informative and we would like to keep it that
@@ -118,6 +133,12 @@ This is genuinely valuable. Please include:
 - the detector convention on both sides;
 - `./target/release/srtc data status --data-dir <your library>` output, so we know
   which cross sections produced it.
+
+## Contact
+
+For fixes, questions about a result, or anything this guide does not cover:
+Jeff Clemens, jeff.t.clemens@gmail.com. Bugs and results you do not believe are
+best raised as an issue, so the discussion stays with the code.
 
 ## Security
 

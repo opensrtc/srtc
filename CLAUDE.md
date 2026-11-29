@@ -4,6 +4,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 > **Start here for AI-assisted development:** `docs/CLAUDE_GETTING_STARTED.md` — detailed XS architecture, regression commands, open issues index, and suggested reading order. Read it before touching physics or multigroup code.
 
+## Public repository (opensrtc/srtc) — change rules
+
+`github.com/opensrtc/srtc` is the public home of SRTC. For any change bound for it:
+
+- **Branch and pull request, always.** Never push to its `main`, never force-push it.
+- **The maintainer (Jeff Clemens) approves** every pull request (`.github/CODEOWNERS`).
+- **The full validation suite passes before merge**: all five CI checks, including
+  `Validation ledger is current` — so run `./scripts/validation_ledger.py run` and
+  commit `tests/validation/ledger.json` with any change under `src/`, `crates/`, the
+  data sources or a reference file.
+- **Only the maintainer merges.** Open the pull request and stop; do not merge it,
+  enable auto-merge, or bypass a check.
+- **No history from any other repository.** opensrtc/srtc started from a single
+  commit; never push, merge or cherry-pick another repository's history into it.
+  Port a change by applying the files to a clone of opensrtc/srtc and committing there.
+
+Contact for fixes: jeff.t.clemens@gmail.com (`CONTRIBUTING.md`).
+
 ## Build
 
 ```bash
