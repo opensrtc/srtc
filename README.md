@@ -73,6 +73,17 @@ open http://localhost:8080. Drop `--viewer` from step 3 if you only want the com
 solvers. On macOS, export `HDF5_DIR="$(brew --prefix hdf5)"` in any shell where you run
 `cargo build` yourself later; the bootstrap prints this reminder.
 
+**On a Mac, one line does all of the above** and also saves the Homebrew HDF5 setting
+to `~/.zprofile`, so a later `cargo build` in a new terminal just works:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/opensrtc/srtc/main/scripts/install_mac.sh | bash
+```
+
+It clones into `~/srtc` (`--dir` to change it; run it from inside a checkout to use that
+one instead), and takes `--viewer` for the GUI and `--test` to run the fast test tier:
+`curl -fsSL …/install_mac.sh | bash -s -- --viewer --test`.
+
 `./scripts/fresh_install_test.sh` checks the whole procedure end to end: it clones into an
 empty directory, runs the bootstrap, and verifies the library, the 1D and 3D examples and
 the GUI (`--viewer`). A weekly CI job (`.github/workflows/fresh-install.yml`) runs it on
