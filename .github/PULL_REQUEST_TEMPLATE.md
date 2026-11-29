@@ -24,3 +24,5 @@
 - [ ] `./scripts/ci_run_tests.sh physics` (or: it does not reach my change)
 - [ ] `cargo fmt --all` and clippy clean with `-D warnings`
 - [ ] Measured against a **real** physics library, not the `data/xs_sample` seeds
+- [ ] `./scripts/validation_ledger.py run` re-run and `tests/validation/ledger.json` committed (the `Validation ledger is current` check)
+- [ ] Opened from a branch; merge is left to the maintainer
