@@ -237,7 +237,13 @@ def main():
             return
         rev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
                              capture_output=True, text=True).stdout.strip()
-        run("git", "commit", "-q", "-m", f"Regenerate from {REPO}@{rev} (scripts/make_wiki.py)", cwd=out)
+        # A public repository: commit under an explicit identity, never whatever
+        # user.email this machine happens to have (a personal address otherwise
+        # lands in the wiki's public history).
+        name = os.environ.get("SRTC_WIKI_AUTHOR_NAME", "SRTC")
+        email = os.environ.get("SRTC_WIKI_AUTHOR_EMAIL", "98290864+jtclemens@users.noreply.github.com")
+        run("git", "-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "-q",
+            "-m", f"Regenerate from {REPO}@{rev} (scripts/make_wiki.py)", cwd=out)
         run("git", "push", "-q", cwd=out)
         print(f"pushed to {WIKI_GIT}")
 
