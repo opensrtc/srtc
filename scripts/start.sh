@@ -25,6 +25,8 @@
 # a laptop). Later runs reuse them. For prebuilt images instead, use the release
 # bundle from https://github.com/opensrtc/srtc/releases.
 set -euo pipefail
+# Never stop silently: say where it failed.
+trap 'echo "error: scripts/start.sh stopped at line $LINENO (exit $?)" >&2' ERR
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -142,7 +144,9 @@ if ! { [[ -f .env ]] && grep -q '^SRTC_DB_PASSWORD=.' .env; }; then
     unset pw2
   fi
   if [[ -z "$pw" ]]; then
-    pw="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32)"
+    # openssl, not `tr < /dev/urandom | head`: under pipefail that pipeline fails
+    # (tr dies of SIGPIPE when head stops reading) and set -e ends the script silently.
+    pw="$(openssl rand -hex 16)"
     echo "    generated a random database password"
   fi
   ( umask 077; printf 'SRTC_DB_PASSWORD=%s\n' "$pw" >> .env )
@@ -166,8 +170,10 @@ say "Building and starting the stack (the first build takes a while)"
 scripts/deploy.sh
 
 # --- 5. First account -----------------------------------------------------------
-if docker compose exec -T backend srtc-viewer admin list-users 2>/dev/null | grep -q 'no accounts yet' \
-   && [[ -r /dev/tty ]]; then
+# Capture first: `cmd | grep -q` under pipefail can read as "no match" when grep
+# exits early and cmd takes SIGPIPE.
+users="$(docker compose exec -T backend srtc-viewer admin list-users 2>/dev/null || true)"
+if [[ "$users" == *"no accounts yet"* && -r /dev/tty ]]; then
   say "Create the first (administrator) account"
   read -r -p "    email: " email < /dev/tty
   while :; do
