@@ -15,9 +15,9 @@
 #      the GitHub release data-jendl-5-<version>, checks its SHA-256 and version
 #      stamp, and unpacks it into data/processed/jendl-5.
 #   3. Loads it into the stack's physics-data volume.
-#   4. Runs scripts/deploy.sh: generates the database password into .env, builds
-#      the images, starts the stack and waits until it is healthy. (Plain
-#      `docker compose up` fails without that password.)
+#   4. Asks for a password for SRTC's internal database (Enter generates one) and
+#      saves it to .env; plain `docker compose up` fails without it. Then runs
+#      scripts/deploy.sh: builds the images, starts the stack, waits until healthy.
 #   5. On a fresh install, asks for an email and password for the first
 #      (administrator) account, since sign-in is required.
 #
@@ -47,7 +47,31 @@ esac
 command -v docker >/dev/null 2>&1 || die "Docker is not installed.
        macOS:  https://docs.docker.com/desktop/install/mac-install/
        Linux:  curl -fsSL https://get.docker.com | sh"
-docker info >/dev/null 2>&1 || die "Docker is installed but not running. Start Docker Desktop (or 'sudo systemctl start docker') and re-run."
+if ! docker info >/dev/null 2>&1; then
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    # On a Mac the daemon lives inside Docker Desktop (or Colima): start it and wait.
+    if open -Ra Docker >/dev/null 2>&1; then
+      say "Starting Docker Desktop"
+      open -a Docker
+    elif command -v colima >/dev/null 2>&1; then
+      say "Starting Colima"
+      colima start
+    else
+      die "the docker command is installed but there is no Docker engine to run it.
+       Install Docker Desktop: https://docs.docker.com/desktop/install/mac-install/
+       (or: brew install --cask docker), open it once, then re-run."
+    fi
+    printf '    waiting for the Docker engine'
+    for _ in $(seq 1 90); do
+      docker info >/dev/null 2>&1 && break
+      printf '.'; sleep 2
+    done
+    echo
+    docker info >/dev/null 2>&1 || die "Docker did not come up within 3 minutes. Finish any first-launch prompts in Docker Desktop, then re-run."
+  else
+    die "Docker is installed but not running. Start it ('sudo systemctl start docker') and re-run."
+  fi
+fi
 docker compose version >/dev/null 2>&1 || die "the Docker Compose plugin is missing ('docker compose version' failed)."
 command -v curl >/dev/null 2>&1 || die "curl is required"
 
@@ -91,6 +115,40 @@ else
   mv "$TMP/jendl-5" "$LIB_DIR"
   rm -rf "$LIB_DIR.old"
   echo "    installed $LIB_DIR"
+fi
+
+# --- Database password ---------------------------------------------------------
+# Compose interpolates the whole file for every command, data-init included, so the
+# password must exist before the first `docker compose` call. Kept in .env (gitignored,
+# mode 600) and reused forever after: changing it would lock the existing srtc-db
+# volume, and every account in it. deploy.sh sees it and leaves it alone.
+if ! { [[ -f .env ]] && grep -q '^SRTC_DB_PASSWORD=.' .env; }; then
+  pw=""
+  if [[ -r /dev/tty ]]; then
+    say "Choose a password for SRTC's internal database"
+    echo "    Only the server uses it; you never type it again. It is saved in $ROOT/.env."
+    echo "    Letters, digits and . _ ~ - only, at least 12 characters. Press Enter to generate one."
+    while :; do
+      read -r -s -p "    database password: " pw < /dev/tty; echo
+      [[ -z "$pw" ]] && break
+      if [[ ! "$pw" =~ ^[A-Za-z0-9._~-]{12,}$ ]]; then
+        echo "    not accepted: use 12+ letters, digits or . _ ~ - (it goes into a connection URL)"
+        continue
+      fi
+      read -r -s -p "    again:             " pw2 < /dev/tty; echo
+      [[ "$pw" == "$pw2" ]] && break
+      echo "    the two entries did not match; try again"
+    done
+    unset pw2
+  fi
+  if [[ -z "$pw" ]]; then
+    pw="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32)"
+    echo "    generated a random database password"
+  fi
+  ( umask 077; printf 'SRTC_DB_PASSWORD=%s\n' "$pw" >> .env )
+  chmod 600 .env
+  unset pw
+  echo "    saved to .env"
 fi
 
 # --- 3. Load it into the stack's data volume (only when it differs) ------------
