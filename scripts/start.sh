@@ -124,7 +124,32 @@ fi
 # password must exist before the first `docker compose` call. Kept in .env (gitignored,
 # mode 600) and reused forever after: changing it would lock the existing srtc-db
 # volume, and every account in it. deploy.sh sees it and leaves it alone.
+# Postgres takes POSTGRES_PASSWORD only when its volume is first created. A database
+# volume left by an earlier install (or a deleted .env) holds a password nobody has
+# any more, and the backend then fails "password authentication failed" in a loop.
+PROJECT="${COMPOSE_PROJECT_NAME:-$(basename "$ROOT" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')}"
+db_volume() {
+  docker volume ls -q --filter "label=com.docker.compose.project=${PROJECT}" \
+                      --filter "label=com.docker.compose.volume=srtc-db" 2>/dev/null | head -n1 || true
+}
+reset_db_volume() {  # $1 = why
+  local vol; vol="$(db_volume)"
+  [[ -n "$vol" ]] || return 0
+  say "Database volume $vol does not match this password ($1)"
+  echo "    created $(docker volume inspect "$vol" --format '{{.CreatedAt}}' 2>/dev/null)"
+  echo "    Its accounts and saved projects cannot be opened without the old password."
+  echo "    Runs and physics data are in other volumes and are kept either way."
+  local ans=""
+  [[ -r /dev/tty ]] && read -r -p "    Delete it and start a fresh database? [y/N] " ans < /dev/tty
+  [[ "$ans" == [yY]* ]] || die "left $vol alone. Put its old SRTC_DB_PASSWORD back in .env, or delete it:
+       docker compose down && docker volume rm $vol"
+  docker compose down >/dev/null 2>&1 || true
+  docker volume rm "$vol" >/dev/null
+  echo "    deleted $vol"
+}
+
 if ! { [[ -f .env ]] && grep -q '^SRTC_DB_PASSWORD=.' .env; }; then
+  NEW_DB_PASSWORD=1
   pw=""
   if [[ -r /dev/tty ]]; then
     say "Choose a password for SRTC's internal database"
@@ -166,8 +191,20 @@ else
 fi
 
 # --- 4. Build and start ---------------------------------------------------------
+# A brand-new password cannot open a database volume that already exists.
+[[ "${NEW_DB_PASSWORD:-0}" == 1 ]] && reset_db_volume "the password was just created"
+
 say "Building and starting the stack (the first build takes a while)"
-scripts/deploy.sh
+if ! scripts/deploy.sh; then
+  blog="$(docker compose logs --tail 40 backend 2>/dev/null || true)"
+  if [[ "$blog" == *"password authentication failed"* ]]; then
+    reset_db_volume "the backend's login was refused"
+    say "Starting again with a fresh database"
+    scripts/deploy.sh
+  else
+    die "the stack did not come up. See: docker compose logs --tail 80 backend"
+  fi
+fi
 
 # --- 5. First account -----------------------------------------------------------
 # Capture first: `cmd | grep -q` under pipefail can read as "no match" when grep
