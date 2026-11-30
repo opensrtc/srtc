@@ -41,6 +41,20 @@ place detectors, launch runs, inspect tracks and LET spectra.
 
 ## Install
 
+### With Docker only — the web GUI in one command
+
+If you have Docker (Docker Desktop on macOS), you need nothing else:
+
+```bash
+git clone https://github.com/opensrtc/srtc.git && cd srtc
+./scripts/start.sh          # → http://localhost:8080
+```
+
+It downloads the prebuilt physics library, builds and starts the stack, and asks for
+the first account's email and password. `./scripts/start.sh --stop` stops it (your
+runs and accounts are kept). Plain `docker compose up` does not work on its own: it
+needs the database password and physics data that the script sets up.
+
 ### From scratch — copy, paste, done
 
 On **Linux** (Debian/Ubuntu, Fedora/RHEL, Arch, Raspberry Pi OS 64-bit) or **macOS**
