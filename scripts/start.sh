@@ -47,7 +47,31 @@ esac
 command -v docker >/dev/null 2>&1 || die "Docker is not installed.
        macOS:  https://docs.docker.com/desktop/install/mac-install/
        Linux:  curl -fsSL https://get.docker.com | sh"
-docker info >/dev/null 2>&1 || die "Docker is installed but not running. Start Docker Desktop (or 'sudo systemctl start docker') and re-run."
+if ! docker info >/dev/null 2>&1; then
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    # On a Mac the daemon lives inside Docker Desktop (or Colima): start it and wait.
+    if open -Ra Docker >/dev/null 2>&1; then
+      say "Starting Docker Desktop"
+      open -a Docker
+    elif command -v colima >/dev/null 2>&1; then
+      say "Starting Colima"
+      colima start
+    else
+      die "the docker command is installed but there is no Docker engine to run it.
+       Install Docker Desktop: https://docs.docker.com/desktop/install/mac-install/
+       (or: brew install --cask docker), open it once, then re-run."
+    fi
+    printf '    waiting for the Docker engine'
+    for _ in $(seq 1 90); do
+      docker info >/dev/null 2>&1 && break
+      printf '.'; sleep 2
+    done
+    echo
+    docker info >/dev/null 2>&1 || die "Docker did not come up within 3 minutes. Finish any first-launch prompts in Docker Desktop, then re-run."
+  else
+    die "Docker is installed but not running. Start it ('sudo systemctl start docker') and re-run."
+  fi
+fi
 docker compose version >/dev/null 2>&1 || die "the Docker Compose plugin is missing ('docker compose version' failed)."
 command -v curl >/dev/null 2>&1 || die "curl is required"
 
