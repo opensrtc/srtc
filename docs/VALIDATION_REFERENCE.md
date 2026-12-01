@@ -399,6 +399,9 @@ high-Z stopping/straggling and nuclear data — flagged for follow-up.
 > them the 1D forward reads iron 1.47 / 1.50 and tungsten 0.34 (2 mm: 0.96, a
 > 7-hit reference row), after the `Spherical4Pi` ramp was recalibrated on the
 > aluminium shell rows. See `docs/VALIDATION.md`.
+> Since 2026-12-01 the 1D ramp has a material term fitted to the Geant4 POINT
+> rows (`reference/point_ae9/`), against which it reads Fe 1.05 / 0.99 / 0.91
+> at 0.3 / 0.5 / 1 mm and W 1.15 / 0.97 at 0.2 / 0.3 mm.
 
 | depth | G4 Fe | SRTC Fe | ratio | G4 W | SRTC W | ratio |
 |---|---|---|---|---|---|---|

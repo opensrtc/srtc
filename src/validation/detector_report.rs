@@ -323,6 +323,15 @@ pub fn run_batch(
         .unwrap_or(0);
 
     for src in sources {
+        if crate::mc3d::light_ion_curve::uses_curve_in_adjoint(src.particle) {
+            eprintln!(
+                "[detector-report] warning: {} source skipped — the 3D adjoint does not \
+                 transport light ions (their dose is the 1D-curve sector estimate `srtc mc3d` \
+                 adds, `mc3d::light_ion_curve`), and this report has no light-ion columns",
+                src.particle
+            );
+            continue;
+        }
         let fluence = parse_irene_fluence(&src.fluence_file)
             .with_context(|| format!("parsing fluence {}", src.fluence_file.display()))?;
         let source_region = src.region_id.unwrap_or(default_source_region);

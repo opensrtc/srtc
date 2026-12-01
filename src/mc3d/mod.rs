@@ -34,6 +34,7 @@ pub mod diagnostics;
 pub mod electron_msc;
 pub mod forward_source;
 pub mod importance;
+pub mod light_ion_curve;
 pub mod limits;
 pub mod mesh_tally;
 pub mod mgxs;

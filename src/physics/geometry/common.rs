@@ -41,10 +41,7 @@ pub const GL8_WEIGHTS: [f64; 8] = [
 
 /// Radiation length X₀ (g cm⁻²) estimated from the Tsai formula.
 pub fn radiation_length_g_cm2(material: MaterialKind) -> f64 {
-    let z = material.effective_z().clamp(1.0, 92.0);
-    let a = material.atomic_mass_g_mol().max(1.0);
-    let log_term = (287.0 / z.sqrt()).ln().max(1.0);
-    (716.4 * a / (z * (z + 1.0) * log_term)).clamp(0.1, 1.0e4)
+    material.electron_constants().radiation_length_g_cm2
 }
 
 // ---------------------------------------------------------------------------
@@ -54,6 +51,24 @@ pub fn radiation_length_g_cm2(material: MaterialKind) -> f64 {
 /// Total areal depth (g cm⁻²) summed over all shield layers.
 pub fn total_areal_depth(layers: &[ShieldLayer]) -> f64 {
     layers.iter().map(|l| l.thickness_g_cm2).sum()
+}
+
+/// Scattering-to-stopping charge of a whole stack: each layer's
+/// Σ w Z(Z+1)/A and Σ w Z/A weighted by its areal thickness, then
+/// [`ElectronConstants::scattering_z`](crate::physics::materials::ElectronConstants::scattering_z)
+/// of the totals — the element's Z for a one-element shield.
+pub fn stack_scattering_z(layers: &[ShieldLayer]) -> f64 {
+    let (mut za, mut zz1a) = (0.0, 0.0);
+    for l in layers {
+        let c = l.material.electron_constants();
+        za += l.thickness_g_cm2 * c.z_over_a;
+        zz1a += l.thickness_g_cm2 * c.zz1_over_a;
+    }
+    if za > 0.0 {
+        zz1a / za - 1.0
+    } else {
+        0.0
+    }
 }
 
 /// Total shield thickness in units of the material radiation length X₀.
@@ -282,7 +297,7 @@ pub fn electron_landau_xi_mev(material: MaterialKind, dx_g_cm2: f64) -> f64 {
     if dx_g_cm2 <= 0.0 {
         return 0.0;
     }
-    let z_over_a = material.effective_z() / material.atomic_mass_g_mol().max(1.0);
+    let z_over_a = material.electron_constants().z_over_a;
     0.1534 * z_over_a * dx_g_cm2
 }
 

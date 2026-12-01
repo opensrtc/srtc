@@ -400,6 +400,11 @@ run_physics() {
     # Bragg peak against ASTAR CSDA and the 1D MC, nuclear removal at 400 MeV,
     # alpha forward/adjoint reciprocity, merged-environment routing. ~1 min.
     helium_3d
+    # Light ions in the 3D ADJOINT go by the 1D dose-depth curve (the adjoint no
+    # longer transports them): the adjoint source carries no light-ion groups,
+    # the curve dose sits in the adjoint normalization, and `srtc mc3d` reports
+    # it for an alpha environment (docs/ADJOINT_LIGHT_IONS_1D.md). ~1 min.
+    light_ion_curve_adjoint
     # Photon -> electron production in the multigroup 3D stack: forward γ→e
     # banked weight = Σ cross·TL (W 0.1 / 1 / 6 MeV, Al 1 MeV), the photon energy
     # budget (local + electrons born + escaped = E0, nothing scored twice), and the

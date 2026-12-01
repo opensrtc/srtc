@@ -20,6 +20,79 @@ pub struct MaterialDefinition {
     pub atomic_mass_g_mol: f64,
     pub effective_z: f64,
     pub elements: Vec<ElementFraction>,
+    /// Electron-physics constants derived from `elements` (see
+    /// [`MaterialDefinition::derive_electron_constants`]).
+    pub electron: ElectronConstants,
+}
+
+/// Per-gram electron-physics constants of a material, from its own element
+/// composition. Never from the single atom-averaged `effective_z`, which for a
+/// compound (water: Z = 3.33, A = 6.0) mis-states every Z² quantity.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ElectronConstants {
+    /// Radiation length X₀ [g/cm²]: 1/X₀ = Σ wᵢ/X₀ᵢ over the elements, each
+    /// X₀ᵢ = 716.4·Aᵢ / (Zᵢ(Zᵢ+1)·ln(287/√Zᵢ)) (Dahl's fit, PDG).
+    pub radiation_length_g_cm2: f64,
+    /// Σ wᵢ Zᵢ/Aᵢ [mol/g]: electrons per gram / N_A — the stopping-power weight.
+    pub z_over_a: f64,
+    /// Σ wᵢ Zᵢ(Zᵢ+1)/Aᵢ [mol/g]: the Coulomb multiple-scattering weight.
+    pub zz1_over_a: f64,
+}
+
+impl ElectronConstants {
+    /// Scattering-to-stopping charge, Σ w Z(Z+1)/A ÷ Σ w Z/A − 1: exactly Z
+    /// for an element, 4.75 for polyethylene, 6.6 for water.
+    pub fn scattering_z(&self) -> f64 {
+        if self.z_over_a > 0.0 {
+            self.zz1_over_a / self.z_over_a - 1.0
+        } else {
+            0.0
+        }
+    }
+}
+
+/// X₀ [g/cm²] of one element (Dahl's fit, PDG Eq. 34.26), the log clamped
+/// for hydrogen-like Z as before.
+fn element_radiation_length_g_cm2(z: f64, a_g_mol: f64) -> f64 {
+    let z = z.clamp(1.0, 100.0);
+    let log_term = (287.0 / z.sqrt()).ln().max(1.0);
+    716.4 * a_g_mol.max(1.0) / (z * (z + 1.0) * log_term)
+}
+
+impl MaterialDefinition {
+    /// Fill `electron` from the element list. With atom fractions aᵢ and the
+    /// per-atom mean mass Ā (`atomic_mass_g_mol`), wᵢ/Aᵢ = aᵢ/Ā, so every
+    /// per-gram sum needs only the composition already in the compendium. A
+    /// material with no element rows is treated as the single element
+    /// (`effective_z`, `atomic_mass_g_mol`).
+    fn derive_electron_constants(&mut self) {
+        let abar = self.atomic_mass_g_mol.max(1.0);
+        let norm: f64 = self.elements.iter().map(|e| e.atom_fraction).sum();
+        let parts: Vec<(f64, f64)> = if self.elements.is_empty() || norm <= 0.0 {
+            vec![(self.effective_z, 1.0)]
+        } else {
+            self.elements
+                .iter()
+                .map(|e| (e.z as f64, e.atom_fraction / norm))
+                .collect()
+        };
+        let (mut za, mut zz1a, mut inv_x0) = (0.0, 0.0, 0.0);
+        for (z, a) in parts {
+            za += a * z / abar;
+            zz1a += a * z * (z + 1.0) / abar;
+            // wᵢ/X₀ᵢ = (aᵢ/Ā)·Aᵢ/X₀ᵢ, and Aᵢ/X₀ᵢ needs no Aᵢ.
+            inv_x0 += a / abar * 1.0 / element_radiation_length_g_cm2(z, 1.0);
+        }
+        self.electron = ElectronConstants {
+            radiation_length_g_cm2: if inv_x0 > 0.0 {
+                (1.0 / inv_x0).clamp(0.1, 1.0e4)
+            } else {
+                1.0e4
+            },
+            z_over_a: za,
+            zz1_over_a: zz1a,
+        };
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -100,6 +173,11 @@ impl MaterialKind {
     /// Atom-fraction weighted effective charge used by approximate physics fallbacks.
     pub fn effective_z(self) -> f64 {
         self.definition().effective_z
+    }
+
+    /// Composition-derived electron constants (radiation length, Z/A, Z(Z+1)/A).
+    pub fn electron_constants(self) -> &'static ElectronConstants {
+        &self.definition().electron
     }
 
     pub fn elements(self) -> &'static [ElementFraction] {
@@ -248,6 +326,10 @@ fn load_registry() -> Result<MaterialRegistry> {
         }
     }
 
+    for material in &mut materials {
+        material.derive_electron_constants();
+    }
+
     let index = materials
         .iter()
         .enumerate()
@@ -312,6 +394,7 @@ fn merge_user_materials(
             atomic_mass_g_mol: row.atomic_mass_g_mol,
             effective_z: row.effective_z,
             elements: elements.remove(&row.id).unwrap_or_default(),
+            electron: ElectronConstants::default(),
         });
     }
     Ok(())
@@ -337,6 +420,7 @@ fn read_materials() -> Result<Vec<MaterialDefinition>> {
             atomic_mass_g_mol: row.atomic_mass_g_mol,
             effective_z: row.effective_z,
             elements: Vec::new(),
+            electron: ElectronConstants::default(),
         });
     }
     Ok(materials)
@@ -360,6 +444,35 @@ fn normalize_material_key(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// X₀ from the element composition against the PDG table (water 36.08,
+    /// polyethylene 44.77, Al 24.01, W 6.76 g/cm²; Dahl's fit is good to
+    /// ~2.5%). The former atom-averaged single-Z formula gave water ~59.
+    #[test]
+    fn radiation_length_from_composition() {
+        for (m, pdg) in [
+            (MaterialKind::Water, 36.08),
+            (MaterialKind::Polyethylene, 44.77),
+            (MaterialKind::Al, 24.01),
+            (MaterialKind::Tungsten, 6.76),
+        ] {
+            let x0 = m.electron_constants().radiation_length_g_cm2;
+            assert!(
+                (x0 / pdg - 1.0).abs() < 0.03,
+                "{}: X0 {x0} vs PDG {pdg}",
+                m.slug()
+            );
+        }
+    }
+
+    #[test]
+    fn scattering_z_is_z_for_an_element() {
+        assert!((MaterialKind::Al.electron_constants().scattering_z() - 13.0).abs() < 1e-9);
+        let pe = MaterialKind::Polyethylene
+            .electron_constants()
+            .scattering_z();
+        assert!((pe - 4.75).abs() < 0.02, "polyethylene {pe}");
+    }
 
     #[test]
     fn user_materials_merge_and_resolve() {

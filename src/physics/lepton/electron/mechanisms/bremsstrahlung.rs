@@ -113,13 +113,6 @@ pub fn split_continuous_loss(
     (total_loss_mev - radiative, radiative)
 }
 
-pub fn radiation_length_g_cm2(material: MaterialKind) -> f64 {
-    let z = material.effective_z().clamp(1.0, 92.0);
-    let a = material.atomic_mass_g_mol().max(1.0);
-    let log_term = (287.0 / z.sqrt()).ln().max(1.0);
-    (716.4 * a / (z * (z + 1.0) * log_term)).clamp(0.1, 1.0e4)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
