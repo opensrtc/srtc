@@ -70,6 +70,15 @@ FILES=(
   n/n_008-O-16_0825.zip
   e/e_008-O-0_0800.zip
   photo/photo_008-O-0_0800.zip
+  # Boron: every compendium carbon (the graphite of MG_MATERIALS among them)
+  # carries a 1 ppm boron impurity, and build-multigroup refuses a material
+  # with no photon evaluation for one of its elements. JENDL-5 has no proton
+  # evaluation for boron; the build reports that and leaves its 1 ppm out of
+  # the hadron block.
+  n/n_005-B-10_0525.zip
+  n/n_005-B-11_0528.zip
+  e/e_005-B-0_0500.zip
+  photo/photo_005-B-0_0500.zip
 )
 
 # Mirror: the same files as a GitHub release asset, for when the IAEA refuses
