@@ -203,6 +203,14 @@ is planned for releases built by the project's release workflow; see
     return list(pages)
 
 
+def public_main_rev():
+    """Short id of github.com/opensrtc/srtc main, or 'main' if it cannot be read."""
+    r = subprocess.run(["git", "ls-remote", f"https://github.com/{REPO}.git", "refs/heads/main"],
+                       capture_output=True, text=True)
+    sha = r.stdout.split()[0] if r.returncode == 0 and r.stdout.strip() else ""
+    return sha[:7] if re.fullmatch(r"[0-9a-f]{40}", sha) else "main"
+
+
 def run(*cmd, cwd=None):
     subprocess.run(cmd, cwd=cwd, check=True)
 
@@ -235,8 +243,9 @@ def main():
         if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=out).returncode == 0:
             print("wiki already up to date")
             return
-        rev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
-                             capture_output=True, text=True).stdout.strip()
+        # Label the push with the PUBLIC repository's main commit, never this
+        # checkout's HEAD: a local commit id may belong to a private history.
+        rev = public_main_rev()
         # A public repository: commit under an explicit identity, never whatever
         # user.email this machine happens to have (a personal address otherwise
         # lands in the wiki's public history).

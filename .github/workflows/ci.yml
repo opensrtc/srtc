@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # One source of truth for the toolchain: rust-toolchain.toml. The action
       # cannot read that file, so the channel is lifted out of it rather than
       # repeated here -- writing `toolchain: stable` instead looks like a pin and
@@ -99,7 +99,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # One source of truth for the toolchain: rust-toolchain.toml. The action
       # cannot read that file, so the channel is lifted out of it rather than
       # repeated here -- writing `toolchain: stable` instead looks like a pin and
@@ -141,8 +141,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: web/.nvmrc
           cache: npm
@@ -174,7 +174,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 scripts/validation_ledger.py check
 
   physics:
@@ -193,7 +193,7 @@ jobs:
       # panic and fails the unit job every time.
       SRTC_REQUIRE_DATA: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # One source of truth for the toolchain: rust-toolchain.toml. The action
       # cannot read that file, so the channel is lifted out of it rather than
       # repeated here -- writing `toolchain: stable` instead looks like a pin and
@@ -222,7 +222,7 @@ jobs:
       # everything that changes what the libraries contain, so a cross-section
       # code change invalidates it and forces a rebuild.
       - name: Cache evaluated ENDF subset and built libraries
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         id: endf-cache
         with:
           path: |
@@ -287,7 +287,7 @@ jobs:
       # Geant4 / PHITS / OLTARIS / Shield2Dose is recoverable after the fact.
       - name: Upload validation measurements
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: validation-measurements
           path: |
