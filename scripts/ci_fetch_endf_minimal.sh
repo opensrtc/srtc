@@ -76,8 +76,10 @@ FILES=(
 # scripted downloads (since late 2026 www-nds.iaea.org answers them with a
 # Cloudflare browser challenge, HTTP 403). The tag carries a hash of FILES, so a
 # changed list never silently reuses an old mirror; `--publish` creates it from a
-# checkout that has the files.
-LIST_HASH="$(printf '%s\n' "${FILES[@]}" | sort | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-12)"
+# checkout that has the files. LC_ALL=C: `sort` orders these names differently
+# under en_US.UTF-8 than under the runners' C locale, which gave a maintainer's
+# machine and CI two different tags for the same list.
+LIST_HASH="$(printf '%s\n' "${FILES[@]}" | LC_ALL=C sort | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-12)"
 MIRROR_TAG="endf-jendl-5-minimal-${LIST_HASH}"
 MIRROR_ASSET="${MIRROR_TAG}.tar.gz"
 
