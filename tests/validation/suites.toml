@@ -75,6 +75,8 @@ filter = "production_electron_backscatter_is_physical"
 [[suite]]
 name = "helium_3d"
 [[suite]]
+name = "light_ion_curve_adjoint"
+[[suite]]
 name = "photon_electron_production_3d"
 [[suite]]
 name = "reciprocity_absolute_3d"

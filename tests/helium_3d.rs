@@ -12,7 +12,8 @@
 //!   slab, thin Al detector), whose helium nuclear physics is the same Geant4
 //!   ion table the multigroup block is collapsed from.
 //!
-//! plus forward/adjoint reciprocity for an alpha source.
+//! plus the adjoint's light-ion dose — no longer transported: a 1D curve read
+//! over a 4π ray fan (`mc3d::light_ion_curve`) — against the forward 3D.
 
 #![cfg(feature = "geometry_3d")]
 
@@ -475,61 +476,40 @@ fn flat_band(lo: f64, hi: f64) -> Vec<SpectrumPoint> {
     ]
 }
 
-/// Forward ↔ adjoint reciprocity for an ALPHA source: the same multigroup
-/// operator run both ways on the Al-shell / Si-centre sphere must give the
-/// same absolute dose. Exercises the helium block's transpose — reverse CSD on
-/// ASTAR stopping with the energy-measure weight, the transposed ion-table
-/// production (an adjoint proton or neutron born at the detector climbing
-/// back into the alpha block), and the alpha source fold.
+/// Light-ion dose in the 3D ADJOINT is no longer transported: an alpha
+/// environment's dose at a detector is the 1D `Spherical4Pi` dose-depth curve
+/// read over a 4π ray fan (`mc3d::light_ion_curve`, the `spherical_run` route
+/// for a light-ion source). Here that curve-sector estimate at the centre of
+/// the Al-shell / Si-centre sphere is set against the FORWARD 3D alpha dose on
+/// the same 80–600 MeV band (the band the retired adjoint-reciprocity gate
+/// used: adj/fwd read 0.955 / 1.087 at 1 / 5 mm there).
+///
+/// Pinned on the first validation run (2026-11-30, seeds 21 / 22, 16 000
+/// forward histories): curve/fwd 0.953 at 1 mm (fwd ± 0.7%) and 1.136 at
+/// 5 mm (fwd ± 3.4%) -- the same direction and size as the retired 3D
+/// adjoint's 0.955 / 1.087. Bands are about ±3σ of the forward run. The 5 mm
+/// excess is open (light-ion dose is a small share of a spacecraft total).
 #[test]
-fn alpha_source_forward_adjoint_reciprocity() {
+fn alpha_curve_sector_vs_forward_3d() {
     use srtc_rs::mc3d::spherical_forward_run::solid_si_sphere_forward_mm;
     use srtc_rs::mc3d::spherical_run::spherical_adjoint_dose_mm;
     let Some((mg, tables)) = libraries() else {
         return;
     };
-    // Diagnostic override: another library directory (e.g. a schema-2 copy).
-    let alt = std::env::var("SRTC_HE_DATA").ok();
-    let (mg, tables) = match &alt {
-        Some(d) => (
-            MultigroupData::load(Path::new(d)).expect("multigroup"),
-            PhysicsTables::load(Path::new(d)).expect("pointwise"),
-        ),
-        None => (mg, tables),
-    };
-    let data = Path::new(alt.as_deref().unwrap_or(DATA));
-    // Diagnostic: the same 20-150 MeV/n band for another species
-    // (`SRTC_HE_PARTICLE=proton|deuteron|...`) — separates what is alpha-
-    // specific from what the CSD machinery shares.
-    let species: ParticleType = std::env::var("SRTC_HE_PARTICLE")
-        .ok()
-        .map(|v| v.parse().expect("particle"))
-        .unwrap_or(ParticleType::Alpha);
-    let a_sp = species.mass_number();
-    let band = flat_band(20.0 * a_sp, 150.0 * a_sp);
-    let seed0: u64 = std::env::var("SRTC_HE_SEED")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(21);
-    let hist_a: usize = std::env::var("SRTC_HE_HIST_A")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(128_000);
-    let envf = |k: &str, d: f64| -> f64 {
-        std::env::var(k)
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(d)
-    };
-    let si_r = envf("SRTC_HE_SI_R", 0.05);
-    let det = envf("SRTC_HE_DET", 0.01);
-    let hist_f = envf("SRTC_HE_HIST_F", 16_000.0) as usize;
-    for &(mm, seed) in &[(1.0f64, seed0), (5.0, seed0 + 1)] {
+    if srtc_rs::mc3d::light_ion_curve::adjoint_transports_light_ions() {
+        srtc_rs::testsupport::note_skip("SRTC_ADJ_LIGHT_IONS_3D=1: curve path disabled");
+        return;
+    }
+    let data = Path::new(DATA);
+    let band = flat_band(80.0, 600.0);
+    let seed0 = envu("SRTC_HE_SEED", 21) as u64;
+    let hist_f = envu("SRTC_HE_HIST_F", 16_000);
+    for &(mm, seed, lo, hi) in &[(1.0f64, seed0, 0.91, 1.00), (5.0, seed0 + 1, 1.03, 1.25)] {
         let fwd = solid_si_sphere_forward_mm(
             mm,
-            si_r,
+            0.05,
             &band,
-            species,
+            ParticleType::Alpha,
             &mg,
             &tables,
             data,
@@ -540,41 +520,36 @@ fn alpha_source_forward_adjoint_reciprocity() {
             HistorySamplingMode::FixedPerBin,
         )
         .expect("forward");
-        let adj =
-            spherical_adjoint_dose_mm(mm, &band, species, &mg, &tables, data, det, hist_a, seed)
-                .expect("adjoint");
-        let ratio = adj.dose_rad_day / fwd.dose_rad_day;
+        // The adjoint harness routes a light-ion source to the curve path
+        // (`n_histories` is unused there; the curve's own knobs are the
+        // `SRTC_LIGHT_ION_CURVE_*` variables).
+        let curve = spherical_adjoint_dose_mm(
+            mm,
+            &band,
+            ParticleType::Alpha,
+            &mg,
+            &tables,
+            data,
+            0.01,
+            1,
+            seed,
+        )
+        .expect("curve-sector");
+        let ratio = curve.dose_rad_day / fwd.dose_rad_day;
         eprintln!(
-            "{species} 20-150 MeV/n, {mm} mm Al: fwd {:.4e} ± {:.1e}, adj {:.4e} ± {:.1e} rad/day, adj/fwd {ratio:.4}",
-            fwd.dose_rad_day, fwd.dose_std_rad, adj.dose_rad_day, adj.dose_std_rad
+            "alpha 80-600 MeV, {mm} mm Al: fwd {:.4e} ± {:.1e}, curve-sector {:.4e} rad/day, \
+             curve/fwd {ratio:.4}",
+            fwd.dose_rad_day, fwd.dose_std_rad, curve.dose_rad_day
         );
-        assert!(fwd.dose_rad_day > 0.0 && adj.dose_rad_day > 0.0);
-        // Measured 2026-11-28 (schema 3, forward 16-32 000/bin): with ADJOINT
-        // histories 16 000 / 64 000 / 128 000 / 256 000 adj/fwd reads
-        // 0.914 / 0.988 / 0.957 / 0.955 at 1 mm and 1.064 / 1.073 / 1.077 /
-        // 1.087 at 5 mm. The old 16 000-history gate's ~0.92 at 1 mm was
-        // the heavy-tailed adjoint under-sampled (low by ~4-5%), not a
-        // transport defect. The converged residual, -4% / +9%, has the sign
-        // and most of the size of the PROTON's on the same 20-150 MeV/n band
-        // and code path (128 000 adjoint histories: 0.928 / 1.038) — the
-        // shared operator-split CSD transpose (docs/adjoint-multigroup.md
-        // §1); the alpha's extra ~+5% at 5 mm is open (~2σ of the forward
-        // there). Not alpha-specific either way: the light-ion
-        // multiple scattering (SRTC_P_CHMS=0: 0.980 / 1.127 at 64 000), the
-        // expected-value hadron branch (SRTC_ADJ_HADRON_BRANCH_FIX=0: within
-        // 2%) and the Si detector size (r = 0.01 cm: 0.92 / 1.10 at 16 000)
-        // all leave it in place. Band = converged value ± ~3σ.
-        let (lo, hi) = if mm < 2.0 { (0.90, 1.03) } else { (0.96, 1.20) };
-        if species == ParticleType::Alpha {
-            srtc_rs::testsupport::record_comparison(
-                &format!("alpha 80-600 MeV {mm} mm Al adjoint vs forward"),
-                adj.dose_rad_day,
-                fwd.dose_rad_day,
-                lo,
-                hi,
-            );
-        }
-        assert!((lo..hi).contains(&ratio), "{mm} mm: adj/fwd {ratio}");
+        assert!(fwd.dose_rad_day > 0.0 && curve.dose_rad_day > 0.0);
+        srtc_rs::testsupport::record_comparison(
+            &format!("alpha 80-600 MeV {mm} mm Al curve-sector vs forward 3D"),
+            curve.dose_rad_day,
+            fwd.dose_rad_day,
+            lo,
+            hi,
+        );
+        assert!((lo..hi).contains(&ratio), "{mm} mm: curve/fwd {ratio}");
     }
 }
 
@@ -670,40 +645,6 @@ fn merged_environment_routes_helium_into_helium_blocks() {
     );
     assert_eq!(born(g_he3, &mut rng).particle_type, ParticleType::He3);
     assert_eq!(born(g_p, &mut rng).particle_type, ParticleType::Proton);
-}
-
-/// An ADJOINT run with no light-ion source must not see the light-ion blocks:
-/// the transposed α→p / α→n columns would only convert adjoint protons into
-/// adjoint alphas that fold against nothing — draining the proton's own
-/// continuation (+20% raytrace/adjoint at 22 g/cm² in the truck gate before
-/// the exclusion). With a light-ion source the columns are live. FORWARD the
-/// light-ion columns are always part of the operator (schema 3: p → α / ³He /
-/// d / t production is real physics, and nothing else reaches those groups),
-/// so the forward proton row is the same either way.
-#[test]
-fn helium_columns_are_live_only_with_a_helium_source() {
-    let Some((mg, _tables)) = libraries() else {
-        return;
-    };
-    let m = mg.material(MaterialKind::Al.id()).expect("Al");
-    let al = MaterialKind::Al.id() as usize;
-    let g = m.hadron_base() + 30;
-    let plain = MultigroupXs::for_species(&mg, ParticleType::Proton).expect("xs");
-    let live = MultigroupXs::for_species(&mg, ParticleType::Proton)
-        .expect("xs")
-        .with_light_ions(true);
-    let (_, cross_plain) = plain.reactive_macroscopic_cm1(g, al, TransportMode::Adjoint);
-    let (_, cross_live) = live.reactive_macroscopic_cm1(g, al, TransportMode::Adjoint);
-    assert!(
-        cross_live > cross_plain,
-        "transposed α→p production must appear only with helium live: {cross_live} vs {cross_plain}"
-    );
-    let fwd_plain = plain.reactive_macroscopic_cm1(g, al, TransportMode::Forward);
-    let fwd_live = live.reactive_macroscopic_cm1(g, al, TransportMode::Forward);
-    assert_eq!(
-        fwd_plain, fwd_live,
-        "the forward proton row must not depend on the adjoint light-ion switch"
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1157,116 +1098,4 @@ fn light_ion_slow_remnants_range_out_locally() {
     assert!(m.nuclear_local(m.alpha_base() + 30) > 1.0);
     assert_eq!(m.nuclear_local(m.alpha_base() + 40), 0.0);
     assert_eq!(m.nuclear_local(m.hadron_base() + 40), 0.0);
-}
-
-/// Diagnostic (ignored): the alpha forward ↔ adjoint comparison split by the
-/// DEPOSITING species — forward from the volumetric detector's per-group dose,
-/// adjoint by restricting the response to one block at a time. Env:
-/// `SRTC_HE_DIAG_MM` (default 5), `SRTC_HE_HIST_A` (16 000), `SRTC_HE_SEED`.
-#[test]
-#[ignore]
-fn alpha_reciprocity_by_species_diagnostic() {
-    use srtc_rs::mc3d::spherical_forward_run::solid_si_sphere_forward_mm;
-    use srtc_rs::mc3d::spherical_run::{
-        particle_response_with_local_kerma, run_adjoint_with_response,
-    };
-    let Some((mg, tables)) = libraries_schema3() else {
-        return;
-    };
-    let env = |k: &str, d: f64| -> f64 {
-        std::env::var(k)
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(d)
-    };
-    let mm = env("SRTC_HE_DIAG_MM", 5.0);
-    let seed = env("SRTC_HE_SEED", 22.0) as u64;
-    let hist_a = env("SRTC_HE_HIST_A", 16_000.0) as usize;
-    let hist_f = env("SRTC_HE_HIST_F", 8_000.0) as usize;
-    let lo = env("SRTC_HE_LO", 80.0);
-    let hi = env("SRTC_HE_HI", 600.0);
-    let data = Path::new(DATA);
-    let band = flat_band(lo, hi);
-    let m = mg.material(MaterialKind::Al.id()).expect("Al");
-    let blocks = [
-        ("electron", 0, m.n_e()),
-        ("photon", m.photon_base(), m.photon_base() + m.n_g()),
-        ("proton", m.hadron_base(), m.neutron_base()),
-        ("neutron", m.neutron_base(), m.neutron_end()),
-        ("alpha", m.alpha_base(), m.he3_base()),
-        ("he3", m.he3_base(), m.he3_end()),
-        ("deuteron", m.deuteron_base(), m.triton_base()),
-        ("triton", m.triton_base(), m.triton_end()),
-    ];
-    let fwd = solid_si_sphere_forward_mm(
-        mm,
-        0.05,
-        &band,
-        ParticleType::Alpha,
-        &mg,
-        &tables,
-        data,
-        hist_f,
-        seed,
-        false,
-        None,
-        HistorySamplingMode::FixedPerBin,
-    )
-    .expect("forward");
-    let tot_g: f64 = fwd.dose_mev_per_kg_by_group.iter().sum();
-    eprintln!(
-        "forward {mm} mm: {:.4e} ± {:.1e} rad/day",
-        fwd.dose_rad_day, fwd.dose_std_rad
-    );
-    let thickness_cm = mm / 10.0;
-    let full = particle_response_with_local_kerma(
-        &mg,
-        m,
-        &tables,
-        MaterialKind::Si,
-        ParticleType::Alpha,
-        MaterialKind::Si.density_g_cm3() * 0.01,
-    );
-    let mut adj_sum = 0.0;
-    for (name, lo_g, hi_g) in blocks {
-        let f_share = fwd.dose_mev_per_kg_by_group[lo_g..hi_g].iter().sum::<f64>() / tot_g;
-        let mut r = vec![0.0; full.len()];
-        r[lo_g..hi_g].copy_from_slice(&full[lo_g..hi_g]);
-        let only = std::env::var("SRTC_HE_ONLY").unwrap_or_default();
-        if r.iter().all(|v| *v == 0.0) || (!only.is_empty() && !only.split(',').any(|o| o == name))
-        {
-            eprintln!(
-                "  {name:9}: fwd {:.4e}  (skipped)",
-                f_share * fwd.dose_rad_day
-            );
-            continue;
-        }
-        let a = run_adjoint_with_response(
-            MaterialKind::Al,
-            thickness_cm,
-            &band,
-            ParticleType::Alpha,
-            &mg,
-            &tables,
-            data,
-            r,
-            hist_a,
-            seed,
-        )
-        .expect("adjoint");
-        adj_sum += a.dose_rad_day;
-        eprintln!(
-            "  {name:9}: fwd {:.4e}   adj {:.4e} ± {:.1e}   adj/fwd {:.3}",
-            f_share * fwd.dose_rad_day,
-            a.dose_rad_day,
-            a.dose_std_rad,
-            a.dose_rad_day / (f_share * fwd.dose_rad_day)
-        );
-    }
-    eprintln!(
-        "total: fwd {:.4e} adj {:.4e} adj/fwd {:.3}",
-        fwd.dose_rad_day,
-        adj_sum,
-        adj_sum / fwd.dose_rad_day
-    );
 }

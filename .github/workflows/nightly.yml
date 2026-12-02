@@ -37,7 +37,7 @@ jobs:
       # Scoped to the job that builds a library; see the note in ci.yml.
       SRTC_REQUIRE_DATA: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # One source of truth for the toolchain: rust-toolchain.toml. The action
       # cannot read that file, so the channel is lifted out of it rather than
       # repeated here -- writing `toolchain: stable` instead looks like a pin and
@@ -61,7 +61,7 @@ jobs:
             build-essential pkg-config libssl-dev libhdf5-dev ca-certificates wget
 
       - name: Cache evaluated ENDF subset
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/reference/endf/jendl-5
           key: endf-raw-v2-${{ hashFiles('scripts/ci_fetch_endf_minimal.sh') }}
@@ -111,7 +111,7 @@ jobs:
 
       - name: Upload validation measurements
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nightly-validation-measurements
           path: |
@@ -125,7 +125,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # One source of truth for the toolchain: rust-toolchain.toml. The action
       # cannot read that file, so the channel is lifted out of it rather than
       # repeated here -- writing `toolchain: stable` instead looks like a pin and

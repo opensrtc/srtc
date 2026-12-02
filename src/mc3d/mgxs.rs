@@ -659,7 +659,11 @@ pub struct MultigroupXs {
     /// `SRTC_FORCE_ISO_SCATTER`. Not for production transport.
     force_isotropic_scatter: bool,
     /// Whether the light-ion blocks (α, ³He, d, t) take part in the ADJOINT
-    /// operator. Off unless the run has a light-ion source: in the adjoint the
+    /// operator. Since 2026-11-29 the production adjoint routes keep it OFF in
+    /// every run: light-ion sources take the 1D-curve sector path
+    /// ([`super::light_ion_curve`]) and only the diagnostic
+    /// `SRTC_ADJ_LIGHT_IONS_3D=1` sets it for a light-ion source. Historically
+    /// it was off unless the run had a light-ion source: in the adjoint the
     /// transposed ion→p/n production columns only lead to an adjoint ion that
     /// can fold against nothing. Left on, they competed with the adjoint
     /// proton's own continuation at every collision (the same-block branch is

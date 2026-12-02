@@ -1438,6 +1438,7 @@ impl WorkflowRunner {
         let Some(groups) = boundary_flux_birth_groups(
             n_groups,
             self.source_spectrum.as_ref().map(|s| s.current.as_slice()),
+            |g| !super::light_ion_curve::uses_curve_in_adjoint(self.adjoint_ptype(g)),
         ) else {
             eprintln!(
                 "[surface-coupled] warning: no energy group carries source strength — the \
@@ -2412,12 +2413,24 @@ pub fn normalise_dose_units(workflow: &WorkflowMode, results: &mut [DetectorResu
 ///
 /// `None` means the environment is empty everywhere, so there is nothing to
 /// collect at all.
-fn boundary_flux_birth_groups(n_groups: usize, source: Option<&[f64]>) -> Option<Vec<usize>> {
+///
+/// `keep(g)` drops groups no birth may be made in: the light-ion groups, which
+/// the 3D adjoint no longer transports (their dose is the 1D curve + sector
+/// fold of [`super::light_ion_curve`]) — births there would only spend
+/// histories reverse-walking species whose environment has been taken out of
+/// the source. Strength in dropped groups does not count either.
+fn boundary_flux_birth_groups(
+    n_groups: usize,
+    source: Option<&[f64]>,
+    keep: impl Fn(usize) -> bool,
+) -> Option<Vec<usize>> {
     let has_strength = match source {
-        Some(current) => !nonzero_groups_in_range(current, 0, n_groups).is_empty(),
+        Some(current) => nonzero_groups_in_range(current, 0, n_groups)
+            .into_iter()
+            .any(&keep),
         None => false,
     };
-    has_strength.then(|| (0..n_groups).collect())
+    has_strength.then(|| (0..n_groups).filter(|&g| keep(g)).collect())
 }
 
 fn empty_surface_source(surface_id: usize, energy_groups: usize) -> SurfaceSource {
@@ -2598,7 +2611,7 @@ mod tests {
         for g in 10..40 {
             current[g] = 1.0e6;
         }
-        let groups = boundary_flux_birth_groups(n, Some(&current))
+        let groups = boundary_flux_birth_groups(n, Some(&current), |_| true)
             .expect("an environment with strength must yield birth groups");
         assert_eq!(
             groups.len(),
@@ -2615,8 +2628,26 @@ mod tests {
     /// so rather than running a full sweep to measure zeros.
     #[test]
     fn an_empty_environment_yields_no_birth_groups() {
-        assert!(boundary_flux_birth_groups(600, Some(&vec![0.0; 600])).is_none());
-        assert!(boundary_flux_birth_groups(600, None).is_none());
+        assert!(boundary_flux_birth_groups(600, Some(&vec![0.0; 600]), |_| true).is_none());
+        assert!(boundary_flux_birth_groups(600, None, |_| true).is_none());
+    }
+
+    /// Light-ion groups (the 3D adjoint no longer transports light ions) get
+    /// no stage-1 births, and strength only there is no environment at all.
+    #[test]
+    fn stage_one_skips_excluded_light_ion_groups() {
+        let n = 100;
+        let light = 80..100;
+        let keep = |g: usize| !light.contains(&g);
+        let mut current = vec![0.0; n];
+        current[10] = 1.0;
+        current[90] = 5.0;
+        let groups = boundary_flux_birth_groups(n, Some(&current), keep).expect("births");
+        assert_eq!(groups.len(), 80);
+        assert!(groups.iter().all(|g| !light.contains(g)));
+        let mut only_light = vec![0.0; n];
+        only_light[90] = 5.0;
+        assert!(boundary_flux_birth_groups(n, Some(&only_light), keep).is_none());
     }
 
     fn dummy_result(id: usize, kind: DetectorType, dose: f64) -> DetectorResult {

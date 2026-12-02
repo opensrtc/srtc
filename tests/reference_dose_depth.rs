@@ -171,6 +171,14 @@ fn assert_dose_depth_bands(particle_label: &str, bands: &[DepthBand]) {
 // down from 1.014 / 0.923 / 1.068 / 0.692. That is the expected move: Shield2Dose
 // reads 1.18 / 1.26 of the shell Geant4 rows at 1 / 2 mm (module docs), and the
 // 1D now reads 1.02 / 0.99 of those. Bands mean ± max(4σ, 5%).
+//
+// Electrons re-measured 2026-12-01 after the ramp gained a material term and was
+// fitted to the Geant4 POINT rows (detector radius extrapolated to zero,
+// `point_ae9/`), seeds 1–4:
+//   electron: 1mm 0.971 (0.010) · 2mm 0.953 (0.003) · 4mm 1.212 (0.012)
+// Shield2Dose reads 0.93 / 0.89 of the Geant4 point at 1 / 2 mm, where the 1D
+// reads 0.98 / 0.92. There is no point row at 4 mm (the nearest, 3 mm, reads
+// 1.06), so the 1.21 there is unchecked against Geant4. Bands mean ± max(4σ, 5%).
 
 #[test]
 fn srtc_1d_forward_matches_shield2dose_proton() {
@@ -222,21 +230,22 @@ fn srtc_1d_forward_matches_shield2dose_electron() {
             // History: 2026-07-17 ESTAR-replacement bands 0.85-1.20 /
             // 1.00-1.50 / 1.40-2.50.
             // 2026-11-28: 1.014 / 0.923 / 1.068 against the solid-row ramp;
-            // 0.865 / 0.785 / 0.900 since the shell recalibration (above).
+            // 0.865 / 0.785 / 0.900 since the shell recalibration; 0.971 /
+            // 0.953 / 1.212 since the point-row fit (2026-12-01, above).
             DepthBand {
                 shield_mm: 1.0,
-                lo: 0.82,
-                hi: 0.91,
+                lo: 0.92,
+                hi: 1.02,
             },
             DepthBand {
                 shield_mm: 2.0,
-                lo: 0.745,
-                hi: 0.825,
+                lo: 0.905,
+                hi: 1.0,
             },
             DepthBand {
                 shield_mm: 4.0,
-                lo: 0.855,
-                hi: 0.945,
+                lo: 1.15,
+                hi: 1.275,
             },
         ],
     );

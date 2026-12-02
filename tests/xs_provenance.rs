@@ -25,6 +25,24 @@ fn endf_available() -> bool {
     repo().join("data/reference/endf/jendl-5/n").is_dir()
 }
 
+/// The two whole-compendium pins below count over every element in the
+/// compendium across the full four-library cascade (JENDL-5, then ENDF/B-VIII.1,
+/// JEFF-4.0, TENDL-2025). The hosted physics job fetches only the minimal JENDL-5
+/// subset (scripts/ci_fetch_endf_minimal.sh), on which every other element
+/// resolves to MISSING and the counts mean nothing, so those pins need the whole
+/// store. A plain skip, not `note_skip`: SRTC_REQUIRE_DATA guarantees the built
+/// physics library, not the ~32 GB raw ENDF store.
+fn full_endf_store() -> bool {
+    let root = repo().join("data/reference/endf");
+    let present = ["jendl-5", "endf-b-viii.1", "jeff-4.0", "tendl-2025"]
+        .iter()
+        .all(|lib| root.join(lib).join("n").is_dir());
+    if !present {
+        eprintln!("skip: full four-library ENDF store not on disk (minimal subset only)");
+    }
+    present
+}
+
 fn rows_for(materials: &[&str]) -> Vec<srtc_data::provenance::ProvenanceRow> {
     let ids = srtc_data::resolve_run_material_ids(repo(), materials).expect("resolving materials");
     srtc_data::material_provenance(repo(), &ids, LibrarySelection::default())
@@ -114,6 +132,9 @@ fn pinned_unified_resolver_departs_from_the_legacy_hint() {
         srtc_rs::testsupport::note_skip("no ENDF tree on disk; skipping");
         return;
     }
+    if !full_endf_store() {
+        return;
+    }
     let rows = srtc_data::material_provenance(repo(), &[], LibrarySelection::default())
         .expect("resolving provenance");
 
@@ -145,6 +166,9 @@ fn pinned_unified_resolver_departs_from_the_legacy_hint() {
 fn pinned_elements_without_proton_evaluations() {
     if !endf_available() {
         srtc_rs::testsupport::note_skip("no ENDF tree on disk; skipping");
+        return;
+    }
+    if !full_endf_store() {
         return;
     }
     let rows = srtc_data::material_provenance(repo(), &[], LibrarySelection::default())

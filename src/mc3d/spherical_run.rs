@@ -176,6 +176,57 @@ pub fn particle_response_with_local_kerma(
     mask_response_for_primary(m, &full, particle)
 }
 
+/// Light-ion dose in a spherical-shell harness geometry by the 1D-curve
+/// sector path ([`crate::mc3d::light_ion_curve`]) — what every 3D adjoint
+/// route does for an α / ³He / d / t source instead of transporting it. A
+/// Si-response point at the detector position (`ball = None`) or the mean over
+/// points sampled in the detector core region. Units as the adjoint's (rad per
+/// the spectrum's time unit); `dose_std_rad` is 0 (the 1D curve's own MC noise
+/// is not propagated).
+#[allow(clippy::too_many_arguments)]
+fn light_ion_curve_dose(
+    geometry: &geometry::Geometry,
+    layout: &crate::mc3d::slab::SphericalLayout,
+    ball: bool,
+    fluence: &[SpectrumPoint],
+    particle: ParticleType,
+    data_dir: &Path,
+    detector_areal_g_cm2: f64,
+    seed: u64,
+) -> Result<SphericalAdjointDose> {
+    use crate::mc3d::light_ion_curve as lic;
+    let settings = lic::CurveSettings::from_env();
+    let source = lic::LightIonSource {
+        particle,
+        fluence: fluence.to_vec(),
+    };
+    let curve = lic::compute_curve(
+        &source,
+        data_dir,
+        MaterialKind::Si,
+        detector_areal_g_cm2,
+        &settings,
+        seed,
+    )?;
+    let density = |id: usize| -> f64 {
+        u16::try_from(id)
+            .ok()
+            .and_then(|id| MaterialKind::from_id(id).ok())
+            .map(|m| m.density_g_cm3())
+            .unwrap_or(0.0)
+    };
+    let site = if ball {
+        lic::DetectorSite::Region(layout.void_region)
+    } else {
+        lic::DetectorSite::Point(layout.detector_position)
+    };
+    let d = lic::detector_dose(geometry, 1, site, &[curve], &density, &settings, seed);
+    Ok(SphericalAdjointDose {
+        dose_rad_day: d.total(),
+        dose_std_rad: 0.0,
+    })
+}
+
 fn run_adjoint_material(
     shield_material: MaterialKind,
     thickness_cm: f64,
@@ -192,6 +243,25 @@ fn run_adjoint_material(
     let shield_m = mg
         .material(shield_material.id())
         .ok_or_else(|| anyhow::anyhow!("{:?} multigroup data missing", shield_material))?;
+
+    // Light-ion source: no 3D adjoint transport — the 1D curve read over the
+    // shell's ray fan (`light_ion_curve`), unless `SRTC_ADJ_LIGHT_IONS_3D=1`.
+    if crate::mc3d::light_ion_curve::uses_curve_in_adjoint(particle) {
+        let core = ball_cm.map(|r| (MaterialKind::Si, r));
+        let (geometry, layout) =
+            build_spherical_shell_geometry_with_core(shield_material, thickness_cm, core, 100.0);
+        let _ = n_histories;
+        return light_ion_curve_dose(
+            &geometry,
+            &layout,
+            ball_cm.is_some(),
+            fluence,
+            particle,
+            data_dir,
+            detector_areal_g_cm2,
+            seed,
+        );
+    }
 
     // Every channel that can deliver dose from this environment, not just the
     // one where the depositing species matches the source species. For an
@@ -367,6 +437,15 @@ pub fn run_adjoint_multilayer(
         if mg.material(material.id()).is_none() {
             anyhow::bail!("{material:?} multigroup data missing");
         }
+    }
+    // No 3D adjoint light-ion transport; this harness has no data directory to
+    // build the 1D curve from, so it refuses rather than return a zero.
+    if crate::mc3d::light_ion_curve::uses_curve_in_adjoint(particle) {
+        anyhow::bail!(
+            "{particle} source: the 3D adjoint does not transport light ions (their dose \
+             is a 1D curve + sector fold, `mc3d::light_ion_curve`); use \
+             `spherical_adjoint_dose_*` or `srtc mc3d` instead of the multilayer harness"
+        );
     }
     let r_si = particle_si_response(inner_m, tables, particle, detector_areal_g_cm2);
     let n_groups = inner_m.n_total;
@@ -627,12 +706,14 @@ fn run_adjoint_species_pass_with(
             None => MultigroupXs::for_species(mg, particle)?,
         },
     }
-    // A light-ion SOURCE needs the light-ion blocks even when the response
-    // species is not one (the adjoint proton reaches an alpha source through
-    // the transposed α→p production).
+    // The adjoint light-ion operator is off: light-ion sources take the 1D
+    // curve path. Only the diagnostic `SRTC_ADJ_LIGHT_IONS_3D=1` turns it on
+    // for a pass that involves a light ion (an adjoint proton reaches an alpha
+    // source through the transposed α→p production).
     .with_light_ions(
-        crate::mc3d::coupled::is_light_ion(particle)
-            || crate::mc3d::coupled::is_light_ion(source_species),
+        crate::mc3d::light_ion_curve::adjoint_transports_light_ions()
+            && (crate::mc3d::coupled::is_light_ion(particle)
+                || crate::mc3d::coupled::is_light_ion(source_species)),
     );
     // E1: the caller already loaded the tables — clone instead of re-reading HDF5.
     let stopping = Some(tables.clone());

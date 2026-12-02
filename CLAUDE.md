@@ -110,7 +110,7 @@ There are three distinct physics paths that are **not interchangeable**:
 
 - **Build-time multigroup** (`srtc-data/src/multigroup/`): produces `multigroup_coupled.h5` with mass-macroscopic σ [cm²/g] for e/γ/hadron groups. Key files: `mixing.rs`, `stopping_lookup.rs`, `matrices.rs`.
 - **1D forward MC** (`src/physics/mod.rs`, `src/transport/`): loads `em_stopping.h5` / `hadronic.h5` / `em_photon.h5`; uses continuous-energy tables, not multigroup collisions. Comparing 1D forward MC dose vs 3D multigroup dose tests different physics fidelity.
-- **3D MC** (`src/mc3d/mgxs.rs`): reads `multigroup_coupled.h5`; converts mass σ → volume σ [1/cm] = σ_mass × ρ. Electrons, protons and the light ions (α, ³He, d, t) slow down by an operator-split continuous step (`apply_*_mg_csd` in `track.rs`, default on), with the matrix's CSDA neighbour element excluded from the flight so it is not double-counted; the adjoint carries the energy-measure weight on those steps and on every hadron energy jump. Blocks are e | γ | p | n | α | ³He | d | t (multigroup **schema 3**; `srtc-data/src/multigroup/helium.rs`): helium on the ASTAR curve (³He at equal velocity), d / t on the PSTAR proton curve at equal E/A, Geant4 ion-table removal/production into every light-ion block (NO light-ion reaction below the tables' first point, 10 MeV/n — holding it flat to 1 keV/n wrecked the adjoint, see `helium.rs`), the slow z ≥ 3 remnant energy (`nuclear_local_mev`) deposited at the reaction site, and p → α / ³He / d / t production (JENDL-5 MF6 MT5 ≤ 200 MeV, Geant4 `hadron_he` above). Light ions get a differential-Highland multiple-scattering deflection on every CSD step. Schema-1/2 libraries load with the missing blocks empty; a light-ion source without its block, and ANY z > 2 ion source (no 3D heavy-ion transport — use the 1D engine), is refused (`mc3d::coupled::species_range` → `None`), never put in the proton block. The light-ion blocks are always part of the FORWARD operator but take part in the ADJOINT only when the run has a light-ion source (`MultigroupXs::light_ions_live`), and the adjoint never carries p → light-ion production (`mgxs::p_to_light_ion_in`) — so proton/neutron-only adjoint runs are bit-identical, and every adjoint omits the dose of light ions made by protons (forward includes it).
+- **3D MC** (`src/mc3d/mgxs.rs`): reads `multigroup_coupled.h5`; converts mass σ → volume σ [1/cm] = σ_mass × ρ. Electrons, protons and the light ions (α, ³He, d, t) slow down by an operator-split continuous step (`apply_*_mg_csd` in `track.rs`, default on), with the matrix's CSDA neighbour element excluded from the flight so it is not double-counted; the adjoint carries the energy-measure weight on those steps and on every hadron energy jump. Blocks are e | γ | p | n | α | ³He | d | t (multigroup **schema 3**; `srtc-data/src/multigroup/helium.rs`): helium on the ASTAR curve (³He at equal velocity), d / t on the PSTAR proton curve at equal E/A, Geant4 ion-table removal/production into every light-ion block (NO light-ion reaction below the tables' first point, 10 MeV/n — holding it flat to 1 keV/n wrecked the adjoint, see `helium.rs`), the slow z ≥ 3 remnant energy (`nuclear_local_mev`) deposited at the reaction site, and p → α / ³He / d / t production (JENDL-5 MF6 MT5 ≤ 200 MeV, Geant4 `hadron_he` above). Light ions get a differential-Highland multiple-scattering deflection on every CSD step. Schema-1/2 libraries load with the missing blocks empty; a light-ion source without its block, and ANY z > 2 ion source (no 3D heavy-ion transport — use the 1D engine), is refused (`mc3d::coupled::species_range` → `None`), never put in the proton block. The light-ion blocks are always part of the FORWARD operator; the 3D ADJOINT does **not transport light ions** (since 2026-11-29): in every adjoint route (`srtc mc3d` pure adjoint and full-species passes, surface coupling, `spherical_run`) the light-ion environments are stripped from the adjoint source / births and `MultigroupXs::light_ions_live` stays false, and their dose is a 1D `Spherical4Pi` forward-MC dose-depth curve (Al shield, thin detector of the response material, ion cut 1 MeV/n) read at each ray's TOTAL areal density over a 4π ray fan from the detector — volume detectors averaged over points sampled in the region — added into the detector dose and the alpha/he3/deuteron/triton columns, flagged `light_ion_method = "1d_curve_sector"` (`src/mc3d/light_ion_curve.rs`, `docs/ADJOINT_LIGHT_IONS_1D.md`; knobs `SRTC_LIGHT_ION_CURVE_*`, old behaviour only via the diagnostic `SRTC_ADJ_LIGHT_IONS_3D=1`). No light-ion flux/spectra in adjoint results. The adjoint never carries p → light-ion production (`mgxs::p_to_light_ion_in`), so every adjoint omits the dose of light ions made by protons (forward includes it).
 
 The adjoint transfer operator is the transpose of the forward operator — this is the consistency property verified by reciprocity tests.
 
@@ -403,12 +403,18 @@ Notable known gaps (not regressions):
   behind R → compare with shell rows; the 3D forward/surface-coupled harnesses model the
   embedded ball → solid rows. The old solid AP9 Fe/W rows were also 2×10⁵-event noise
   (±25%); with shell rows 1D Fe/W/Cu protons read 0.92–1.00
-- Electrons behind high-Z, against the shell rows: the 1D reads Fe 1.47 / 1.50 at 0.5 / 1 mm
-  and Cu 1.45–1.75 (pinned; the `Spherical4Pi` ramp was refit on the Al shell rows, Al now
-  0.92–1.09, and no single radiation-length ramp fits Fe/Cu); the 3D point ADJOINT reads
-  Fe/Cu ~1.3 and W 0.5 mm 2.45 while the 3D forward in the same shell geometry reads
-  1.00–1.02, so the excess is in the adjoint electron leg. Deep PE 20 / 50 mm 1D photon dose
-  in a thick (mean-chord) slab reads 0.50 / 0.56 (pinned known-low)
+- Electron 1D `Spherical4Pi` (2026-12-01): the correction ramp has a material term (the
+  shield's scattering charge Z_s = Σ w Z(Z+1)/A ÷ Σ w Z/A − 1) and is fitted to the Geant4
+  POINT rows (`reference/point_ae9/`: shell geometry, detector radius extrapolated to 0 —
+  what a point engine computes). PE / Al / Fe / Cu / W at 0.2–3 mm read 0.89–1.17 (gated,
+  `point_e_1d_matches_geant4_point_rows`; PE 7 mm left out, its extrapolation is bad).
+  Against the r ≥ 0.1 mm BALL shell rows it therefore reads 1.1–1.9 high (pinned) and
+  vs Shield2Dose 0.97 / 0.95 / 1.21 at Al 1 / 2 / 4 mm (no point row past 3 mm). Radiation
+  lengths are composition-derived (`materials::ElectronConstants`), not from the
+  atom-averaged `effective_z` (PE X₀ was 66 g/cm² for 44.8). The 3D point ADJOINT reads
+  Fe/Cu ~1.3 and W 0.5 mm 2.45 of the ball rows but 0.88 of the Fe 0.5 mm point row (log M17).
+  Deep PE 20 / 50 mm 1D photon dose in a thick (mean-chord) slab reads 0.63 / 0.56 (pinned
+  known-low)
 - 1D forward vs OLTARIS (primary reference, same input and geometry): 1.01–1.03 to 5 g/cm²,
   1.04 / 1.06 / 1.07 at 10 / 20 / 50, 1–3% above Geant4 (`tests/comparisons/oltaris_3way`).
   The deep-proton deficit (0.50 at 100 g/cm²) was the 1D engine's above-200 MeV fallback;
@@ -419,11 +425,13 @@ Notable known gaps (not regressions):
   within 1% of CSDA and of the 1D MC (`tests/helium_3d.rs`), Highland deflection within 1%,
   z > 2 sources refused. Open: the distal tail behind a 400 MeV alpha Bragg peak is ~0.66
   of the 1D's (was 0.1–0.3 without d / t blocks); product angles are a kinematic
-  approximation (the ion tables have none); alpha forward ↔ adjoint reads 0.955 / 1.087 at
-  1 / 5 mm (256 000 adjoint histories; the proton on the same band 0.928 / 1.038 — the
-  shared CSD transpose, the alpha's extra +5% at 5 mm unexplained); every adjoint omits the
-  dose of light ions made by protons (+1.2% forward on a 100 MeV proton cell); light ions
-  have no reactions below 10 MeV/n; no n → light-ion production
+  approximation (the ion tables have none). The 3D ADJOINT's light-ion dose is a 1D
+  curve + sector fold, not transport: Al-equivalent by total g/cm² (not material-aware),
+  light-ion reaction products only as far as the 1D engine transports them, no light-ion
+  flux/spectra; against forward 3D (`alpha_curve_sector_vs_forward_3d`, 80–600 MeV alpha
+  band) it reads 0.953 / 1.136 at 1 / 5 mm Al (pinned; the 5 mm excess is open). Every adjoint omits the dose of light ions made by protons (+1.2% forward on a
+  100 MeV proton cell); light ions have no reactions below 10 MeV/n; no n → light-ion
+  production
 - Deep proton dose: against shell-geometry Geant4 with a mean-chord Si detector the 3D adjoint
   reads 0.96 / 0.95 / 1.04 and the 1D 0.97 / 0.96 / 1.09 at 100 / 200 / 300 mm Al
   (`reference_deep_proton`, 300 mm now gated). The former 300 mm "p→n→p excess" (1.64) and

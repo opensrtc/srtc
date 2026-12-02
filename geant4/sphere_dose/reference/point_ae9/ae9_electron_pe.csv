@@ -1,0 +1,14 @@
+# POINT reference: e- dose at the centre of a G4_POLYETHYLENE sphere,
+# behind exactly R of shield -- the quantity of a point engine (SRTC 1D Spherical4Pi,
+# the 3D point adjoint, OLTARIS, Shield2Dose). Geant4 11.4 sphere_dose GEOMETRY=shell,
+# FTFP_BERT_EMZ, spectrum spectra/ae9_electron.txt; track-length energy-deposit estimator
+# (edep_tl) at detector radii 0.1, 0.05, 0.025 mm, ln D fitted
+# linear in r and extrapolated to r = 0 (scripts/run_point_reference.py).
+# Generated 2026-12-01 in 26766 s; per-radius columns: dose, se, events.
+# R = 7.0 mm: separate run (31559 s); its 0.05 mm radius reads low (19.8 against 21.5 at 0.1 mm), so the fit
+# slope is +0.22/mm where every other low-Z row is -2.3 to -2.9/mm, and its point value is
+# not trusted (SRTC tests leave it out).
+particle,shield_mm,geant4_point_rad_day,sem_rad_day,dlnD_dr_per_mm,ball_0.1_rad_day,ball_0.1_sem,ball_0.1_events,ball_0.05_rad_day,ball_0.05_sem,ball_0.05_events,ball_0.025_rad_day,ball_0.025_sem,ball_0.025_events
+e-,3.0,2.332383e+02,8.467e+00,-2.329,1.862908e+02,5.392e+00,128800000,2.023698e+02,5.996e+00,460000000,2.238718e+02,6.675e+00,1619200000
+e-,5.0,7.638587e+01,3.743e+00,-2.64,5.938768e+01,1.775e+00,920000000,6.450217e+01,1.934e+00,3348800000,7.657162e+01,3.818e+00,4011200000
+e-,7.0,2.093086e+01,2.150e+00,0.2175,2.150118e+01,6.942e-01,4011200000,1.981997e+01,1.319e+00,4011200000,2.391419e+01,2.725e+00,4011200000

@@ -1412,3 +1412,37 @@ estimator, ln D linear in r_det over 0.1 / 0.05 / 0.025 mm): Fe 0.5 mm point
 1.357. Against it the 3D point adjoint (91.3) reads 0.88 and the 1D `Spherical4Pi`
 (1.47 × 70.97 ≈ 104) about 1.0: the 1D Fe "over-read" was the ball as well.
 
+
+## M18 — The 1D `Spherical4Pi` ramp against the point rows, with a material term (2026-12-01)
+
+**Point rows.** `run_point_reference.py` was run on PE 3 / 5 / 7, Al 0.5 / 1 / 2 / 3,
+Fe 0.3 / 0.5 / 1, Cu 0.3 / 0.5 / 1 and W 0.2 / 0.3 mm (`reference/point_ae9/`;
+Al 3 and Cu 1 mm topped up with an independent seed, `merge_point_topup.py`), all at
+2.9–4.9% standard error but PE 7 mm (10.3%, and its 0.05 mm radius reads below the
+0.1 mm one: slope +0.22/mm where every other low-Z row is −2.2 to −2.9/mm).
+
+**Required strength.** The 1D dose is exactly linear in the ramp strength s
+(transmission 1 − s(1 − full)), so the s each row needs follows from two runs at s = 0
+and s = 1: PE ~0.2, Al 0.37–0.60, Fe 0.71–0.76, Cu 0.71–0.83, W 0.90–0.92 — rising with
+Z at equal radiation lengths (Al 2 mm and Cu 0.3 mm: both X ≈ 0.021, s 0.51 vs 0.71),
+and only slowly with X inside one material. No function of X alone fits; neither does
+one of areal depth (Al 1 mm and Cu 0.3 mm: both 0.27 g/cm², s 0.51 vs 0.71).
+
+**Fit.** s(X, Z_s) = min(1, √(min(X, X_r)/X_r)·(m + (1 − m)·min(1, X/X_f))),
+m = 1 − (1 − m₁₃)(Z_s/13)^−p, with Z_s = Σ w Z(Z+1)/A ÷ Σ w Z/A − 1 (multiple
+scattering over stopping; Z for an element). Weighted least squares on ln(1D/G4), Geant4
+and a 2% 1D error in quadrature, PE 7 mm out: X_r 0.0096, m₁₃ 0.48, p 0.61, X_f 0.155,
+χ² 29 / 10 dof. A variant rising in areal depth instead of X fitted the same (χ² 25).
+Seeds 1–4: every gated row 0.89–1.17 (was Al 0.76–0.88, PE 0.60–0.77, W 1.65–2.03).
+
+**Radiation lengths.** `radiation_length_g_cm2` took Dahl's single-element formula at
+the compendium's atom-averaged Z and A — PE X₀ 66 g/cm² (PDG 44.8), water ~59 (36.1).
+It is now 1/X₀ = Σ wᵢ/X₀ᵢ from the element rows (`materials::ElectronConstants`,
+unit-tested against the PDG table); elements are unchanged. That alone moved the deep
+PE 20 mm photon-carried 1D dose from 0.50 to 0.63 of Geant4, and it also feeds the 3D
+light-ion / electron Highland steps in compounds.
+
+**Consequences.** Against the r ≥ 0.1 mm ball rows the 1D now reads the point ÷ ball
+factor high (Al 1.11–1.44, PE 1.42–1.91, Fe 1.33 / 1.41, Cu 1.27–1.52), re-pinned in
+`dose_depth_materials`; W 0.5 mm 0.34 → 0.73 (X 0.143 is no longer past saturation);
+Shield2Dose 0.97 / 0.95 / 1.21 at Al 1 / 2 / 4 mm (4 mm has no point row).

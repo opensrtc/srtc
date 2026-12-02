@@ -32,9 +32,12 @@ use crate::physics::PhysicsTables;
 /// - neutron source: the direct pass plus the secondary-proton channel (transposed
 ///   n→p, populated once the Phase-B return channel is built) and the capture-γ
 ///   channel (transposed n→γ 7 MeV line).
-/// - light-ion (α / ³He / d / t) source: the direct pass plus the secondary
-///   proton, neutron and other-light-ion channels (transposed ion-table
-///   production — a light ion's reactions emit p, n, α, ³He, d and t).
+/// - light-ion (α / ³He / d / t) source: **no adjoint passes**. The 3D adjoint
+///   does not transport light ions; their dose comes from a 1D dose-depth curve
+///   folded over a 4π ray fan ([`crate::mc3d::light_ion_curve`]), which the
+///   caller adds. Only the diagnostic `SRTC_ADJ_LIGHT_IONS_3D=1` restores the
+///   old passes (the direct pass plus the secondary proton, neutron and
+///   other-light-ion channels of the transposed ion-table production).
 pub fn adjoint_passes_for(source_particle: ParticleType) -> Vec<(ParticleType, ParticleType)> {
     const LIGHT: [ParticleType; 4] = [
         ParticleType::Alpha,
@@ -56,6 +59,7 @@ pub fn adjoint_passes_for(source_particle: ParticleType) -> Vec<(ParticleType, P
             (ParticleType::Proton, ParticleType::Neutron),
             (ParticleType::Photon, ParticleType::Neutron),
         ],
+        src if crate::mc3d::light_ion_curve::uses_curve_in_adjoint(src) => Vec::new(),
         src if crate::mc3d::coupled::is_light_ion(src) => {
             let mut v = vec![
                 (src, src),
@@ -169,12 +173,14 @@ pub fn adjoint_point_species_spectrum(
                 )?,
                 _ => MultigroupXs::for_species(mg, *resp_sp)?,
             }
-            // The light-ion blocks take part in the adjoint only when the pass
-            // involves a light ion (an adjoint proton reaches an alpha source
-            // via transposed α→p).
+            // The light-ion blocks take part in the adjoint only under the
+            // diagnostic `SRTC_ADJ_LIGHT_IONS_3D=1` and a pass that involves a
+            // light ion; otherwise a light-ion source has no passes at all
+            // (`adjoint_passes_for`) and its dose comes from the 1D curve.
             .with_light_ions(
-                crate::mc3d::coupled::is_light_ion(*resp_sp)
-                    || crate::mc3d::coupled::is_light_ion(*src_sp),
+                crate::mc3d::light_ion_curve::adjoint_transports_light_ions()
+                    && (crate::mc3d::coupled::is_light_ion(*resp_sp)
+                        || crate::mc3d::coupled::is_light_ion(*src_sp)),
             ),
         );
         let n_groups = xs.n_groups();

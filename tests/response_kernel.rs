@@ -31,7 +31,15 @@ use srtc_rs::io::{
 use srtc_rs::physics::{MaterialKind, ParticleKind};
 use srtc_rs::transport::{ProtonResponse, RunRequest, TransportEngine};
 
-const DATA_DIR: &str = "data/processed";
+/// The physics library these tests read: `SRTC_DATA_DIR` when set (CI points it
+/// at the evaluated data/processed/jendl-5 build), else the `data/processed` root
+/// that `cargo build` writes locally. CI sets SRTC_SKIP_DATA_BUILD=1, so that
+/// root never exists on a runner and a hardcoded root made these tests skip --
+/// which SRTC_REQUIRE_DATA turns into a failure.
+fn data_dir() -> &'static str {
+    static DIR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| std::env::var("SRTC_DATA_DIR").unwrap_or_else(|_| "data/processed".into()))
+}
 const SPECTRUM: &str = "test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv";
 const SEED: u64 = 7;
 
@@ -43,8 +51,8 @@ fn histories() -> u64 {
 }
 
 fn prerequisites_present() -> bool {
-    if !Path::new(DATA_DIR).join("em_stopping.h5").is_file() {
-        srtc_rs::testsupport::note_skip(&format!("physics libraries ({DATA_DIR}) unavailable"));
+    if !Path::new(data_dir()).join("em_stopping.h5").is_file() {
+        srtc_rs::testsupport::note_skip(&format!("physics libraries ({}) unavailable", data_dir()));
         return false;
     }
     if !Path::new(SPECTRUM).is_file() {
@@ -79,7 +87,7 @@ fn engine() -> TransportEngine {
             ..Default::default()
         },
         physics: PhysicsConfig {
-            data_dir: DATA_DIR.to_string(),
+            data_dir: data_dir().to_string(),
             provider: "sample".to_string(),
             stopping_mode: "total".to_string(),
             allow_effective_charge_scaling: false,

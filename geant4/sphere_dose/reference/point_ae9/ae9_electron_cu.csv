@@ -1,0 +1,12 @@
+# POINT reference: e- dose at the centre of a G4_Cu sphere,
+# behind exactly R of shield -- the quantity of a point engine (SRTC 1D Spherical4Pi,
+# the 3D point adjoint, OLTARIS, Shield2Dose). Geant4 11.4 sphere_dose GEOMETRY=shell,
+# FTFP_BERT_EMZ, spectrum spectra/ae9_electron.txt; track-length energy-deposit estimator
+# (edep_tl) at detector radii 0.1, 0.05, 0.025 mm, ln D fitted
+# linear in r and extrapolated to r = 0 (scripts/run_point_reference.py).
+# Generated 2026-11-30 in 18948 s; per-radius columns: dose, se, events.
+# R = 1.0 mm: pooled with an independent-seed top-up (seed base 70000000) of the 0.05/0.025 mm radii.
+particle,shield_mm,geant4_point_rad_day,sem_rad_day,dlnD_dr_per_mm,ball_0.1_rad_day,ball_0.1_sem,ball_0.1_events,ball_0.05_rad_day,ball_0.05_sem,ball_0.05_events,ball_0.025_rad_day,ball_0.025_sem,ball_0.025_events
+e-,0.3,2.462908e+02,7.178e+00,-4.941,1.512289e+02,3.395e+00,18400000,1.879669e+02,4.640e+00,55200000,2.208476e+02,5.278e+00,202400000
+e-,0.5,8.005589e+01,2.416e+00,-4.39,5.209502e+01,1.250e+00,73600000,6.240103e+01,1.535e+00,220800000,7.319021e+01,1.816e+00,754400000
+e-,1.0,8.134233e+00,3.358e-01,-4.244,5.321535e+00,1.324e-01,1453600000,6.577585e+00,1.707e-01,4379200000,7.318138e+00,3.021e-01,5225600000

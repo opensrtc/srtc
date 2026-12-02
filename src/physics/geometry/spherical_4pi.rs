@@ -10,31 +10,46 @@
 //! Photon transmission is fixed at 0.35 — the approximate forward-cone fraction
 //! for bremsstrahlung photons directed toward the inner detector in a 4π shell.
 //!
-//! The ramp strengths are calibrated against the Geant4 AE9 electron dose behind
-//! an aluminium SHELL (`geant4/sphere_dose/reference/shell_ae9/ae9_electron_al.csv`:
-//! R of shield outside the Si detector ball, i.e. a detector behind exactly R,
-//! which is what this geometry computes). Until 2026-11-28 they were calibrated
-//! against the solid-sphere rows, whose detector ball is embedded inside the R
-//! sphere and so sits behind only R − r_det (0.4 mm of a "0.5 mm" shield, 0.9 R
-//! from 1 mm up); against a true R that calibration read 1.07–1.28 in aluminium.
-//! Now: aluminium 0.91–1.08 at 0.5–5 mm; polyethylene, which was not fitted,
-//! 0.91–1.10 at 3–10 mm. The ramp is a function of the shield's radiation
-//! lengths only and carries no material term, so it does not follow the higher-Z
-//! shields: iron reads ~1.5 and copper 1.5–1.7 at 0.3–1 mm, where the 3D forward
-//! MC in the same shell geometry reads 0.95–1.02 (`docs/VALIDATION.md`). That
-//! over-read is the 1D model's, and is pinned rather than tuned away.
+//! The strength depends on the shield's radiation lengths X AND its material,
+//! through the scattering-to-stopping charge Z_s = Σ w Z(Z+1)/A ÷ Σ w Z/A − 1
+//! (the element's Z; 4.75 for polyethylene; a stack's from its layers' sums,
+//! `common::stack_scattering_z`). With the electron dispersion model (default):
+//!
+//! ```text
+//! s(X, Z_s) = min(1, √(min(X, X_r)/X_r) · (m + (1 − m)·min(1, X/X_f)))
+//! m(Z_s)    = 1 − (1 − m₁₃)·(Z_s/13)^(−p)
+//! ```
+//!
+//! m is the plateau strength the correction reaches once X passes X_r, rising
+//! with Z: high-Z shields scatter more per unit of energy lost, so more of the
+//! lateral loss the full correction describes is real. Fitted 2026-12-01
+//! (X_r 0.0096, m₁₃ 0.48, p 0.61, X_f 0.155) by least squares on the logarithm
+//! of the dose ratio, weighted by Geant4 and 1D standard errors, against the
+//! Geant4 POINT rows (`geant4/sphere_dose/reference/point_ae9/`: GEOMETRY=shell,
+//! track-length deposit at detector radii 0.1 / 0.05 / 0.025 mm extrapolated to
+//! r = 0 — the quantity of a point engine) at PE 3 / 5 mm, Al 0.5–3 mm, Fe
+//! 0.3–1 mm, Cu 0.3–1 mm and W 0.2 / 0.3 mm: all 14 read 0.93–1.14. PE 7 mm is
+//! left out and reads 1.51: its extrapolation runs the wrong way (point/ball 0.97,
+//! where every other low-Z row is 1.25–1.45) at 10% RSD.
+//!
+//! Before 2026-12-01 the ramp was a function of X alone, fitted to the
+//! aluminium r = 0.1 mm shell rows; against the point rows it read Al 0.76–0.88,
+//! Fe/Cu 0.98–1.24, PE 0.60–0.84 and W 1.65–2.03. Radiation lengths are now
+//! computed from each material's element composition
+//! (`materials::ElectronConstants`); the former single atom-averaged Z gave
+//! polyethylene X₀ = 66 g/cm² for the PDG's 44.8.
 //!
 //! Invariants tested in `raytrace_tests`:
 //! - Spherical4Pi electron dose < StraightAhead electron dose for same depth.
-//! - Strength ramp peaks in the thin-shield region and saturates to 1 at the
-//!   `FULL` radiation-length breakpoint.
+//! - Strength saturates to 1 at the `FULL` radiation-length breakpoint.
 use std::f64::consts::FRAC_PI_2;
 
 use crate::io::ShieldLayer;
 use crate::physics::PhysicsTables;
 
 use super::common::{
-    electron_geometry_transmission_full, total_areal_depth, total_radiation_lengths,
+    electron_geometry_transmission_full, stack_scattering_z, total_areal_depth,
+    total_radiation_lengths,
 };
 
 /// Electron transmission for spherical-4π geometry.
@@ -48,7 +63,7 @@ pub fn electron_transmission(
         return 1.0;
     }
     let full = electron_geometry_transmission_full(tables, energy_mev, layers, FRAC_PI_2);
-    let strength = correction_strength(rad_lengths);
+    let strength = correction_strength(rad_lengths, stack_scattering_z(layers));
     (1.0 - strength * (1.0 - full)).clamp(0.0, 1.0)
 }
 
@@ -62,39 +77,53 @@ pub fn photon_transmission(layers: &[ShieldLayer]) -> f64 {
     0.35
 }
 
-/// Blend factor for the spherical correction as a function of shield thickness.
-///
-/// The correction ramps from a small value for thin shields (where nearly all
-/// electrons still reach the central detector regardless of lateral scatter) to
-/// 1.0 for thick shields where the multi-scatter penalty saturates.
-pub fn correction_strength(rad_lengths: f64) -> f64 {
+/// Blend factor for the spherical correction, from the shield's radiation
+/// lengths and its scattering charge `scattering_z` (module docs).
+pub fn correction_strength(rad_lengths: f64, scattering_z: f64) -> f64 {
     if rad_lengths <= 0.0 {
         return 0.0;
     }
+    if !super::common::electron_dispersion_enabled() {
+        return legacy_strength(rad_lengths);
+    }
     let p = cs_params();
     if rad_lengths >= p.full {
+        return 1.0;
+    }
+    let z = scattering_z.max(1.0);
+    let plateau = (1.0 - (1.0 - p.m13) * (z / 13.0).powf(-p.z_pow)).clamp(0.0, 1.0);
+    let rise = (rad_lengths.min(p.rise) / p.rise).sqrt();
+    let lin = (rad_lengths / p.full).min(1.0);
+    (rise * (plateau + (1.0 - plateau) * lin)).clamp(0.0, 1.0)
+}
+
+/// The deterministic straight-path CSDA's ramp (`SRTC_E_1D_DISPERSION=0`),
+/// unchanged: X alone, peak 0.006 / mid 0.03 / full 0.14, strengths 0.52 / 0.30.
+fn legacy_strength(rad_lengths: f64) -> f64 {
+    let (peak, peak_strength, mid, mid_strength, full) = (0.006, 0.52, 0.03, 0.30, 0.14);
+    if rad_lengths >= full {
         1.0
-    } else if rad_lengths <= p.peak {
-        p.peak_strength * (rad_lengths / p.peak).sqrt()
-    } else if rad_lengths <= p.mid {
-        let blend = (rad_lengths - p.peak) / (p.mid - p.peak);
-        p.peak_strength - blend * (p.peak_strength - p.mid_strength)
+    } else if rad_lengths <= peak {
+        peak_strength * (rad_lengths / peak).sqrt()
+    } else if rad_lengths <= mid {
+        let blend = (rad_lengths - peak) / (mid - peak);
+        peak_strength - blend * (peak_strength - mid_strength)
     } else {
-        let blend = (rad_lengths - p.mid) / (p.full - p.mid);
-        p.mid_strength + blend * (1.0 - p.mid_strength)
+        let blend = (rad_lengths - mid) / (full - mid);
+        mid_strength + blend * (1.0 - mid_strength)
     }
 }
 
-/// Breakpoints/strengths of the `correction_strength` ramp. Defaults are the
-/// values calibrated against the Geant4 aluminium-shell electron reference
-/// (module docs); each is overridable via env for re-tuning without a rebuild
-/// (`SRTC_CS_PEAK`, `SRTC_CS_PEAK_STRENGTH`, `SRTC_CS_MID`,
-/// `SRTC_CS_MID_STRENGTH`, `SRTC_CS_FULL`).
+/// Parameters of the dispersion-model ramp (module docs), each overridable via
+/// env for re-tuning without a rebuild: `SRTC_CS_RISE` (X_r), `SRTC_CS_M13`
+/// (m₁₃), `SRTC_CS_ZPOW` (p), `SRTC_CS_FULL` (X_f). `SRTC_CS_M13=0
+/// SRTC_CS_FULL=1e9` gives strength ≈ 0 and `SRTC_CS_M13=1 SRTC_CS_RISE=1e-9`
+/// strength 1 — the two endpoint doses a refit interpolates between, since the
+/// dose is linear in the strength.
 struct CsParams {
-    peak: f64,
-    peak_strength: f64,
-    mid: f64,
-    mid_strength: f64,
+    rise: f64,
+    m13: f64,
+    z_pow: f64,
     full: f64,
 }
 
@@ -108,38 +137,11 @@ fn cs_params() -> &'static CsParams {
                 .and_then(|v| v.parse::<f64>().ok())
                 .unwrap_or(d)
         };
-        // Two calibration sets against the high-stats Geant4 AE9 dose-depth
-        // reference. With Landau-shaped straggling (default since 2026-07-31)
-        // the asymmetry restores the shallow threshold survivors (the interim
-        // Gaussian cut read 0.77 at 0.5 mm) and the ramp carries the MS-detour
-        // suppression of the soft survivor population the 1D model does not
-        // transport.
-        //
-        // 2026-11-28: (0.45, 0.63) → (0.56, 0.695), refitted against the
-        // aluminium SHELL rows (detector behind exactly R) with the breakpoints
-        // unchanged — the same two strengths the solid-row calibration fitted,
-        // least squares over Al 0.5 / 1 / 2 / 3 / 5 mm weighted by the
-        // reference standard error. The old pair read 1.18 / 1.16 / 1.08 / 1.28
-        // / 1.02 of those rows (it had absorbed the embedded detector's
-        // 0.1–0.5 mm of missing shield). Alternatives tried and rejected: an
-        // Everhart backscatter factor, a σ_tr-driven 1D angular walk,
-        // Lewis-moment radial detours and a rescaled Gaussian acceptance all
-        // leave 15–40% material-dependent residuals or worse
-        // (`docs/VALIDATION.md`).
-        // The legacy strengths belong to the deterministic straight-path CSDA
-        // (SRTC_E_1D_DISPERSION=0) whose dose agreement they were tuned for.
-        let dispersion = super::common::electron_dispersion_enabled();
-        let (d_peak_strength, d_mid_strength) = if dispersion {
-            (0.56, 0.695)
-        } else {
-            (0.52, 0.30)
-        };
         CsParams {
-            peak: ev("SRTC_CS_PEAK", 0.006),
-            peak_strength: ev("SRTC_CS_PEAK_STRENGTH", d_peak_strength),
-            mid: ev("SRTC_CS_MID", 0.03),
-            mid_strength: ev("SRTC_CS_MID_STRENGTH", d_mid_strength),
-            full: ev("SRTC_CS_FULL", 0.14),
+            rise: ev("SRTC_CS_RISE", 0.0096).max(1e-12),
+            m13: ev("SRTC_CS_M13", 0.48),
+            z_pow: ev("SRTC_CS_ZPOW", 0.61),
+            full: ev("SRTC_CS_FULL", 0.155).max(1e-12),
         }
     })
 }
@@ -150,30 +152,35 @@ mod tests {
 
     #[test]
     fn correction_strength_zero_for_zero_depth() {
-        assert_eq!(correction_strength(0.0), 0.0);
+        assert_eq!(correction_strength(0.0, 13.0), 0.0);
     }
 
     #[test]
     fn correction_strength_one_for_thick_shield() {
-        assert_eq!(correction_strength(0.15), 1.0);
+        for z in [4.75, 13.0, 74.0] {
+            assert_eq!(correction_strength(0.16, z), 1.0);
+        }
     }
 
     #[test]
     fn correction_strength_shape_invariants() {
-        // Shape differs between the dispersion-on (monotone, near-zero
-        // shallow) and legacy (thin-shield hump) calibrations; assert only
-        // what holds for both: bounded to [0,1], saturating to 1 at FULL,
-        // non-decreasing from MID out.
-        for rl in [0.001, 0.012, 0.033, 0.08, 0.15] {
-            let s = correction_strength(rl);
-            assert!(
-                (0.0..=1.0).contains(&s),
-                "strength({rl}) = {s} out of [0,1]"
-            );
+        // Bounded to [0,1], non-decreasing in X, and (dispersion model)
+        // non-decreasing in Z at fixed X; the legacy ramp has no Z term.
+        for z in [4.75, 13.0, 26.0, 74.0] {
+            let mut last = 0.0;
+            for rl in [0.001, 0.005, 0.012, 0.033, 0.08, 0.15] {
+                let s = correction_strength(rl, z);
+                assert!((0.0..=1.0).contains(&s), "strength({rl}, {z}) = {s}");
+                if super::super::common::electron_dispersion_enabled() {
+                    assert!(s >= last, "strength not monotone in X at Z {z}");
+                }
+                last = s;
+            }
         }
-        assert!(correction_strength(0.033) <= correction_strength(0.08));
-        assert!(correction_strength(0.08) <= correction_strength(0.14));
-        assert_eq!(correction_strength(0.15), 1.0);
+        if super::super::common::electron_dispersion_enabled() {
+            assert!(correction_strength(0.03, 26.0) > correction_strength(0.03, 13.0));
+            assert!(correction_strength(0.03, 13.0) > correction_strength(0.03, 4.75));
+        }
     }
 
     #[test]

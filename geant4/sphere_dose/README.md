@@ -218,8 +218,33 @@ Recalibrating the `correction_strength` ramp against the Geant4 electron curve
 overridable via `SRTC_CS_*`) removes the front-loading: **SRTC 1D now tracks
 Geant4 across 0.5–50 mm (0.71–1.13×)**, RMS log-ratio 1.205→~1.04.
 
+*Superseded:* the ramp has since been refit on the shell rows (2026-11-28) and
+then, with a material term, on the point rows (`reference/point_ae9/`,
+2026-12-01); its knobs are now `SRTC_CS_RISE`, `SRTC_CS_M13`, `SRTC_CS_ZPOW`
+and `SRTC_CS_FULL` (`src/physics/geometry/spherical_4pi.rs`).
+
 Three-way electron check (SRTC 1D vs Geant4 adjoint vs SRTC 3D adjoint MC,
 `srtc compare-transport-modes --all-depths`): SRTC 1D ≈ Geant4, but the **SRTC 3D
 MG adjoint electron dose is badly broken** — over-predicts 5–160× through ~10 mm
 then collapses to ~0 beyond 15 mm (crossover ~10–15 mm). Separate open issue in
 the 3D multigroup electron adjoint, not the 1D transport.
+
+## Point rows — `reference/point_ae9/`
+
+`scripts/run_point_reference.py` produces the dose a point engine computes (SRTC
+1D `Spherical4Pi`, the 3D point adjoint, OLTARIS, Shield2Dose): GEOMETRY=shell,
+the track-length deposit (`edep_tl`) at detector radii 0.1, 0.05 and 0.025 mm,
+each run in 2×10⁵-event seed chunks until `--target-rsd` or `--max-events`, then
+ln D fitted linear in r and extrapolated to r = 0. The point is 1.25–1.9× the
+0.1 mm ball. Rows: PE 3 / 5 / 7, Al 0.5 / 1 / 2 / 3, Fe 0.3 / 0.5 / 1, Cu 0.3 /
+0.5 / 1, W 0.2 / 0.3 mm (AE9 electrons), 2.9–4.9% standard error except PE
+7 mm (10%, and its 0.05 mm radius reads below the 0.1 mm one, so the slope has
+the wrong sign — not used). A top-up of more events at the 0.05 / 0.025 mm
+radii is pooled per radius by event weight and the fit redone
+(`scripts/merge_point_topup.py`); the CSV header
+says which rows were.
+
+```bash
+python3 scripts/run_point_reference.py --material G4_Al --depths 1,2,3 \
+    --spectrum spectra/ae9_electron.txt --out reference/point_ae9/ae9_electron_al.csv
+```

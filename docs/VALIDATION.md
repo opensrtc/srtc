@@ -59,8 +59,8 @@ spectrum is too hard. See [`DEFERRED_ADJOINT_ELECTRON.md`](DEFERRED_ADJOINT_ELEC
 | PHITS 3.33 forward cell tallies | 100 MeV proton pencil, Si sphere behind 1 cm Al — F4 cell flux / F6 cell dose | **1.014 / 1.017** | `reference_forward_3d` |
 | Geant4 adjoint sphere | AE9 electron dose in central Si, solid Al sphere, 0.54 / 1.35 g/cm² | **1.01 / 0.69** — but see the caveat below | `reference_adjoint_dose` |
 | Geant4 adjoint sphere | Same, shield material at matched areal depth: Fe / Cu / W at 0.54 g/cm² | **0.77 / 0.56 / 0.38** | `reference_fe_w_dose_depth`, `dose_depth_materials` |
-| Geant4 forward sphere, **shell convention** (AE9, new 2026-11-28, 5×10⁷–4×10⁸ events per depth, ±2–8%) | **1D forward**, AE9 electron dose vs aluminium depth, 1 / 2 / 3 / 5 mm (seeds 1–4, after the shell recalibration of the `Spherical4Pi` ramp) | **1.00 / 0.92 / 1.09 / 1.07** — the solid-calibrated ramp read 1.17 / 1.07 / 1.28 / 1.26 of these rows (and 1.01 / 0.91 / 1.01 / 1.13 of the solid ones) | `dose_depth_materials` |
-| same | **1D forward**, AE9 electron dose, iron 0.5 / 1 mm, copper 0.3 / 0.5 / 1 mm, tungsten 0.5 / 2 mm | **1.47 / 1.50, 1.75 / 1.45 / 1.68, 0.34 / 0.96** — pinned (known 1D high-Z over-read; W 2 mm row ±47%); against the solid rows they read 1.08 / 1.21, 1.00 / 0.99 / 1.45, 0.13 | `dose_depth_materials` |
+| Geant4 forward sphere, **point** rows (AE9, GEOMETRY=shell, detector radius 0.1 / 0.05 / 0.025 mm extrapolated to r = 0; new 2026-11-29 – 12-01, ±2.9–4.9%) | **1D forward**, AE9 electron dose (`Spherical4Pi`, material-aware ramp fitted to these rows 2026-12-01; seeds 1–4): PE 3 / 5, Al 0.5 / 1 / 2 / 3, Fe 0.3 / 0.5 / 1, Cu 0.3 / 0.5 / 1, W 0.2 / 0.3 mm | **1.12 / 1.00, 1.00 / 0.98 / 0.92 / 1.06, 1.05 / 0.99 / 0.91, 1.01 / 0.91 / 1.02, 1.15 / 0.97** — gated 0.85–1.22. The X-only ramp read Al 0.76–0.88, Fe/Cu 0.98–1.24, PE 0.60–0.77, W 1.65–2.03 of them. PE 7 mm (1.51) is left out: its extrapolation runs the wrong way | `dose_depth_materials` |
+| Geant4 forward sphere, **shell convention** (AE9, new 2026-11-28, 5×10⁷–4×10⁸ events per depth, ±2–8%; Si ball of radius max(0.1 mm, R/10)) | **1D forward**, same runs: Al 1 / 2 / 3 / 5, PE 3 / 5 / 10, Fe 0.5 / 1, Cu 0.3 / 0.5 / 1, W 0.5 / 2 mm | **1.12 / 1.11 / 1.43 / 1.44, 1.42 / 1.44 / 1.91, 1.33 / 1.41, 1.43 / 1.27 / 1.52, 0.73 / 0.85** — pinned: the point-calibrated 1D reads above a ball tally by about the point ÷ ball factor (1.2–1.9 where both exist; W 2 mm row ±47%) | `dose_depth_materials` |
 | same | **3D forward** (sphere harness, energy tallied in the Si ball of the shell geometry, `sphere_forward_electron_probe`), Al 0.5 / 1, Fe 0.5 / 1, Cu 0.3 / 0.5 / 1, PE 3 / 5 / 20 / 50 mm (2026-11-28, seed 1) | **0.97 / 0.92, 1.00 / 1.02, 0.98 / 0.95 / 0.95, 1.02 / 1.02 / 1.20 / 1.46** — the independent check of the shell rows (the deep PE pair is photon-carried, where the 3D forward runs high; reference ±9.5 / 4.6%) | probe, not a gated test |
 | Geant4 forward sphere (solid rows) | **3D adjoint** (production chain, as `srtc mc3d` runs it), AE9 electron dose, Al 0.5–5 mm / 8 mm (2026-11-27) | **0.81 – 0.85 / 1.30** — against the embedded-ball rows; the point adjoint behind exactly R reads high against the shell rows (next rows) | site CSV |
 | Geant4 forward sphere (solid rows) | **3D adjoint** (production chain), AE9 electron dose at matched areal depth: Fe 0.39–1.6 / Cu 0.27–4.5 / W 1.9–9.7 g/cm² (2026-11-27) | **0.76 – 0.92 / 0.66 – 1.05 / 0.50** — Cu was 0.57–0.79 on Z/A-scaled aluminium stopping. Against the shell rows (2026-11-28, four base seeds): PE 1.09 / 1.17 at 3 / 5 mm, Cu 1.36 / 1.32 at 0.3 / 0.5 mm | `dose_depth_materials` |
@@ -201,32 +201,37 @@ to inference.
   0.5 mm. The SRTC 3D **forward** MC, tallied in the Si ball of the same shell
   geometry, reads 0.97 / 0.92 (Al 0.5 / 1 mm), 1.00 / 1.02 (Fe), 0.98 / 0.95 /
   0.95 (Cu) and 1.02 / 1.02 (PE 3 / 5 mm) of them — an independent check of the
-  new rows. The `Spherical4Pi` electron ramp had been calibrated against the
-  solid Al rows and read 1.17 / 1.07 / 1.28 / 1.26 of the shell rows at Al 1 / 2 /
-  3 / 5 mm; it was **recalibrated on the aluminium shell rows** (two strengths,
-  0.45 / 0.63 → 0.56 / 0.695, breakpoints unchanged) and now reads 1.00 / 0.92 /
-  1.09 / 1.07, with polyethylene (not fitted) at 1.01 / 0.91 / 1.10 at 3 / 5 /
-  10 mm. A single ramp in radiation lengths cannot also follow iron and copper —
-  at equal radiation lengths Cu 0.3 mm needs ~30% more suppression than Al 2 mm —
-  and no physically derived replacement tried fitted within statistics (an
-  Everhart backscatter factor, a σ_tr-driven 1D angular walk, Lewis-moment radial
-  detours, a rescaled Gaussian acceptance: all left 15–40% material-dependent
-  residuals, or read 2–50× low); a global refit over all five materials leaves
-  aluminium at 0.69–1.08 to buy copper 1.15–1.28. So the high-Z 1D over-read
-  is pinned (next bullet), not fitted with per-material factors.
-- **Iron and copper electron dose, 1D forward, reads 1.45–1.75** of the shell
-  Geant4 rows (Fe 1.47 / 1.50 at 0.5 / 1 mm; Cu 1.75 / 1.45 / 1.68 at 0.3 / 0.5 /
-  1 mm), where the 3D forward on the same geometry reads 0.95–1.02. Against the
-  solid rows copper read 0.99 / 0.99 / 1.45 and iron 1.08 / 1.21: the embedded
-  detector's missing shield cancelled most of the over-read at shallow depth, and
-  only the 1 mm copper point (1.47; it read 1.09 while copper's stopping was 8%
-  too high at 1 MeV) showed it. Pinned known-high in `dose_depth_materials`.
-  Tungsten reads 0.34 at 0.5 mm (0.13 against the solid row) and 0.96 at 2 mm
-  (a 7-hit reference row, ±47%). The 3D **adjoint** shares the high-Z over-read:
-  Fe 1.30 / 1.34, Cu 1.36 / 1.32, W 2.45 at 0.5 mm, PE 1.09 / 1.17, where it read
+  new rows. A ball, though, is not what the 1D `Spherical4Pi` computes: its
+  detector sits behind exactly R. The Geant4 **point** rows (`point_ae9/`,
+  `scripts/run_point_reference.py`: the shell geometry tallied at detector radii
+  0.1 / 0.05 / 0.025 mm by track length, ln D extrapolated linearly to r = 0)
+  are that quantity, 1.25–1.9× the 0.1 mm ball.
+- **The `Spherical4Pi` electron ramp has a material term (2026-12-01).** Against
+  the point rows a ramp in radiation lengths alone (last fitted to the aluminium
+  shell rows) read Al 0.76–0.88, Fe/Cu 0.98–1.24, PE 0.60–0.77 and W 1.65–2.03:
+  the strength each row needs rises with Z at equal radiation lengths (PE ~0.2,
+  Al ~0.5, Fe/Cu ~0.72, W ~0.91). The strength is now
+  s = min(1, √(min(X, X_r)/X_r)·(m + (1 − m)·min(1, X/X_f))) with plateau
+  m = 1 − (1 − m₁₃)(Z_s/13)^−p, where Z_s = Σ w Z(Z+1)/A ÷ Σ w Z/A − 1 is the
+  shield's scattering-to-stopping charge (the element's Z; 4.75 for
+  polyethylene; a stack's from its layers' sums), fitted by weighted least
+  squares on all point rows but PE 7 mm (X_r 0.0096, m₁₃ 0.48, p 0.61, X_f
+  0.155). Every gated row reads 0.89–1.17 over four seeds. Radiation lengths are
+  now composition-derived (1/X₀ = Σ wᵢ/X₀ᵢ): the single atom-averaged Z gave
+  polyethylene 66 g/cm² and water ~59 for the PDG's 44.8 and 36.1, which moved
+  the deep PE 20 mm photon-carried dose from 0.50 to 0.63 of Geant4. Against the
+  ball rows the point-calibrated 1D now reads high by the point ÷ ball factor
+  (table above), and against Shield2Dose 0.97 / 0.95 / 1.21 at Al 1 / 2 / 4 mm
+  — there is no point row past Al 3 mm (1.06), so the 4 mm value is unchecked.
+- **Tungsten**, 1D forward, reads 0.73 of the 0.5 mm ball row (it read 0.34 while
+  the ramp saturated at X = 0.14) and 0.85 at 2 mm (a 7-hit reference row,
+  ±47%). The 3D **adjoint** reads Fe 1.30 / 1.34, Cu 1.36 / 1.32, W 2.45 at
+  0.5 mm, PE 1.09 / 1.17 of the ball rows, where it read
   "deficits" (Fe 0.81, Cu 0.66) against the solid rows; since the 3D forward on
   the same multigroup data agrees with Geant4, the excess is in the adjoint
-  electron leg (open).
+  electron leg (open). But the point adjoint is a point too: against the Fe
+  0.5 mm point row it reads 0.88 (`ELECTRON_ADJOINT_CHMS_LOG.md` M17), so most
+  of that "excess" is the ball.
 - **Very thin shields — against Shield2Dose only.** Below roughly 0.5 mm aluminium,
   the 1D proton dose reads about **0.6× Shield2Dose at 0.1 mm**. Against OLTARIS with a
   matched input, geometry and thin-silicon dose it reads **1.00 at 0.1 g/cm²** (0.37 mm),
@@ -335,14 +340,16 @@ to inference.
     dose +1.2% (SRTC/PHITS 1.008 → 1.020; flux unchanged). Every 3D adjoint
     leaves it out (docs/adjoint-multigroup.md §4), so proton adjoint suites are
     bit-identical (truck gate median 1.030).
-  - Forward ↔ adjoint, 80–600 MeV alpha band, Al-shell sphere: adj / fwd
-    0.955 at 1 mm and 1.087 at 5 mm with 256 000 adjoint histories (0.957 /
-    1.077 at 128 000). The earlier "0.89–0.96 / 1.07–1.17" were 16 000-history
-    reads of a heavy-tailed estimator (low by ~4–5% at 1 mm), plus — once d / t
-    existed — an adjoint wrecked by light-ion reactions held flat below the ion
-    tables' 10 MeV/n (n_eff ≈ 5 of 16 000; such reactions are now absent). The
-    proton on the same band reads 0.928 / 1.038: the residual is mostly the
-    shared CSD transpose; the alpha's extra ~+5% at 5 mm is open.
+  - Adjoint: **since 2026-11-29 the 3D adjoint no longer transports light ions.**
+    Their dose in every adjoint route is a 1D `Spherical4Pi` forward-MC
+    dose-depth curve read at each ray's total areal density over a 4π ray fan
+    (Al-equivalent; `src/mc3d/light_ion_curve.rs`, docs/ADJOINT_LIGHT_IONS_1D.md),
+    flagged `light_ion_method = "1d_curve_sector"`. Gate: curve-sector vs FORWARD
+    3D, 80–600 MeV alpha band, Al-shell sphere at 1 / 5 mm
+    (`alpha_curve_sector_vs_forward_3d`) — band to be pinned after the first
+    validation run. (The retired transported-adjoint gate read adj / fwd 0.955 /
+    1.087 at 1 / 5 mm with 256 000 adjoint histories, the proton on the same band
+    0.928 / 1.038.)
 - **Deep proton dose — fixed 2026-11-25 through 200 mm, residual at 300 mm.**
   The 3D adjoint used to read AP9 dose behind a solid Al sphere at 1.13 / 1.54
   / 1.81 of Geant4 at 100 / 200 / 300 mm. Two faults:

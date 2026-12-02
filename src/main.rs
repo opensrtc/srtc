@@ -4588,6 +4588,44 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
         }
     }
 
+    // Light ions (alpha, He-3, d, t) in the 3D ADJOINT: not transported. Their
+    // environments are taken out of the adjoint source and the adjoint
+    // light-ion operator stays off; their dose is a 1D dose-depth curve read
+    // over a 4pi ray fan at each scored detector (`mc3d::light_ion_curve`),
+    // added after the run. FORWARD runs keep transporting them. The diagnostic
+    // `SRTC_ADJ_LIGHT_IONS_3D=1` restores the old adjoint behaviour.
+    let curve_light_ions = config.mode == srtc_rs::mc3d::TransportMode::Adjoint
+        && !srtc_rs::mc3d::light_ion_curve::adjoint_transports_light_ions();
+    let has_light_ion_source = config.forward_source.as_ref().is_some_and(|fwd| {
+        srtc_rs::mc3d::coupled::is_light_ion(fwd.particle)
+            || fwd
+                .extra
+                .iter()
+                .any(|e| srtc_rs::mc3d::coupled::is_light_ion(e.particle))
+    });
+    // The light-ion blocks are live in the adjoint only under the diagnostic
+    // flag (forward they always are; this switch does not touch forward).
+    let adj_light_ions_live = has_light_ion_source && !curve_light_ions;
+    // The species the adjoint transports as its primary: the declared one, or,
+    // when that is a light ion taking the curve path, the first environment
+    // that is not. `None` with a source = only light-ion environments, so
+    // there is nothing to transport and the run is the curve dose alone.
+    let transported_primary: Option<srtc_rs::mc3d::ParticleType> =
+        config.forward_source.as_ref().and_then(|fwd| {
+            std::iter::once(fwd.particle)
+                .chain(fwd.extra.iter().map(|e| e.particle))
+                .find(|p| !(curve_light_ions && srtc_rs::mc3d::coupled::is_light_ion(*p)))
+        });
+    let light_ion_only_adjoint =
+        curve_light_ions && config.forward_source.is_some() && transported_primary.is_none();
+    if light_ion_only_adjoint {
+        println!(
+            "[mc3d] adjoint run with light-ion environments only: no 3D transport; the \
+             dose is the 1D-curve sector estimate (light_ion_method = \"{}\")",
+            srtc_rs::mc3d::light_ion_curve::METHOD
+        );
+    }
+
     // A single-species pure-adjoint point-detector *dose* run (e.g. a Silicon point
     // detector with a `[forward_source]`) transports in the source particle's block —
     // matching the validated spherical adjoint (`spherical_run`). But when recording
@@ -4604,16 +4642,11 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
         &config.forward_source,
     ) {
         (Some(_), Some(fwd)) if single_species => {
+            let primary = transported_primary.unwrap_or(fwd.particle);
             println!(
-                "[mc3d] cross sections: {:?} block (single-species pure-adjoint point)",
-                fwd.particle
+                "[mc3d] cross sections: {primary:?} block (single-species pure-adjoint point)"
             );
-            let light_ions = fwd
-                .extra
-                .iter()
-                .any(|e| srtc_rs::mc3d::coupled::is_light_ion(e.particle))
-                || srtc_rs::mc3d::coupled::is_light_ion(fwd.particle);
-            Box::new(MultigroupXs::for_species(&mg, fwd.particle)?.with_light_ions(light_ions))
+            Box::new(MultigroupXs::for_species(&mg, primary)?.with_light_ions(adj_light_ions_live))
         }
         _ => {
             // Track-recording / full-species / forward coupled runs: use the
@@ -4622,17 +4655,13 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             // tables — adjoint neutrons died at their first collision in
             // the track run, so neutron tracks never reached the viewer.
             //
-            // The light-ion blocks take part in the ADJOINT only when the run
-            // has a light-ion source (see `MultigroupXs::light_ions_live`);
-            // forward they always do.
-            let light_ions = config.forward_source.as_ref().is_some_and(|fwd| {
-                srtc_rs::mc3d::coupled::is_light_ion(fwd.particle)
-                    || fwd
-                        .extra
-                        .iter()
-                        .any(|e| srtc_rs::mc3d::coupled::is_light_ion(e.particle))
-            });
-            Box::new(MultigroupXs::for_coupled_all_light_ions(&mg, light_ions)?)
+            // The light-ion blocks take part in the ADJOINT only under the
+            // diagnostic flag with a light-ion source (see
+            // `MultigroupXs::light_ions_live`); forward they always do.
+            Box::new(MultigroupXs::for_coupled_all_light_ions(
+                &mg,
+                adj_light_ions_live,
+            )?)
         }
     };
     let n_groups = xs.n_groups();
@@ -4740,10 +4769,8 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     // pure-adjoint point-detector run scores dose (not just fluence). Mirrors the
     // validated spherical adjoint path (`spherical_run::particle_si_response`).
     if let Some(mat) = config.weight.detector_response_material.clone() {
-        let particle = config
-            .forward_source
-            .as_ref()
-            .map(|f| f.particle)
+        let particle = transported_primary
+            .or(config.forward_source.as_ref().map(|f| f.particle))
             .unwrap_or(srtc_rs::mc3d::ParticleType::Proton);
         let areal = config.weight.detector_areal_g_cm2.unwrap_or(1.0e-3);
         let tables = stopping.as_ref().ok_or_else(|| {
@@ -4765,14 +4792,9 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             })?;
         tables.require_material(det_kind, false)?;
         // A light-ion source's response carries the detector material's local
-        // nuclear kerma (the transpose of the forward slow-remnant deposit).
-        let light_ions = config.forward_source.as_ref().is_some_and(|fwd| {
-            srtc_rs::mc3d::coupled::is_light_ion(fwd.particle)
-                || fwd
-                    .extra
-                    .iter()
-                    .any(|e| srtc_rs::mc3d::coupled::is_light_ion(e.particle))
-        });
+        // nuclear kerma (the transpose of the forward slow-remnant deposit) —
+        // only when the adjoint transports light ions (diagnostic flag).
+        let light_ions = adj_light_ions_live;
         config.weight.detector_response = match (config.weight.adjoint_full_species, light_ions) {
             // All coupled groups: adjoint particles born per particle type + energy bin.
             (true, false) => {
@@ -4788,6 +4810,14 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                 &mg, ref_m, tables, det_kind, particle, areal,
             ),
         };
+        // No adjoint births in the light-ion groups: their environments are
+        // not in the adjoint source (the curve path scores them).
+        if curve_light_ions {
+            srtc_rs::mc3d::light_ion_curve::strip_light_ion_groups(
+                ref_m,
+                &mut config.weight.detector_response,
+            );
+        }
         println!(
             "[mc3d] detector response: {mat} (particle {particle:?}, areal {areal:.1e} g/cm², full_species={})",
             config.weight.adjoint_full_species
@@ -4816,7 +4846,7 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     // executes for the track visuals, while dose comes from the species passes.
     let species_adjoint =
         config.mode == srtc_rs::mc3d::TransportMode::Adjoint && config.weight.adjoint_full_species;
-    let run_coupled = !species_adjoint || want_tracks;
+    let run_coupled = (!species_adjoint || want_tracks) && !light_ion_only_adjoint;
     let geometry_for_species = if species_adjoint {
         Some(geometry.clone())
     } else {
@@ -4949,6 +4979,8 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
 
     // pi R^2 of a forward environment source's launch sphere, for tally.json.
     let mut environment_area_cm2: Option<f64> = None;
+    // Light-ion environments of an adjoint run, for the 1D-curve sector dose.
+    let mut light_ion_sources: Vec<srtc_rs::mc3d::light_ion_curve::LightIonSource> = Vec::new();
     if let Some(fwd) = config
         .forward_source
         .as_ref()
@@ -5009,9 +5041,50 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                 env.fluence_file.display()
             );
         }
+        if curve_light_ions {
+            // The adjoint does not transport light ions: take their
+            // environments out of the source vector, and keep the fluences
+            // (with the same fluence_scale) for the curve path.
+            let al_m = mg
+                .material(srtc_rs::physics::MaterialKind::Al.id())
+                .ok_or_else(|| anyhow::anyhow!("Al multigroup data missing"))?;
+            let removed =
+                srtc_rs::mc3d::light_ion_curve::strip_light_ion_groups(al_m, &mut spectrum.current);
+            let mut envs: Vec<(srtc_rs::mc3d::ParticleType, &std::path::Path)> = Vec::new();
+            if let Some(f) = fwd.fluence_file.as_deref() {
+                envs.push((fwd.particle, f));
+            }
+            envs.extend(
+                fwd.extra
+                    .iter()
+                    .map(|e| (e.particle, e.fluence_file.as_path())),
+            );
+            for (particle, path) in envs {
+                if !srtc_rs::mc3d::coupled::is_light_ion(particle) {
+                    continue;
+                }
+                let fluence = parse_fluence_csv(path)
+                    .with_context(|| format!("parsing light-ion fluence {}", path.display()))?
+                    .into_iter()
+                    .map(|p| srtc_rs::io::SpectrumPoint {
+                        energy_mev: p.energy_mev,
+                        value: p.value * scale,
+                    })
+                    .collect();
+                light_ion_sources
+                    .push(srtc_rs::mc3d::light_ion_curve::LightIonSource { particle, fluence });
+            }
+            if removed > 0.0 && light_ion_sources.is_empty() {
+                eprintln!(
+                    "[mc3d] warning: the adjoint source carried light-ion strength ({removed:.4e}) \
+                     with no fluence file to build a 1D curve from (an HDF5 source); the 3D \
+                     adjoint does not transport light ions, so that dose is NOT in this result"
+                );
+            }
+        }
         runner.source_spectrum = Some(spectrum);
         runner.forward_source_region = Some(fwd.region_id);
-        runner.particle_type = fwd.particle;
+        runner.particle_type = transported_primary.unwrap_or(fwd.particle);
         // A forward run launches the environment from a sphere just enclosing
         // every material region (cosine-inward, the source every Geant4 sphere
         // comparison uses), not uniformly through the named void's volume — see
@@ -5168,29 +5241,36 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     use srtc_rs::mc3d::detector::DetectorType;
     use srtc_rs::mc3d::workflow::DetectorResult;
     let mut detector_results = result.detector_results.clone();
-    // Species-adjoint skipped the coupled run, so synthesize the point-detector rows.
-    if species_adjoint && detector_results.is_empty() {
-        if let Some(geom) = &geometry_for_species {
+    // Species-adjoint (or a light-ion-only adjoint) skipped the coupled run, so
+    // synthesize the detector rows: point rows, and for a light-ion-only run the
+    // volume rows too (surface coupling scores there).
+    if (species_adjoint || light_ion_only_adjoint) && detector_results.is_empty() {
+        {
+            let geom = &runner.geometry;
             detector_results = geom
                 .detectors
                 .iter()
                 .filter_map(|d| match d.kind {
-                    geometry::DetectorKind::Point { .. } => Some(DetectorResult {
-                        detector_id: d.id,
-                        detector_name: d.name.clone(),
-                        detector_type: DetectorType::Point,
-                        flux: Vec::new(),
-                        flux_unc: Vec::new(),
-                        flux_total: 0.0,
-                        flux_total_unc: 0.0,
-                        dose: None,
-                        dose_unc: None,
-                        let_spectrum: None,
-                        region_volume_cm3: None,
-                        region_mass_g: None,
-                        region_volume_rel_err: None,
-                    }),
+                    geometry::DetectorKind::Point { .. } => Some((d, DetectorType::Point)),
+                    geometry::DetectorKind::Volume { .. } if light_ion_only_adjoint => {
+                        Some((d, DetectorType::Volumetric))
+                    }
                     _ => None,
+                })
+                .map(|(d, detector_type)| DetectorResult {
+                    detector_id: d.id,
+                    detector_name: d.name.clone(),
+                    detector_type,
+                    flux: Vec::new(),
+                    flux_unc: Vec::new(),
+                    flux_total: 0.0,
+                    flux_total_unc: 0.0,
+                    dose: None,
+                    dose_unc: None,
+                    let_spectrum: None,
+                    region_volume_cm3: None,
+                    region_mass_g: None,
+                    region_volume_rel_err: None,
                 })
                 .collect();
         }
@@ -5222,6 +5302,151 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             pt.dose_unc = Some(unc);
         }
     }
+
+    // Light-ion dose of an adjoint run: 1D dose-depth curve per light-ion
+    // environment, read over a 4pi ray fan at each scored detector, added into
+    // that detector's dose (`mc3d::light_ion_curve`). Same unit as the adjoint
+    // dose above — rad per the environment's time unit — with no conversion:
+    // see the module's Units note.
+    let light_ion_report: Option<(
+        serde_json::Value,
+        Vec<srtc_rs::mc3d::light_ion_curve::DetectorLightIonDose>,
+    )> = if curve_light_ions && !light_ion_sources.is_empty() {
+        use srtc_rs::mc3d::light_ion_curve as lic;
+        use srtc_rs::mc3d::workflow::WorkflowMode;
+        let settings = lic::CurveSettings::from_env();
+        let det_kind = config
+            .weight
+            .detector_response_material
+            .as_deref()
+            .and_then(|m| <srtc_rs::physics::MaterialKind as std::str::FromStr>::from_str(m).ok())
+            .unwrap_or(srtc_rs::physics::MaterialKind::Si);
+        let areal = config.weight.detector_areal_g_cm2.unwrap_or(1.0e-3);
+        let geom = &runner.geometry;
+        let site_of = |id: usize| -> Option<lic::DetectorSite> {
+            geom.detectors
+                .iter()
+                .find(|d| d.id == id)
+                .map(|d| match d.kind {
+                    geometry::DetectorKind::Point { position } => {
+                        lic::DetectorSite::Point(position)
+                    }
+                    geometry::DetectorKind::Volume { region_id } => {
+                        lic::DetectorSite::Region(region_id)
+                    }
+                    geometry::DetectorKind::Surface { .. } => {
+                        lic::DetectorSite::Point(geometry::DVec3::ZERO)
+                    }
+                })
+        };
+        // Which result rows carry an adjoint dose, and where to read the curve.
+        let targets: Vec<(usize, lic::DetectorSite)> = match &config.workflow {
+            WorkflowMode::PureAdjoint => {
+                let target = config.weight.adjoint_point_detector_id;
+                detector_results
+                    .iter()
+                    .find(|d| {
+                        d.detector_type == DetectorType::Point
+                            && target.map(|id| d.detector_id == id).unwrap_or(true)
+                    })
+                    .and_then(|d| {
+                        // A volume-born pure adjoint answers for that region.
+                        let site = config
+                            .weight
+                            .adjoint_volume_detector_id
+                            .and_then(site_of)
+                            .or_else(|| site_of(d.detector_id))?;
+                        Some((d.detector_id, site))
+                    })
+                    .into_iter()
+                    .collect()
+            }
+            WorkflowMode::SurfaceCoupled {
+                volume_detector_id, ..
+            } => site_of(*volume_detector_id)
+                .map(|s| (*volume_detector_id, s))
+                .into_iter()
+                .collect(),
+            _ => {
+                eprintln!(
+                    "[mc3d] warning: light-ion environments are not transported by the 3D \
+                     adjoint, and workflow {:?} has no absolute dose to add the 1D-curve \
+                     estimate to; their dose is NOT in this result",
+                    config.workflow
+                );
+                Vec::new()
+            }
+        };
+        if targets.is_empty() {
+            None
+        } else {
+            let mut curves = Vec::with_capacity(light_ion_sources.len());
+            for (i, src) in light_ion_sources.iter().enumerate() {
+                let c = lic::compute_curve(
+                    src,
+                    &config.xs_path,
+                    det_kind,
+                    areal,
+                    &settings,
+                    seed.wrapping_add(0x11_0000 + 1_000 * i as u64),
+                )?;
+                println!(
+                    "[mc3d] light-ion curve ({}): {:?} environment, 1D Spherical4Pi, {} depths \
+                     {:.3}-{:.1} g/cm2 Al, detector {det_kind:?} {areal:.1e} g/cm2, \
+                     ion cut {} MeV/n, {} histories/bin",
+                    lic::METHOD,
+                    src.particle,
+                    settings.depths_g_cm2.len(),
+                    settings.depths_g_cm2[0],
+                    settings.depths_g_cm2[settings.depths_g_cm2.len() - 1],
+                    settings.ion_emin_mev_per_nucleon,
+                    settings.histories_per_bin,
+                );
+                curves.push(c);
+            }
+            let xs = &runner.xs;
+            let density = |id: usize| xs.material_density_g_cm3(id);
+            let doses: Vec<lic::DetectorLightIonDose> = targets
+                .iter()
+                .map(|&(id, site)| {
+                    lic::detector_dose(geom, id, site, &curves, &density, &settings, seed)
+                })
+                .collect();
+            for d in &doses {
+                let li = d.total();
+                if let Some(row) = detector_results
+                    .iter_mut()
+                    .find(|r| r.detector_id == d.detector_id)
+                {
+                    row.dose = Some(row.dose.unwrap_or(0.0) + li);
+                }
+                let parts: Vec<String> = d
+                    .by_species
+                    .iter()
+                    .map(|(p, v)| format!("{} {v:.4e}", lic::species_key(*p)))
+                    .collect();
+                println!(
+                    "[mc3d] detector {}: + light-ion dose {li:.4e} ({}) — light_ion_method = \
+                     \"{}\" ({} point(s) x {} rays), NOT transported; no light-ion flux/spectra",
+                    d.detector_id,
+                    parts.join(", "),
+                    lic::METHOD,
+                    d.n_points,
+                    d.n_rays
+                );
+            }
+            Some((lic::report_json(&settings, &curves, &doses), doses))
+        }
+    } else {
+        if curve_light_ions && has_light_ion_source && light_ion_sources.is_empty() {
+            eprintln!(
+                "[mc3d] warning: the light-ion environment is not a region source with a \
+                 fluence file, so no 1D curve was built; light ions are not transported by \
+                 the 3D adjoint and their dose is NOT in this result"
+            );
+        }
+        None
+    };
 
     // Tally JSON (defaults next to the track output when given). Attach the coupled
     // group structure (per-group energy + width + block sizes) so the viewer can plot
@@ -5290,6 +5515,39 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                         v["dose_by_species"] = by;
                     }
                     v["adjoint_spectrum"] = serde_json::json!(per_group);
+                }
+                // Light-ion dose by the 1D-curve sector path, flagged everywhere it
+                // lands so it is never read as transported dose.
+                if let Some((report, doses)) = &light_ion_report {
+                    v["light_ion_dose"] = report.clone();
+                    v["light_ion_method"] =
+                        serde_json::json!(srtc_rs::mc3d::light_ion_curve::METHOD);
+                    if let Some(dets) = v["detectors"].as_array_mut() {
+                        for det in dets.iter_mut() {
+                            let id = det["detector_id"].as_u64().map(|x| x as usize);
+                            if let Some(d) = doses.iter().find(|d| Some(d.detector_id) == id) {
+                                det["light_ion_method"] =
+                                    serde_json::json!(srtc_rs::mc3d::light_ion_curve::METHOD);
+                                det["light_ion_dose"] = d.to_json();
+                            }
+                        }
+                    }
+                    // `dose_by_species` describes the pure adjoint's scored point:
+                    // put the curve dose in its light-ion columns.
+                    if matches!(
+                        config.workflow,
+                        srtc_rs::mc3d::workflow::WorkflowMode::PureAdjoint
+                    ) {
+                        if let (Some(by), Some(d)) =
+                            (v["dose_by_species"].as_object_mut(), doses.first())
+                        {
+                            for (p, dose) in &d.by_species {
+                                let k = srtc_rs::mc3d::light_ion_curve::species_key(*p);
+                                let prev = by.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0);
+                                by.insert(k.to_string(), serde_json::json!(prev + dose));
+                            }
+                        }
+                    }
                 }
                 serde_json::to_string_pretty(&v).unwrap_or(base)
             }

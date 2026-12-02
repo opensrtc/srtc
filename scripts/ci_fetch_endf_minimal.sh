@@ -70,14 +70,25 @@ FILES=(
   n/n_008-O-16_0825.zip
   e/e_008-O-0_0800.zip
   photo/photo_008-O-0_0800.zip
+  # Boron: every compendium carbon (the graphite of MG_MATERIALS among them)
+  # carries a 1 ppm boron impurity, and build-multigroup refuses a material
+  # with no photon evaluation for one of its elements. JENDL-5 has no proton
+  # evaluation for boron; the build reports that and leaves its 1 ppm out of
+  # the hadron block.
+  n/n_005-B-10_0525.zip
+  n/n_005-B-11_0528.zip
+  e/e_005-B-0_0500.zip
+  photo/photo_005-B-0_0500.zip
 )
 
 # Mirror: the same files as a GitHub release asset, for when the IAEA refuses
 # scripted downloads (since late 2026 www-nds.iaea.org answers them with a
 # Cloudflare browser challenge, HTTP 403). The tag carries a hash of FILES, so a
 # changed list never silently reuses an old mirror; `--publish` creates it from a
-# checkout that has the files.
-LIST_HASH="$(printf '%s\n' "${FILES[@]}" | sort | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-12)"
+# checkout that has the files. LC_ALL=C: `sort` orders these names differently
+# under en_US.UTF-8 than under the runners' C locale, which gave a maintainer's
+# machine and CI two different tags for the same list.
+LIST_HASH="$(printf '%s\n' "${FILES[@]}" | LC_ALL=C sort | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-12)"
 MIRROR_TAG="endf-jendl-5-minimal-${LIST_HASH}"
 MIRROR_ASSET="${MIRROR_TAG}.tar.gz"
 
