@@ -350,6 +350,10 @@ run_physics() {
     # the only one that covers COMPOUNDS — atom/weight fraction weighting
     # coincides for pure elements, so Al/Si/Fe/W cannot detect a mixture error.
     # Sub-second; needs water + polyethylene in the library (see MG_MATERIALS).
+    # Electron collision/bremsstrahlung split vs NIST ESTAR radiative/total
+    # (Al/Si/Fe/W 10 keV–1 GeV, water at 10 MeV): each material's own radiative
+    # stopping, not the atom-averaged-Z 800 rule. Seconds.
+    electron_radiative_split
     nist_photon_attenuation
     # Which nuclide evaluation backs each material. Asserts Al-27 / Fe-56 / W-184
     # (the multigroup build resolved Al-26, Fe-54 and W-178 before Phase 1) and

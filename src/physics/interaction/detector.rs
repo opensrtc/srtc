@@ -144,7 +144,7 @@ fn score_electron_slab<R: Rng>(
     if csda_range <= areal_g_cm2 {
         let weight = state.2;
         let (collision_loss, radiative_loss) =
-            bremsstrahlung::split_continuous_loss(material, energy_in, energy_in);
+            bremsstrahlung::split_continuous_loss(tables, material, energy_in, energy_in);
         state.1 = 0.0;
         let mut brems_state = (ParticleKind::Electron, energy_in, weight);
         bremsstrahlung::sample(
@@ -167,7 +167,7 @@ fn score_electron_slab<R: Rng>(
     }
     let raw_loss = (dedx * areal_g_cm2).min(energy_in);
     let (collision_loss, radiative_loss) =
-        bremsstrahlung::split_continuous_loss(material, energy_in, raw_loss);
+        bremsstrahlung::split_continuous_loss(tables, material, energy_in, raw_loss);
     state.1 -= collision_loss + radiative_loss;
 
     bremsstrahlung::sample(
@@ -226,7 +226,7 @@ fn score_photon_cascade<R: Rng>(
                         (state.1 * DETECTOR_STEP_FRACTION / dedx).clamp(1.0e-8, remaining);
                     let raw_loss = (dedx * step_g_cm2).min(state.1);
                     let (collision_loss, radiative_loss) =
-                        bremsstrahlung::split_continuous_loss(material, state.1, raw_loss);
+                        bremsstrahlung::split_continuous_loss(tables, material, state.1, raw_loss);
                     state.1 -= collision_loss + radiative_loss;
                     remaining -= step_g_cm2;
                     deposit(&mut score, kind, collision_loss * state.2);

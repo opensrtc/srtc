@@ -219,7 +219,10 @@ to inference.
   0.155). Every gated row reads 0.89–1.17 over four seeds. Radiation lengths are
   now composition-derived (1/X₀ = Σ wᵢ/X₀ᵢ): the single atom-averaged Z gave
   polyethylene 66 g/cm² and water ~59 for the PDG's 44.8 and 36.1, which moved
-  the deep PE 20 mm photon-carried dose from 0.50 to 0.63 of Geant4. Against the
+  the deep PE 20 mm photon-carried dose from 0.50 to 0.63 of Geant4; the electron
+  step's bremsstrahlung share from each material's own radiative / total stopping
+  (2026-12-02, was the 800 rule at the atom-averaged Z, 29% low in PE at 10 MeV)
+  moved it on to 0.74, and 50 mm 0.56 → 0.72. Against the
   ball rows the point-calibrated 1D now reads high by the point ÷ ball factor
   (table above), and against Shield2Dose 0.97 / 0.95 / 1.21 at Al 1 / 2 / 4 mm
   — there is no point row past Al 3 mm (1.06), so the 4 mm value is unchecked.
