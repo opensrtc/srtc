@@ -220,7 +220,9 @@ jobs:
       # dependency inside the gate: when it is slow or down, CI goes red for a
       # reason unrelated to the change under test. Cache it hard. The key hashes
       # everything that changes what the libraries contain, so a cross-section
-      # code change invalidates it and forces a rebuild.
+      # code change invalidates it and forces a rebuild. ci_run_tests.sh is in it because
+      # its POINTWISE_MATERIALS / MG_MATERIALS lists decide what the cached libraries
+      # hold; without it a widened list kept restoring the narrower cached build.
       - name: Cache evaluated ENDF subset and built libraries
         uses: actions/cache@v6
         id: endf-cache
@@ -228,7 +230,7 @@ jobs:
           path: |
             data/reference/endf/jendl-5
             data/processed/jendl-5
-          key: endf-mg-v2-${{ hashFiles('srtc-data/src/**', 'data/manifests/**', 'data/compendium/**', 'data/reference/isotopes.csv', 'data/reference/stopping/**', 'data/reference/hadron_he/**', 'data/reference/ion_frag/**', 'scripts/ci_fetch_endf_minimal.sh') }}
+          key: endf-mg-v2-${{ hashFiles('srtc-data/src/**', 'data/manifests/**', 'data/compendium/**', 'data/reference/isotopes.csv', 'data/reference/stopping/**', 'data/reference/hadron_he/**', 'data/reference/ion_frag/**', 'scripts/ci_fetch_endf_minimal.sh', 'scripts/ci_run_tests.sh') }}
 
       - name: Build release binary
         run: cargo build --release --features geometry_3d
