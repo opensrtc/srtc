@@ -75,11 +75,11 @@
    "results": []
   },
   "deterministic_raytrace": {
-   "key": "076048b49b775d44",
+   "key": "c587286610902950",
    "components": {
     "engine": "4c989f3a003af04b",
     "data": "d73cf5b3c6ea1a6e",
-    "suite": "0c2fdeb94f2dae0f"
+    "suite": "9119d9442013c4fc"
    },
    "engine_parts": {
     "transport_1d": "e778f20c6fafed81",
@@ -90,10 +90,10 @@
    "inputs": [
     "tests/deterministic_raytrace.rs"
    ],
-   "recorded_at": "2026-12-01T22:33:40Z",
-   "commit": "9c89894",
+   "recorded_at": "2026-12-02T08:37:33Z",
+   "commit": "1d9f45d",
    "cores": 96,
-   "duration_s": 6.2,
+   "duration_s": 61.7,
    "passed": 4,
    "ignored": 1,
    "results": []
@@ -2311,11 +2311,11 @@
    "results": []
   },
   "response_kernel": {
-   "key": "f9735c8f72a0d8f3",
+   "key": "c7c1e903c1488413",
    "components": {
     "engine": "4c989f3a003af04b",
     "data": "d73cf5b3c6ea1a6e",
-    "suite": "1ee33b3f80cb8583"
+    "suite": "cbcef1eba4a56130"
    },
    "engine_parts": {
     "transport_1d": "e778f20c6fafed81",
@@ -2327,10 +2327,10 @@
     "test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv",
     "tests/response_kernel.rs"
    ],
-   "recorded_at": "2026-12-01T22:46:44Z",
-   "commit": "9c89894",
+   "recorded_at": "2026-12-02T08:37:42Z",
+   "commit": "1d9f45d",
    "cores": 96,
-   "duration_s": 10.1,
+   "duration_s": 9.0,
    "passed": 8,
    "ignored": 0,
    "results": []

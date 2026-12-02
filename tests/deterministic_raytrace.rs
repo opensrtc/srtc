@@ -23,7 +23,15 @@ use srtc_rs::raytrace::deterministic::{DeterministicEngine, SourceCharacteristic
 use srtc_rs::raytrace::MaterialSegment;
 use srtc_rs::transport::{RunRequest, TransportEngine};
 
-const DATA_DIR: &str = "data/processed";
+/// The physics library these tests read: `SRTC_DATA_DIR` when set (CI points it
+/// at the evaluated data/processed/jendl-5 build), else the `data/processed` root
+/// that `cargo build` writes locally. CI sets SRTC_SKIP_DATA_BUILD=1, so that
+/// root never exists on a runner and a hardcoded root made these tests skip --
+/// which SRTC_REQUIRE_DATA turns into a failure.
+fn data_dir() -> &'static str {
+    static DIR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| std::env::var("SRTC_DATA_DIR").unwrap_or_else(|_| "data/processed".into()))
+}
 
 /// Parity tests compare the deterministic raytrace against the DETERMINISTIC
 /// 1D transport model: pin the MC to legacy straight-path CSDA
@@ -84,6 +92,7 @@ fn electron_spectrum_rows() -> String {
 }
 
 fn deck(particle: &str, spectrum_rows: &str) -> String {
+    let data_dir = data_dir();
     format!(
         "TITLE DETERMINISTIC_REFERENCE\n\
          MATERIAL NAME=AL Z=13 A=26.9815385 DENSITY_G_CM3=2.699\n\
@@ -92,7 +101,7 @@ fn deck(particle: &str, spectrum_rows: &str) -> String {
          {spectrum_rows}END_SPECTRUM\n\
          SHIELD MATERIAL=AL\n\
          DETECTOR MATERIAL=SI THICKNESS_CM=0.01 AREA_CM2=1.0\n\
-         PHYSICS DATA_DIR={DATA_DIR} PROVIDER=SAMPLE STOPPING=TOTAL EFFECTIVE_CHARGE_SCALING=NO\n\
+         PHYSICS DATA_DIR={data_dir} PROVIDER=SAMPLE STOPPING=TOTAL EFFECTIVE_CHARGE_SCALING=NO\n\
          TRANSPORT EMIN_MEV=0.001 MAX_STEPS=40000 STEP_FRACTION=0.03\n\
          END\n"
     )
@@ -109,11 +118,11 @@ fn compare_at_depths(
     spectrum_rows: &str,
     depths: &[f64],
 ) -> Option<Vec<Comparison>> {
-    if !std::path::Path::new(DATA_DIR)
+    if !std::path::Path::new(data_dir())
         .join("em_stopping.h5")
         .is_file()
     {
-        srtc_rs::testsupport::note_skip(&format!("physics libraries ({DATA_DIR}) unavailable"));
+        srtc_rs::testsupport::note_skip(&format!("physics libraries ({}) unavailable", data_dir()));
         return None;
     }
     let config = parse_novice_deck(&deck(particle, spectrum_rows)).expect("deck parses");
@@ -123,7 +132,7 @@ fn compare_at_depths(
         config.geometry.detector_thickness_cm * config.geometry.detector_density_g_cm3();
 
     // Deterministic side: same spectrum, same cuts, same detector.
-    let tables = PhysicsTables::load(DATA_DIR).expect("physics tables load");
+    let tables = PhysicsTables::load(data_dir()).expect("physics tables load");
     let specs = config.source.particle_sources().expect("source specs");
     let sources: Vec<SourceCharacteristics> = specs
         .iter()
@@ -210,11 +219,11 @@ fn proton_sphere_matches_1d_transport() {
 /// Deterministic dose through the Al/Fe/W stack vs the 1D MC with the same
 /// three SHIELD layers (deck layers are source-first: W outermost).
 fn multilayer_compare(particle: &str, spectrum_rows: &str) -> Option<Comparison> {
-    if !std::path::Path::new(DATA_DIR)
+    if !std::path::Path::new(data_dir())
         .join("em_stopping.h5")
         .is_file()
     {
-        srtc_rs::testsupport::note_skip(&format!("physics libraries ({DATA_DIR}) unavailable"));
+        srtc_rs::testsupport::note_skip(&format!("physics libraries ({}) unavailable", data_dir()));
         return None;
     }
     let taus = multilayer_taus();
@@ -236,7 +245,7 @@ fn multilayer_compare(particle: &str, spectrum_rows: &str) -> Option<Comparison>
     let detector_areal =
         config.geometry.detector_thickness_cm * config.geometry.detector_density_g_cm3();
 
-    let tables = PhysicsTables::load(DATA_DIR).expect("physics tables load");
+    let tables = PhysicsTables::load(data_dir()).expect("physics tables load");
     let specs = config.source.particle_sources().expect("source specs");
     let sources: Vec<SourceCharacteristics> = specs
         .iter()
@@ -364,22 +373,25 @@ fn adjoint_multilayer_ratio(
     use srtc_rs::mc3d::spherical_run::run_adjoint_multilayer;
     use srtc_rs::mc3d::ParticleType;
 
-    if !std::path::Path::new(DATA_DIR)
+    if !std::path::Path::new(data_dir())
         .join("em_stopping.h5")
         .is_file()
     {
-        srtc_rs::testsupport::note_skip(&format!("physics libraries ({DATA_DIR}) unavailable"));
+        srtc_rs::testsupport::note_skip(&format!("physics libraries ({}) unavailable", data_dir()));
         return None;
     }
-    if !std::path::Path::new(DATA_DIR)
+    if !std::path::Path::new(data_dir())
         .join("multigroup_coupled.h5")
         .is_file()
     {
-        srtc_rs::testsupport::note_skip(&format!("multigroup libraries ({DATA_DIR}) unavailable"));
+        srtc_rs::testsupport::note_skip(&format!(
+            "multigroup libraries ({}) unavailable",
+            data_dir()
+        ));
         return None;
     }
-    let tables = PhysicsTables::load(DATA_DIR).expect("physics tables load");
-    let mg = MultigroupData::load(std::path::Path::new(DATA_DIR)).expect("multigroup load");
+    let tables = PhysicsTables::load(data_dir()).expect("physics tables load");
+    let mg = MultigroupData::load(std::path::Path::new(data_dir())).expect("multigroup load");
     let cuts = ParticleCuts::from_transport(&srtc_rs::io::TransportConfig::default());
     let detector_areal = 0.01 * MaterialKind::Si.density_g_cm3();
     let taus = multilayer_taus();
