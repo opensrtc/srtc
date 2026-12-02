@@ -26,7 +26,10 @@ fn artifact_present() -> bool {
     if Path::new(ARTIFACT).is_file() {
         return true;
     }
-    srtc_rs::testsupport::note_skip(&format!("Scania import ({ARTIFACT}) unavailable"));
+    // Not `testsupport::note_skip`: SRTC_REQUIRE_DATA guarantees the physics
+    // library, and this is a gitignored 294 MB CAD import that hosted CI never
+    // has. Panicking here kept the physics job red on every hosted run.
+    eprintln!("skip: Scania import ({ARTIFACT}) unavailable");
     false
 }
 

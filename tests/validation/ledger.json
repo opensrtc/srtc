@@ -2360,11 +2360,11 @@
    "results": []
   },
   "scania_truck_all_parts": {
-   "key": "db3dbcdd06ab6231",
+   "key": "f3050e299983287f",
    "components": {
     "engine": "4c989f3a003af04b",
     "data": "d73cf5b3c6ea1a6e",
-    "suite": "9f55d157acc10c6c"
+    "suite": "8a8f6d77ca7354b6"
    },
    "engine_parts": {
     "transport_1d": "e778f20c6fafed81",
@@ -2377,10 +2377,10 @@
     "tests/comparisons/scania_truck_all_parts",
     "tests/scania_truck_all_parts.rs"
    ],
-   "recorded_at": "2026-12-01T22:32:36Z",
-   "commit": "9c89894",
+   "recorded_at": "2026-12-02T05:18:13Z",
+   "commit": "714f3d0",
    "cores": 96,
-   "duration_s": 200.5,
+   "duration_s": 381.2,
    "passed": 2,
    "ignored": 0,
    "results": [
