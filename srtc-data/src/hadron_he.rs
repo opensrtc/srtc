@@ -22,10 +22,11 @@
 //! so the runtime (nearest incident row) uses the 10 GeV spectra there.
 //! Pions (≈10% of the energy at 1 GeV) are not transported by the 1D engine.
 //!
-//! This feeds the POINTWISE library (`hadronic.h5`, 1D engine) only. The 3D
-//! multigroup library has its own, separate above-200 MeV treatment — the
-//! parameterised spallation extension in `multigroup::mixing` — and does not
-//! read these tables.
+//! It feeds both libraries: the POINTWISE one (`hadronic.h5`, 1D engine) here,
+//! and since 2026-12 the 3D multigroup one through `multigroup::g4_region`
+//! (every hadron production table and the non-elastic σ above 200 MeV; the
+//! light-ion production read it before). The multigroup build's own
+//! parameterised spallation extension is gone.
 
 use std::collections::BTreeMap;
 use std::path::Path;

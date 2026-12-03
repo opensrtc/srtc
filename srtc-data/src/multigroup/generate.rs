@@ -636,38 +636,86 @@ fn build_one_material(
     let mut n_xs = neutron_group_xs(catalog, &fractions, gs_h)
         .with_context(|| format!("neutron mixing for material {material_id}"))?;
     n_xs.csda = vec![0.0; gs_h.n_groups()];
+    // Above the evaluated 200 MeV top every hadron production table and the
+    // non-elastic cross section come from the Geant4 tables
+    // (`multigroup::g4_region`), as the light-ion production already did.
+    let g4_p = hadron_he.material_rows("proton", material_id, "mg", &fractions);
+    let g4_n = hadron_he.material_rows("neutron", material_id, "mg", &fractions);
+    // Non-elastic cross section above the evaluated top from the Geant4 tables,
+    // the same σ their production multiplicities are per reaction of. Until
+    // 2026-12 every MF3 cross section held its 200 MeV value flat to 2 GeV.
+    // (Elastic still does: the tables carry no elastic cross section.)
+    {
+        let mean_mass = 1.0
+            / fractions
+                .iter()
+                .map(|f| f.weight_fraction / crate::element_atomic_mass(f.z))
+                .sum::<f64>()
+                .max(f64::MIN_POSITIVE);
+        let to_cm2_g = 1.0e-24 * 6.022_140_76e23 / mean_mass;
+        for g in 0..gs_h.n_groups() {
+            if !crate::multigroup::g4_region::above_top(gs_h, g) {
+                continue;
+            }
+            let e_mev = gs_h.midpoint_energy(g) / 1.0e6;
+            h_xs.inelastic[g] = crate::multigroup::g4_region::sigma_barn(&g4_p, e_mev) * to_cm2_g;
+            n_xs.inelastic[g] = crate::multigroup::g4_region::sigma_barn(&g4_n, e_mev) * to_cm2_g;
+        }
+    }
     let xi = neutron_log_decrement(&fractions);
 
     // Phase 2: proton→neutron (p,xn) production from the proton MF6 MT5 evaluation,
     // feeding the cross-block source into the neutron block.
-    let pn = proton_neutron_production(catalog, &fractions, gs_h)
+    let pn = proton_neutron_production(catalog, &fractions, gs_h, Some(&g4_p))
         .with_context(|| format!("p→n production for material {material_id}"))?;
     // (p,xp): the secondary protons a non-elastic reaction leaves, replacing
     // the legacy "primary survives one group down".
-    let pp = crate::multigroup::mixing::proton_proton_production(catalog, &fractions, gs_h)
-        .with_context(|| format!("p→p production for material {material_id}"))?;
+    let pp =
+        crate::multigroup::mixing::proton_proton_production(catalog, &fractions, gs_h, Some(&g4_p))
+            .with_context(|| format!("p→p production for material {material_id}"))?;
     // Phase-2 completion: the n→p RETURN channel from the neutron sublibrary
     // (MF6 MT5 ZAP=1001 ≥20 MeV + MF3 MT103 kinematic first cut below).
-    let np = crate::multigroup::mixing::neutron_proton_production(catalog, &fractions, gs_h)
-        .with_context(|| format!("n→p production for material {material_id}"))?;
+    let np = crate::multigroup::mixing::neutron_proton_production(
+        catalog,
+        &fractions,
+        gs_h,
+        Some(&g4_n),
+    )
+    .with_context(|| format!("n→p production for material {material_id}"))?;
 
     // Hadron → photon prompt de-excitation γ (MF6 MT5 ZAP=0), for both the proton
     // and the neutron block. This is the channel that was structurally missing:
     // with it absent, `T[p→γ]` and the nonelastic part of `T[n→γ]` were exactly
     // zero in every material of every library, so a proton or neutron source
     // produced no photons at all (PHITS: 0.18 γ per 100 MeV source proton).
-    let pg =
-        crate::multigroup::mixing::hadron_photon_production(catalog, &fractions, gs_h, gs_g, "p")
-            .with_context(|| format!("p→γ production for material {material_id}"))?;
-    let ng =
-        crate::multigroup::mixing::hadron_photon_production(catalog, &fractions, gs_h, gs_g, "n")
-            .with_context(|| format!("n→γ production for material {material_id}"))?;
+    let pg = crate::multigroup::mixing::hadron_photon_production(
+        catalog,
+        &fractions,
+        gs_h,
+        gs_g,
+        "p",
+        Some(&g4_p),
+    )
+    .with_context(|| format!("p→γ production for material {material_id}"))?;
+    let ng = crate::multigroup::mixing::hadron_photon_production(
+        catalog,
+        &fractions,
+        gs_h,
+        gs_g,
+        "n",
+        Some(&g4_n),
+    )
+    .with_context(|| format!("n→γ production for material {material_id}"))?;
     // (n,xn) multiplicity ν and its emission spectrum, from the neutron MF6 MT5
     // ZAP=1 product. Without it the neutron block emitted exactly one neutron
     // per nonelastic reaction regardless of energy.
-    let nn_mult =
-        crate::multigroup::mixing::neutron_multiplicity_production(catalog, &fractions, gs_h)
-            .with_context(|| format!("(n,xn) multiplicity for material {material_id}"))?;
+    let nn_mult = crate::multigroup::mixing::neutron_multiplicity_production(
+        catalog,
+        &fractions,
+        gs_h,
+        Some(&g4_n),
+    )
+    .with_context(|| format!("(n,xn) multiplicity for material {material_id}"))?;
     if !pg.is_active() {
         eprintln!(
             "srtc-data: material {material_id} has no proton→γ production data \
