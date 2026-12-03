@@ -269,19 +269,31 @@ fn energy_grid(particle: ParticleKind) -> Vec<f64> {
 
 /// Computed Coulomb NIEL curve for any compendium material (including runtime
 /// user-defined materials — their `ElementFraction`s come through the same
-/// registry). Proton curves are **Coulomb-only** (quantitative ≲30 MeV; the
-/// hadronic term from JENDL MF6 recoil spectra is a planned addition —
-/// docs/NIEL_EXPLORATION.md §6); electron curves are complete physics.
+/// registry). Proton curves are **Coulomb-only** here; `srtc data build-niel`
+/// adds the nuclear-inelastic term from the ENDF MF6 recoil spectra. Electron
+/// curves are complete physics.
 pub fn coulomb_niel_curve(material: MaterialKind, particle: ParticleKind) -> Result<NielCurve> {
+    coulomb_niel_curve_for(
+        material.elements(),
+        particle,
+        material.name(),
+        material.slug(),
+    )
+}
+
+/// [`coulomb_niel_curve`] for an explicit composition (Bragg additivity over
+/// `elements` by weight fraction), e.g. a DDD semiconductor's stoichiometry.
+pub fn coulomb_niel_curve_for(
+    elements: &[ElementFraction],
+    particle: ParticleKind,
+    name: &str,
+    slug: &str,
+) -> Result<NielCurve> {
     if !matches!(particle, ParticleKind::Proton | ParticleKind::Electron) {
         bail!("computed NIEL supports proton and electron projectiles (got {particle})");
     }
-    let elements = material.elements();
     if elements.is_empty() {
-        bail!(
-            "material '{}' has no elemental composition in the compendium",
-            material.name()
-        );
+        bail!("material '{name}' has no elemental composition");
     }
     let points: Vec<(f64, f64)> = energy_grid(particle)
         .into_iter()
@@ -290,15 +302,13 @@ pub fn coulomb_niel_curve(material: MaterialKind, particle: ParticleKind) -> Res
         .collect();
     if points.len() < 2 {
         bail!(
-            "computed NIEL for '{}' ({particle}) is zero everywhere (all transfers below threshold)",
-            material.name()
+            "computed NIEL for '{name}' ({particle}) is zero everywhere (all transfers below threshold)"
         );
     }
     NielCurve::from_points(
         points,
         format!(
-            "computed:{}:{particle}{}",
-            material.slug(),
+            "computed:{slug}:{particle}{}",
             if particle == ParticleKind::Proton {
                 " (Coulomb-only)"
             } else {

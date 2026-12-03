@@ -147,12 +147,13 @@ plateau within the JENDL-vs-HETC model spread; per-product mean recoil
 energies match their Table 2 ENDF-based column. `srtc data build-niel` now
 emits Coulomb+nuclear proton totals when the raw ENDF store is present
 (header records per-element coverage); the DDD path prefers those artifacts
-in `data/niel/` over the runtime Coulomb-only computation. Full Si totals
-land 1.19–1.52× the legacy Summers/Jun anchors across 1–100 MeV — the
-documented modern-vs-legacy spread (screened Rutherford elastic + JENDL
-recoils vs the 1993 optical-model/HETC curves). The shipped curated
-`si_proton.csv` deliberately stays on the legacy anchors (equivalence-factor
-users calibrate against them); computed totals are opt-in via `build-niel`.
+in `data/niel/` over the runtime Coulomb-only computation. The "1.19–1.52× the legacy Summers/Jun anchors" this
+section used to report was against the curated `si_proton.csv`, not against
+Summers: ECSS-E-HB-10-12A Table 9 gives Summers' and Akkerman's Si values, and
+the computed total is 0.81–1.14 of Summers and 0.83–1.19 of Akkerman over
+1–200 MeV, while the curated curve read 0.61–0.84 of Summers. Since 2026-12
+every shipped curve is computed (`docs/DISPLACEMENT_DAMAGE.md`), Si proton
+included, and is pinned to the ECSS tables.
 
 **Remaining:** ZBL screening below ~200 keV/u; Ge/GaN threshold
 confirmation; SR-NIEL export comparison; neutron damage functions (ASTM

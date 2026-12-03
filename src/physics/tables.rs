@@ -180,6 +180,10 @@ pub struct PhysicsTables {
     /// sum of its elements' Seltzer–Berger radiative stopping). Read only through
     /// [`electron_radiative_fraction`](Self::electron_radiative_fraction).
     electron_radiative: FxMap<MaterialKind, Vec<(f64, f64)>>,
+    /// Neutron kerma factor [MeV·cm²/g] vs neutron energy, per material
+    /// (`em_stopping.h5` `<id>/neutron_kerma`, built per nuclide by
+    /// `srtc_data::kerma`): read by [`neutron_kerma`](Self::neutron_kerma).
+    neutron_kerma: FxMap<MaterialKind, Vec<(f64, f64)>>,
     hadronic: HadronicTables,
     photons: PhotonTables,
 }
@@ -223,6 +227,7 @@ impl PhysicsTables {
             range_tables: FxMap::default(),
             electron_transport: FxMap::default(),
             electron_radiative: FxMap::default(),
+            neutron_kerma: FxMap::default(),
             hadronic: HadronicTables::default(),
             photons: PhotonTables::default(),
         }
@@ -237,7 +242,17 @@ impl PhysicsTables {
         let mut stopping_curves: FxMap<(ParticleKind, MaterialKind), StoppingCurve> =
             FxMap::default();
         let mut electron_radiative: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
+        let mut neutron_kerma: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
         for row in &bundle.stopping {
+            if row.particle == "neutron_kerma" {
+                if let Ok(material) = MaterialKind::from_id(row.material_id) {
+                    neutron_kerma
+                        .entry(material)
+                        .or_default()
+                        .push((row.energy_mev, row.dedx_mev_cm2_g));
+                }
+                continue;
+            }
             if row.particle == "electron_radiative" {
                 if let Ok(material) = MaterialKind::from_id(row.material_id) {
                     electron_radiative
@@ -264,7 +279,10 @@ impl PhysicsTables {
         for curve in stopping_curves.values_mut() {
             curve.points.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
-        for points in electron_radiative.values_mut() {
+        for points in electron_radiative
+            .values_mut()
+            .chain(neutron_kerma.values_mut())
+        {
             points.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
 
@@ -378,6 +396,7 @@ impl PhysicsTables {
             range_tables: FxMap::default(),
             electron_transport,
             electron_radiative,
+            neutron_kerma,
             hadronic,
             photons,
         }
@@ -409,6 +428,20 @@ impl PhysicsTables {
             .and_then(|p| interpolate_logx_linear_y_sorted(p, energy_mev))?;
         let total = self.stopping_power(ParticleKind::Electron, material, energy_mev)?;
         (total > 0.0).then(|| (rad / total).clamp(0.0, 1.0))
+    }
+
+    /// Neutron kerma factor [MeV·cm²/g] at `energy_mev`: the energy handed to
+    /// charged particles per unit neutron fluence per gram, summed over every
+    /// nuclide's own reactions (`srtc_data::kerma`). Zero below the first and
+    /// above the last tabulated energy; `None` when the library carries no
+    /// kerma for the material (built before 2026-12).
+    pub fn neutron_kerma(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
+        let points = self.neutron_kerma.get(&material)?;
+        let (first, last) = (points.first()?.0, points.last()?.0);
+        if energy_mev < first || energy_mev > last {
+            return Some(0.0);
+        }
+        interpolate_logx_linear_y_sorted(points, energy_mev).map(|k| k.max(0.0))
     }
 
     pub fn stopping_power(
@@ -558,6 +591,13 @@ impl PhysicsTables {
         {
             missing.push("evaluated hadronic data");
         }
+        if !self.neutron_kerma.contains_key(&material) {
+            // Every neutron dose response reads it (1D detector, 3D adjoint,
+            // raytrace), detector-only use included; a library built before
+            // 2026-12 lacks it. Like the photon tables it exists for every
+            // material the pointwise library was built for.
+            missing.push("neutron kerma");
+        }
         if missing.is_empty() {
             return Ok(());
         }
@@ -702,32 +742,6 @@ impl PhysicsTables {
     ) -> f64 {
         self.hadronic
             .reaction_sigma_total_barn(projectile, target, energy_mev)
-    }
-
-    /// `(elastic, nonelastic)` cross-section split [barn] over the loaded
-    /// reaction channels. Used by the adjoint's neutron detector response
-    /// (`adjoint::Data::detector_response`; the 1D detector uses a flat 0.2·E): elastic
-    /// collisions deposit only the recoil energy `2A/(A+1)²·E`, nonelastic
-    /// approximately the full neutron energy.
-    pub fn reaction_sigma_split_barn(
-        &self,
-        projectile: ParticleKind,
-        target: MaterialKind,
-        energy_mev: f64,
-    ) -> (f64, f64) {
-        let mut elastic = 0.0;
-        let mut nonelastic = 0.0;
-        for (name, sigma) in self
-            .hadronic
-            .reaction_channels(projectile, target, energy_mev)
-        {
-            if name.contains("elastic") && !name.contains("inelastic") {
-                elastic += sigma;
-            } else {
-                nonelastic += sigma;
-            }
-        }
-        (elastic, nonelastic)
     }
 
     pub fn sample_reaction_products<R: rand::Rng>(

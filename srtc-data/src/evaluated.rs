@@ -158,6 +158,13 @@ pub fn process_run_libraries_with_selection(
                 }
             }
         }
+        stopping.extend(build_neutron_kerma_rows(
+            &catalog,
+            material,
+            &fractions,
+            &label,
+            &high_energy,
+        )?);
         for projectile in ions.projectiles() {
             let r = ions.material_rows(&projectile, material.id, &label, &fractions);
             reactions.extend(r.reactions);
@@ -245,6 +252,167 @@ fn btree_to_curve(map: &BTreeMap<i64, f64>) -> Vec<(f64, f64)> {
     map.iter()
         .map(|(&key, &value)| (key as f64 / 1_000_000.0, value))
         .collect()
+}
+
+/// Neutron kerma factor [MeV·cm²/g] of one material as `neutron_kerma` rows of
+/// `em_stopping.h5` (`<id>/neutron_kerma`), read by every neutron dose
+/// response: the 1D detector, the 3D adjoint's detector response and the
+/// deterministic raytrace.
+///
+/// Up to the evaluations' top it is the atom-share sum over every nuclide of
+/// every element of that nuclide's pointwise kerma (`crate::kerma`), averaged
+/// in ln E over 50 bins per decade. Above it, from the Geant4 tables
+/// (`crate::hadron_he`): `σ_inel(E)·Σ y_k⟨E′_k⟩` over the charged light
+/// products (p, d, t, ³He, α); the tables carry neither the heavy residual
+/// nor elastic recoil, so the factor there is a lower bound.
+fn build_neutron_kerma_rows(
+    catalog: &EndfCatalog,
+    material: &CompendiumMaterial,
+    fractions: &[&ElementFraction],
+    label: &str,
+    high_energy: &crate::hadron_he::HadronHe,
+) -> Result<Vec<crate::types::StoppingRow>> {
+    use crate::kerma::{bin_average_log, kerma_edges_ev, nuclide_kerma_pointwise};
+    const NEUTRON_MASS_U: f64 = 1.008_664_915_88;
+    let per_gram = 1.0e-24 * 6.022_140_76e23 / material.atomic_mass_g_mol.max(1e-9);
+
+    let mut parts: Vec<(f64, String, Vec<(f64, f64)>)> = Vec::new();
+    for element in fractions {
+        if element.atom_fraction <= 0.0 {
+            continue;
+        }
+        let shares = catalog.resolve_element("n", element.z)?;
+        for share in shares {
+            let text = read_dat_from_zip(&share.path)?;
+            let (curve, notes) = nuclide_kerma_pointwise(&text, share.mass / NEUTRON_MASS_U)?;
+            let name = format!("{}-{} ({})", element.element, share.a, share.library);
+            if !notes.equal_split.is_empty() {
+                eprintln!(
+                    "srtc-data: kerma: {name} MT {:?} (neutrons + charged, no MF6) take an \
+                     equal-share split of the available energy",
+                    notes.equal_split
+                );
+            }
+            if !notes.unclassified.is_empty() {
+                eprintln!(
+                    "srtc-data: kerma: {name} MT {:?} unclassified; counted as the CM-motion \
+                     recoil only",
+                    notes.unclassified
+                );
+            }
+            if notes.fission_without_efr {
+                eprintln!(
+                    "srtc-data: kerma: {name} fission has no MF1 MT458 fragment energy; omitted"
+                );
+            }
+            parts.push((element.atom_fraction * share.atom_share, name, curve));
+        }
+    }
+    let top_ev = parts
+        .iter()
+        .filter_map(|(_, _, c)| c.last().map(|p| p.0))
+        .fold(0.0_f64, f64::max);
+    if top_ev <= 0.0 {
+        return Ok(Vec::new());
+    }
+    for (_, name, c) in &parts {
+        if let Some(&(last, _)) = c.last() {
+            if last < 0.999 * top_ev {
+                eprintln!(
+                    "srtc-data: kerma: {name} is evaluated to {:.0} MeV, below the {:.0} MeV of \
+                     the rest of material {label}; it contributes nothing in between",
+                    last / 1e6,
+                    top_ev / 1e6
+                );
+            }
+        }
+    }
+    let edges = kerma_edges_ev(top_ev);
+    let mut kerma = vec![0.0; edges.len() - 1];
+    for (atoms, _, curve) in &parts {
+        for (k, v) in kerma.iter_mut().zip(bin_average_log(curve, &edges)) {
+            *k += atoms * v;
+        }
+    }
+    let mut rows: Vec<crate::types::StoppingRow> = edges
+        .windows(2)
+        .zip(kerma)
+        .map(|(w, k_ev_barn)| crate::types::StoppingRow {
+            material_id: material.id,
+            particle: "neutron_kerma".to_string(),
+            energy_mev: (w[0] * w[1]).sqrt() / 1.0e6,
+            dedx_mev_cm2_g: k_ev_barn / 1.0e6 * per_gram,
+        })
+        .collect();
+
+    // Above the evaluations: Geant4 inelastic, charged light products.
+    let top_mev = top_ev / 1.0e6;
+    let he = high_energy.material_rows("neutron", material.id, label, fractions);
+    let mean_by_product = |product: &str, e: f64| -> f64 {
+        let rows: Vec<&Mf6SpectrumRow> =
+            he.spectra.iter().filter(|r| r.product == product).collect();
+        let Some(nearest) = rows
+            .iter()
+            .map(|r| r.incident_mev)
+            .min_by(|a, b| (a - e).abs().total_cmp(&(b - e).abs()))
+        else {
+            return 0.0;
+        };
+        let mut pts: Vec<(f64, f64)> = rows
+            .iter()
+            .filter(|r| r.incident_mev == nearest)
+            .map(|r| (r.secondary_mev, r.density))
+            .collect();
+        pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut num, mut den) = (0.0, 0.0);
+        for w in pts.windows(2) {
+            let ((x0, f0), (x1, f1)) = (w[0], w[1]);
+            let dx = x1 - x0;
+            den += 0.5 * (f0 + f1) * dx;
+            num += dx * (f0 * (2.0 * x0 + x1) + f1 * (x0 + 2.0 * x1)) / 6.0;
+        }
+        if den > 0.0 {
+            num / den
+        } else {
+            0.0
+        }
+    };
+    let mut energies: Vec<f64> = he
+        .reactions
+        .iter()
+        .map(|r| r.energy_mev)
+        .filter(|&e| e > top_mev)
+        .collect();
+    energies.sort_by(f64::total_cmp);
+    energies.dedup();
+    for e in energies {
+        let sigma: f64 = he
+            .reactions
+            .iter()
+            .filter(|r| r.energy_mev == e)
+            .map(|r| r.sigma_barn)
+            .sum();
+        let deposited: f64 = ["proton", "deuteron", "triton", "he3", "alpha"]
+            .iter()
+            .map(|p| {
+                let mut ys: Vec<(f64, f64)> = he
+                    .yields
+                    .iter()
+                    .filter(|r| r.product == *p)
+                    .map(|r| (r.energy_mev, r.value))
+                    .collect();
+                ys.sort_by(|a, b| a.0.total_cmp(&b.0));
+                interp_curve(&ys, e) * mean_by_product(p, e)
+            })
+            .sum();
+        rows.push(crate::types::StoppingRow {
+            material_id: material.id,
+            particle: "neutron_kerma".to_string(),
+            energy_mev: e,
+            dedx_mev_cm2_g: sigma * deposited * per_gram,
+        });
+    }
+    Ok(rows)
 }
 
 /// Linear interpolation of a sorted `(energy, value)` curve, clamped to ends.

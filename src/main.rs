@@ -1159,11 +1159,12 @@ enum DataCommand {
     },
     #[command(
         name = "build-niel",
-        about = "Compute displacement-damage NIEL curves (Coulomb-elastic) for compendium materials"
+        about = "Compute displacement-damage NIEL curves (Coulomb + ENDF nuclear term) for DDD semiconductors or compendium materials"
     )]
     BuildNiel {
-        /// Comma-separated compendium material names/slugs (any material,
-        /// including runtime user materials via SRTC_USER_MATERIALS_DIR).
+        /// Comma-separated DDD semiconductor names (si, gaas, ge, gan, sic,
+        /// sio2: their stoichiometry) or compendium material names/slugs (any
+        /// material, including runtime user materials via SRTC_USER_MATERIALS_DIR).
         #[arg(long, value_delimiter = ',', default_value = "silicon")]
         materials: Vec<String>,
         /// Output directory for `<slug>_proton.csv` / `<slug>_electron.csv`.
@@ -5936,22 +5937,41 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             );
         }
         DataCommand::BuildNiel { materials, out } => {
-            use srtc_rs::damage::niel_calc::coulomb_niel_curve;
+            use srtc_rs::damage::niel_calc::coulomb_niel_curve_for;
             fs::create_dir_all(&out).with_context(|| format!("creating {}", out.display()))?;
             // Nuclear (hadronic-inelastic) term needs the raw ENDF store — a
-            // source checkout. Falls back to Coulomb-only per element when an
-            // evaluation is missing (noted in the CSV header).
+            // source checkout. Without it the proton curve is Coulomb-only, and
+            // the CSV header says so.
             let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
             let catalog = repo
                 .join("data/reference/endf")
                 .is_dir()
                 .then(|| srtc_data::endf_catalog::EndfCatalog::from_repo(repo));
             for name in &materials {
-                let kind: MaterialKind = name
-                    .parse()
-                    .with_context(|| format!("unknown compendium material '{name}'"))?;
+                // A DDD semiconductor name (si, gaas, ge, gan, sic, sio2) takes
+                // its stoichiometry; anything else is a compendium material.
+                let (elements, display, slug, basis) =
+                    match name.parse::<srtc_rs::damage::Material>() {
+                        Ok(m) => (
+                            m.elements(),
+                            m.name().to_string(),
+                            m.name().to_string(),
+                            "stoichiometric composition",
+                        ),
+                        Err(_) => {
+                            let kind: MaterialKind = name
+                                .parse()
+                                .with_context(|| format!("unknown material '{name}'"))?;
+                            (
+                                kind.elements().to_vec(),
+                                kind.name().to_string(),
+                                kind.slug().to_string(),
+                                "compendium composition",
+                            )
+                        }
+                    };
                 for particle in [ParticleKind::Proton, ParticleKind::Electron] {
-                    let curve = coulomb_niel_curve(kind, particle)
+                    let curve = coulomb_niel_curve_for(&elements, particle, &display, &slug)
                         .with_context(|| format!("computing NIEL for {name} ({particle})"))?;
                     let mut points: Vec<(f64, f64)> = curve.points().to_vec();
                     let mut nuclear_note =
@@ -5962,7 +5982,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                             let mut nuclear = vec![0.0_f64; grid.len()];
                             let mut covered = Vec::new();
                             let mut missing = Vec::new();
-                            for el in kind.elements() {
+                            for el in &elements {
                                 match srtc_data::niel_nuclear::proton_nuclear_niel_for_z(
                                     cat, el.z, &grid,
                                 ) {
@@ -5979,16 +5999,16 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                                 for (i, p) in points.iter_mut().enumerate() {
                                     p.1 += nuclear[i];
                                 }
-                                nuclear_note = format!(
-                                    "Proton curve = Coulomb + NUCLEAR-INELASTIC (JENDL-5 MF6 recoil\n# spectra; Akkerman 2001 sec. 6.2 method) for elements [{}]{}",
-                                    covered.join(","),
-                                    if missing.is_empty() {
-                                        ".".to_string()
-                                    } else {
-                                        format!("; Coulomb-only for [{}] (no evaluation).", missing.join(","))
-                                    }
-                                );
                             }
+                            nuclear_note = format!(
+                                "Proton curve = Coulomb + NUCLEAR-INELASTIC (ENDF MF6 MT5 recoil\n# spectra of every natural isotope; Akkerman 2001 sec. 6.2 method) for\n# elements [{}]{}",
+                                covered.join(","),
+                                if missing.is_empty() {
+                                    ".".to_string()
+                                } else {
+                                    format!("; Coulomb-only for [{}] (no evaluation).", missing.join(","))
+                                }
+                            );
                         }
                     } else {
                         nuclear_note = "Electron curves are complete physics.".to_string();
@@ -5997,10 +6017,20 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                         ParticleKind::Proton => "proton",
                         _ => "electron",
                     };
-                    let path = out.join(format!("{}_{plabel}.csv", kind.slug()));
+                    let thresholds = elements
+                        .iter()
+                        .map(|el| {
+                            format!(
+                                "{} {} eV",
+                                el.element,
+                                srtc_rs::damage::niel_calc::displacement_threshold_ev(el.z)
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    let path = out.join(format!("{slug}_{plabel}.csv"));
                     let mut text = format!(
-                        "# NIEL for {plabel}s in {} — COMPUTED\n# Akkerman 2001 formalism: screened relativistic Rutherford / MFM,\n# Lindhard-Robinson partition, Bragg additivity over the compendium\n# composition. {nuclear_note}\n# Generated by `srtc data build-niel`; see docs/NIEL_EXPLORATION.md.\nenergy_MeV,niel_MeV_cm2_per_g\n",
-                        kind.name(),
+                        "# NIEL for {plabel}s in {display} — COMPUTED\n# Akkerman 2001 formalism: screened relativistic Rutherford / MFM,\n# Lindhard-Robinson partition, Bragg additivity over the {basis}.\n# Displacement thresholds: {thresholds}.\n# {nuclear_note}\n# Generated by `srtc data build-niel`; see docs/NIEL_EXPLORATION.md.\nenergy_MeV,niel_MeV_cm2_per_g\n",
                     );
                     for (e, v) in &points {
                         text.push_str(&format!("{e},{v:.4e}\n"));
@@ -6784,7 +6814,7 @@ fn print_ddd_summary(ddd: &DddResult, depth_g_cm2: f64, source: &Path) {
     println!("  electron DDD:    {electron:.6e} MeV/g/day");
     println!("  total   DDD:     {:.6e} MeV/g/day", ddd.total);
     if ddd.used_builtin_reference {
-        println!("  note:            built-in COARSE REFERENCE NIEL (see data/niel/README.md)");
+        println!("  note:            built-in COMPUTED NIEL (see data/niel/README.md)");
     }
 }
 

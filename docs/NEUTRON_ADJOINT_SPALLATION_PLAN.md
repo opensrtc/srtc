@@ -15,9 +15,10 @@ Phase 3 >200 MeV parameterized spallation + PHITS benchmark (`ac1a074`,
   `HadronsWithPhotons` mask for neutron primaries, the top-neutron-group
   adjoint absorptive boundary, per-group birth species in the surface-forward
   path, and neutron-block source binning;
-- **elastic-recoil kerma** in the neutron detector response
-  (`reaction_sigma_split_barn`: elastic deposits `2A/(A+1)²·E`, nonelastic
-  ~E — the old first cut deposited full E on every channel);
+- **kerma** in the neutron detector response: first an elastic/non-elastic
+  split (elastic `2A/(A+1)²·E` at the mean A, non-elastic the full E); since
+  2026-12 the material's kerma factor, built per nuclide from each reaction's
+  kinematics (`srtc_data::kerma`, `PhysicsTables::neutron_kerma`);
 - display: `tally.json dose_by_species.neutron`, `compare-shield2dose`
   proton/neutron columns; the viewer + `detector-report` were already
   neutron-ready and light up once nonzero.

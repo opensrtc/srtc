@@ -12,6 +12,7 @@ pub mod hadron_he;
 pub mod hdf5;
 pub mod ion_frag;
 pub mod isotopes;
+pub mod kerma;
 pub mod manifest;
 pub mod multigroup;
 pub mod niel_nuclear;

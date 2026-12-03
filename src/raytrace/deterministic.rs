@@ -31,9 +31,9 @@
 //!   isotropic-scatter downgraded photon + recoil electron (the MC sampler's
 //!   uniform cosθ, not Klein–Nishina), pair production injects two electrons;
 //! * thin-slab detector response [MeV·cm²/g]: charged `min(S·ρt, E)/ρt`,
-//!   photon `μ·⟨edep⟩` (Klein–Nishina expected deposit), neutron `Σ·0.2·E` —
-//!   the 1D MC's flat 0.2·E per interaction (`interaction::detector`), not the
-//!   adjoint's elastic/nonelastic split (`adjoint::Data::detector_response`).
+//!   photon `μ·⟨edep⟩` (Klein–Nishina expected deposit), neutron the
+//!   material's kerma factor (`PhysicsTables::neutron_kerma`), as the 1D
+//!   detector and the 3D adjoint's response use.
 //!
 //! Known v1 approximations (see docs/RAYTRACE_DETERMINISTIC.md): straight-ahead
 //! transport; neutrons attenuate by their total σ (elastic included) without
@@ -1715,10 +1715,9 @@ fn build_detector_response(
         }
         let mu = tables.photon_total_cm2_g(detector, e).unwrap_or(0.0);
         response[Species::Photon.index()][g] = mu * tables.photon_expected_edep_mev(detector, e);
-        // Neutron: interaction probability × the MC's expected local deposit
-        // (`expected_neutral_hadron_edep_mev` = 0.2·E), per unit areal mass.
-        let sigma_n = hadronic::macroscopic_sigma_cm2_g(tables, ParticleKind::Neutron, detector, e);
-        response[Species::Neutron.index()][g] = sigma_n * 0.2 * e;
+        // Neutron: the detector material's kerma factor (thin slab), the same
+        // response the 1D detector and the 3D adjoint use.
+        response[Species::Neutron.index()][g] = tables.neutron_kerma(detector, e).unwrap_or(0.0);
     }
     response
 }
