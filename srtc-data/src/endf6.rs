@@ -337,11 +337,31 @@ fn append_tab1_pairs(line: &str, remaining: usize, points: &mut Vec<(f64, f64)>)
     }
 }
 
-/// Thin a point list to `max_points` by index, for tables about to be stored.
+/// Widest energy ratio [`subsample_tab1`] leaves between two kept points
+/// where the evaluation itself has points in between: ten per decade.
+pub const STORED_TAB1_MAX_RATIO: f64 = 1.258_925_411_794_167_2; // 10^(1/10)
+
+/// Thin a point list to about `max_points` by index, for tables about to be
+/// stored.
 ///
 /// Decimation by index preserves neither peaks nor integrals, so call it only
 /// at a storage boundary (see [`STORED_TAB1_POINTS`]) — never before physics
 /// reads the table.
+///
+/// Two guarantees on top of the index decimation, both because an index step
+/// sized for a resonance-dense table spans decades where the same table is
+/// sparse:
+/// - the LAST point is always kept. The decimation stops one step short of
+///   it, and every consumer reads a table as zero past its last point, so a
+///   table's top was silently cut: JENDL-5 Fe-56 elastic (19 004 points,
+///   step 47) ended at 16 MeV instead of 200, and natural iron's elastic σ
+///   read 0.08 b from 16 to 150 MeV (Fe-54/57/58 alone) against ~1 b.
+/// - no two kept points are further apart than [`STORED_TAB1_MAX_RATIO`] in
+///   energy where the evaluation has points between them: the sparse high-
+///   energy tail keeps its shape instead of one straight line over a decade.
+///
+/// The result can therefore run a little over `max_points` (by at most ten
+/// points per decade of the table's range).
 pub fn subsample_tab1(points: &[(f64, f64)], max_points: usize) -> Vec<(f64, f64)> {
     if points.len() <= max_points {
         return points.to_vec();
@@ -359,14 +379,35 @@ pub fn subsample_tab1(points: &[(f64, f64)], max_points: usize) -> Vec<(f64, f64
     if filtered.len() <= max_points {
         return filtered;
     }
+    let last = filtered.len() - 1;
     let step = filtered.len() as f64 / max_points as f64;
-    let mut out = Vec::with_capacity(max_points);
+    let mut index: Vec<usize> = Vec::with_capacity(max_points + 1);
     let mut cursor = 0.0;
-    while out.len() < max_points {
-        let index = (cursor as usize).min(filtered.len() - 1);
-        out.push(filtered[index]);
+    while index.len() < max_points {
+        let i = (cursor as usize).min(last);
+        if index.last() != Some(&i) {
+            index.push(i);
+        }
         cursor += step;
     }
+    if index.last() != Some(&last) {
+        index.push(last);
+    }
+    let mut out = Vec::with_capacity(index.len());
+    for w in index.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        out.push(filtered[a]);
+        // Fill the gap: keep the last original point before the ratio from the
+        // previously kept one would be exceeded.
+        let mut kept = a;
+        for k in a + 1..b {
+            if filtered[k + 1].0 > filtered[kept].0 * STORED_TAB1_MAX_RATIO {
+                out.push(filtered[k]);
+                kept = k;
+            }
+        }
+    }
+    out.push(filtered[last]);
     out
 }
 
