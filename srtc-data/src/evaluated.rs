@@ -1525,6 +1525,58 @@ mod neutron_nonelastic_tests {
         }
     }
 
+    /// The neutron channel's emission spectra are JENDL-5's angle-integrated
+    /// ones: at 100 MeV, Fe-56 emits 29.4% of its MT5 neutrons above 10 MeV
+    /// (mean 14.0 MeV) and 38.1% of its protons (mean 16.2 MeV), integrating
+    /// f(μ, E') over the file's cosine grid by trapezoid (independent reader).
+    #[test]
+    fn iron_neutron_mt5_spectra_match_jendl() {
+        let Some(nuclides) = iron_neutron_nuclides() else {
+            return;
+        };
+        for (zap, product, frac_want, mean_want) in [
+            (ZAP_NEUTRON, "neutron", 0.294, 14.03),
+            (ZAP_PROTON, "proton", 0.381, 16.17),
+        ] {
+            let rows =
+                mixed_spectrum_rows(&nuclides, "neutron", "fe", zap, product).expect("spectra");
+            let e_in = rows
+                .iter()
+                .map(|r| r.incident_mev)
+                .min_by(|a, b| (a - 100.0).abs().total_cmp(&(b - 100.0).abs()))
+                .unwrap();
+            assert!(
+                (e_in - 100.0).abs() < 1.0,
+                "{product}: nearest table {e_in}"
+            );
+            let pts: Vec<(f64, f64)> = rows
+                .iter()
+                .filter(|r| r.incident_mev == e_in)
+                .map(|r| (r.secondary_mev, r.density))
+                .collect();
+            let (mut area, mut above, mut first) = (0.0, 0.0, 0.0);
+            for w in pts.windows(2) {
+                let ((x0, f0), (x1, f1)) = (w[0], w[1]);
+                let a = 0.5 * (f0 + f1) * (x1 - x0);
+                area += a;
+                first += (x1 - x0) * (f0 * (2.0 * x0 + x1) + f1 * (x0 + 2.0 * x1)) / 6.0;
+                if x0 >= 10.0 {
+                    above += a;
+                }
+            }
+            let (frac, mean) = (above / area, first / area);
+            // Natural iron is 92% Fe-56; the thinned mixture keeps 1%.
+            assert!(
+                (frac - frac_want).abs() < 0.03,
+                "{product}: {frac:.3} above 10 MeV vs Fe-56 {frac_want}"
+            );
+            assert!(
+                (mean / mean_want - 1.0).abs() < 0.08,
+                "{product}: mean {mean:.2} MeV vs Fe-56 {mean_want}"
+            );
+        }
+    }
+
     /// Both nucleon spectra exist for the neutron channel, are unit-area at
     /// every incident energy, and emit (almost) nothing above E.
     #[test]
