@@ -29,6 +29,15 @@
 //   N_EVENTS           primaries                     (default 100000)
 //   PHYSLIST           Geant4 physics list           (default FTFP_BERT_EMZ)
 //   SEED               RNG seed                       (default 1)
+//   SOURCE_SAMPLING    loguniform: draw primary energies log-uniformly over the
+//                      spectrum table with weight f(E) E ln(Emax/Emin) / Phi
+//                      (all geometries). Default: analog sampling of the spectrum.
+//   BREM_SPLIT         eBrem secondary splitting factor (default 1 = analog).
+//                      N > 1 makes every bremsstrahlung interaction emit N
+//                      photons of weight w/N (G4EmParameters secondary biasing,
+//                      whole world). Unbiased: all scoring uses track weights.
+//                      Used for deep heavy-metal electron dose, which is carried
+//                      by rare brems photons and is otherwise a handful of hits.
 
 #include "G4RunManagerFactory.hh"
 #include "G4PhysListFactory.hh"
@@ -55,6 +64,7 @@
 #include "Randomize.hh"
 
 #include "G4Track.hh"
+#include "G4EmParameters.hh"
 #include "G4EmCalculator.hh"
 #include "G4ParticleDefinition.hh"
 
@@ -292,8 +302,11 @@ public:
     G4ThreeVector dir = local.x() * u + local.y() * v + local.z() * inward;
     fGun->SetParticlePosition(pos);
     fGun->SetParticleMomentumDirection(dir.unit());
-    fGun->SetParticleEnergy(fSpec->sample() * MeV);
+    static const bool logu = envs("SOURCE_SAMPLING", "") == "loguniform";
+    double w = 1.0;
+    fGun->SetParticleEnergy((logu ? fSpec->sample_loguniform(w) : fSpec->sample()) * MeV);
     fGun->GeneratePrimaryVertex(evt);
+    if (logu) evt->GetPrimaryVertex(0)->SetWeight(w);
   }
 private:
   G4ParticleGun* fGun;
@@ -428,6 +441,11 @@ int main() {
   rm->SetUserInitialization(factory.GetReferencePhysList(envs("PHYSLIST", "FTFP_BERT_EMZ")));
 
   rm->SetUserInitialization(new ActionInit(det, &spec));
+  if (const long nsplit = envl("BREM_SPLIT", 1); nsplit > 1) {
+    G4EmParameters::Instance()->ActivateSecondaryBiasing(
+        "eBrem", "DefaultRegionForTheWorld", double(nsplit), 100.0 * TeV);
+    std::cout << "BIASING eBrem split=" << nsplit << std::endl;
+  }
   rm->Initialize();
   // Report the spectrum integral (Phi_total) once for the driver.
   std::cout << "SPECTRUM phi_total_per_cm2=" << spec.integral() << std::endl;
