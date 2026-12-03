@@ -272,7 +272,7 @@ impl MultigroupData {
     /// Per-group dose response [MeV·cm²/g] of a thin detector slab of any
     /// compendium (or user) material. Charged groups: dE/dx in the detector
     /// material capped at the particle energy (stoppers); photons: μ·⟨edep⟩;
-    /// neutrons: first-cut kerma. Materials without exact stopping/photon
+    /// neutrons: the kerma factor. Materials without exact stopping/photon
     /// tables must carry the material (`PhysicsTables::require_material`).
     pub fn detector_response(
         m: &MultigroupMatrices,
@@ -306,21 +306,17 @@ impl MultigroupData {
             let e_mev = gsh.midpoint_energy(g) / 1.0e6;
             r[m.hadron_base() + g] = charged_response(ParticleKind::Proton, e_mev);
         }
-        // Neutron kerma, split by channel: ELASTIC collisions deposit only the
-        // mean recoil `⟨E_R⟩ = 2A/(A+1)²·E` (isotropic-CM average — the
-        // dominant Si kerma channel below ~1 MeV); NONELASTIC reactions
-        // deposit ~the full neutron energy (recoils + charged secondaries,
-        // first cut, no escape correction). The previous first cut summed ALL
-        // channels at full E, over-depositing elastic events.
+        // Neutron: the material's kerma factor, built per nuclide from each
+        // reaction's own kinematics (`srtc_data::kerma`). Until 2026-12 this
+        // was elastic recoil at the material's MEAN mass number (water A = 6,
+        // not H and O) plus the full neutron energy for every non-elastic
+        // reaction, capture and (n,n') included. A detector without kerma is
+        // refused upstream (`PhysicsTables::require_material`), as one without
+        // photon tables is; here it reads 0 like the photon block.
         let gsn = Self::neutron_structure(m);
-        let det_a = det.atomic_mass_g_mol().max(1.0);
-        let recoil_frac = 2.0 * det_a / ((det_a + 1.0) * (det_a + 1.0));
         for g in 0..m.n_n() {
             let e_mev = gsn.midpoint_energy(g) / 1.0e6;
-            let (sig_el_b, sig_non_b) =
-                tables.reaction_sigma_split_barn(ParticleKind::Neutron, det, e_mev);
-            let conv = 1.0e-24 * 6.022_140_76e23 / det_a;
-            r[m.neutron_base() + g] = conv * (sig_non_b * e_mev + sig_el_b * recoil_frac * e_mev);
+            r[m.neutron_base() + g] = tables.neutron_kerma(det, e_mev).unwrap_or(0.0);
         }
         // Helium: the same capped-stopping response as protons, on each
         // species' own stopping (`PhysicsTables::stopping_power` reads the

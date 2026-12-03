@@ -65,6 +65,7 @@ pub fn process_manifest(repo: &Path, manifest: &DataManifest) -> Result<PhysicsB
     // `cargo build` stand-in, not physics). Stopping comes from the database.
     let (_, sample_photons, sample_reactions, sample_products) = load_xs_sample(repo)?;
     let mut stopping = crate::stopping_db::stopping_rows(repo, &materials, &elements)?;
+    stopping.extend(crate::synthesize::load_xs_sample_kerma(repo)?);
     photons.extend(sample_photons);
     reactions.extend(sample_reactions);
     products.extend(sample_products);

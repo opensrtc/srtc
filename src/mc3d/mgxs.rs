@@ -16,9 +16,8 @@
 //! correction already in `sigma_transport`, so the forward peak is not counted
 //! twice.
 //!
-//! The library this reads has its own above-200 MeV hadron extension (the
-//! parameterised spallation in `srtc-data/src/multigroup/mixing.rs`); the
-//! Geant4 `hadron_he` tables feed only the 1D pointwise library.
+//! Above 200 MeV the library's hadron blocks come from the Geant4 `hadron_he`
+//! tables (`srtc-data/src/multigroup/g4_region.rs`), as the 1D library's do.
 
 use std::collections::HashMap as StdHashMap;
 

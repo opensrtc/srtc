@@ -435,7 +435,8 @@ pub fn ion_block_data(
 /// emission cosine.
 ///
 /// * Up to the evaluation top (200 MeV in JENDL-5): the proton MF6 MT5 product
-///   `species.zap()` (LAW 7) of each nuclide, atom-fraction weighted — yield
+///   `species.zap()` (LAW 7) of each nuclide, weighted by its share of the
+///   non-elastic rate (`mixing::NonelasticShares`) — yield
 ///   `y(E)`, the nearest incident row's secondary-energy spectrum (trapezoid
 ///   areas binned by segment midpoint, as the (p,xp) build does) and its
 ///   Legendre P1/P0 cosine per emitted group. A nuclide whose evaluation has
@@ -464,6 +465,8 @@ pub fn proton_light_ion_production(
     let n_in = gs_h.n_groups();
     let n_out = gs_out.n_groups();
     let zap = species.zap();
+    // Per-reaction weighting; see `mixing::NonelasticShares`.
+    let rates = crate::multigroup::mixing::NonelasticShares::build(catalog, fractions, gs_h, "p")?;
     let top_ev = crate::hadron_he::EVALUATED_TOP_MEV * 1.0e6;
     let mut yield_by_group = vec![0.0; n_in];
     let mut emis = vec![vec![0.0; n_out]; n_in];
@@ -563,7 +566,7 @@ pub fn proton_light_ion_production(
                 if total <= 0.0 || kept <= 0.0 {
                     continue;
                 }
-                let w = f * y * kept / total;
+                let w = rates.share(element.z, share.a, gp) * y * kept / total;
                 yield_by_group[gp] += w;
                 for g in 0..n_out {
                     let dep = w * row[g] / kept;

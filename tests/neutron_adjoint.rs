@@ -46,11 +46,14 @@ fn adjoint_passes_include_neutron_channels() {
     assert_eq!(e.len(), 2);
 }
 
-/// Neutron detector response: the elastic channel deposits the mean recoil
-/// `2A/(A+1)²·E` (Si: 0.0664·E), not the full neutron energy; nonelastic
-/// deposits ~E. Pins the split against hand values from the loaded channels.
+/// Neutron detector response: the detector material's kerma factor (built per
+/// nuclide, `srtc_data::kerma`) at each group midpoint, and never more than
+/// the whole neutron energy on every collision, `Σ_tot·E` — the old "first
+/// cut", and an upper bound kerma must respect. Until 2026-12 the response was
+/// elastic recoil at the material's mean A plus the full E on every
+/// non-elastic channel.
 #[test]
-fn neutron_response_uses_elastic_recoil_split() {
+fn neutron_response_is_the_kerma_factor() {
     let data = Path::new(DATA_DIR);
     if !data.join("multigroup_coupled.h5").is_file() {
         eprintln!("skip: data unavailable");
@@ -63,50 +66,37 @@ fn neutron_response_uses_elastic_recoil_split() {
         eprintln!("skip: no neutron block");
         return;
     }
-    let a: f64 = MaterialKind::Si.atomic_mass_g_mol();
-    let recoil_frac = 2.0 * a / ((a + 1.0) * (a + 1.0));
-    // Deterministic: 2A/(A+1)² = 0.06640 for A = 28.0855; the slack is only
-    // the 3-figure constant (was 0.003, i.e. 4.5%).
-    assert!(
-        (recoil_frac - 0.0664).abs() < 1e-4,
-        "Si recoil fraction ≈ 0.0664, got {recoil_frac}"
-    );
-
     let r = MultigroupData::detector_response(m, &tables, MaterialKind::Si, 1.0e-3);
+    use srtc_rs::physics::interaction::hadronic::macroscopic_sigma_cm2_g;
     use srtc_rs::physics::ParticleKind;
-    let gsn_mid = |g: usize| {
-        // neutron block group midpoints via the response index
-        m.neutron_base() + g
-    };
     let mut checked = 0;
     for g in (0..m.n_n()).step_by(m.n_n().max(8) / 8) {
-        let idx = gsn_mid(g);
+        let idx = m.neutron_base() + g;
         let e_mev = m.group_energies()[idx] / 1.0e6;
-        let (el, non) =
-            tables.reaction_sigma_split_barn(ParticleKind::Neutron, MaterialKind::Si, e_mev);
-        if el + non <= 0.0 {
-            continue;
-        }
-        let conv = 1.0e-24 * 6.022_140_76e23 / a;
-        let expect = conv * (non * e_mev + el * recoil_frac * e_mev);
+        let kerma = tables
+            .neutron_kerma(MaterialKind::Si, e_mev)
+            .expect("Si kerma");
         let got = r[idx];
         assert!(
-            (got - expect).abs() <= 1e-9 * expect.abs().max(1e-30),
-            "group {g} ({e_mev:.3} MeV): response {got:.4e} vs expected split {expect:.4e}"
+            (got - kerma).abs() <= 1e-12 * kerma.abs().max(1e-30),
+            "group {g} ({e_mev:.3} MeV): response {got:.4e} vs kerma {kerma:.4e}"
         );
-        // The recoil term must be strictly below full-E elastic deposit.
-        let old_first_cut = conv * (el + non) * e_mev;
+        let all_of_e =
+            macroscopic_sigma_cm2_g(&tables, ParticleKind::Neutron, MaterialKind::Si, e_mev)
+                * e_mev;
         assert!(
-            got <= old_first_cut,
-            "split response must not exceed the all-full-E first cut"
+            got <= all_of_e * (1.0 + 1e-9),
+            "group {g} ({e_mev:.3} MeV): kerma {got:.4e} exceeds sigma_tot*E {all_of_e:.4e}"
         );
-        checked += 1;
+        if got > 0.0 {
+            checked += 1;
+        }
     }
     assert!(
         checked >= 3,
-        "expected ≥3 neutron groups with channel data, got {checked}"
+        "expected >=3 neutron groups with a kerma, got {checked}"
     );
-    eprintln!("checked {checked} neutron response groups (elastic/nonelastic split)");
+    eprintln!("checked {checked} neutron response groups against the kerma factor");
 }
 
 /// Informative dump (plan Phase D-7): SRTC 3D adjoint Fe dose-depth vs the

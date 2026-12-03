@@ -41,6 +41,15 @@ pub fn load_xs_sample(
     ))
 }
 
+/// Seed neutron kerma rows (`particle` = `neutron_kerma`, MeV cm²/g): five
+/// points per seed material, read off the JENDL-5 kerma
+/// (`crate::kerma`) at 0.1, 1, 10, 100 and 1000 MeV. The runtime refuses a
+/// material without kerma, so the seed library carries these as fixtures
+/// beside its 4-point reaction placeholders. Not physics.
+pub fn load_xs_sample_kerma(repo: &Path) -> Result<Vec<StoppingRow>> {
+    read_stopping_csv(&repo.join("data/xs_sample/neutron_kerma.csv"))
+}
+
 fn read_stopping_csv(path: &Path) -> Result<Vec<StoppingRow>> {
     let mut reader =
         csv::Reader::from_path(path).with_context(|| format!("opening {}", path.display()))?;

@@ -10,13 +10,17 @@ use crate::transport::ParticleSpectrumRow;
 /// Printed once when a built-in (unvalidated) NIEL curve is used without a CSV
 /// override, so results are never mistaken for validated SR-NIEL/OMERE data.
 pub const BUILTIN_REFERENCE_WARNING: &str =
-    "warning: using built-in COARSE REFERENCE NIEL data (not validated against \
-SR-NIEL/OMERE). Pass --niel-csv / ddd_niel_csv with an SR-NIEL export for \
-quantitative displacement-damage results. See data/niel/README.md.";
+    "warning: using built-in COMPUTED NIEL data (Si and GaAs within ~20% of the \
+Summers / Akkerman tables in ECSS-E-HB-10-12A; Ge, GaN, SiC and SiO2 unchecked \
+against published tables). Pass --niel-csv / ddd_niel_csv with an SR-NIEL export \
+for quantitative displacement-damage results. See data/niel/README.md.";
 
-/// Semiconductor materials with a built-in NIEL table. Si/GaAs/Ge/GaN carry shipped
-/// coarse-reference curves; SiC/SiO2 are derived from the Si curve by a documented
-/// Bragg-additivity mass-fraction scale (coarse proxy pending real SR-NIEL data).
+/// Semiconductor materials with a built-in NIEL table. The Si proton curve is
+/// anchored to Jun et al. (2003); every other table is computed from the
+/// material's own constituents by `srtc data build-niel` (Coulomb term from
+/// `niel_calc`, nuclear-inelastic term from each nuclide's ENDF MF6 recoil
+/// spectra). Until 2026-12 the GaAs/Ge/GaN proton and Ge/GaN electron tables,
+/// and SiC/SiO2 at run time, were the Si curve times a composition factor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Material {
     Si,
@@ -61,18 +65,36 @@ impl Material {
         }
     }
 
-    /// For SiC/SiO2, the (base material, mass-fraction scale) used to derive a coarse
-    /// NIEL curve from a shipped curve. `None` for materials with their own tables.
-    fn derived_from(self) -> Option<(Material, f64)> {
+    /// Stoichiometric composition as `(Z, atoms per formula unit)`.
+    pub fn stoichiometry(self) -> &'static [(u32, f64)] {
         match self {
-            // SiC: Si mass fraction 28.09/40.10 ≈ 0.70; C contributes a modest lattice
-            // NIEL, so a ~0.85 overall scale of the Si curve is a coarse first proxy.
-            Material::SiC => Some((Material::Si, 0.85)),
-            // SiO2 (fused silica): Si mass fraction 28.09/60.08 ≈ 0.47; O dilutes the
-            // displacement response → ~0.65 scale of the Si curve (coarse proxy).
-            Material::SiO2 => Some((Material::Si, 0.65)),
-            _ => None,
+            Material::Si => &[(14, 1.0)],
+            Material::GaAs => &[(31, 1.0), (33, 1.0)],
+            Material::Ge => &[(32, 1.0)],
+            Material::GaN => &[(31, 1.0), (7, 1.0)],
+            Material::SiC => &[(14, 1.0), (6, 1.0)],
+            Material::SiO2 => &[(14, 1.0), (8, 2.0)],
         }
+    }
+
+    /// Element fractions (weight and atom) from [`Self::stoichiometry`] and the
+    /// standard atomic weights — what the NIEL calculator's Bragg sum needs.
+    pub fn elements(self) -> Vec<crate::physics::materials::ElementFraction> {
+        let st = self.stoichiometry();
+        let atoms: f64 = st.iter().map(|(_, n)| n).sum();
+        let mass: f64 = st
+            .iter()
+            .map(|(z, n)| n * srtc_data::element_atomic_mass(*z))
+            .sum();
+        st.iter()
+            .map(|&(z, n)| crate::physics::materials::ElementFraction {
+                element: srtc_data::endf_catalog::element_symbol(z).to_string(),
+                z,
+                weight_fraction: n * srtc_data::element_atomic_mass(z) / mass,
+                atom_fraction: n / atoms,
+                atom_density_atoms_b_cm: 0.0,
+            })
+            .collect()
     }
 }
 
@@ -105,6 +127,10 @@ const GE_PROTON: &str = include_str!("../../data/niel/ge_proton.csv");
 const GE_ELECTRON: &str = include_str!("../../data/niel/ge_electron.csv");
 const GAN_PROTON: &str = include_str!("../../data/niel/gan_proton.csv");
 const GAN_ELECTRON: &str = include_str!("../../data/niel/gan_electron.csv");
+const SIC_PROTON: &str = include_str!("../../data/niel/sic_proton.csv");
+const SIC_ELECTRON: &str = include_str!("../../data/niel/sic_electron.csv");
+const SIO2_PROTON: &str = include_str!("../../data/niel/sio2_proton.csv");
+const SIO2_ELECTRON: &str = include_str!("../../data/niel/sio2_electron.csv");
 
 /// An energy-dependent NIEL curve [MeV·cm²/g] evaluated by log–log interpolation.
 ///
@@ -165,19 +191,6 @@ impl NielCurve {
     ///
     /// Only proton and electron curves are shipped; other particles return an error.
     pub fn builtin(material: Material, particle: ParticleKind) -> Result<Self> {
-        // Materials without their own shipped table (SiC/SiO2) derive a coarse curve
-        // by scaling a base material's curve (Bragg-additivity mass-fraction proxy).
-        if let Some((base, scale)) = material.derived_from() {
-            let mut curve = Self::builtin(base, particle)?;
-            curve.scale_values(scale);
-            curve.label = format!(
-                "builtin:{}:{particle}(from {})",
-                material.name(),
-                base.name()
-            );
-            curve.builtin_reference = true;
-            return Ok(curve);
-        }
         let text = match (material, particle) {
             (Material::Si, ParticleKind::Proton) => SI_PROTON,
             (Material::Si, ParticleKind::Electron) => SI_ELECTRON,
@@ -187,6 +200,10 @@ impl NielCurve {
             (Material::Ge, ParticleKind::Electron) => GE_ELECTRON,
             (Material::GaN, ParticleKind::Proton) => GAN_PROTON,
             (Material::GaN, ParticleKind::Electron) => GAN_ELECTRON,
+            (Material::SiC, ParticleKind::Proton) => SIC_PROTON,
+            (Material::SiC, ParticleKind::Electron) => SIC_ELECTRON,
+            (Material::SiO2, ParticleKind::Proton) => SIO2_PROTON,
+            (Material::SiO2, ParticleKind::Electron) => SIO2_ELECTRON,
             (_, other) => bail!(
                 "no built-in NIEL for {other} in {}; only proton and electron are shipped",
                 material.name()
@@ -211,13 +228,6 @@ impl NielCurve {
     /// warning). Used by derived/synthesized curves (SiC/SiO2, bio-dose).
     pub fn mark_builtin_reference(&mut self) {
         self.builtin_reference = true;
-    }
-
-    /// Multiply every response value by `factor` (coarse compound/scale proxy).
-    pub fn scale_values(&mut self, factor: f64) {
-        for (_, v) in &mut self.points {
-            *v *= factor;
-        }
     }
 
     pub fn label(&self) -> &str {
@@ -461,6 +471,80 @@ mod tests {
         assert!("unobtanium".parse::<Material>().is_err());
     }
 
+    /// The shipped proton curves against the two published evaluations in
+    /// ECSS-E-HB-10-12A (17 Dec 2010), Table 9 (Si) and Table 10 (GaAs):
+    /// `(E MeV, Akkerman et al., Summers et al.)` [MeV·cm²/g]. Each computed
+    /// value must lie within the pair's envelope widened by 20% (the two
+    /// evaluations themselves differ by up to 40% above 50 MeV). Measured
+    /// 2026-12-02: computed/Summers 0.81-1.14 (Si), 0.87-1.19 (GaAs); the
+    /// closest edge is GaAs at 200 MeV, 0.84 of Akkerman and 0.87 of Summers.
+    /// The Jun-anchored Si curve shipped until then read 0.61-0.84 of Summers.
+    #[test]
+    fn builtin_proton_curves_match_ecss_tables() {
+        const SI: &[(f64, Option<f64>, f64)] = &[
+            (1.0, None, 0.0638),
+            (2.0, None, 0.0329),
+            (3.0, Some(0.0273), 0.0224),
+            (5.0, Some(0.0167), 0.0138),
+            (10.0, Some(0.00962), 0.00789),
+            (20.0, Some(0.0068), 0.00536),
+            (30.0, Some(0.00563), 0.00478),
+            (50.0, Some(0.00349), 0.00388),
+            (100.0, Some(0.00188), 0.0026),
+            (200.0, Some(0.00151), 0.00194),
+        ];
+        const GAAS: &[(f64, Option<f64>, f64)] = &[
+            (1.0, None, 0.054),
+            (3.0, None, 0.0199),
+            (5.0, Some(0.0108), 0.0125),
+            (10.0, Some(0.00628), 0.00659),
+            (20.0, Some(0.00438), 0.0047),
+            (30.0, Some(0.0043), 0.0040),
+            (50.0, Some(0.00416), 0.0037),
+            (100.0, Some(0.0037), 0.0035),
+            (200.0, Some(0.004), 0.0039),
+        ];
+        for (m, table) in [(Material::Si, SI), (Material::GaAs, GAAS)] {
+            let curve = NielCurve::builtin(m, ParticleKind::Proton).unwrap();
+            for &(e, akkerman, summers) in table {
+                let lo = akkerman.map_or(summers, |a| a.min(summers)) / 1.2;
+                let hi = akkerman.map_or(summers, |a| a.max(summers)) * 1.2;
+                let v = curve.eval(e);
+                assert!(
+                    (lo..=hi).contains(&v),
+                    "{} proton NIEL @{e} MeV = {v:.3e}, ECSS envelope {lo:.3e}-{hi:.3e}",
+                    m.name()
+                );
+            }
+        }
+    }
+
+    /// The shipped electron curves against ECSS-E-HB-10-12A Table 8 (Akkerman
+    /// et al.). Measured 2026-12-02: computed/Akkerman 0.83-0.86 (Si) and
+    /// 0.83-0.91 (GaAs) over 0.4-200 MeV; band 0.78-1.0.
+    #[test]
+    fn builtin_electron_curves_match_ecss_table() {
+        const TABLE: &[(f64, f64, f64)] = &[
+            (0.4, 1.28e-5, 7.52e-6),
+            (1.0, 3.21e-5, 2.40e-5),
+            (2.0, 5.22e-5, 4.10e-5),
+            (10.0, 1.09e-4, 8.94e-5),
+            (100.0, 1.69e-4, 1.58e-4),
+            (200.0, 1.73e-4, 1.73e-4),
+        ];
+        let si = NielCurve::builtin(Material::Si, ParticleKind::Electron).unwrap();
+        let gaas = NielCurve::builtin(Material::GaAs, ParticleKind::Electron).unwrap();
+        for &(e, si_ref, gaas_ref) in TABLE {
+            for (name, curve, reference) in [("Si", &si, si_ref), ("GaAs", &gaas, gaas_ref)] {
+                let ratio = curve.eval(e) / reference;
+                assert!(
+                    (0.78..=1.0).contains(&ratio),
+                    "{name} electron NIEL @{e} MeV: {ratio:.3} of ECSS Table 8"
+                );
+            }
+        }
+    }
+
     #[test]
     fn builtin_curves_load_for_all_materials() {
         for m in Material::ALL {
@@ -485,8 +569,14 @@ mod tests {
     #[test]
     fn eval_reproduces_tabulated_point() {
         let c = NielCurve::builtin(Material::Si, ParticleKind::Proton).unwrap();
-        // 10 MeV proton in Si is tabulated at 6.6e-3.
-        assert!((c.eval(10.0) - 6.6e-3).abs() < 1e-9);
+        // Every tabulated node evaluates to its own value exactly.
+        for &(e, v) in c.points() {
+            assert!(
+                (c.eval(e) - v).abs() <= 1e-12 * v,
+                "node {e} MeV: {} vs {v}",
+                c.eval(e)
+            );
+        }
     }
 
     #[test]

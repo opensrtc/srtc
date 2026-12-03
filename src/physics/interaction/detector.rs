@@ -8,8 +8,9 @@
 //! * Photons: an analog cascade (free flight against total μ; photoelectric
 //!   deposits its expected local energy; Compton and pair secondaries are
 //!   followed for up to `DETECTOR_MAX_GENERATIONS`).
-//! * Neutrons and other neutrals: interaction probability `1 − exp(−Σρt)`
-//!   times a flat `0.2·E` local deposit (`expected_neutral_hadron_edep_mev`).
+//! * Neutrons: the material's kerma factor `k(E)` over the slab, `k·ρt`,
+//!   attenuated as `(1 − e^{−Σρt})/(Σρt)` for a slab thick enough to matter
+//!   (`PhysicsTables::neutron_kerma`, built per nuclide by `srtc_data::kerma`).
 
 use rand::Rng;
 
@@ -92,11 +93,28 @@ pub fn score_particle<R: Rng>(
         }
         kind => {
             let sigma = hadronic::macroscopic_sigma_cm2_g(tables, kind, material, particle.1);
-            let p_interact = 1.0 - (-sigma * areal_g_cm2).exp();
+            let tau = sigma * areal_g_cm2;
+            let attenuation = if tau > 1.0e-9 {
+                (1.0 - (-tau).exp()) / tau
+            } else {
+                1.0
+            };
+            let kerma =
+                match kind {
+                    ParticleKind::Neutron => tables
+                        .neutron_kerma(material, particle.1)
+                        .unwrap_or_else(|| {
+                            panic!(
+                                "no neutron kerma for {material:?}: rebuild the pointwise library"
+                            )
+                        }),
+                    // Rustino, the scoring-only test particle, deposits nothing.
+                    _ => 0.0,
+                };
             deposit(
                 &mut score,
                 kind,
-                p_interact * expected_neutral_hadron_edep_mev(particle.1) * particle.2,
+                kerma * areal_g_cm2 * attenuation * particle.2,
             );
         }
     }
@@ -348,15 +366,6 @@ fn sample_photon_interaction<R: Rng>(
             0.0
         }
     }
-}
-
-/// Local deposit per neutral-hadron interaction [MeV]: a flat 20% of the
-/// incident energy, a heuristic with no energy or material dependence, applied
-/// to every channel including elastic (where the true recoil share is
-/// `2A/(A+1)²` on average, ≈7% for Si). The deterministic raytrace uses the
-/// same 0.2; the adjoint response uses the elastic/nonelastic split instead.
-fn expected_neutral_hadron_edep_mev(energy_mev: f64) -> f64 {
-    0.2 * energy_mev
 }
 
 use crate::physics::interaction::hadronic;

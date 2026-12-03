@@ -71,8 +71,9 @@ multiple blocks propagate together). Requires `PHYSICS DATA_DIR=<data/processed>
 - **Straight-ahead** transport (no angular redistribution) — the same class of
   approximation as the 1D MC it mirrors and FASTRAD-style sector analysis.
 - **Neutrons** attenuate by removal but are not re-injected from their own
-  reactions (the 1D MC transports them fully); scored with the first-cut kerma
-  response.
+  reactions (the 1D MC transports them fully); scored with the detector
+  material's kerma factor (`PhysicsTables::neutron_kerma`), the response the
+  1D detector and the 3D adjoint use.
 - **Light-ion reaction products** (d/t/³He/α) are dropped (short-ranged, small
   dose share); secondary protons/neutrons/photons/electrons are kept.
 - Production placement within a substep is midpoint-order accurate; the

@@ -14,6 +14,15 @@ use crate::endf::parse_endf_float;
 pub struct Tab1Section {
     pub mf: u32,
     pub mt: u32,
+    /// MF3: the mass-difference Q value [eV] (CONT C1). 0 where not given.
+    pub qm: f64,
+    /// MF3: the reaction Q value [eV] (CONT C2), which for a level reaction
+    /// includes the level's excitation. 0 where not given.
+    pub qi: f64,
+    /// MF3: the breakup flag LR (CONT L2). Non-zero when the residual of a
+    /// level reaction breaks up (e.g. 23 = (n,n′3α) for C-12's 9.64 MeV
+    /// level); QM is then the Q of the complete breakup.
+    pub lr: u32,
     pub points: Vec<(f64, f64)>,
     /// ENDF interpolation regions as `(upper energy, INT law)`, ascending.
     ///
@@ -214,7 +223,15 @@ fn parse_tab1_sections(text: &str, target_mf: u32) -> Vec<Tab1Section> {
         if index >= lines.len() {
             break;
         }
-        // CONT record: NR at field 4, NP at field 5
+        // CONT record: C1, C2 (MF3: QM, QI), then NR at field 4, NP at field 5
+        let cont_float = |field: usize| {
+            lines[index]
+                .get(field * 11..(field + 1) * 11)
+                .and_then(|v| parse_endf_float(v).ok())
+                .unwrap_or(0.0)
+        };
+        let (qm, qi) = (cont_float(0), cont_float(1));
+        let lr = read_int_field(&lines[index], 3) as u32;
         let nr = read_int_field(&lines[index], 4);
         let np = read_np(&lines[index]);
         index += 1;
@@ -263,6 +280,9 @@ fn parse_tab1_sections(text: &str, target_mf: u32) -> Vec<Tab1Section> {
             sections.push(Tab1Section {
                 mf,
                 mt,
+                qm,
+                qi,
+                lr,
                 points,
                 interp,
             });

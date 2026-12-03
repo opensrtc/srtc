@@ -195,19 +195,35 @@ pub fn proton_nuclear_niel_element(
     Ok(out)
 }
 
-/// Convenience: nuclear NIEL for an element resolved through the ENDF catalog
-/// (proton sublibrary, dominant-isotope hint).
+/// Nuclear NIEL [MeV·cm²/g] of natural element `z`: the atom-share-weighted
+/// sum over every naturally occurring nuclide's own proton evaluation
+/// (`EndfCatalog::resolve_element`), each nuclide's recoils folded against the
+/// element's lattice. Each nuclide's term is `(N_A/A_el)·σ_i·⟨damage⟩_i`, so
+/// weighting by atom share gives the element's NIEL per gram. Until 2026-12 this
+/// read one nuclide, the one nearest the rounded natural mass.
 pub fn proton_nuclear_niel_for_z(
     catalog: &crate::endf_catalog::EndfCatalog,
     z: u32,
     e_grid_mev: &[f64],
 ) -> Result<Vec<(f64, f64)>> {
     let a = crate::element_atomic_mass(z);
-    let zip = catalog
-        .resolve_zip("p", z, a.round() as u32)
+    let shares = catalog
+        .resolve_element("p", z)
         .with_context(|| format!("no proton ENDF evaluation for Z={z}"))?;
-    let text = crate::endf6::read_dat_from_zip(&zip)?;
-    proton_nuclear_niel_element(&text, z, a, e_grid_mev)
+    let mut total: Vec<(f64, f64)> = e_grid_mev.iter().map(|&e| (e, 0.0)).collect();
+    let mut any = false;
+    for share in shares {
+        let text = crate::endf6::read_dat_from_zip(&share.path)?;
+        let curve = proton_nuclear_niel_element(&text, z, a, e_grid_mev)?;
+        if curve.is_empty() {
+            continue;
+        }
+        any = true;
+        for (t, (_, v)) in total.iter_mut().zip(curve) {
+            t.1 += share.atom_share * v;
+        }
+    }
+    Ok(if any { total } else { Vec::new() })
 }
 
 #[cfg(test)]

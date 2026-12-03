@@ -27,23 +27,47 @@ NIEL_compound(E) = Σ_i  w_i · NIEL_i(E)          (w_i = mass fraction of eleme
 
 `srtc_rs::damage::combine_by_mass_fraction` implements exactly this, so a compound
 curve can be assembled from elemental NIEL tables. The shipped compound curves
-(GaAs, GaN) are provided directly for convenience.
+(GaAs, GaN, SiC, SiO₂) are computed this way from their stoichiometry.
 
-## ⚠️ Built-in data are COARSE REFERENCE, not validated
+## Built-in data: computed, checked against the ECSS tables
 
-Fully validated NIEL curves for these materials come from the
-[SR-NIEL calculator](https://www.sr-niel.org) and commercial codes; those tables
-are not freely redistributable. The curves shipped under `data/niel/` are anchored
-to published values (Jun 2003, Summers 1993, Akkerman 2001, Vasilescu–Lindström)
-and interpolated to the known curve shape — order-of-magnitude reference data only.
-SRTC prints a warning whenever a built-in curve is used.
+Every curve under `data/niel/` is computed from the material's own
+constituents by `srtc data build-niel`: the Coulomb term from
+`src/damage/niel_calc.rs` (screened relativistic Rutherford for protons,
+McKinley–Feshbach–Mott for electrons, Lindhard–Robinson partition, Bragg
+additivity over the stoichiometry) and, for protons, the nuclear-inelastic term
+from the ENDF MF6 MT5 recoil spectra of every natural isotope
+(`srtc-data/src/niel_nuclear.rs`). The CSV headers record the displacement
+thresholds and the elements covered.
 
-**For quantitative work, export the NIEL table for your material from SR-NIEL and
-pass it with `--niel-csv` (CLI) or `ddd_niel_proton_csv` / `ddd_niel_electron_csv`
-(run config).** User CSVs are used verbatim and suppress the warning.
+Checked against the two published evaluations in ECSS-E-HB-10-12A (2010),
+Tables 8–10 (`damage::niel::tests::builtin_*_match_ecss_table*`):
+
+| curve | computed / Summers et al. | computed / Akkerman et al. |
+|---|---|---|
+| Si proton, 1–200 MeV | 0.81–1.14 | 0.83–1.19 |
+| GaAs proton, 1–200 MeV | 0.87–1.19 | 0.84–1.19 |
+| Si electron, 0.4–200 MeV | — | 0.83–0.86 |
+| GaAs electron, 0.4–200 MeV | — | 0.83–0.91 |
+
+The two evaluations differ from each other by up to 40% for protons above
+50 MeV. Ge, GaN, SiC and SiO₂ use the same calculation and have no published
+table in the repository to check against.
+
+Until 2026-12 the Si proton curve was "anchored to Jun et al. (2003) and
+interpolated to the curve shape", and read 0.61–0.84 of Summers' table (1.6×
+low at 1 MeV). The GaAs, Ge and GaN proton curves and the Ge and GaN electron
+curves were that Si curve times a composition factor (×1.4, ×1.55, ×0.85), and
+SiC and SiO₂ were Si × 0.85 and × 0.65 at run time.
+
+SRTC still prints a warning whenever a built-in curve is used. **For
+quantitative work, export the NIEL table for your material from SR-NIEL and
+pass it with `--niel-csv` (CLI) or `ddd_niel_proton_csv` /
+`ddd_niel_electron_csv` (run config).** User CSVs are used verbatim and
+suppress the warning.
 
 See `data/niel/README.md` for the per-file provenance and the material list
-(Si, GaAs, Ge, GaN).
+(Si, GaAs, Ge, GaN, SiC, SiO₂).
 
 ## Usage
 
