@@ -519,6 +519,7 @@ pub fn app(state: AppState, web_dir: Option<&Path>) -> Router {
             "/api/jobs/build_adjoint_data",
             post(start_build_adjoint_data),
         )
+        .route("/api/jobs/build_material", post(start_build_material))
         .route("/api/data/status", get(get_data_status))
         .route("/api/data/rebuild", post(start_rebuild_data))
         .route("/api/forward-materials", get(list_forward_materials))
@@ -1639,6 +1640,27 @@ async fn get_data_status(
     State(state): State<AppState>,
     user: auth::CurrentUser,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let mut status = srtc_data_status(&state, &user).await?;
+    status["data_dir_writable"] = serde_json::json!(data_dir_writable(&state.data_dir));
+    Ok(Json(status))
+}
+
+/// Can this server write the physics library in place? A deployment mounts the
+/// data volume read-only (`srtc-data:/data:ro`), where no build job could save
+/// its output however it was invoked.
+fn data_dir_writable(dir: &Path) -> bool {
+    let probe = dir.join(".srtc_write_probe");
+    let ok = std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(&probe);
+    ok
+}
+
+/// `srtc data status` for this server's data dir, or this server's own reading
+/// of the stamp when the binary is too old to have the subcommand.
+async fn srtc_data_status(
+    state: &AppState,
+    user: &auth::CurrentUser,
+) -> Result<serde_json::Value, ApiError> {
     let srtc = abs(&state.srtc_bin)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
     let mut cmd = std::process::Command::new(&srtc);
@@ -1646,20 +1668,20 @@ async fn get_data_status(
         .arg("status")
         .arg("--data-dir")
         .arg(&state.data_dir);
-    cmd.envs(AppState::user_materials_env(&user));
+    cmd.envs(AppState::user_materials_env(user));
     let out =
         run_helper_with_timeout(cmd, "data status", std::time::Duration::from_secs(30)).await?;
     if !out.status.success() {
         // An older `srtc` without the subcommand must not blank the panel: fall back
         // to what this server can read from the stamp itself.
-        return Ok(Json(serde_json::json!({
+        return Ok(serde_json::json!({
             "data_dir": state.data_dir.display().to_string(),
             "expected_version": expected_xs_version(),
             "status": data_state(&state.data_dir).label(),
             "can_rebuild": false,
             "layers": layers_json(&state.data_dir),
             "note": "this srtc binary has no `data status` subcommand; rebuild capability is unknown",
-        })));
+        }));
     }
     let parsed: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| {
         ApiError(
@@ -1667,7 +1689,7 @@ async fn get_data_status(
             format!("data status returned unparseable JSON: {e}"),
         )
     })?;
-    Ok(Json(parsed))
+    Ok(parsed)
 }
 
 /// The stamp as this server reads it, in the same shape `srtc data status` emits.
@@ -1694,11 +1716,10 @@ fn layers_json(data_dir: &Path) -> serde_json::Value {
 
 /// Rebuild the physics-library layers this server has disowned, in place.
 ///
-/// Only the multigroup layer is rebuildable from a data directory alone: it is
-/// synthesized from the pointwise HDF5 already sitting there. The pointwise layer is
-/// evaluated from the raw ENDF/JENDL store, which is tens of GB and lives only in a
-/// source checkout — so when THAT is the stale half, this refuses with the host
-/// procedure rather than starting a job that cannot succeed.
+/// Only a stale MULTIGROUP layer is rebuilt here. Both layers are built from the
+/// raw ENDF/JENDL store (tens of GB, only in a source checkout), not from each
+/// other; this job reruns `build-multigroup` over that store, and a stale pointwise
+/// layer is refused with the host procedure rather than started and left to fail.
 ///
 /// `--materials Al,Si` is not the scope of the rebuild: `build-multigroup` merges by
 /// default, and against a stale stamp it declines to reuse the existing tables and
@@ -1816,6 +1837,85 @@ async fn start_build_adjoint_data(
     Ok(Json(serde_json::json!({ "job_id": id })))
 }
 
+/// Build one material into BOTH library layers (`srtc data build-material`:
+/// pointwise for the 1D forward stack, then multigroup for the 3D forward and
+/// adjoint), merging with what the library already holds.
+///
+/// Refuses up front, with the reason, where it cannot succeed: a read-only data
+/// volume (every deployment mounts one), or a binary without the source checkout
+/// and raw ENDF evaluations the build reads. Before this, compendium materials had
+/// no build path in the GUI at all and the only job (multigroup, user materials)
+/// failed late in the log.
+async fn start_build_material(
+    State(state): State<AppState>,
+    user: auth::CurrentUser,
+    Json(req): Json<BuildAdjointDataRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let mut all = materials::load_materials(&state.materials_csv)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    all.extend(materials::load_user_materials(user.home()));
+    let slug = all
+        .iter()
+        .find(|m| m.id == req.material_id)
+        .map(|m| m.slug.clone())
+        .ok_or_else(|| {
+            ApiError(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("unknown material id {}", req.material_id),
+            )
+        })?;
+    if !data_dir_writable(&state.data_dir) {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!(
+                "the physics library ({}) is read-only here, so no material can be added \
+                 to it. In a Docker deployment the data volume is mounted read-only: build \
+                 the material on a machine with the source checkout and the raw ENDF store \
+                 (`srtc data build-material --materials {slug}`), then reload the volume \
+                 with `docker compose --profile init up data-init`.",
+                state.data_dir.display()
+            ),
+        ));
+    }
+    let status = srtc_data_status(&state, &user).await?;
+    if status.get("can_rebuild").and_then(|v| v.as_bool()) != Some(true) {
+        let why = status
+            .get("cannot_rebuild_reason")
+            .and_then(|v| v.as_str())
+            .unwrap_or("this srtc binary cannot build physics libraries");
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("cannot build {slug} here: {why}"),
+        ));
+    }
+    let dir = new_job_dir(user.home())?;
+    let srtc = abs(&state.srtc_bin)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
+    let data_dir = abs(&state.data_dir)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("data dir: {e}")))?;
+    let args = vec![
+        "data".to_string(),
+        "build-material".to_string(),
+        "--materials".to_string(),
+        slug.clone(),
+        "--out".to_string(),
+        data_dir.to_string_lossy().to_string(),
+    ];
+    let parse: ResultParser = Box::new(move || {
+        Ok(serde_json::json!({ "material": slug, "prebuilt": true, "adjoint_ready": true }))
+    });
+    let id = state.jobs.start_with_env(
+        &user.owner_key(),
+        "build_material",
+        srtc,
+        args,
+        AppState::user_materials_env(&user),
+        dir,
+        parse,
+    );
+    Ok(Json(serde_json::json!({ "job_id": id })))
+}
+
 /// Computed NIEL (displacement-damage) curves for a compendium material, via
 /// `srtc data build-niel` (Coulomb-elastic calculator; proton curves are
 /// quantitative below ~30 MeV — docs/NIEL_EXPLORATION.md). Results cached in
@@ -1883,12 +1983,11 @@ async fn get_niel_curves(
     })))
 }
 
-/// Shield materials for dose-depth curves. Every compendium material is usable — the
-/// 1D forward transport synthesizes real physics for the `run_materials.txt` subset and
-/// falls back to built-in analytic stopping/attenuation (from elemental composition) for
-/// the rest — so the full list is returned. Each entry carries `prebuilt` so the UI can
-/// flag which materials have high-fidelity (pre-built) hadronic tables vs the analytic
-/// fallback. Pre-built materials sort first.
+/// Shield materials for dose-depth curves: the full compendium, each entry with
+/// `prebuilt` (in the pointwise library's `run_materials.txt`). Nothing falls back to
+/// analytic data any more: a run on a material outside the library builds it first
+/// where the source checkout and raw ENDF store exist (`srtc run` does this on
+/// demand), and is refused otherwise. Pre-built materials sort first.
 async fn list_forward_materials(
     State(state): State<AppState>,
 ) -> Result<Json<serde_json::Value>, ApiError> {

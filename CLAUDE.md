@@ -257,15 +257,19 @@ one layer no longer certifies the other — before that, a multigroup-only rebui
 the whole directory and the 1D stack read old-code `hadronic.h5` behind a
 `data_status: current` banner.
 
-`build-multigroup` **merges by default**. `--no-merge` overwrites the file with only
+Both builders **merge by default**. `process-run` rebuilds the listed materials together
+with those already in `<out>/run_materials.txt` (`--replace` writes only the listed ones;
+before 2026-12-02 it always did, so "add one material" emptied the rest of the library).
+`srtc data build-material --materials X` runs both, merging, and is what the viewer's
+build job calls. `build-multigroup` `--no-merge` overwrites the file with only
 `--materials`, and lists what it discards first; without merging you also lose the
 stale-stamp recovery path (rebuild every material the stamp has disowned). Note
 `run_materials.txt` records only the *pointwise* material set — it is not the
 multigroup material list, so never use it to decide what to pass to `--materials`.
 
 **Recovering a stale library.** `scripts/refresh_physics_data.sh` rebuilds whichever
-layers are behind (pointwise first — `build-multigroup` synthesizes from the pointwise
-HDF5 beside it) and then reloads the compose volume. `--check` reports without
+layers are behind and then reloads the compose volume. Both layers are built from the
+raw ENDF store, not from each other (`build-multigroup` does not read the pointwise HDF5). `--check` reports without
 changing anything; `--download` instead fetches the GitHub release
 `data-<lib>-<xs_source_version>` published by `scripts/publish_physics_data.sh` (SHA-256 and
 stamp verified before the swap) — the path for hosts without the 32 GB raw ENDF store.
@@ -291,11 +295,14 @@ to `srtc-data/src/lib.rs` is enough to cost a 184 MB rebuild, so prefer not to t
 that tree for conveniences.
 
 The viewer surfaces all of this: `/api/health` carries `data_layers`, `/api/data/status`
-adds `can_rebuild`, and the banner offers a one-click rebuild — but **only the multigroup
-layer is rebuildable in place**. Pointwise is evaluated from the raw ENDF/JENDL store,
-which exists only in a source checkout, so a deployed image cannot rebuild either layer
-(`repo` is the baked-in `CARGO_MANIFEST_DIR`, absent at runtime); there the remedy is a
-host rebuild plus `docker compose --profile init up data-init`.
+adds `can_rebuild` (compendium AND raw JENDL-5 photo/e/p/n present), `cannot_rebuild_reason`
+and `data_dir_writable`, and the banner offers a one-click rebuild of a stale multigroup
+layer. Assigning a material that is not built starts `POST /api/jobs/build_material`
+(`srtc data build-material`, both layers; ~1–2 min per material), and the GUI badge reads
+`not built` — never "analytic": nothing falls back to analytic data. A deployed image
+cannot build either layer (`repo` is the baked-in `CARGO_MANIFEST_DIR`, absent at runtime,
+there is no ENDF store, and the data volume is mounted `:ro`); the endpoint refuses with
+that reason, and the remedy is a host build plus `docker compose --profile init up data-init`.
 
 **Mission profiles** (File → Mission profiles…) are the second saved record beside
 the project, and orthogonal to it: a project is the spacecraft (geometry, detectors,
