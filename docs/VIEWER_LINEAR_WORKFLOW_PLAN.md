@@ -64,6 +64,9 @@ fallback) vs `adjoint-ready` (present in `multigroup_coupled.h5`).
 - Physics reach, stated honestly in the UI:
   - raytrace + 1D forward work immediately (analytic elemental synthesis
     already covers non-prebuilt compendium entries — same path);
+    *(superseded 2026-11-27/12-02: there is no analytic fallback any more; an
+    unbuilt material is built by `POST /api/jobs/build_material` or refused —
+    see CLAUDE.md "Material data is never borrowed")*
   - **3D adjoint needs multigroup data**: the builder shows "adjoint: needs
     build" with a one-click server job running
     `srtc data build-multigroup --materials <name>` (same job plumbing as

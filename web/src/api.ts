@@ -370,8 +370,9 @@ export interface MaterialEntry {
   name: string;
   slug: string;
   density_g_cm3: number;
-  /// True when srtc has high-fidelity pre-built hadronic tables for this
-  /// material; false/undefined means the analytic (elemental) fallback.
+  /// In the pointwise library (1D forward). False/undefined means NOT BUILT:
+  /// nothing falls back to analytic data, so a run either builds it first
+  /// (source checkout with the raw ENDF store) or is refused.
   prebuilt?: boolean;
   /// Present in multigroup_coupled.h5 — usable by the 3D adjoint.
   adjoint_ready?: boolean;
@@ -443,6 +444,17 @@ export async function deleteMaterial(id: number): Promise<void> {
 export async function startBuildAdjointData(materialId: number): Promise<string> {
   return (
     await postJson<{ job_id: string }>("/api/jobs/build_adjoint_data", {
+      material_id: materialId,
+    })
+  ).job_id;
+}
+
+/// Kick off `srtc data build-material` (pointwise + multigroup, merging) so
+/// `materialId` is usable by every transport mode. Rejects with the server's
+/// reason where building is impossible (read-only volume, no ENDF store).
+export async function startBuildMaterial(materialId: number): Promise<string> {
+  return (
+    await postJson<{ job_id: string }>("/api/jobs/build_material", {
       material_id: materialId,
     })
   ).job_id;
@@ -1305,6 +1317,11 @@ export interface DataStatus {
    * between offering a button and printing the host procedure.
    */
   can_rebuild: boolean;
+  /** Why `can_rebuild` is false: no source checkout, or no raw ENDF store. */
+  cannot_rebuild_reason?: string | null;
+  /** Whether this server can write the library in place (a deployment's data
+   * volume is mounted read-only). */
+  data_dir_writable?: boolean;
   source_repo?: string;
   note?: string;
 }

@@ -4,6 +4,7 @@ import {
   listCurves,
   listMaterials,
   startBuildAdjointData,
+  startBuildMaterial,
   waitForJob,
   loadGeometry,
   loadProjectFromServer,
@@ -2017,32 +2018,52 @@ function ViewerApp({ account }: { account: Account }) {
   const preparedMaterials = useRef<Set<number>>(new Set());
   const [preparingMaterials, setPreparingMaterials] = useState<string[]>([]);
 
-  // Kick off the multigroup build for a material the moment it is ASSIGNED,
-  // rather than leaving it to the start of the next run.
+  // Why the last material build could not run (read-only data volume, no ENDF
+  // store) or failed. Shown once, dismissable; before this a refused build was
+  // swallowed and the material just stayed unusable with no explanation.
+  const [materialBuildNotice, setMaterialBuildNotice] = useState<string | null>(null);
+
+  // Build a material's library data the moment it is ASSIGNED, rather than
+  // leaving it to the start of the next run.
   //
-  // A material absent from `multigroup_coupled.h5` is built on demand by
-  // `srtc mc3d` — but that happens inside the run, so the user pays ~10 s of
-  // silent startup at the exact moment they expect transport to begin. Building
-  // at assignment time moves that cost to while they are still setting the scene,
-  // and it is the common case for user-defined materials, which are never in the
-  // shipped library. Fire-and-forget: if it fails, the run's own on-demand build
-  // is still there as the backstop, so this is an optimization and never a gate.
+  // A material outside the pointwise library is built (both layers, via
+  // `srtc data build-material`); one that has pointwise data but is absent from
+  // `multigroup_coupled.h5` gets only the multigroup build. Runs would otherwise
+  // build it on demand at their own start, so the user pays the ~1–2 min at the
+  // moment they expect transport to begin. Not a gate: the user keeps editing.
   const prepareMaterial = useCallback(
     (materialId: number) => {
       if (materialId === 0 || preparedMaterials.current.has(materialId)) return;
+      const entry = materials.find((m) => m.id === materialId);
+      if (entry?.prebuilt && entry?.adjoint_ready) return;
       preparedMaterials.current.add(materialId);
-      const label = materials.find((m) => m.id === materialId)?.name ?? `#${materialId}`;
+      const label = entry?.name ?? `#${materialId}`;
       setPreparingMaterials((prev) => (prev.includes(label) ? prev : [...prev, label]));
       const done = () => setPreparingMaterials((prev) => prev.filter((l) => l !== label));
-      startBuildAdjointData(materialId)
-        .then((jobId) => waitForJob(jobId).catch(() => undefined))
-        .catch(() => {
-          // Let the run's own on-demand build handle it; don't block the user.
+      const start = entry?.prebuilt
+        ? startBuildAdjointData(materialId)
+        : startBuildMaterial(materialId);
+      start
+        .then((jobId) =>
+          waitForJob(jobId).then(
+            () => refreshMaterials(),
+            () => {
+              preparedMaterials.current.delete(materialId);
+              setMaterialBuildNotice(
+                `Building data for ${label} failed — the job log in the server output has the reason.`,
+              );
+            },
+          ),
+        )
+        .catch((e) => {
           preparedMaterials.current.delete(materialId);
+          setMaterialBuildNotice(
+            `${label} is not built and cannot be built here: ${e instanceof Error ? e.message : String(e)}`,
+          );
         })
         .finally(done);
     },
-    [materials],
+    [materials, refreshMaterials],
   );
 
   // Reassign a GUI shape's material (base-deck cells are set by the deck).
@@ -2606,6 +2627,15 @@ function ViewerApp({ account }: { account: Account }) {
             Building cross-section data for {preparingMaterials.join(", ")} — you can
             keep editing; runs will wait for it.
           </span>
+        </div>
+      )}
+
+      {materialBuildNotice != null && (
+        <div className="overlay restored-notice">
+          <span>{materialBuildNotice}</span>
+          <button className="rm" title="dismiss" onClick={() => setMaterialBuildNotice(null)}>
+            ✕
+          </button>
         </div>
       )}
 

@@ -4,7 +4,7 @@ import {
   deleteMaterial,
   getJob,
   listElements,
-  startBuildAdjointData,
+  startBuildMaterial,
   ElementInfo,
   MaterialEntry,
 } from "./api";
@@ -196,8 +196,9 @@ export function MaterialBuilder({ userMaterials, onCreated, onChanged, onClose }
         </div>
         {error && <div className="matbuilder-error">{error}</div>}
         <div className="rayhint">
-          Saved materials work immediately in raytrace and 1D forward runs (analytic elemental
-          physics). The 3D adjoint needs multigroup data — build it below after saving.
+          A saved material needs its cross-section data built from the nuclear-data
+          evaluations of its elements before any run can use it — build it below after
+          saving (needs a source checkout with the raw ENDF store; ~1–2 min).
         </div>
 
         {userMaterials.length > 0 && (
@@ -207,8 +208,8 @@ export function MaterialBuilder({ userMaterials, onCreated, onChanged, onClose }
               <div key={m.id} className="matbuilder-row">
                 <span className="matbuilder-name">{m.name}</span>
                 <span className="matselect-rho">{m.density_g_cm3.toFixed(3)} g/cm³</span>
-                {m.adjoint_ready ? (
-                  <span className="matbadge matbadge-adjoint">adjoint</span>
+                {m.adjoint_ready && m.prebuilt ? (
+                  <span className="matbadge matbadge-adjoint">built</span>
                 ) : buildJob?.id === m.id && buildJob.status === "running" ? (
                   <span className="matbadge matbadge-analytic">building…</span>
                 ) : buildJob?.id === m.id && buildJob.status === "failed" ? (
@@ -218,17 +219,17 @@ export function MaterialBuilder({ userMaterials, onCreated, onChanged, onClose }
                 ) : (
                   <button
                     className="mini"
-                    title="run srtc data build-multigroup for this material (needs a source checkout with nuclear data)"
+                    title="run srtc data build-material (1D pointwise + 3D multigroup) for this material; needs a source checkout with the raw ENDF store"
                     onClick={async () => {
                       try {
-                        const job = await startBuildAdjointData(m.id);
+                        const job = await startBuildMaterial(m.id);
                         setBuildJob({ id: m.id, job, status: "running" });
                       } catch (e) {
                         setError(e instanceof Error ? e.message : String(e));
                       }
                     }}
                   >
-                    build adjoint data
+                    build data
                   </button>
                 )}
                 <button
