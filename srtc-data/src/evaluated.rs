@@ -1103,7 +1103,7 @@ fn neutron_two_body_spectra(
         for share in shares {
             let text = read_dat_from_zip(&share.path)?;
             let awr = share.mass / NEUTRON_MASS_U;
-            for section in parse_mf3_sections(&text) {
+            for section in neutron_mf3_with_resonances(&text, element.z, share.a) {
                 let (key, q_mev) = match section.mt {
                     2 => (2, 0.0),
                     50..=90 => (51, section.qi / 1.0e6),
@@ -1236,7 +1236,11 @@ fn build_hadronic_rows(
         for share in shares {
             let atoms = element.atom_fraction * share.atom_share;
             let text = read_dat_from_zip(&share.path)?;
-            let sections = parse_mf3_sections(&text);
+            let sections = if projectile == "neutron" {
+                neutron_mf3_with_resonances(&text, element.z, share.a)
+            } else {
+                parse_mf3_sections(&text)
+            };
             let present: BTreeSet<u32> = sections.iter().map(|s| s.mt).collect();
             for section in sections {
                 if redundant_mf3_section(section.mt, &present) {
@@ -1282,6 +1286,53 @@ fn build_hadronic_rows(
         }
     }
     Ok(rows)
+}
+
+/// A neutron evaluation's MF3 sections, with elastic (MT2) and capture
+/// (MT102) inside the resolved resonance range reconstructed from MF2 and
+/// added to the MF3 background (`crate::endf_mf2`, as the multigroup build
+/// does). In that range MF3 is only the background: Si-28's MT2 is zero below
+/// 1.78 MeV, so the stored `neutron_si_elastic` read zero there, and with no
+/// other channel open the neutron total too. A range that cannot be
+/// reconstructed keeps the MF3 background, reported.
+fn neutron_mf3_with_resonances(text: &str, z: u32, a: u32) -> Vec<crate::endf6::Tab1Section> {
+    let mut sections = parse_mf3_sections(text);
+    let get = |mt: u32| {
+        sections
+            .iter()
+            .find(|s| s.mt == mt)
+            .map(|s| s.table())
+            .unwrap_or_default()
+    };
+    let ranges = crate::endf_mf2::parse_mf2(text);
+    if ranges.is_empty() {
+        return sections;
+    }
+    let Some((_, elastic, capture)) =
+        crate::endf_mf2::augment_with_resonances(&ranges, &get(1), &get(2), &get(102))
+    else {
+        if ranges.iter().any(|r| r.lru == 1 && !r.is_supported()) {
+            eprintln!(
+                "srtc-data: Z={z} A={a}: resolved resonances not reconstructable; the stored \
+                 elastic and capture are the MF3 background there"
+            );
+        }
+        return sections;
+    };
+    for section in sections.iter_mut() {
+        match section.mt {
+            2 => {
+                section.points = elastic.points.clone();
+                section.interp = elastic.interp.clone();
+            }
+            102 => {
+                section.points = capture.points.clone();
+                section.interp = capture.interp.clone();
+            }
+            _ => {}
+        }
+    }
+    sections
 }
 
 /// Whether MF3 `mt` repeats reactions that other sections of the same file
@@ -2083,6 +2134,49 @@ mod neutron_nonelastic_tests {
                 );
             }
         }
+    }
+
+    /// Inside the resolved range the stored neutron elastic is MF2 + MF3, not
+    /// the MF3 background alone (zero for Si-28 below 1.78 MeV).
+    #[test]
+    fn silicon_elastic_includes_resolved_resonances() {
+        if !repo().join("data/reference/endf/jendl-5/n").is_dir() {
+            return;
+        }
+        let catalog = EndfCatalog::for_selection(repo(), LibrarySelection::Jendl5);
+        let share = catalog
+            .resolve_element("n", 14)
+            .expect("Si")
+            .into_iter()
+            .find(|s| s.a == 28)
+            .expect("Si-28");
+        let text = read_dat_from_zip(&share.path).expect("Si-28");
+        let mean = |pts: &[(f64, f64)]| {
+            let sel: Vec<f64> = pts
+                .iter()
+                .filter(|p| (0.2e6..0.45e6).contains(&p.0))
+                .map(|p| p.1)
+                .collect();
+            sel.iter().sum::<f64>() / sel.len().max(1) as f64
+        };
+        let mf3 = parse_mf3_sections(&text)
+            .into_iter()
+            .find(|s| s.mt == 2)
+            .unwrap();
+        let full = neutron_mf3_with_resonances(&text, 14, 28)
+            .into_iter()
+            .find(|s| s.mt == 2)
+            .unwrap();
+        assert!(
+            mean(&mf3.points) < 0.1,
+            "MF3 background {}",
+            mean(&mf3.points)
+        );
+        assert!(
+            mean(&full.points) > 1.0,
+            "reconstructed {}",
+            mean(&full.points)
+        );
     }
 
     /// Both nucleon spectra exist for the neutron channel, are unit-area at
