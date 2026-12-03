@@ -1,5 +1,12 @@
 # PHITS thick-target spallation benchmark
 
+> **2026-12:** the multigroup build no longer has the Phase 3 spallation
+> extension this benchmark calibrated (linear multiplicity growth to A/4, a 15%
+> hard-cascade fraction) nor the 40% evaporation blend of the (p,xn) spectrum.
+> Above 200 MeV every hadron production table now comes from the Geant4 tables
+> (`srtc-data/src/multigroup/g4_region.rs`); below, from the evaluations alone.
+> The benchmark stays a comparison, not a calibration.
+
 Reference benchmark for **validating and calibrating** the SRTC multigroup
 proton→neutron source — Phase 2 (≤200 MeV, JENDL MF6) and especially the **Phase 3
 spallation extension** above the ~200 MeV evaluation cap. The AP9/Shield2Dose
