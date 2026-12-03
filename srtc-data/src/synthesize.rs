@@ -249,10 +249,10 @@ pub fn default_products_for_channels(reactions: &[ReactionRow]) -> Vec<ProductRo
                 energy_fraction: 0.55,
             });
         } else if channel.contains("_misc") {
-            // MT=5 lumped non-elastic: the projectile row. For protons the MF6
-            // MT5 yields and spectra (`evaluated.rs`, mixed over every nuclide)
-            // give this row its multiplicity and energy and add the neutron row;
-            // no secondary is assumed here. (Until 2026-12 a neutron at 0.18·E,
+            // MT=5 lumped non-elastic: the projectile row. For protons and
+            // neutrons the MF6 MT5 yields and spectra (`evaluated.rs`, mixed
+            // over every nuclide) give this row its multiplicity and energy and
+            // add the other nucleon's row; no secondary is assumed here. (Until 2026-12 a neutron at 0.18·E,
             // a fraction read off aluminium's tables, was added for every
             // material.)
             rows.push(ProductRow {

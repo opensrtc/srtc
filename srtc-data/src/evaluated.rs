@@ -40,7 +40,8 @@ use crate::types::{
 };
 
 /// ENDF MT for the lumped non-elastic channel (proton evaluations route the
-/// (p,xn)/(p,xp) cascade through MT5; its MF6 carries the secondary yields).
+/// (p,xn)/(p,xp) cascade through MT5, and JENDL-5 neutron evaluations do the
+/// same above ~20 MeV; its MF6 carries the secondary yields).
 const MT_NONELASTIC: u32 = 5;
 /// Product ZA for the neutron and proton secondaries.
 const ZAP_NEUTRON: i64 = 1;
@@ -130,32 +131,36 @@ pub fn process_run_libraries_with_selection(
             mf6_spectra.extend(he.spectra);
 
             // Secondary yields and emission spectra from MF6 MT5 for the
-            // transported light ejectiles, (p,xn) and the (p,xp) cascade, mixed
-            // over every nuclide of the material. A product row exists only
-            // where evaluated data does: the channel's nominal products
-            // (`default_products_for_channels`) carry no neutron.
-            if *projectile == "proton" {
-                let zaps = [ZAP_NEUTRON, ZAP_PROTON];
-                let nuclides = load_nonelastic_nuclides(&catalog, &fractions, &zaps)?;
-                for &(zap, product) in &[(ZAP_NEUTRON, "neutron"), (ZAP_PROTON, "proton")] {
-                    let yields = mixed_yield_rows(&nuclides, &label, zap, product);
-                    if yields.is_empty() {
-                        continue;
-                    }
-                    let spectra = mixed_spectrum_rows(&nuclides, &label, zap, product)?;
-                    if zap == ZAP_NEUTRON {
-                        products.push(ProductRow {
-                            channel: mt_to_channel("proton", &label, MT_NONELASTIC),
-                            product: product.to_string(),
-                            multiplicity: 1.0,
-                            // Never read: the channel carries this product's
-                            // emission spectrum, which `spawn_products` samples.
-                            energy_fraction: 0.0,
-                        });
-                    }
-                    mf6.extend(yields);
-                    mf6_spectra.extend(spectra);
+            // transported light ejectiles — (p,xn) and the (p,xp) cascade, and
+            // likewise (n,xn) and (n,xp) — mixed over every nuclide of the
+            // material. The channel's nominal row (`default_products_for_channels`)
+            // is the projectile's own species, which takes its multiplicity and
+            // spectrum from these MF6 rows; the OTHER species gets a product row
+            // here, and only where evaluated data exists. Until 2026-12 this ran
+            // for protons only, so a neutron's non-elastic reaction (all of n+Fe
+            // between 20 and 200 MeV) re-emitted one neutron at 0.55·E and no
+            // proton, where JENDL-5 Fe-56 has 2.5 neutrons and 1.2 protons at
+            // 100 MeV.
+            let zaps = [ZAP_NEUTRON, ZAP_PROTON];
+            let nuclides = load_nonelastic_nuclides(&catalog, projectile, &fractions, &zaps)?;
+            for &(zap, product) in &[(ZAP_NEUTRON, "neutron"), (ZAP_PROTON, "proton")] {
+                let yields = mixed_yield_rows(&nuclides, projectile, &label, zap, product);
+                if yields.is_empty() {
+                    continue;
                 }
+                let spectra = mixed_spectrum_rows(&nuclides, projectile, &label, zap, product)?;
+                if product != *projectile {
+                    products.push(ProductRow {
+                        channel: mt_to_channel(projectile, &label, MT_NONELASTIC),
+                        product: product.to_string(),
+                        multiplicity: 1.0,
+                        // Never read: the channel carries this product's
+                        // emission spectrum, which `spawn_products` samples.
+                        energy_fraction: 0.0,
+                    });
+                }
+                mf6.extend(yields);
+                mf6_spectra.extend(spectra);
             }
         }
         stopping.extend(build_neutron_kerma_rows(
@@ -437,8 +442,9 @@ fn interp_curve(curve: &[(f64, f64)], x: f64) -> f64 {
     curve[curve.len() - 1].1
 }
 
-/// One nuclide's proton non-elastic (MT5) data, as one constituent of a
-/// material: what the material's `<proton>_<label>_misc` channel is the sum of.
+/// One nuclide's non-elastic (MT5) data for one projectile (proton or neutron),
+/// as one constituent of a material: what the material's
+/// `<projectile>_<label>_misc` channel is the sum of.
 struct NonelasticNuclide {
     /// `Fe-56 (jendl-5)`, for reports.
     name: String,
@@ -501,7 +507,7 @@ fn normalised_density(points: &[(f64, f64)]) -> Option<Vec<(f64, f64)>> {
     (area > 0.0 && area.is_finite()).then(|| points.iter().map(|&(e, d)| (e, d / area)).collect())
 }
 
-/// Read every nuclide behind a material's proton non-elastic channel: each
+/// Read every nuclide behind a material's `projectile` non-elastic channel: each
 /// element's full natural mixture (`EndfCatalog::resolve_element`), each
 /// nuclide's own σ_MT5, MF6 yields and MF6 spectra for `zaps`. A nuclide whose
 /// evaluation has no MT5 contributes nothing to the channel and is left out; an
@@ -509,10 +515,11 @@ fn normalised_density(points: &[(f64, f64)]) -> Option<Vec<(f64, f64)>> {
 /// [`build_hadronic_rows`] and skipped here.
 fn load_nonelastic_nuclides(
     catalog: &EndfCatalog,
+    projectile: &str,
     fractions: &[&ElementFraction],
     zaps: &[i64],
 ) -> Result<Vec<NonelasticNuclide>> {
-    let folder = projectile_folder("proton").context("proton folder")?;
+    let folder = projectile_folder(projectile).context("unsupported projectile")?;
     let mut nuclides = Vec::new();
     for element in fractions {
         if element.atom_fraction <= 0.0 {
@@ -578,8 +585,8 @@ fn load_nonelastic_nuclides(
             let name = format!("{}-{} ({})", element.element, share.a, share.library);
             if !has_mf6 {
                 eprintln!(
-                    "srtc-data: {name} has a proton non-elastic cross section but no MF6 \
-                     product data; its non-elastic reactions emit no light ejectile"
+                    "srtc-data: {name} has a {projectile} non-elastic cross section but no \
+                     MF6 product data; its non-elastic reactions emit no light ejectile"
                 );
             }
             nuclides.push(NonelasticNuclide {
@@ -594,7 +601,7 @@ fn load_nonelastic_nuclides(
     Ok(nuclides)
 }
 
-/// The material's proton→`product` multiplicity per non-elastic reaction, as
+/// The material's `projectile`→`product` multiplicity per non-elastic reaction, as
 /// `Mf6LawRow`s on the union of the nuclides' yield grids:
 ///
 /// ```text
@@ -610,6 +617,7 @@ fn load_nonelastic_nuclides(
 /// reports it.
 fn mixed_yield_rows(
     nuclides: &[NonelasticNuclide],
+    projectile: &str,
     label: &str,
     zap: i64,
     product: &str,
@@ -624,7 +632,7 @@ fn mixed_yield_rows(
     }
     grid.sort_by(|a, b| a.total_cmp(b));
     grid.dedup();
-    let channel = mt_to_channel("proton", label, MT_NONELASTIC);
+    let channel = mt_to_channel(projectile, label, MT_NONELASTIC);
     grid.into_iter()
         .map(|energy_mev| {
             let den: f64 = nuclides
@@ -726,7 +734,7 @@ fn nuclide_density_at(tables: &[(f64, Vec<(f64, f64)>)], e_mev: f64, e_prime: f6
     (1.0 - f) * at(t0) + f * at(t1)
 }
 
-/// The material's proton→`product` emission spectra (MF6 LAW=7, angle
+/// The material's `projectile`→`product` emission spectra (MF6 LAW=7, angle
 /// integrated) for the non-elastic channel, as `Mf6SpectrumRow`s:
 ///
 /// ```text
@@ -740,6 +748,7 @@ fn nuclide_density_at(tables: &[(f64, Vec<(f64, f64)>)], e_mev: f64, e_prime: f6
 /// most abundant isotope of the material's most abundant element alone.
 fn mixed_spectrum_rows(
     nuclides: &[NonelasticNuclide],
+    projectile: &str,
     label: &str,
     zap: i64,
     product: &str,
@@ -758,13 +767,13 @@ fn mixed_spectrum_rows(
         .collect();
     if with_spectrum.is_empty() {
         anyhow::bail!(
-            "material {label}: proton non-elastic {product} yields exist but no nuclide \
-             carries an emission spectrum for them"
+            "material {label}: {projectile} non-elastic {product} yields exist but no \
+             nuclide carries an emission spectrum for them"
         );
     }
     for n in emitters.iter().filter(|n| n.spectrum(zap).is_none()) {
         eprintln!(
-            "srtc-data: {} has a proton→{product} yield but no emission spectrum; \
+            "srtc-data: {} has a {projectile}→{product} yield but no emission spectrum; \
              material {label}'s {product} spectrum is that of its other nuclides",
             n.name
         );
@@ -784,7 +793,7 @@ fn mixed_spectrum_rows(
         }
     }
 
-    let channel = mt_to_channel("proton", label, MT_NONELASTIC);
+    let channel = mt_to_channel(projectile, label, MT_NONELASTIC);
     let mut rows = Vec::new();
     for &e_in in &kept {
         let parts: Vec<(f64, &[(f64, Vec<(f64, f64)>)])> = with_spectrum
@@ -1424,5 +1433,142 @@ mod photon_mixing_tests {
             atom_weighted / at_1mev > 1.4,
             "the atom-fraction form should read high"
         );
+    }
+}
+
+#[cfg(test)]
+mod neutron_nonelastic_tests {
+    use super::*;
+
+    fn repo() -> &'static std::path::Path {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("workspace root")
+    }
+
+    fn iron() -> ElementFraction {
+        ElementFraction {
+            material_id: 0,
+            element: "Fe".to_string(),
+            z: 26,
+            weight_fraction: 1.0,
+            atom_fraction: 1.0,
+            atom_density_atoms_b_cm: 0.0,
+        }
+    }
+
+    /// Natural iron's nuclides behind `neutron_fe_misc`, or `None` (test
+    /// skipped) without the JENDL-5 neutron store on disk.
+    fn iron_neutron_nuclides() -> Option<Vec<NonelasticNuclide>> {
+        if !repo().join("data/reference/endf/jendl-5/n").is_dir() {
+            eprintln!("no JENDL-5 neutron store on disk; skipping");
+            return None;
+        }
+        let catalog = EndfCatalog::for_selection(repo(), LibrarySelection::Jendl5);
+        let fe = iron();
+        Some(
+            load_nonelastic_nuclides(&catalog, "neutron", &[&fe], &[ZAP_NEUTRON, ZAP_PROTON])
+                .expect("iron neutron MT5"),
+        )
+    }
+
+    fn at(rows: &[Mf6LawRow], e: f64) -> f64 {
+        let curve: Vec<(f64, f64)> = rows.iter().map(|r| (r.energy_mev, r.value)).collect();
+        interp_curve(&curve, e)
+    }
+
+    /// The neutron non-elastic channel carries JENDL-5's own MF6 MT5 product
+    /// multiplicities. Reference values read from `n_026-Fe-56_2631.dat`
+    /// (MF6 MT5 yield TAB1s, ZAP 1 and 1001) by an independent reader:
+    /// neutrons 1.8087 / 2.5093 and protons 0.7383 / 1.2088 at 50 / 100 MeV.
+    /// Until 2026-12 this channel had no MF6 rows at all for neutrons and
+    /// emitted one neutron at 0.55·E.
+    #[test]
+    fn iron_neutron_mt5_yields_match_jendl() {
+        let Some(nuclides) = iron_neutron_nuclides() else {
+            return;
+        };
+        let fe56 = nuclides
+            .iter()
+            .find(|n| n.name.starts_with("Fe-56"))
+            .expect("Fe-56 carries neutron MT5");
+        for (zap, e, want) in [
+            (ZAP_NEUTRON, 50.0, 1.8087),
+            (ZAP_NEUTRON, 100.0, 2.5093),
+            (ZAP_PROTON, 50.0, 0.7383),
+            (ZAP_PROTON, 100.0, 1.2088),
+        ] {
+            let got = interp_curve(fe56.yield_curve(zap).expect("yield"), e);
+            assert!(
+                (got / want - 1.0).abs() < 2e-3,
+                "Fe-56 zap {zap} at {e} MeV: {got} vs JENDL {want}"
+            );
+        }
+
+        // Natural iron (92% Fe-56) mixed by σ_MT5: within a few percent of Fe-56.
+        let n = mixed_yield_rows(&nuclides, "neutron", "fe", ZAP_NEUTRON, "neutron");
+        let p = mixed_yield_rows(&nuclides, "neutron", "fe", ZAP_PROTON, "proton");
+        assert!(n.iter().all(|r| r.channel == "neutron_fe_misc"));
+        assert!(p.iter().all(|r| r.channel == "neutron_fe_misc"));
+        for (rows, e, want) in [
+            (&n, 50.0, 1.8087),
+            (&n, 100.0, 2.5093),
+            (&p, 50.0, 0.7383),
+            (&p, 100.0, 1.2088),
+        ] {
+            let got = at(rows, e);
+            assert!(
+                (got / want - 1.0).abs() < 0.05,
+                "natural Fe {} at {e} MeV: {got} vs Fe-56 {want}",
+                rows[0].product
+            );
+        }
+    }
+
+    /// Both nucleon spectra exist for the neutron channel, are unit-area at
+    /// every incident energy, and emit (almost) nothing above E.
+    #[test]
+    fn iron_neutron_mt5_spectra_are_normalised() {
+        let Some(nuclides) = iron_neutron_nuclides() else {
+            return;
+        };
+        for (zap, product) in [(ZAP_NEUTRON, "neutron"), (ZAP_PROTON, "proton")] {
+            let rows =
+                mixed_spectrum_rows(&nuclides, "neutron", "fe", zap, product).expect("spectra");
+            let mut incident: Vec<f64> = rows.iter().map(|r| r.incident_mev).collect();
+            incident.dedup();
+            assert!(
+                incident.len() > 10,
+                "{product}: {} incident energies",
+                incident.len()
+            );
+            for e_in in incident {
+                let pts: Vec<(f64, f64)> = rows
+                    .iter()
+                    .filter(|r| r.incident_mev == e_in)
+                    .map(|r| (r.secondary_mev, r.density))
+                    .collect();
+                let area: f64 = pts
+                    .windows(2)
+                    .map(|w| 0.5 * (w[0].1 + w[1].1) * (w[1].0 - w[0].0))
+                    .sum();
+                assert!(
+                    (area - 1.0).abs() < 0.02,
+                    "{product} at {e_in} MeV: area {area}"
+                );
+                // Between two of a nuclide's tables the density is interpolated
+                // linearly in E, so a little of the upper table's reach shows
+                // above E; nothing more.
+                let above: f64 = pts
+                    .windows(2)
+                    .filter(|w| w[0].0 >= e_in * 1.01 + 1.0)
+                    .map(|w| 0.5 * (w[0].1 + w[1].1) * (w[1].0 - w[0].0))
+                    .sum();
+                assert!(
+                    above < 0.02,
+                    "{product} at {e_in} MeV: {above} of the area above E"
+                );
+            }
+        }
     }
 }
