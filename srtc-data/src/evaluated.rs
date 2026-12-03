@@ -891,13 +891,9 @@ fn build_hadronic_rows(
             let atoms = element.atom_fraction * share.atom_share;
             let text = read_dat_from_zip(&share.path)?;
             let sections = parse_mf3_sections(&text);
+            let present: BTreeSet<u32> = sections.iter().map(|s| s.mt).collect();
             for section in sections {
-                // Redundant sum channels: sampling them double-counts real reactions.
-                // MT=1: total = elastic + all reactions
-                // MT=3: non-elastic total = MT=1 - MT=2
-                // MT=4: inelastic total = sum of discrete levels MT=51-91 + MT=91
-                // MT=203-207: particle-production sum cross-sections
-                if matches!(section.mt, 1 | 3 | 4 | 203 | 204 | 205 | 206 | 207) {
+                if redundant_mf3_section(section.mt, &present) {
                     continue;
                 }
                 let channel = mt_to_channel(projectile, label, section.mt);
@@ -940,6 +936,38 @@ fn build_hadronic_rows(
         }
     }
     Ok(rows)
+}
+
+/// Whether MF3 `mt` repeats reactions that other sections of the same file
+/// (`present`) already carry, so sampling both would count them twice:
+///
+/// - MT1 (total), MT3 (non-elastic) and MT203–207 (particle production):
+///   always sums.
+/// - MT4 (inelastic): the sum of the levels MT50–91 when the file gives them
+///   (which share its channel); kept when it does not.
+/// - MT18 (fission): the sum of MT19/20/21/38 when given; MT27 (absorption)
+///   and MT101 (disappearance): sums of the capture-type MT102–117 (and
+///   fission) when any of those is given.
+/// - MT600–849, the (n,p)/(n,d)/(n,t)/(n,³He)/(n,α) partials by residual
+///   level: dropped when the file gives their summary MT103–107, which is
+///   kept. The two carry the same σ (Fe-56 at 14 MeV: MT103 0.128 b = Σ
+///   MT600–649) and, here, the same nominal product, and until 2026-12 both
+///   were sampled — every (n,p) … (n,α) reaction counted twice.
+fn redundant_mf3_section(mt: u32, present: &BTreeSet<u32>) -> bool {
+    let any = |lo: u32, hi: u32| present.range(lo..=hi).next().is_some();
+    match mt {
+        1 | 3 | 203..=207 => true,
+        4 => any(50, 91),
+        18 => [19, 20, 21, 38].iter().any(|m| present.contains(m)),
+        27 => any(18, 21) || present.contains(&38) || any(102, 117),
+        101 => any(102, 117),
+        600..=649 => present.contains(&103),
+        650..=699 => present.contains(&104),
+        700..=749 => present.contains(&105),
+        750..=799 => present.contains(&106),
+        800..=849 => present.contains(&107),
+        _ => false,
+    }
 }
 
 /// Atom-fraction sum of several elements' σ(E) curves on the union of their
@@ -1370,6 +1398,32 @@ mod hadronic_mixing_tests {
         assert!((v(20) - (0.5 * 2.0 + 0.5 * 10.0)).abs() < 1e-12);
         assert!((v(30) - (0.5 * 3.0 + 0.5 * 15.0)).abs() < 1e-12);
         assert!((v(40) - 10.0).abs() < 1e-12);
+    }
+}
+
+#[cfg(test)]
+mod redundant_mf3_tests {
+    use super::*;
+
+    #[test]
+    fn summaries_and_partials_are_never_both_sampled() {
+        // Fe-56 (JENDL-5) carries both MT103 and MT600–649, MT4 and MT51–91.
+        let fe56: BTreeSet<u32> = [1, 2, 3, 4, 5, 16, 51, 52, 91, 102, 103, 104, 107]
+            .into_iter()
+            .chain(600..=649)
+            .chain(650..=699)
+            .chain(800..=849)
+            .collect();
+        for mt in [1, 3, 4, 600, 649, 650, 699, 800, 849] {
+            assert!(redundant_mf3_section(mt, &fe56), "MT{mt} is a duplicate");
+        }
+        for mt in [2, 5, 16, 51, 91, 102, 103, 104, 107] {
+            assert!(!redundant_mf3_section(mt, &fe56), "MT{mt} is sampled");
+        }
+        // Without its components a summary is the only carrier: kept.
+        let sparse: BTreeSet<u32> = [1, 2, 4, 102, 600, 601].into_iter().collect();
+        assert!(!redundant_mf3_section(4, &sparse));
+        assert!(!redundant_mf3_section(600, &sparse));
     }
 }
 
