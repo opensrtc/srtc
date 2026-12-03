@@ -361,7 +361,8 @@ pub const STORED_TAB1_MAX_RATIO: f64 = 1.258_925_411_794_167_2; // 10^(1/10)
 ///   energy tail keeps its shape instead of one straight line over a decade.
 ///
 /// The result can therefore run a little over `max_points` (by at most ten
-/// points per decade of the table's range).
+/// points per decade of the table's range). Interior values are averages of
+/// the full curve, not point samples ([`hat_averaged`]).
 pub fn subsample_tab1(points: &[(f64, f64)], max_points: usize) -> Vec<(f64, f64)> {
     if points.len() <= max_points {
         return points.to_vec();
@@ -393,22 +394,69 @@ pub fn subsample_tab1(points: &[(f64, f64)], max_points: usize) -> Vec<(f64, f64
     if index.last() != Some(&last) {
         index.push(last);
     }
-    let mut out = Vec::with_capacity(index.len());
+    let mut kept: Vec<usize> = Vec::with_capacity(index.len());
     for w in index.windows(2) {
         let (a, b) = (w[0], w[1]);
-        out.push(filtered[a]);
+        kept.push(a);
         // Fill the gap: keep the last original point before the ratio from the
         // previously kept one would be exceeded.
-        let mut kept = a;
+        let mut prev = a;
         for k in a + 1..b {
-            if filtered[k + 1].0 > filtered[kept].0 * STORED_TAB1_MAX_RATIO {
-                out.push(filtered[k]);
-                kept = k;
+            if filtered[k + 1].0 > filtered[prev].0 * STORED_TAB1_MAX_RATIO {
+                kept.push(k);
+                prev = k;
             }
         }
     }
-    out.push(filtered[last]);
-    out
+    kept.push(last);
+    hat_averaged(&filtered, &kept)
+}
+
+/// The values at the kept points `kept` (indices into `points`, ascending,
+/// first and last included) as hat-function averages of the full curve:
+/// `v_j = ∫ σ(E) φ_j(E) dE / ∫ φ_j(E) dE`, with φ_j the linear hat on the
+/// kept grid. Each original segment lies inside one kept interval, where σ
+/// and φ are both linear, so Simpson's rule is exact.
+///
+/// Picking the point values instead (as this did until 2026-12) aliases a
+/// resonance region: a reconstructed MF2 grid is densest at the peaks, so
+/// the picked points sat on peaks — natural iron's capture averaged 1.8 b
+/// over 10–100 keV for ~0.02 b. The averages keep the curve's integral over
+/// every kept interval pair; first and last points stay exact (a threshold,
+/// the evaluation's top).
+fn hat_averaged(points: &[(f64, f64)], kept: &[usize]) -> Vec<(f64, f64)> {
+    let m = kept.len();
+    let mut num = vec![0.0; m];
+    let mut den = vec![0.0; m];
+    for j in 0..m - 1 {
+        let (x0, x1) = (points[kept[j]].0, points[kept[j + 1]].0);
+        let h = x1 - x0;
+        if h <= 0.0 {
+            continue;
+        }
+        den[j] += 0.5 * h;
+        den[j + 1] += 0.5 * h;
+        for k in kept[j]..kept[j + 1] {
+            let ((a, fa), (b, fb)) = (points[k], points[k + 1]);
+            let (mid, fm) = (0.5 * (a + b), 0.5 * (fa + fb));
+            let w = (b - a) / 6.0;
+            let lo = |x: f64| (x1 - x) / h; // φ_j
+            let hi = |x: f64| (x - x0) / h; // φ_{j+1}
+            num[j] += w * (fa * lo(a) + 4.0 * fm * lo(mid) + fb * lo(b));
+            num[j + 1] += w * (fa * hi(a) + 4.0 * fm * hi(mid) + fb * hi(b));
+        }
+    }
+    kept.iter()
+        .enumerate()
+        .map(|(j, &i)| {
+            let (e, v) = points[i];
+            if j == 0 || j == m - 1 || den[j] <= 0.0 {
+                (e, v)
+            } else {
+                (e, num[j] / den[j])
+            }
+        })
+        .collect()
 }
 
 pub fn barn_to_cm2_g(sigma_barn: f64, atomic_mass_g_mol: f64) -> f64 {

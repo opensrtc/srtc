@@ -133,6 +133,48 @@ fn stored_fe56_elastic_keeps_its_high_energy_range() {
     }
 }
 
+/// Storage thinning keeps a resonance region's average, not its peaks.
+/// Fe-56 capture over 10-100 keV (MF2 + MF3): the lethargy average of the
+/// stored curve is within 10% of the faithful one. Point picking from the
+/// reconstruction grid (densest at the peaks) read it ~60x high.
+#[test]
+fn stored_fe56_capture_keeps_its_resonance_average() {
+    if !nuclide_path(FE56).is_file() {
+        eprintln!("skip: {FE56} not on disk");
+        return;
+    }
+    let text = read_dat_from_zip(&nuclide_path(FE56)).expect("reading evaluation");
+    let sections = parse_mf3_sections(&text);
+    let get = |mt: u32| {
+        sections
+            .iter()
+            .find(|s| s.mt == mt)
+            .map(|s| s.table())
+            .unwrap_or_default()
+    };
+    let (_, _, capture) =
+        augment_with_resonances(&parse_mf2(&text), &get(1), &get(2), &get(102)).expect("RRR");
+    let stored = subsample_tab1(&capture.points, srtc_data::endf6::STORED_TAB1_POINTS);
+    let lethargy_mean = |pts: &[(f64, f64)]| -> f64 {
+        let n = 200_000;
+        let (a, b) = (1.0e4_f64.ln(), 1.0e5_f64.ln());
+        (0..n)
+            .map(|i| {
+                let e = (a + (b - a) * (i as f64 + 0.5) / n as f64).exp();
+                let k = pts.partition_point(|p| p.0 < e);
+                let ((x0, y0), (x1, y1)) = (pts[k - 1], pts[k]);
+                y0 + (y1 - y0) * (e - x0) / (x1 - x0)
+            })
+            .sum::<f64>()
+            / n as f64
+    };
+    let (faithful, kept) = (lethargy_mean(&capture.points), lethargy_mean(&stored));
+    assert!(
+        (kept / faithful - 1.0).abs() < 0.1,
+        "Fe-56 capture 10-100 keV: stored {kept:.4} b vs evaluated {faithful:.4} b"
+    );
+}
+
 /// Fe-56 capture around 1.2 keV: faithful grid vs the decimated one.
 ///
 /// Group-averaged with 1/E weighting on the production hadron mesh (100 log
