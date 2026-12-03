@@ -175,6 +175,11 @@ pub struct PhysicsTables {
     range_tables: FxMap<(ParticleKind, MaterialKind), RangeTable>,
     /// Electron elastic transport cross section [cm^2/g] vs energy [MeV], by material.
     electron_transport: FxMap<MaterialKind, Vec<(f64, f64)>>,
+    /// Electron RADIATIVE mass stopping power [MeV cm²/g] vs energy [MeV], by
+    /// material (`em_stopping.h5` `<id>/electron_radiative`: the weight-fraction
+    /// sum of its elements' Seltzer–Berger radiative stopping). Read only through
+    /// [`electron_radiative_fraction`](Self::electron_radiative_fraction).
+    electron_radiative: FxMap<MaterialKind, Vec<(f64, f64)>>,
     hadronic: HadronicTables,
     photons: PhotonTables,
 }
@@ -217,6 +222,7 @@ impl PhysicsTables {
             stopping_curves,
             range_tables: FxMap::default(),
             electron_transport: FxMap::default(),
+            electron_radiative: FxMap::default(),
             hadronic: HadronicTables::default(),
             photons: PhotonTables::default(),
         }
@@ -230,7 +236,17 @@ impl PhysicsTables {
 
         let mut stopping_curves: FxMap<(ParticleKind, MaterialKind), StoppingCurve> =
             FxMap::default();
+        let mut electron_radiative: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
         for row in &bundle.stopping {
+            if row.particle == "electron_radiative" {
+                if let Ok(material) = MaterialKind::from_id(row.material_id) {
+                    electron_radiative
+                        .entry(material)
+                        .or_default()
+                        .push((row.energy_mev, row.dedx_mev_cm2_g));
+                }
+                continue;
+            }
             let Ok(particle) = ParticleKind::from_str(&row.particle) else {
                 continue;
             };
@@ -247,6 +263,9 @@ impl PhysicsTables {
         }
         for curve in stopping_curves.values_mut() {
             curve.points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
+        for points in electron_radiative.values_mut() {
+            points.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
 
         let mut electron_transport: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
@@ -292,7 +311,6 @@ impl PhysicsTables {
                 energy_fraction: row.energy_fraction,
             });
         }
-        augment_inelastic_products(&reactions, &mut product_rows);
 
         // Absolute energy-dependent secondary yields from ENDF MF6 (e.g.
         // proton→neutron production), grouped channel → [(product, curve)].
@@ -359,6 +377,7 @@ impl PhysicsTables {
             stopping_curves,
             range_tables: FxMap::default(),
             electron_transport,
+            electron_radiative,
             hadronic,
             photons,
         }
@@ -373,6 +392,23 @@ impl PhysicsTables {
         self.electron_transport
             .get(&material)
             .and_then(|points| interpolate_logx_linear_y_sorted(points, energy_mev))
+    }
+
+    /// Fraction of an electron's continuous energy loss that is radiative
+    /// (bremsstrahlung) at `energy_mev` in `material`: its own radiative stopping
+    /// over its total, both from the library. `None` when the library carries no
+    /// radiative curve for the material (a library built before 2026-12-02).
+    pub fn electron_radiative_fraction(
+        &self,
+        material: MaterialKind,
+        energy_mev: f64,
+    ) -> Option<f64> {
+        let rad = self
+            .electron_radiative
+            .get(&material)
+            .and_then(|p| interpolate_logx_linear_y_sorted(p, energy_mev))?;
+        let total = self.stopping_power(ParticleKind::Electron, material, energy_mev)?;
+        (total > 0.0).then(|| (rad / total).clamp(0.0, 1.0))
     }
 
     pub fn stopping_power(
@@ -506,6 +542,12 @@ impl PhysicsTables {
             if !self.stopping_curves.contains_key(&(p, material)) {
                 missing.push(label);
             }
+        }
+        if !self.electron_radiative.contains_key(&material) {
+            // The 1D electron step splits its loss into collision and
+            // bremsstrahlung by this curve; a library built before 2026-12-02
+            // lacks it and is rebuilt, not run with a guessed split.
+            missing.push("electron radiative stopping");
         }
         if self.photons.partials_cm2_g(material, 1.0).is_none() {
             missing.push("photon cross sections");
@@ -807,49 +849,6 @@ impl PhysicsTables {
 
     pub fn photons(&self) -> &PhotonTables {
         &self.photons
-    }
-}
-
-/// Add evaporation-style secondaries to evaluated inelastic channels that only
-/// carry the projectile (JENDL `proton_Al_inelastic` naming vs xs_sample aliases).
-///
-/// The rows are `(product, relative multiplicity, energy fraction of E)` and
-/// are heuristic placeholders, not evaluated data: p → n at 0.18·E;
-/// n → n at 0.55·E plus p at 0.08·E; α → p at 0.08·E. They are added only to
-/// channels whose name contains `inelastic` and that lack that product, so the
-/// Geant4 `_g4he` / `_g4ion` channels are untouched. A product that also has an
-/// absolute yield curve for the channel is emitted with that yield instead
-/// (`spawn_products`); otherwise these rows share the parent weight with the
-/// channel's other products.
-fn augment_inelastic_products(reactions: &[ReactionRow], products: &mut Vec<ProductRow>) {
-    use std::collections::HashSet;
-    let mut seen: HashSet<(String, ParticleKind)> = HashSet::new();
-    for row in products.iter() {
-        seen.insert((row.channel.clone(), row.product));
-    }
-    for reaction in reactions {
-        if !reaction.channel.contains("inelastic") {
-            continue;
-        }
-        let extras: &[(ParticleKind, f64, f64)] = match reaction.projectile {
-            ParticleKind::Proton => &[(ParticleKind::Neutron, 1.0, 0.18)],
-            ParticleKind::Neutron => &[
-                (ParticleKind::Neutron, 1.0, 0.55),
-                (ParticleKind::Proton, 1.0, 0.08),
-            ],
-            ParticleKind::Alpha => &[(ParticleKind::Proton, 1.0, 0.08)],
-            _ => &[],
-        };
-        for &(product, multiplicity, energy_fraction) in extras {
-            if seen.insert((reaction.channel.clone(), product)) {
-                products.push(ProductRow {
-                    channel: reaction.channel.clone(),
-                    product,
-                    multiplicity,
-                    energy_fraction,
-                });
-            }
-        }
     }
 }
 

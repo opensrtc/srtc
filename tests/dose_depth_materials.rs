@@ -858,6 +858,12 @@ fn forward_electron_matches_geant4_in_polyethylene_and_copper_shallow() {
 /// 2026-12-01: polyethylene's radiation length is now composition-derived
 /// (45.1 g/cm²; the atom-averaged Z gave 66), and 20 mm rose to 0.627 (sd
 /// 0.010); 50 mm 0.557 (0.003). Four seeds, bands mean ± max(4σ, 5%).
+///
+/// 2026-12-02: the electron step's bremsstrahlung share is polyethylene's own
+/// radiative / total stopping (Seltzer–Berger by element, as ESTAR), not the
+/// "800 rule" at the atom-averaged Z = 2.7, which made 29% too little
+/// bremsstrahlung at 10 MeV. 20 mm 0.627 → 0.742 (sd 0.011), 50 mm 0.557 →
+/// 0.716 (0.004), seeds 1–4.
 #[test]
 fn forward_electron_deep_polyethylene_matches_geant4() {
     if !prerequisites_present() {
@@ -865,7 +871,7 @@ fn forward_electron_deep_polyethylene_matches_geant4() {
     }
     let spectrum = read_spectrum("ae9_electron.txt");
     let curve = shell_e_curve("pe");
-    for (mm_tenths, lo, hi) in [(200u64, 0.585, 0.67), (500, 0.53, 0.585)] {
+    for (mm_tenths, lo, hi) in [(200u64, 0.70, 0.785), (500, 0.68, 0.75)] {
         let Some(&g4) = curve.get(&mm_tenths) else {
             continue;
         };

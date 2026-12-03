@@ -420,8 +420,10 @@ Notable known gaps (not regressions):
   lengths are composition-derived (`materials::ElectronConstants`), not from the
   atom-averaged `effective_z` (PE X₀ was 66 g/cm² for 44.8). The 3D point ADJOINT reads
   Fe/Cu ~1.3 and W 0.5 mm 2.45 of the ball rows but 0.88 of the Fe 0.5 mm point row (log M17).
-  Deep PE 20 / 50 mm 1D photon dose in a thick (mean-chord) slab reads 0.63 / 0.56 (pinned
-  known-low)
+  Deep PE 20 / 50 mm 1D photon dose in a thick (mean-chord) slab reads 0.74 / 0.72 (pinned
+  known-low; 0.63 / 0.56 before 2026-12-02, when the electron step's bremsstrahlung share
+  became each material's own radiative / total stopping instead of the 800 rule at the
+  atom-averaged Z, `tests/electron_radiative_split.rs`)
 - 1D forward vs OLTARIS (primary reference, same input and geometry): 1.01–1.03 to 5 g/cm²,
   1.04 / 1.06 / 1.07 at 10 / 20 / 50, 1–3% above Geant4 (`tests/comparisons/oltaris_3way`).
   The deep-proton deficit (0.50 at 100 g/cm²) was the 1D engine's above-200 MeV fallback;

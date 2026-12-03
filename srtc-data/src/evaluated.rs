@@ -36,7 +36,7 @@ use crate::synthesize::{
 use crate::tendl::mt_to_channel;
 use crate::types::{
     CompendiumMaterial, ElectronScatterRow, ElementFraction, Mf6LawRow, Mf6SpectrumRow, PhotonRow,
-    PhysicsBundle, ReactionRow,
+    PhysicsBundle, ProductRow, ReactionRow,
 };
 
 /// ENDF MT for the lumped non-elastic channel (proton evaluations route the
@@ -129,26 +129,32 @@ pub fn process_run_libraries_with_selection(
             mf6.extend(he.yields);
             mf6_spectra.extend(he.spectra);
 
-            // Energy-dependent secondary yields from MF6 (currently the
-            // proton→neutron production rate from the non-elastic MT5 channel).
+            // Secondary yields and emission spectra from MF6 MT5 for the
+            // transported light ejectiles, (p,xn) and the (p,xp) cascade, mixed
+            // over every nuclide of the material. A product row exists only
+            // where evaluated data does: the channel's nominal products
+            // (`default_products_for_channels`) carry no neutron.
             if *projectile == "proton" {
-                // Secondary yields + emission spectra for the transported light
-                // ejectiles: neutron (p,xn) and the secondary-proton (p,xp) cascade.
+                let zaps = [ZAP_NEUTRON, ZAP_PROTON];
+                let nuclides = load_nonelastic_nuclides(&catalog, &fractions, &zaps)?;
                 for &(zap, product) in &[(ZAP_NEUTRON, "neutron"), (ZAP_PROTON, "proton")] {
-                    match build_mf6_yield_rows(&catalog, &fractions, &label, zap, product) {
-                        Ok(rows) => mf6.extend(rows),
-                        Err(err) => eprintln!(
-                            "srtc-data: MF6 proton→{product} yields unavailable for material {} ({err:#})",
-                            material.id
-                        ),
+                    let yields = mixed_yield_rows(&nuclides, &label, zap, product);
+                    if yields.is_empty() {
+                        continue;
                     }
-                    match build_mf6_spectrum_rows(&catalog, &fractions, &label, zap, product) {
-                        Ok(rows) => mf6_spectra.extend(rows),
-                        Err(err) => eprintln!(
-                            "srtc-data: MF6 proton→{product} spectra unavailable for material {} ({err:#})",
-                            material.id
-                        ),
+                    let spectra = mixed_spectrum_rows(&nuclides, &label, zap, product)?;
+                    if zap == ZAP_NEUTRON {
+                        products.push(ProductRow {
+                            channel: mt_to_channel("proton", &label, MT_NONELASTIC),
+                            product: product.to_string(),
+                            multiplicity: 1.0,
+                            // Never read: the channel carries this product's
+                            // emission spectrum, which `spawn_products` samples.
+                            energy_fraction: 0.0,
+                        });
                     }
+                    mf6.extend(yields);
+                    mf6_spectra.extend(spectra);
                 }
             }
         }
@@ -263,135 +269,398 @@ fn interp_curve(curve: &[(f64, f64)], x: f64) -> f64 {
     curve[curve.len() - 1].1
 }
 
-/// Read the proton→`zap` yield curve `y(E)` [(MeV, multiplicity)] for a single
-/// element from its proton MF6 MT5 evaluation, using the dominant stable isotope.
-/// Returns `None` when no proton evaluation / requested product exists.
-fn element_yield_curve(catalog: &EndfCatalog, z: u32, zap: i64) -> Option<Vec<(f64, f64)>> {
-    let folder = projectile_folder("proton")?;
-    // Leading (most abundant) share. Phase 2 follow-up: average the yield over
-    // the natural mixture rather than taking the dominant nuclide's curve.
-    let shares = catalog.resolve_element(folder, z).ok()?;
-    let share = shares.first()?;
-    let text = read_dat_from_zip(&share.path).ok()?;
-    let yields = parse_mf6_yields(&text, MT_NONELASTIC);
-    let product = yields.iter().find(|p| p.zap == zap)?;
-    let curve: Vec<(f64, f64)> = product
-        .yield_pairs
-        .iter()
-        .filter_map(|&(e_ev, y)| {
-            let e = energy_ev_to_mev(e_ev);
-            (e > 0.0).then_some((e, y))
-        })
-        .collect();
-    (!curve.is_empty()).then_some(curve)
+/// One nuclide's proton non-elastic (MT5) data, as one constituent of a
+/// material: what the material's `<proton>_<label>_misc` channel is the sum of.
+struct NonelasticNuclide {
+    /// `Fe-56 (jendl-5)`, for reports.
+    name: String,
+    /// Atoms of this nuclide per atom of the material (element atom fraction ×
+    /// the nuclide's atom share of the element).
+    atoms: f64,
+    /// σ_MT5(E) as `(MeV, barn)`.
+    sigma: Vec<(f64, f64)>,
+    /// MF6 MT5 multiplicity `(MeV, y)` per product ZA. Empty when the
+    /// evaluation carries no MF6 for MT5 at all.
+    yields: Vec<(i64, Vec<(f64, f64)>)>,
+    /// MF6 MT5 angle-integrated emission spectra per product ZA: for each
+    /// incident energy [MeV], the secondary density over E' [MeV], normalised
+    /// to unit area.
+    spectra: Vec<(i64, Vec<(f64, Vec<(f64, f64)>)>)>,
 }
 
-/// Build the proton→`product` (ZA `zap`) yield curve for a material's
-/// non-elastic ("misc") channel from ENDF MF6 MT5, as `Mf6LawRow`s feeding the
-/// runtime energy-dependent secondary multiplicity (e.g. neutron and the (p,xp)
-/// secondary-proton cascade).
-///
-/// Works for **any material / isotope**: each constituent element contributes
-/// its own evaluation (dominant stable isotope via the ENDF catalog), combined
-/// on a shared energy grid weighted by atom fraction. Single-element materials
-/// (Al, Si) reduce to that element's curve exactly; alloys/compounds (Fe, W,
-/// stainless, polyethylene, …) get a representative atom-fraction-weighted yield.
-/// Elements lacking a proton evaluation are skipped.
-fn build_mf6_yield_rows(
+impl NonelasticNuclide {
+    fn yield_curve(&self, zap: i64) -> Option<&[(f64, f64)]> {
+        self.yields
+            .iter()
+            .find(|(z, _)| *z == zap)
+            .map(|(_, c)| c.as_slice())
+    }
+
+    fn spectrum(&self, zap: i64) -> Option<&[(f64, Vec<(f64, f64)>)]> {
+        self.spectra
+            .iter()
+            .find(|(z, _)| *z == zap)
+            .map(|(_, s)| s.as_slice())
+    }
+
+    /// Emission rate of `zap` per atom of the material, `n_i · σ_i(E) · y_i(E)`
+    /// [barn]: the weight this nuclide's spectrum carries in the mixture.
+    fn emission_barn(&self, zap: i64, energy_mev: f64) -> f64 {
+        let Some(y) = self.yield_curve(zap) else {
+            return 0.0;
+        };
+        self.atoms * interp_in_range(&self.sigma, energy_mev) * interp_curve(y, energy_mev)
+    }
+}
+
+/// Linear interpolation of a sorted curve, ZERO outside its first..last point
+/// (a cross section below threshold or past the evaluation's top), unlike the
+/// clamping [`interp_curve`].
+fn interp_in_range(curve: &[(f64, f64)], x: f64) -> f64 {
+    match (curve.first(), curve.last()) {
+        (Some(first), Some(last)) if x >= first.0 && x <= last.0 => interp_curve(curve, x),
+        _ => 0.0,
+    }
+}
+
+/// Unit-area version of a `(E', density)` table (trapezoid), or `None` when it
+/// has no area.
+fn normalised_density(points: &[(f64, f64)]) -> Option<Vec<(f64, f64)>> {
+    let area: f64 = points
+        .windows(2)
+        .map(|w| 0.5 * (w[0].1 + w[1].1) * (w[1].0 - w[0].0))
+        .sum();
+    (area > 0.0 && area.is_finite()).then(|| points.iter().map(|&(e, d)| (e, d / area)).collect())
+}
+
+/// Read every nuclide behind a material's proton non-elastic channel: each
+/// element's full natural mixture (`EndfCatalog::resolve_element`), each
+/// nuclide's own σ_MT5, MF6 yields and MF6 spectra for `zaps`. A nuclide whose
+/// evaluation has no MT5 contributes nothing to the channel and is left out; an
+/// element with no proton evaluation at all is reported by
+/// [`build_hadronic_rows`] and skipped here.
+fn load_nonelastic_nuclides(
     catalog: &EndfCatalog,
     fractions: &[&ElementFraction],
-    label: &str,
-    zap: i64,
-    product: &str,
-) -> Result<Vec<Mf6LawRow>> {
-    // Per-element (atom_fraction, yield curve).
-    let mut elem_curves: Vec<(f64, Vec<(f64, f64)>)> = Vec::new();
+    zaps: &[i64],
+) -> Result<Vec<NonelasticNuclide>> {
+    let folder = projectile_folder("proton").context("proton folder")?;
+    let mut nuclides = Vec::new();
     for element in fractions {
         if element.atom_fraction <= 0.0 {
             continue;
         }
-        if let Some(curve) = element_yield_curve(catalog, element.z, zap) {
-            elem_curves.push((element.atom_fraction, curve));
+        let Ok(shares) = catalog.resolve_element(folder, element.z) else {
+            continue;
+        };
+        for share in shares {
+            let text = read_dat_from_zip(&share.path)?;
+            let Some(mt5) = parse_mf3_sections(&text)
+                .into_iter()
+                .find(|s| s.mt == MT_NONELASTIC)
+            else {
+                continue;
+            };
+            let sigma: Vec<(f64, f64)> = mt5
+                .points
+                .iter()
+                .map(|&(e, s)| (energy_ev_to_mev(e), s))
+                .filter(|&(e, _)| e > 0.0)
+                .collect();
+            let all_yields = parse_mf6_yields(&text, MT_NONELASTIC);
+            let has_mf6 = !all_yields.is_empty();
+            let yields: Vec<(i64, Vec<(f64, f64)>)> = all_yields
+                .into_iter()
+                .filter(|y| zaps.contains(&y.zap))
+                .map(|y| {
+                    let curve = y
+                        .yield_pairs
+                        .iter()
+                        .map(|&(e, v)| (energy_ev_to_mev(e), v))
+                        .filter(|&(e, _)| e > 0.0)
+                        .collect::<Vec<_>>();
+                    (y.zap, curve)
+                })
+                .filter(|(_, c)| !c.is_empty())
+                .collect();
+            let spectra = parse_mf6_spectra(&text, MT_NONELASTIC, zaps)
+                .into_iter()
+                .map(|ps| {
+                    let tables = ps
+                        .incident
+                        .iter()
+                        .filter_map(|inc| {
+                            let e_in = energy_ev_to_mev(inc.incident_ev);
+                            let pts: Vec<(f64, f64)> = inc
+                                .secondary
+                                .iter()
+                                .map(|&(e, d)| (energy_ev_to_mev(e), d))
+                                .filter(|&(e, d)| e >= 0.0 && d >= 0.0)
+                                .collect();
+                            (e_in > 0.0)
+                                .then(|| normalised_density(&pts))
+                                .flatten()
+                                .map(|d| (e_in, d))
+                        })
+                        .collect::<Vec<_>>();
+                    (ps.zap, tables)
+                })
+                .filter(|(_, t)| !t.is_empty())
+                .collect();
+            let name = format!("{}-{} ({})", element.element, share.a, share.library);
+            if !has_mf6 {
+                eprintln!(
+                    "srtc-data: {name} has a proton non-elastic cross section but no MF6 \
+                     product data; its non-elastic reactions emit no light ejectile"
+                );
+            }
+            nuclides.push(NonelasticNuclide {
+                name,
+                atoms: element.atom_fraction * share.atom_share,
+                sigma,
+                yields,
+                spectra,
+            });
         }
     }
-    if elem_curves.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    // Shared energy grid = union of all elements' grid points.
-    let mut grid: Vec<f64> = elem_curves
-        .iter()
-        .flat_map(|(_, c)| c.iter().map(|p| p.0))
-        .collect();
-    grid.sort_by(|a, b| a.total_cmp(b));
-    grid.dedup();
-
-    let total_w: f64 = elem_curves.iter().map(|(w, _)| *w).sum();
-    let channel = mt_to_channel("proton", label, MT_NONELASTIC);
-    let mut rows = Vec::with_capacity(grid.len());
-    for &energy_mev in &grid {
-        let y = elem_curves
-            .iter()
-            .map(|(w, c)| w * interp_curve(c, energy_mev))
-            .sum::<f64>()
-            / total_w.max(f64::MIN_POSITIVE);
-        rows.push(Mf6LawRow {
-            channel: channel.clone(),
-            product: product.to_string(),
-            law: 7,
-            energy_mev,
-            value: y,
-        });
-    }
-    Ok(rows)
+    Ok(nuclides)
 }
 
-/// Build the proton→`product` (ZA `zap`) emission spectra (MF6 LAW=7) for a
-/// material's non-elastic channel as `Mf6SpectrumRow`s. Uses the dominant
-/// element's evaluation (representative secondary-energy shape; exact for
-/// single-element run materials). The runtime samples a secondary energy from
-/// these distributions instead of the crude `energy_fraction`.
-fn build_mf6_spectrum_rows(
-    catalog: &EndfCatalog,
-    fractions: &[&ElementFraction],
+/// The material's proton→`product` multiplicity per non-elastic reaction, as
+/// `Mf6LawRow`s on the union of the nuclides' yield grids:
+///
+/// ```text
+/// y(E) = Σ_i n_i σ_i(E) y_i(E) / Σ_i n_i σ_i(E)
+/// ```
+///
+/// The runtime multiplies this by the material's channel σ = Σ n_i σ_i, so the
+/// product rate is exactly Σ n_i σ_i y_i: each nuclide's reactions emit at that
+/// nuclide's own multiplicity. (Until 2026-12 the yield was the leading isotope
+/// of each element, mixed by atom fraction alone, which over-weights an element
+/// whose non-elastic cross section is small.) A nuclide with MT5 but no MF6 for
+/// it counts in the denominator and emits nothing; [`load_nonelastic_nuclides`]
+/// reports it.
+fn mixed_yield_rows(
+    nuclides: &[NonelasticNuclide],
+    label: &str,
+    zap: i64,
+    product: &str,
+) -> Vec<Mf6LawRow> {
+    let mut grid: Vec<f64> = nuclides
+        .iter()
+        .filter_map(|n| n.yield_curve(zap))
+        .flat_map(|c| c.iter().map(|p| p.0))
+        .collect();
+    if grid.is_empty() {
+        return Vec::new();
+    }
+    grid.sort_by(|a, b| a.total_cmp(b));
+    grid.dedup();
+    let channel = mt_to_channel("proton", label, MT_NONELASTIC);
+    grid.into_iter()
+        .map(|energy_mev| {
+            let den: f64 = nuclides
+                .iter()
+                .map(|n| n.atoms * interp_in_range(&n.sigma, energy_mev))
+                .sum();
+            let num: f64 = nuclides
+                .iter()
+                .map(|n| n.emission_barn(zap, energy_mev))
+                .sum();
+            Mf6LawRow {
+                channel: channel.clone(),
+                product: product.to_string(),
+                law: 7,
+                energy_mev,
+                value: if den > 0.0 { num / den } else { 0.0 },
+            }
+        })
+        .collect()
+}
+
+/// Incident energies closer than this (relative) to the previous kept one are
+/// merged when the nuclides' incident grids are unioned.
+const SPECTRUM_INCIDENT_MERGE: f64 = 0.02;
+/// A mixed emission density keeps a point unless linear interpolation between
+/// its kept neighbours reproduces it to this fraction of its own value.
+const SPECTRUM_THIN_TOLERANCE: f64 = 1.0e-2;
+/// Densities below this fraction of the peak are matched to that floor
+/// instead (they carry nothing the sampler can resolve).
+const SPECTRUM_THIN_FLOOR: f64 = 1.0e-6;
+
+/// Douglas–Peucker thinning of a piecewise-linear density: keeps both
+/// endpoints and every point whose removal would move the curve by more than
+/// `tolerance` of its own value (floored at `SPECTRUM_THIN_FLOOR` × peak).
+/// The error is relative, not a fraction of the peak, because a (p,xn)
+/// spectrum's long high-energy tail sits orders of magnitude below its
+/// evaporation peak yet carries much of the mean energy (W at 190 MeV). Unlike `subsample_tab1` (index decimation, for
+/// cross sections at the storage boundary) it cannot drop an edge or a peak:
+/// O-16's (p,xn) quasi-elastic peak at the top of its 200 MeV table is the
+/// case that showed it.
+fn thin_density(points: &[(f64, f64)], tolerance: f64) -> Vec<(f64, f64)> {
+    if points.len() <= 2 {
+        return points.to_vec();
+    }
+    let peak = points.iter().map(|p| p.1).fold(0.0_f64, f64::max);
+    let floor = SPECTRUM_THIN_FLOOR * peak;
+    let mut keep = vec![false; points.len()];
+    keep[0] = true;
+    keep[points.len() - 1] = true;
+    let mut stack = vec![(0usize, points.len() - 1)];
+    while let Some((a, b)) = stack.pop() {
+        if b <= a + 1 {
+            continue;
+        }
+        let (xa, ya) = points[a];
+        let (xb, yb) = points[b];
+        let (mut worst, mut at) = (0.0, a);
+        for (i, &(x, y)) in points.iter().enumerate().take(b).skip(a + 1) {
+            let line = if xb > xa {
+                ya + (yb - ya) * (x - xa) / (xb - xa)
+            } else {
+                ya
+            };
+            let err = (y - line).abs() / y.max(floor).max(f64::MIN_POSITIVE);
+            if err > worst {
+                worst = err;
+                at = i;
+            }
+        }
+        if worst > tolerance {
+            keep[at] = true;
+            stack.push((a, at));
+            stack.push((at, b));
+        }
+    }
+    points
+        .iter()
+        .zip(keep)
+        .filter_map(|(p, k)| k.then_some(*p))
+        .collect()
+}
+
+/// One nuclide's unit-area emission density at incident `e_mev`, linear in
+/// incident energy between its two bracketing tables (clamped to its first /
+/// last table), evaluated at `e_prime`. Zero outside a table's support.
+fn nuclide_density_at(tables: &[(f64, Vec<(f64, f64)>)], e_mev: f64, e_prime: f64) -> f64 {
+    let at = |t: &[(f64, f64)]| interp_in_range(t, e_prime);
+    let (first, last) = (&tables[0], &tables[tables.len() - 1]);
+    if e_mev <= first.0 {
+        return at(&first.1);
+    }
+    if e_mev >= last.0 {
+        return at(&last.1);
+    }
+    let hi = tables.partition_point(|(e, _)| *e < e_mev);
+    let (e0, t0) = &tables[hi - 1];
+    let (e1, t1) = &tables[hi];
+    let f = (e_mev - e0) / (e1 - e0);
+    (1.0 - f) * at(t0) + f * at(t1)
+}
+
+/// The material's proton→`product` emission spectra (MF6 LAW=7, angle
+/// integrated) for the non-elastic channel, as `Mf6SpectrumRow`s:
+///
+/// ```text
+/// p(E'|E) = Σ_i n_i σ_i(E) y_i(E) p_i(E'|E) / Σ_i n_i σ_i(E) y_i(E)
+/// ```
+///
+/// over every nuclide of every element, on the union of their incident grids
+/// (merged within 2%). Each nuclide's density is interpolated linearly in
+/// incident energy between its own tables, and the mixture is thinned to 0.5%
+/// of its peak ([`thin_density`]). Until 2026-12 this was the spectrum of the
+/// most abundant isotope of the material's most abundant element alone.
+fn mixed_spectrum_rows(
+    nuclides: &[NonelasticNuclide],
     label: &str,
     zap: i64,
     product: &str,
 ) -> Result<Vec<Mf6SpectrumRow>> {
-    let Some(dominant) = fractions.iter().max_by(|a, b| {
-        a.atom_fraction
-            .partial_cmp(&b.atom_fraction)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    }) else {
+    let emitters: Vec<&NonelasticNuclide> = nuclides
+        .iter()
+        .filter(|n| n.yield_curve(zap).is_some())
+        .collect();
+    if emitters.is_empty() {
         return Ok(Vec::new());
-    };
-    let folder = projectile_folder("proton").context("proton folder")?;
-    // Leading share of the dominant element; see element_yield_curve.
-    let shares = catalog.resolve_element(folder, dominant.z)?;
-    let Some(share) = shares.first() else {
-        return Ok(Vec::new());
-    };
-    let text = read_dat_from_zip(&share.path)?;
-    let spectra = parse_mf6_spectra(&text, MT_NONELASTIC, &[zap]);
-    let Some(found) = spectra.iter().find(|p| p.zap == zap) else {
-        return Ok(Vec::new());
-    };
+    }
+    let with_spectrum: Vec<&NonelasticNuclide> = emitters
+        .iter()
+        .copied()
+        .filter(|n| n.spectrum(zap).is_some())
+        .collect();
+    if with_spectrum.is_empty() {
+        anyhow::bail!(
+            "material {label}: proton non-elastic {product} yields exist but no nuclide \
+             carries an emission spectrum for them"
+        );
+    }
+    for n in emitters.iter().filter(|n| n.spectrum(zap).is_none()) {
+        eprintln!(
+            "srtc-data: {} has a proton→{product} yield but no emission spectrum; \
+             material {label}'s {product} spectrum is that of its other nuclides",
+            n.name
+        );
+    }
+
+    let mut incident: Vec<f64> = with_spectrum
+        .iter()
+        .filter_map(|n| n.spectrum(zap))
+        .flat_map(|t| t.iter().map(|(e, _)| *e))
+        .collect();
+    incident.sort_by(|a, b| a.total_cmp(b));
+    let mut kept: Vec<f64> = Vec::with_capacity(incident.len());
+    for e in incident {
+        match kept.last() {
+            Some(&prev) if e <= prev * (1.0 + SPECTRUM_INCIDENT_MERGE) => {}
+            _ => kept.push(e),
+        }
+    }
+
     let channel = mt_to_channel("proton", label, MT_NONELASTIC);
     let mut rows = Vec::new();
-    for inc in &found.incident {
-        let incident_mev = energy_ev_to_mev(inc.incident_ev);
-        if incident_mev <= 0.0 {
+    for &e_in in &kept {
+        let parts: Vec<(f64, &[(f64, Vec<(f64, f64)>)])> = with_spectrum
+            .iter()
+            .filter_map(|n| {
+                let w = n.emission_barn(zap, e_in);
+                (w > 0.0).then(|| (w, n.spectrum(zap).expect("filtered")))
+            })
+            .collect();
+        let total: f64 = parts.iter().map(|(w, _)| w).sum();
+        if total <= 0.0 {
             continue;
         }
-        for &(e_prime_ev, density) in &inc.secondary {
-            let secondary_mev = energy_ev_to_mev(e_prime_ev);
-            if secondary_mev < 0.0 || density < 0.0 {
-                continue;
-            }
+        // E' grid: every point of every table that contributes at e_in.
+        let mut e_prime: Vec<f64> = parts
+            .iter()
+            .flat_map(|(_, tables)| {
+                let hi = tables
+                    .partition_point(|(e, _)| *e < e_in)
+                    .min(tables.len() - 1);
+                let lo = hi.saturating_sub(1);
+                tables[lo..=hi]
+                    .iter()
+                    .flat_map(|(_, t)| t.iter().map(|p| p.0))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        e_prime.sort_by(|a, b| a.total_cmp(b));
+        e_prime.dedup();
+        let mixed: Vec<(f64, f64)> = e_prime
+            .iter()
+            .map(|&ep| {
+                let d: f64 = parts
+                    .iter()
+                    .map(|(w, tables)| w * nuclide_density_at(tables, e_in, ep))
+                    .sum();
+                (ep, d / total)
+            })
+            .collect();
+        for (secondary_mev, density) in thin_density(&mixed, SPECTRUM_THIN_TOLERANCE) {
             rows.push(Mf6SpectrumRow {
                 channel: channel.clone(),
                 product: product.to_string(),
-                incident_mev,
+                incident_mev: e_in,
                 secondary_mev,
                 density,
             });
@@ -401,8 +670,10 @@ fn build_mf6_spectrum_rows(
 }
 
 /// Evaluated MF3 reaction channels for one material and projectile, σ in barn
-/// per atom of the mixture (atom-fraction sum over elements; leading isotope of
-/// each element only).
+/// per atom of the mixture: the sum over every nuclide of every element of
+/// (element atom fraction × nuclide atom share) × that nuclide's σ. Until
+/// 2026-12 each element was its most abundant isotope alone (W-184 for all
+/// tungsten, Cd-114 for all cadmium).
 ///
 /// Each element's curve is interpolated onto the UNION of every contributing
 /// element's energy points before summing (linear in E inside that element's
@@ -426,15 +697,11 @@ fn build_hadronic_rows(
     let mut by_channel: BTreeMap<String, Vec<(f64, BTreeMap<i64, f64>)>> = BTreeMap::new();
 
     for element in fractions {
-        // Charged-particle folders don't cover every element (e.g. no proton data
-        // for S anywhere in JENDL-5/ENDF-B). Dropping a minor constituent's
-        // reaction channels beats failing the whole material build — stopping
-        // power (which dominates dose) still covers the full composition.
-        let zip = match catalog
-            .resolve_element(folder, element.z)
-            .map(|s| s[0].path.clone())
-        {
-            Ok(zip) => zip,
+        // With TENDL-2025 closing the library cascade every element of the
+        // compendium resolves (tests/xs_provenance.rs). A store without it
+        // (the CI mirror) can still lack one; its channels are dropped, loudly.
+        let shares = match catalog.resolve_element(folder, element.z) {
+            Ok(shares) => shares,
             Err(err) => {
                 eprintln!(
                     "srtc-data: no {label} {projectile} reaction data for {} (Z={}) in material {} — skipping this element ({err:#})",
@@ -443,39 +710,42 @@ fn build_hadronic_rows(
                 continue;
             }
         };
-        let text = read_dat_from_zip(&zip)?;
-        let sections = parse_mf3_sections(&text);
-        for section in sections {
-            // Redundant sum channels: sampling them double-counts real reactions.
-            // MT=1: total = elastic + all reactions
-            // MT=3: non-elastic total = MT=1 - MT=2
-            // MT=4: inelastic total = sum of discrete levels MT=51-91 + MT=91
-            // MT=203-207: particle-production sum cross-sections
-            if matches!(section.mt, 1 | 3 | 4 | 203 | 204 | 205 | 206 | 207) {
-                continue;
-            }
-            let channel = mt_to_channel(projectile, label, section.mt);
-            // Within a single element's ENDF section, duplicate energies encode
-            // step functions: e.g. (20 MeV, σ) then (20 MeV, 0) means σ→0 at 20
-            // MeV. Use insert (last-value-wins) per element, then scale and sum
-            // into the cross-element channel_map.
-            let mut element_points: BTreeMap<i64, f64> = BTreeMap::new();
-            // Storage boundary: these points become rows in `hadronic.h5`.
-            // Parsing is faithful now, so the thinning happens here instead —
-            // same function, same budget, so the library is unchanged.
-            for (energy_ev, sigma_barn) in subsample_tab1(&section.points, STORED_TAB1_POINTS) {
-                let energy_mev = energy_ev_to_mev(energy_ev);
-                if energy_mev <= 0.0 {
+        for share in shares {
+            let atoms = element.atom_fraction * share.atom_share;
+            let text = read_dat_from_zip(&share.path)?;
+            let sections = parse_mf3_sections(&text);
+            for section in sections {
+                // Redundant sum channels: sampling them double-counts real reactions.
+                // MT=1: total = elastic + all reactions
+                // MT=3: non-elastic total = MT=1 - MT=2
+                // MT=4: inelastic total = sum of discrete levels MT=51-91 + MT=91
+                // MT=203-207: particle-production sum cross-sections
+                if matches!(section.mt, 1 | 3 | 4 | 203 | 204 | 205 | 206 | 207) {
                     continue;
                 }
-                let key = (energy_mev * 1_000_000.0) as i64;
-                element_points.insert(key, sigma_barn);
-            }
-            if !element_points.is_empty() {
-                by_channel
-                    .entry(channel)
-                    .or_default()
-                    .push((element.atom_fraction, element_points));
+                let channel = mt_to_channel(projectile, label, section.mt);
+                // Within a single element's ENDF section, duplicate energies encode
+                // step functions: e.g. (20 MeV, σ) then (20 MeV, 0) means σ→0 at 20
+                // MeV. Use insert (last-value-wins) per element, then scale and sum
+                // into the cross-element channel_map.
+                let mut element_points: BTreeMap<i64, f64> = BTreeMap::new();
+                // Storage boundary: these points become rows in `hadronic.h5`.
+                // Parsing is faithful now, so the thinning happens here instead —
+                // same function, same budget, so the library is unchanged.
+                for (energy_ev, sigma_barn) in subsample_tab1(&section.points, STORED_TAB1_POINTS) {
+                    let energy_mev = energy_ev_to_mev(energy_ev);
+                    if energy_mev <= 0.0 {
+                        continue;
+                    }
+                    let key = (energy_mev * 1_000_000.0) as i64;
+                    element_points.insert(key, sigma_barn);
+                }
+                if !element_points.is_empty() {
+                    by_channel
+                        .entry(channel)
+                        .or_default()
+                        .push((atoms, element_points));
+                }
             }
         }
     }

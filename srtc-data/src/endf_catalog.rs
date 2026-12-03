@@ -83,14 +83,14 @@ pub fn fallback_evaluations() -> Vec<String> {
 /// element and reaction coverage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LibrarySelection {
-    /// JENDL-5 (primary) with ENDF-B-VIII.1 fallback — the historical default.
+    /// JENDL-5 (primary), then ENDF-B-VIII.1, then TENDL-2025 — the default.
     #[default]
     Jendl5,
-    /// JEFF-4.0 (primary) with ENDF-B-VIII.1 fallback.
+    /// JEFF-4.0 (primary), then ENDF-B-VIII.1, then TENDL-2025.
     Jeff40,
     /// TENDL-2025 (primary) with ENDF-B-VIII.1 fallback.
     Tendl2025,
-    /// ENDF-B-VIII.1 only.
+    /// ENDF-B-VIII.1, then TENDL-2025 for nuclides it does not evaluate.
     EndfB8,
     /// Cascade across all libraries: JENDL-5 → JEFF-4.0 → ENDF-B-VIII.1 → TENDL-2025.
     Composite,
@@ -100,10 +100,17 @@ impl LibrarySelection {
     /// Ordered list of on-disk library directory names to search for each nuclide.
     pub fn search_order(self) -> &'static [&'static str] {
         match self {
-            Self::Jendl5 => &["jendl-5", "endf-b-viii.1"],
-            Self::Jeff40 => &["jeff-4.0", "endf-b-viii.1"],
+            // TENDL-2025 closes every cascade: it is the only library with a
+            // proton evaluation for every stable nuclide (B-11, S-32, La-139,
+            // ...). Without it the charged-particle sublibraries dropped ten
+            // elements outright and renormalized B, Cd, Ba and Te over the
+            // isotopes that happened to be evaluated (B: B-10 alone, 20% of
+            // natural boron, standing in for all of it). Each TENDL pick is
+            // reported through `record_fallback`.
+            Self::Jendl5 => &["jendl-5", "endf-b-viii.1", "tendl-2025"],
+            Self::Jeff40 => &["jeff-4.0", "endf-b-viii.1", "tendl-2025"],
             Self::Tendl2025 => &["tendl-2025", "endf-b-viii.1"],
-            Self::EndfB8 => &["endf-b-viii.1"],
+            Self::EndfB8 => &["endf-b-viii.1", "tendl-2025"],
             Self::Composite => &["jendl-5", "jeff-4.0", "endf-b-viii.1", "tendl-2025"],
         }
     }

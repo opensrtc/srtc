@@ -1200,11 +1200,10 @@ fn charged_hadron_group_xs(
         let shares = match catalog.resolve_element(projectile_folder, element.z) {
             Ok(shares) => shares,
             Err(err) => {
-                // Defect 6: this used to `continue` silently, dropping the
-                // element's contribution and quietly lowering the macroscopic
-                // cross section. Ten elements (Ne, S, La, Ce, Eu, Gd, Lu, Pt,
-                // Tl, Th) have no proton evaluation anywhere in the cascade and
-                // appear in 114 of 412 compendium materials.
+                // Defect 6: this used to `continue` silently. With TENDL-2025
+                // closing the cascade every compendium element resolves
+                // (tests/xs_provenance.rs); a partial store such as the CI
+                // mirror can still miss one, and then it is said out loud.
                 eprintln!(
                     "srtc-data: no {projectile_folder} evaluation for {} (Z={}) — its \
                      contribution is missing from this material's hadron block ({err:#})",

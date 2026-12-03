@@ -99,6 +99,62 @@ fn to_rows(material_id: u16, particle: &str, curve: &[(f64, f64)]) -> Vec<Stoppi
         .collect()
 }
 
+/// Weight-fraction mix of one particle's element curves, `Σ wᵢ Sᵢ(E)`. The
+/// element curves share one energy grid per particle (the generator writes them
+/// that way); a grid mismatch is an error, not an interpolation.
+fn element_mix(
+    material_id: u16,
+    particle: &str,
+    fractions: &[&ElementFraction],
+    elements: &Curves<u32>,
+) -> Result<Vec<(f64, f64)>> {
+    if fractions.is_empty() {
+        bail!("material {material_id} has no elemental composition to build stopping from");
+    }
+    let total_w: f64 = fractions.iter().map(|f| f.weight_fraction).sum();
+    if !(total_w > 0.0) {
+        bail!("material {material_id}: weight fractions sum to {total_w}");
+    }
+    let mut mix: Option<Vec<(f64, f64)>> = None;
+    for f in fractions {
+        let curve = elements
+            .get(&(f.z, particle.to_string()))
+            .with_context(|| format!("no {particle} stopping for Z = {} in the database", f.z))?;
+        let w = f.weight_fraction / total_w;
+        match &mut mix {
+            None => mix = Some(curve.iter().map(|&(e, s)| (e, w * s)).collect()),
+            Some(m) => {
+                if m.len() != curve.len() {
+                    bail!("element grids differ for {particle} (Z = {})", f.z);
+                }
+                for (acc, &(e, s)) in m.iter_mut().zip(curve) {
+                    if ((acc.0 - e) / e).abs() > 1e-9 {
+                        bail!("element grids differ for {particle} (Z = {})", f.z);
+                    }
+                    acc.1 += w * s;
+                }
+            }
+        }
+    }
+    Ok(mix.unwrap_or_default())
+}
+
+/// Electron RADIATIVE stopping alone (`electron_radiative`) for one material:
+/// the weight-fraction sum of its elements' Seltzer–Berger radiative stopping,
+/// which is how ESTAR builds a compound's (radiative stopping is additive over
+/// atoms; only the collision part needs the compound's own I and density
+/// effect). The 1D electron step splits its continuous loss into collision and
+/// bremsstrahlung by this over the total, per material
+/// (`PhysicsTables::electron_radiative_fraction`).
+fn radiative_rows(
+    material_id: u16,
+    fractions: &[&ElementFraction],
+    elements: &Curves<u32>,
+) -> Result<Vec<StoppingRow>> {
+    let mix = element_mix(material_id, "electron_radiative", fractions, elements)?;
+    Ok(to_rows(material_id, "electron_radiative", &mix))
+}
+
 /// Bragg additivity over the element tables. The element curves share one
 /// energy grid per particle (the generator writes them that way), so the mix is
 /// a pointwise weighted sum; a grid mismatch is an error, not an interpolation.
@@ -108,39 +164,9 @@ pub fn bragg_rows(
     density_g_cm3: f64,
     elements: &Curves<u32>,
 ) -> Result<Vec<StoppingRow>> {
-    if fractions.is_empty() {
-        bail!("material {material_id} has no elemental composition to build stopping from");
-    }
-    let total_w: f64 = fractions.iter().map(|f| f.weight_fraction).sum();
-    if !(total_w > 0.0) {
-        bail!("material {material_id}: weight fractions sum to {total_w}");
-    }
     let mut rows = Vec::new();
     for &particle in ["proton", "alpha", "electron_radiative"].iter() {
-        let mut mix: Option<Vec<(f64, f64)>> = None;
-        for f in fractions {
-            let curve = elements
-                .get(&(f.z, particle.to_string()))
-                .with_context(|| {
-                    format!("no {particle} stopping for Z = {} in the database", f.z)
-                })?;
-            let w = f.weight_fraction / total_w;
-            match &mut mix {
-                None => mix = Some(curve.iter().map(|&(e, s)| (e, w * s)).collect()),
-                Some(m) => {
-                    if m.len() != curve.len() {
-                        bail!("element grids differ for {particle} (Z = {})", f.z);
-                    }
-                    for (acc, &(e, s)) in m.iter_mut().zip(curve) {
-                        if ((acc.0 - e) / e).abs() > 1e-9 {
-                            bail!("element grids differ for {particle} (Z = {})", f.z);
-                        }
-                        acc.1 += w * s;
-                    }
-                }
-            }
-        }
-        let mix = mix.unwrap_or_default();
+        let mix = element_mix(material_id, particle, fractions, elements)?;
         if particle == "electron_radiative" {
             // Electron total = the compound's own collision stopping (its density
             // effect and mean excitation energy, as ESTAR computes a compound) +
@@ -148,9 +174,8 @@ pub fn bragg_rows(
             let col = CompoundCollision::new(fractions, density_g_cm3);
             let total: Vec<(f64, f64)> = mix.iter().map(|&(e, rad)| (e, col.at(e) + rad)).collect();
             rows.extend(to_rows(material_id, "electron", &total));
-        } else {
-            rows.extend(to_rows(material_id, particle, &mix));
         }
+        rows.extend(to_rows(material_id, particle, &mix));
     }
     Ok(rows)
 }
@@ -291,16 +316,20 @@ pub fn stopping_rows(
         let have = PARTICLES
             .iter()
             .all(|p| db.contains_key(&(m.id, (*p).to_string())));
-        if have {
-            for &p in PARTICLES {
-                rows.extend(to_rows(m.id, p, &db[&(m.id, p.to_string())]));
-            }
-            continue;
-        }
         if el.is_none() {
             el = Some(element_curves(repo)?);
         }
         let fr = by_material.get(&m.id).cloned().unwrap_or_default();
+        if have {
+            for &p in PARTICLES {
+                rows.extend(to_rows(m.id, p, &db[&(m.id, p.to_string())]));
+            }
+            rows.extend(
+                radiative_rows(m.id, &fr, el.as_ref().unwrap())
+                    .with_context(|| format!("radiative stopping for {} ({})", m.id, m.name))?,
+            );
+            continue;
+        }
         rows.extend(
             bragg_rows(m.id, &fr, m.density_g_cm3, el.as_ref().unwrap())
                 .with_context(|| format!("stopping for material {} ({})", m.id, m.name))?,
@@ -320,6 +349,10 @@ pub fn stopping_rows_for_ids(
     let mut el: Option<Curves<u32>> = None;
     let mut rows = Vec::new();
     for &id in ids {
+        if el.is_none() {
+            el = Some(element_curves(repo)?);
+        }
+        let fr: Vec<&ElementFraction> = elements.iter().filter(|f| f.material_id == id).collect();
         if PARTICLES
             .iter()
             .all(|p| db.contains_key(&(id, (*p).to_string())))
@@ -327,12 +360,12 @@ pub fn stopping_rows_for_ids(
             for &p in PARTICLES {
                 rows.extend(to_rows(id, p, &db[&(id, p.to_string())]));
             }
+            rows.extend(
+                radiative_rows(id, &fr, el.as_ref().unwrap())
+                    .with_context(|| format!("radiative stopping for material {id}"))?,
+            );
             continue;
         }
-        if el.is_none() {
-            el = Some(element_curves(repo)?);
-        }
-        let fr: Vec<&ElementFraction> = elements.iter().filter(|f| f.material_id == id).collect();
         let density = materials
             .iter()
             .find(|m| m.id == id)

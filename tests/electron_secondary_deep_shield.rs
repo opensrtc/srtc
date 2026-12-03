@@ -84,7 +84,11 @@ fn transmitted(depth_g_cm2: f64) -> (f64, f64) {
             shield_depth_g_cm2: depth_g_cm2,
             history_count: 20_000,
             sampling: Default::default(),
-            seed: 1,
+            // SRTC_REF_SEED (default 1): the bands below are seed-scatter pins.
+            seed: std::env::var("SRTC_REF_SEED")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1),
             debug: false,
         })
         .expect("transport run");
@@ -117,7 +121,8 @@ fn secondary_electrons_survive_beyond_the_primary_range() {
     let ratio = electrons / photons;
     // Before the fix this ratio was 3.9e-5 (1.7 electrons against 4.4e4
     // photons). Measured 2026-11-28 with Klein–Nishina Compton: 0.0135–0.0144
-    // over seeds 1–4 (mean 0.0140, sd 0.0004, 3%); pinned at ±~4σ. With the old
+    // over seeds 1–4 (mean 0.0140, sd 0.0004, 3%); pinned at ±~4σ. Still 0.0140–
+    // 0.0149 (mean 0.0144) after the 2026-12-02 radiative-share change. With the old
     // isotropic-cosθ Compton it was 0.0174–0.0187: isotropic scattering handed
     // the recoil electron 1.3× too much energy, so more Compton electrons
     // cleared the 0.1 MeV cut. The old floor (> 1e-3) caught only a collapse.
@@ -151,10 +156,15 @@ fn shallow_shield_transmission_is_primary_dominated() {
     // mean 755, sd 21, 3%, set by the deep secondary field); held to 670–840
     // (±~4σ) rather than the old "> 50". It was 577–618 with isotropic Compton,
     // which over-fed the deep secondary electrons (see the test above).
+    // 2026-12-02: 815–862 over seeds 1–4 (mean 841, sd 24) with the
+    // bremsstrahlung share from aluminium's own radiative/total stopping; the
+    // 800 rule made ~5–20% too much bremsstrahlung at 1–5 MeV in Al, and so too
+    // many photons feeding the deep secondary electrons. Held to 745–935 (±4σ).
     let ratio = shallow_e / deep_e;
+    eprintln!("shallow/deep electron ratio {ratio:.1}");
     assert!(
-        (670.0..=840.0).contains(&ratio),
+        (745.0..=935.0).contains(&ratio),
         "electrons at 1 g/cm² ({shallow_e:.3e}) vs {DEEP_G_CM2} g/cm² ({deep_e:.3e}): \
-         ratio {ratio:.0} outside the measured 670–840"
+         ratio {ratio:.0} outside the measured 745–935"
     );
 }

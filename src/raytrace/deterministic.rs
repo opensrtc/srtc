@@ -18,7 +18,7 @@
 //! * proton nuclear removal by the same reaction cross sections the MC uses
 //!   for its mean free path, with reaction products re-injected from a
 //!   fixed-seed expectation of `interaction::hadronic::sample_reaction`;
-//! * electron radiative/collision split (`bremsstrahlung::split_continuous_loss`)
+//! * electron radiative/collision split (the material's own radiative / total stopping, `PhysicsTables::electron_radiative_fraction`, as the MC's `split_continuous_loss`)
 //!   feeding the analytic `dN/dk = ΔE_rad/(k·(k_max−k_min))` photon spectrum the
 //!   MC sampler reproduces, plus the MC's fixed-fraction δ-ray source;
 //! * heavy ions (any source species other than p/e/γ/n, alphas included):
@@ -50,7 +50,6 @@ use rand_chacha::ChaCha8Rng;
 
 use crate::physics::cuts::ParticleCuts;
 use crate::physics::interaction::hadronic;
-use crate::physics::lepton::electron::mechanisms::bremsstrahlung;
 use crate::physics::lepton::photon::mechanisms::{compton, pair_production};
 use crate::physics::{MaterialKind, ParticleKind, PhysicsTables};
 
@@ -328,6 +327,10 @@ struct MaterialTables {
     photon_pair_frac: Vec<f64>,
     /// Neutron removal cross section at fine-bin midpoints [cm²/g].
     neutron_sigma: Vec<f64>,
+    /// Radiative share of the electron's continuous loss at fine-bin midpoints
+    /// (`PhysicsTables::electron_radiative_fraction`: the material's own
+    /// radiative over total stopping), what the MC's `split_continuous_loss` uses.
+    electron_radiative_frac: Vec<f64>,
     proton_products: ProductKernel,
 }
 
@@ -1139,8 +1142,12 @@ impl DeterministicEngine {
             let hi = (e_in.ln() + (e_end / e_in).ln() * j as f64 / n_sub as f64).exp();
             let lo = (e_in.ln() + (e_end / e_in).ln() * (j + 1) as f64 / n_sub as f64).exp();
             let e_bar = (hi * lo).sqrt();
-            let (_collision, radiative) =
-                bremsstrahlung::split_continuous_loss(material, e_bar, hi - lo);
+            let frac = self
+                .grid
+                .bin_of(e_bar)
+                .map(|b| self.materials[&material].electron_radiative_frac[b])
+                .unwrap_or(0.0);
+            let radiative = (hi - lo) * frac;
             if radiative <= 0.0 {
                 continue;
             }
@@ -1434,8 +1441,14 @@ fn build_material_tables(
     let mut photon_compton_frac = vec![0.0; n];
     let mut photon_pair_frac = vec![0.0; n];
     let mut neutron_sigma = vec![0.0; n];
+    let mut electron_radiative_frac = vec![0.0; n];
     for g in 0..n {
         let e = grid.mid(g);
+        electron_radiative_frac[g] = tables
+            .electron_radiative_fraction(material, e)
+            .with_context(|| {
+                format!("no electron radiative stopping for {material:?} in the physics library")
+            })?;
         photon_mu[g] = tables.photon_total_cm2_g(material, e).unwrap_or(0.0);
         if let Some((pe, compton, pair)) = tables.photon_partials_cm2_g(material, e) {
             let pair = if e >= pair_production::THRESHOLD_MEV {
@@ -1490,6 +1503,7 @@ fn build_material_tables(
         photon_compton_frac,
         photon_pair_frac,
         neutron_sigma,
+        electron_radiative_frac,
         proton_products,
     })
 }

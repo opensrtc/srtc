@@ -58,7 +58,7 @@ Every mechanism is the expectation value of the corresponding
 | Proton nuclear removal | MFP vs `reaction_sigma_total_barn` | cumulative removal optical depth λ(E) |
 | Reaction products | `hadronic::sample_reaction` (evaluated channels + MF6 yields/emission below 200 MeV, Geant4 tables above — `data/reference/hadron_he`) | fixed-seed average of the SAME sampler (48 coarse bins × 512 samples per material) |
 | δ-rays | 1 e⁻ per 3 %-loss step, w=0.025·w_p | same rate/energy as an expectation |
-| Bremsstrahlung | radiative split (Rossi-800) + energy-conserving 1/k spectrum | identical analytic injection, endpoint tracks the falling electron energy |
+| Bremsstrahlung | radiative split (material radiative / total stopping) + energy-conserving 1/k spectrum | identical analytic injection, endpoint tracks the falling electron energy |
 | Photon transport | free flight vs `photon_total_cm2_g`; PE absorbs, Compton (Klein–Nishina ε sampling) downgrades, pair → 2e⁻ + 2 × 0.511 MeV γ at the vertex | same process mix; Compton redistribution kernel = Klein–Nishina in ε integrated exactly per fine bin (`compton::klein_nishina_epsilon_probability`); pair injects 2e⁻ and two 0.511 MeV photons (both since 2026-11-28; Compton was isotropic-cosθ and pair had no annihilation photons before) |
 | Electron cuts | energy cut + 1 µm range cut | per-material energy floor solved from the range cut |
 | Detector | `interaction::detector::score_particle` | charged `min(S·ρt,E)/ρt`, photon `μ·⟨edep⟩`, neutron `σ·0.2E` (same recipe as `adjoint::Data::detector_response`); any compendium/user detector material |

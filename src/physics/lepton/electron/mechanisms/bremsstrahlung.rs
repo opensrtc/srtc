@@ -1,10 +1,12 @@
 //! Electron bremsstrahlung for the 1D engine and the deterministic raytrace.
 //!
 //! * [`split_continuous_loss`] divides a CSDA step's total loss into collision
-//!   and radiative parts with the Rossi "800 rule",
-//!   `S_rad/S_col ≈ (Z_eff + 1.2)·E/800` (E in MeV). The pointwise library
-//!   carries only TOTAL electron stopping (ESTAR collision + radiative summed
-//!   when the library is built), so the split is analytic rather than ESTAR's.
+//!   and radiative parts by the material's own radiative / total stopping
+//!   (`PhysicsTables::electron_radiative_fraction`; the library's
+//!   `electron_radiative` curve is the weight-fraction sum of its elements'
+//!   Seltzer–Berger radiative stopping, as ESTAR builds a compound). Within 2% of
+//!   ESTAR's radiative/total for Al/Si/Fe/W at 25 keV – 1 GeV
+//!   (`tests/electron_radiative_split.rs`).
 //! * [`sample`] emits the radiative part of a step as ONE photon drawn from a
 //!   `dN/dk ∝ 1/k` spectrum between the photon cut (at least 0.1 keV) and E,
 //!   weighted so its expected energy equals the radiative loss. No angular
@@ -14,6 +16,7 @@ use rand::Rng;
 
 use crate::physics::cuts::ParticleCuts;
 use crate::physics::secondaries::Secondary;
+use crate::physics::tables::PhysicsTables;
 use crate::physics::types::{MaterialKind, ParticleKind};
 
 /// Emit the radiative loss `energy_loss_mev` [MeV] of one step as a weighted
@@ -85,23 +88,33 @@ fn sample_bremsstrahlung_energy<R: Rng>(
     rng.gen_range(log_min..log_max).exp()
 }
 
-fn radiative_fraction(material: MaterialKind, energy_mev: f64) -> f64 {
-    // Radiative / collision stopping-power ratio ≈ (Z+1.2)·E/800 (Rossi "800
-    // rule", E in MeV); radiative/total = r/(1+r). This replaces the earlier
-    // E/(E+E_c) form (E_c = 610/(Z+1.24)): that used the PDG *critical energy*,
-    // where S_rad=S_col, in a linear-in-E interpolation that badly over-estimates
-    // the radiative fraction at E << E_c — ~1.3× per step and ~2× in integrated
-    // radiation yield vs ESTAR (Al ~7.8% → ~6% at 7 MeV). The excess bremsstrahlung
-    // inflated deep-shield brem dose (exposed once photon attenuation was fixed) and
-    // starved the local collision dose of primary electrons at intermediate depths.
-    let z = material.effective_z().max(1.0);
-    let r = (z + 1.2) * energy_mev / 800.0;
-    (r / (1.0 + r)).clamp(0.0, 0.8)
+/// Radiative share of an electron's continuous loss: the material's own
+/// radiative stopping over its total, both from the library
+/// ([`PhysicsTables::electron_radiative_fraction`]).
+///
+/// Until 2026-12-02 this was Rossi's "800 rule", `r = (Z+1.2)·E/800`, at the
+/// atom-averaged `effective_z` (water 3.3, polyethylene 2.7) — an analytic
+/// estimate for an element applied to a mean Z, which is not how bremsstrahlung
+/// scales in a compound (∝ Σ wᵢ Zᵢ²/Aᵢ). The table is Seltzer–Berger per element,
+/// summed by weight fraction, as ESTAR builds a compound.
+///
+/// `require_material` refuses a run whose library lacks the curve, so `None`
+/// here means a material reached transport without that check.
+fn radiative_fraction(tables: &PhysicsTables, material: MaterialKind, energy_mev: f64) -> f64 {
+    tables
+        .electron_radiative_fraction(material, energy_mev)
+        .unwrap_or_else(|| {
+            panic!(
+                "no electron radiative stopping for {material:?} in the physics library \
+                 (rebuild it: srtc data process-run); require_material should have refused"
+            )
+        })
 }
 
 /// Split total continuous energy loss [MeV] into `(collision, radiative)`
-/// at the step's entry energy (radiative share capped at 0.8).
+/// at the step's entry energy.
 pub fn split_continuous_loss(
+    tables: &PhysicsTables,
     material: MaterialKind,
     energy_mev: f64,
     total_loss_mev: f64,
@@ -109,7 +122,7 @@ pub fn split_continuous_loss(
     if total_loss_mev <= 0.0 {
         return (0.0, 0.0);
     }
-    let radiative = total_loss_mev * radiative_fraction(material, energy_mev);
+    let radiative = total_loss_mev * radiative_fraction(tables, material, energy_mev);
     (total_loss_mev - radiative, radiative)
 }
 

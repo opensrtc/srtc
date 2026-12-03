@@ -1304,6 +1304,7 @@ impl TransportEngine {
                                 raw_loss = (raw_loss + delta).clamp(0.0, particle.energy_mev);
                             }
                             let (collision, radiative) = bremsstrahlung::split_continuous_loss(
+                                &self.tables,
                                 material,
                                 particle.energy_mev,
                                 raw_loss,

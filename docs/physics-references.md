@@ -97,12 +97,15 @@ Runtime tables currently use the simplified legacy column `dEdx_MeV_cm2_g` (tota
 
 Electrons use the same continuous-slowing-down machinery and may emit bremsstrahlung photons
 using an expected-value radiative-loss estimate. Each step's loss is split into collision and
-radiative parts (`split_continuous_loss`) with the radiative fraction from the Rossi "800 rule":
-the radiative/collision ratio is r = (Z_eff + 1.2)·E/800 (E in MeV), and the radiative fraction
-is r/(1 + r), capped at 0.8 (`radiative_fraction` in
-`src/physics/lepton/electron/mechanisms/bremsstrahlung.rs`). It replaced an E/(E + E_c) form
-built on the PDG critical energy, which over-estimated integrated radiation yield ~2× against
-ESTAR. The radiative part is emitted as one lower-weight photon per step, its energy sampled
+radiative parts (`split_continuous_loss`) by the material's own radiative / total stopping
+(`PhysicsTables::electron_radiative_fraction`). The library carries each material's radiative
+stopping (`em_stopping.h5` `<id>/electron_radiative`) as the weight-fraction sum of its
+elements' Seltzer–Berger radiative stopping — how ESTAR builds a compound — so it agrees with
+ESTAR's radiative/total to within 2% for Al/Si/Fe/W at 25 keV – 1 GeV
+(`tests/electron_radiative_split.rs`). Until 2026-12-02 it was Rossi's "800 rule"
+r = (Z_eff + 1.2)·E/800 at the atom-averaged Z: +22% in Al at 1 MeV, −53% in W at 0.1 MeV,
+and −36% / −29% in water / polyethylene at 10 MeV, whose mean Z (3.3 / 2.7) is not how
+bremsstrahlung scales in a compound. The radiative part is emitted as one lower-weight photon per step, its energy sampled
 log-uniformly between the photon cut and the electron energy (the Bethe–Heitler dN/dk ∝ 1/k
 shape) with a weight that conserves the step's radiative energy. This improves thick-shield
 photon buildup compared with rare emission roulette, but it is still not a detailed

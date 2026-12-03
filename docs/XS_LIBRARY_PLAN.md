@@ -139,7 +139,15 @@ any of the four libraries** — Ne, S, La, Ce, Eu, Gd, Lu, Pt, Tl, Th — and
 appears in 83 materials (asphalt, soils, propellants, sulfates). Their proton
 reaction cross sections are silently absent today.
 
-Pinned by `tests/xs_provenance.rs::pinned_elements_without_proton_evaluations`.
+**Fixed 2026-12.** The count above was the *default* cascade (JENDL-5, then
+ENDF/B-VIII.1), not all four libraries: TENDL-2025 has a proton evaluation for
+every stable nuclide, and it now closes every cascade. Every element of every
+material resolves to its full natural mixture, guarded by
+`tests/xs_provenance.rs::every_element_resolves_its_full_natural_mixture`. The
+1D pointwise build also stopped taking each element's most abundant isotope
+alone (Defect 3): its MF3 cross sections and its MF6 MT5 yields and spectra are
+now sums over every nuclide, the yields and spectra weighted by each nuclide's
+own reaction rate.
 
 ---
 
@@ -312,7 +320,7 @@ Every fix above needs a check that fails if it is reverted. Current state:
 | Fix | Guard | In CI |
 |---|---|---|
 | Nuclide resolution (Al-27, Fe-56, W-184) | `xs_provenance.rs` asserts exact mass numbers | yes |
-| Elements with no proton evaluation | `xs_provenance.rs` pins the set | yes |
+| Full natural mixture for every element (no element dropped, no renormalization) | `xs_provenance.rs::every_element_resolves_its_full_natural_mixture` (needs the full ENDF store) | no (local ledger) |
 | Isotope table correctness | `isotopes::validate` — abundances sum to 1 and reproduce the CIAAW standard atomic weight to 0.1% | yes (fast tier) |
 | Single atomic-mass table | indirectly, via the NIST photon comparison | yes |
 | Weight-fraction mixing, photon block | NIST XCOM at 1 MeV (external) **and** exact Bragg additivity vs elemental builds (internal) | yes |

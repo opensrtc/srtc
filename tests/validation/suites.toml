@@ -45,6 +45,8 @@ inputs = ["tests/comparisons/scania_truck_all_parts", "test_spectrums/350x350x53
 [[suite]]
 name = "nist_photon_attenuation"
 [[suite]]
+name = "electron_radiative_split"
+[[suite]]
 name = "xs_provenance"
 [[suite]]
 name = "reference_slab_spectra"
