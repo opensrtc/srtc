@@ -120,19 +120,22 @@ Nuclear and Reactor Engineering).
 
 **Where SRTC departs from JENDL-5 — stated so nothing is hidden.** When JENDL-5 has
 no evaluation for a nuclide in a sublibrary, the build takes it from **ENDF/B-VIII.1**
-(CSEWG / Brookhaven National Laboratory) — never from another material or a scaled
-substitute. For the materials in the published `jendl-5` library (water, copper,
-silicon, stainless steel 304, aluminium, polyethylene, tungsten, iron, reactor-grade
-graphite, oxygen, hydrogen) that happens in exactly one place, checked against the
-data on disk on 2026-11-28:
+(CSEWG / Brookhaven National Laboratory), and failing that from **TENDL-2025**
+(the TALYS-based Evaluated Nuclear Data Library, PSI / IAEA) — never from another
+material or a scaled substitute. TENDL-2025 evaluates every stable nuclide, so every
+element of every compendium material is represented by its full natural isotopic
+mixture (`tests/xs_provenance.rs`). For the materials in the published `jendl-5`
+library (water, copper, silicon, stainless steel 304, aluminium, polyethylene,
+tungsten, iron, reactor-grade graphite, oxygen, hydrogen) that happens in three
+places, checked against the data on disk on 2026-12-02:
 
 - **Proton reactions on boron** (1 ppm by weight, only in reactor-grade graphite):
-  JENDL-5 has no proton sublibrary file for boron; the B-10 evaluation is ENDF/B-VIII.1's.
-
-and one element has no proton evaluation in either library, so its proton reactions
-are absent (the build says so when it runs):
-
-- **Proton reactions on sulfur** in stainless steel 304 (0.03% by weight).
+  JENDL-5 has no proton sublibrary file for boron; B-10 is ENDF/B-VIII.1's and
+  B-11 is TENDL-2025's.
+- **Proton reactions on O-17** (0.04% of oxygen; water, oxygen): TENDL-2025.
+- **Proton reactions on sulfur** in stainless steel 304 (0.03% by weight): S-32,
+  S-33, S-34 and S-36 from TENDL-2025. Until 2026-12 sulfur's proton reactions were
+  absent.
 
 Stopping powers are **not** from JENDL: they are Geant4's ICRU 49 / PSTAR / ASTAR /
 ESTAR tables (`data/reference/stopping`, above), as are proton/neutron reactions above

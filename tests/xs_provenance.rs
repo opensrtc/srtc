@@ -138,7 +138,12 @@ fn pinned_unified_resolver_departs_from_the_legacy_hint() {
     let rows = srtc_data::material_provenance(repo(), &[], LibrarySelection::default())
         .expect("resolving provenance");
 
-    for (sublibrary, expected) in [("n", 22usize), ("p", 11)] {
+    // p: 11 -> 17 in 2026-12, when TENDL-2025 closed the cascade. B, Ba and Te
+    // gained their dominant isotope (B-11, Ba-138, Te-130), and Eu, Gd and Tl,
+    // previously MISSING on both paths, now resolve: in all six the resolver
+    // takes the dominant nuclide and the hint a minor one (B-10, Ba-137, Te-128,
+    // Eu-152, Gd-157, Tl-204).
+    for (sublibrary, expected) in [("n", 22usize), ("p", 17)] {
         let mut seen = std::collections::BTreeSet::new();
         let mut differ = std::collections::BTreeSet::new();
         for r in rows.iter().filter(|r| r.sublibrary == sublibrary) {
@@ -158,12 +163,17 @@ fn pinned_unified_resolver_departs_from_the_legacy_hint() {
     }
 }
 
-/// Pins the silently-dropped elements. `charged_hadron_group_xs` skips an
-/// element whose evaluation cannot be resolved, which lowers the macroscopic
-/// cross section with no diagnostic. Ten elements have no proton evaluation in
-/// any of the four libraries; sulfur alone appears in 83 compendium materials.
+/// Every element of every compendium material resolves to its COMPLETE natural
+/// isotopic mixture in every sublibrary: nothing dropped, nothing renormalized.
+///
+/// Until 2026-12 the default cascade (JENDL-5, ENDF/B-VIII.1) had no proton
+/// evaluation for Ce, Eu, Gd, La, Lu, Ne, Pt, S, Th or Tl, so those elements
+/// were left out of the hadron data of 114 materials (sulfur alone 83, SS304
+/// among them), and B, Cd, Ba and Te were renormalized over 20-59% of their
+/// natural abundance. TENDL-2025, now the last resort of every cascade,
+/// evaluates every stable nuclide.
 #[test]
-fn pinned_elements_without_proton_evaluations() {
+fn every_element_resolves_its_full_natural_mixture() {
     if !endf_available() {
         srtc_rs::testsupport::note_skip("no ENDF tree on disk; skipping");
         return;
@@ -173,21 +183,17 @@ fn pinned_elements_without_proton_evaluations() {
     }
     let rows = srtc_data::material_provenance(repo(), &[], LibrarySelection::default())
         .expect("resolving provenance");
-
-    let missing: std::collections::BTreeSet<&str> = rows
-        .iter()
-        .filter(|r| r.sublibrary == "p" && r.resolved_file == "MISSING")
-        .map(|r| r.element.as_str())
-        .collect();
-
-    let expected: std::collections::BTreeSet<&str> =
-        ["Ce", "Eu", "Gd", "La", "Lu", "Ne", "Pt", "S", "Th", "Tl"]
-            .into_iter()
-            .collect();
-
-    assert_eq!(
-        missing, expected,
-        "elements with no proton evaluation in the JENDL-5 cascade changed; these are dropped \
-         silently from the hadron block today (Defect 6 in docs/XS_LIBRARY_PLAN.md)"
+    let mut incomplete = std::collections::BTreeSet::new();
+    for r in &rows {
+        if r.resolved_file == "MISSING" || r.abundance_coverage < 1.0 - 1e-9 {
+            incomplete.insert(format!(
+                "{} {} ({:.4})",
+                r.sublibrary, r.element, r.abundance_coverage
+            ));
+        }
+    }
+    assert!(
+        incomplete.is_empty(),
+        "elements resolved without their full natural mixture: {incomplete:?}"
     );
 }

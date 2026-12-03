@@ -311,7 +311,6 @@ impl PhysicsTables {
                 energy_fraction: row.energy_fraction,
             });
         }
-        augment_inelastic_products(&reactions, &mut product_rows);
 
         // Absolute energy-dependent secondary yields from ENDF MF6 (e.g.
         // proton→neutron production), grouped channel → [(product, curve)].
@@ -850,49 +849,6 @@ impl PhysicsTables {
 
     pub fn photons(&self) -> &PhotonTables {
         &self.photons
-    }
-}
-
-/// Add evaporation-style secondaries to evaluated inelastic channels that only
-/// carry the projectile (JENDL `proton_Al_inelastic` naming vs xs_sample aliases).
-///
-/// The rows are `(product, relative multiplicity, energy fraction of E)` and
-/// are heuristic placeholders, not evaluated data: p → n at 0.18·E;
-/// n → n at 0.55·E plus p at 0.08·E; α → p at 0.08·E. They are added only to
-/// channels whose name contains `inelastic` and that lack that product, so the
-/// Geant4 `_g4he` / `_g4ion` channels are untouched. A product that also has an
-/// absolute yield curve for the channel is emitted with that yield instead
-/// (`spawn_products`); otherwise these rows share the parent weight with the
-/// channel's other products.
-fn augment_inelastic_products(reactions: &[ReactionRow], products: &mut Vec<ProductRow>) {
-    use std::collections::HashSet;
-    let mut seen: HashSet<(String, ParticleKind)> = HashSet::new();
-    for row in products.iter() {
-        seen.insert((row.channel.clone(), row.product));
-    }
-    for reaction in reactions {
-        if !reaction.channel.contains("inelastic") {
-            continue;
-        }
-        let extras: &[(ParticleKind, f64, f64)] = match reaction.projectile {
-            ParticleKind::Proton => &[(ParticleKind::Neutron, 1.0, 0.18)],
-            ParticleKind::Neutron => &[
-                (ParticleKind::Neutron, 1.0, 0.55),
-                (ParticleKind::Proton, 1.0, 0.08),
-            ],
-            ParticleKind::Alpha => &[(ParticleKind::Proton, 1.0, 0.08)],
-            _ => &[],
-        };
-        for &(product, multiplicity, energy_fraction) in extras {
-            if seen.insert((reaction.channel.clone(), product)) {
-                products.push(ProductRow {
-                    channel: reaction.channel.clone(),
-                    product,
-                    multiplicity,
-                    energy_fraction,
-                });
-            }
-        }
     }
 }
 

@@ -240,25 +240,18 @@ pub fn default_products_for_channels(reactions: &[ReactionRow]) -> Vec<ProductRo
                 energy_fraction: 0.55,
             });
         } else if channel.contains("_misc") {
-            // MT=5 total non-elastic (catch-all): scattered projectile + secondary neutron for
-            // proton projectiles. For proton reactions the dominant exit channel at 1–200 MeV
-            // is (p,p') + (p,n) combined. 0.18 is the neutron's nominal ENERGY fraction (from
-            // the p_inelastic_al tables); the evaluated MF6 MT5 yields and spectra written by
-            // `evaluated.rs` supersede both rows where they exist.
+            // MT=5 lumped non-elastic: the projectile row. For protons the MF6
+            // MT5 yields and spectra (`evaluated.rs`, mixed over every nuclide)
+            // give this row its multiplicity and energy and add the neutron row;
+            // no secondary is assumed here. (Until 2026-12 a neutron at 0.18·E,
+            // a fraction read off aluminium's tables, was added for every
+            // material.)
             rows.push(ProductRow {
                 channel: channel.clone(),
                 product: proj.to_string(),
                 multiplicity: 1.0,
                 energy_fraction: 0.55,
             });
-            if proj == "proton" {
-                rows.push(ProductRow {
-                    channel: channel.clone(),
-                    product: "neutron".to_string(),
-                    multiplicity: 1.0,
-                    energy_fraction: 0.18,
-                });
-            }
         } else {
             // Infer product from MT number range for discrete-level reactions
             // mt6xx (600–699): (n/p,p) to excited states → proton

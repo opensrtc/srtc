@@ -15,8 +15,13 @@
 //! count (1500 hist/bin) over four seeds; mean (sd): Fe 5 mm 0.827 (0.024),
 //! Fe 50 mm 0.847 (0.005), W 5 mm 0.929 (0.026), W 20 mm 0.517 (0.008),
 //! W 50 mm 0.392 (0.003). The bands below are those values ± max(4σ, 5%).
+//! Tungsten re-measured 2026-12-02 with every isotope's proton evaluation:
+//! 0.948 (0.019) / 0.553 (0.004) / 0.448 (0.005); iron unchanged within its
+//! bands (Fe 5 mm 0.824 (0.023), 50 mm 0.860 (0.008)).
 //!
-//! `SRTC_REF_OLT_HIST` overrides histories/bin (default CI-sized).
+//! `SRTC_REF_OLT_HIST` overrides histories/bin (default CI-sized);
+//! `SRTC_REF_SEED=k` (default 1) shifts every seed by 1000·(k−1), for pinning
+//! a band over seeds 1–4.
 #![cfg(feature = "geometry_3d")]
 
 use std::path::{Path, PathBuf};
@@ -27,6 +32,15 @@ use srtc_rs::transport::{RunRequest, TransportEngine};
 use srtc_rs::validation::oltaris_sphere_compare::{
     parse_taris_boundary_flux, parse_taris_neutron_flux,
 };
+
+/// Seed shift for `SRTC_REF_SEED=k`: 1000·(k−1); 0 by default, so seed 1 is
+/// the run the bands were always read from.
+fn seed_offset() -> u64 {
+    std::env::var("SRTC_REF_SEED")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .map_or(0, |k| 1000 * k.saturating_sub(1))
+}
 
 const OLTARIS_FE: &str = "test_spectrums/OLTARIS/Fe_solid_spheres";
 /// Tungsten spheres from the same OLTARIS export. Committed since the Fe set was
@@ -128,7 +142,7 @@ fn assert_neutron_bands(bands: &[NeutronBand]) {
                 shield_depth_g_cm2: depth_g_cm2,
                 history_count: ref_hist(),
                 sampling: HistorySamplingMode::FixedPerBin,
-                seed: 1 + i as u64,
+                seed: 1 + i as u64 + seed_offset(),
                 debug: false,
             })
             .expect("1D forward run");
@@ -218,7 +232,9 @@ fn srtc_1d_fast_neutron_production_target_oltaris_fe() {
 ///
 /// Measured 2026-08-29: **0.716** at 9.65 g/cm², **0.363** at 38.60, **0.249** at
 /// 96.50. With the Geant4 p/n tables above 200 MeV (2026-11-28) these rose to
-/// **0.929 ± 0.026**, **0.517 ± 0.008** and **0.392 ± 0.003** (four seeds) —
+/// **0.929 ± 0.026**, **0.517 ± 0.008** and **0.392 ± 0.003** (four seeds), and
+/// with every tungsten isotope's proton evaluation (2026-12-02) to **0.948 ±
+/// 0.019**, **0.553 ± 0.004** and **0.448 ± 0.005** —
 /// the 20 mm point had climbed to within 5% of its old ceiling (0.55). Iron is essentially flat over the same span (0.754 → 0.734), and the
 /// comparison is areal-matched — W at 20 mm is 38.60 g/cm² against Fe at 50 mm's
 /// 39.37 — so this is **tungsten, not depth**: secondary fast-neutron production
@@ -267,9 +283,12 @@ fn srtc_1d_fast_neutron_production_matches_oltaris_tungsten() {
     let bands: [(u32, f64, f64); 3] = if target {
         [(5, 0.75, 1.25), (20, 0.75, 1.25), (50, 0.75, 1.25)]
     } else {
-        // Re-pinned 2026-11-28 at ± max(4σ, 5%) (were 0.55–1.05 / 0.25–0.55 /
-        // 0.15–0.45).
-        [(5, 0.82, 1.04), (20, 0.48, 0.55), (50, 0.37, 0.42)]
+        // Re-pinned 2026-12-02 at ± max(4σ, 5%) over SRTC_REF_SEED 1–4, after
+        // the proton data became every tungsten isotope (was W-184 alone):
+        // 0.948 (0.019) / 0.553 (0.004) / 0.448 (0.005). Were 0.82–1.04 /
+        // 0.48–0.55 / 0.37–0.42 (2026-11-28), 0.55–1.05 / 0.25–0.55 /
+        // 0.15–0.45 before that.
+        [(5, 0.87, 1.03), (20, 0.525, 0.58), (50, 0.425, 0.47)]
     };
     for (i, (radius_mm, lo, hi)) in bands.iter().enumerate() {
         let Some(dir) = w_case_dir(*radius_mm) else {
@@ -281,7 +300,7 @@ fn srtc_1d_fast_neutron_production_matches_oltaris_tungsten() {
                 shield_depth_g_cm2: depth_g_cm2,
                 history_count: ref_hist(),
                 sampling: HistorySamplingMode::FixedPerBin,
-                seed: 101 + i as u64,
+                seed: 101 + i as u64 + seed_offset(),
                 debug: false,
             })
             .expect("1D forward run");
