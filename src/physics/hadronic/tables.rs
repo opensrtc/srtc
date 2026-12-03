@@ -37,7 +37,9 @@ pub struct EmissionSpectra {
     /// energy. Ion channels (`*_g4ion`) are written this way: a projectile
     /// fragment sits at x ≈ 1 at every energy, so the nearest tabulated
     /// incident energy gives the right fragment energy instead of one that is
-    /// off by the grid spacing.
+    /// off by the grid spacing. So are the neutron elastic and discrete
+    /// inelastic channels (`*_elastic`, `*_inelastic`; x = E'/E), where the
+    /// whole energy loss is a few percent of E.
     ///
     /// [`spawn_products`]: crate::physics::hadronic::tabulated::products::spawn_products
     pub velocity_scaled: bool,
@@ -204,10 +206,16 @@ impl HadronicTables {
             curves.sort_by(|a, b| a.channel.cmp(&b.channel));
         }
 
-        // Ion channels carry velocity-ratio spectra (see `EmissionSpectra`).
+        // Ion channels carry velocity-ratio spectra (see `EmissionSpectra`), and
+        // so do the two-body neutron channels: their tables are x = E'/E
+        // (`srtc_data::evaluated::neutron_two_body_spectra`), for which a
+        // neutron's velocity ratio is the same number.
         let mut emission = emission;
         for (channel, list) in emission.iter_mut() {
-            if channel.ends_with("_g4ion") {
+            if channel.ends_with("_g4ion")
+                || channel.ends_with("_elastic")
+                || channel.ends_with("_inelastic")
+            {
                 for (_, spectra) in list.iter_mut() {
                     spectra.velocity_scaled = true;
                 }
@@ -347,5 +355,44 @@ impl HadronicTables {
         self.reaction_curves
             .get(&(projectile, target))
             .map(Vec::as_slice)
+    }
+}
+
+#[cfg(test)]
+mod ratio_spectra_tests {
+    use super::*;
+
+    /// Two-body neutron channels are stored as x = E'/E and must be read as
+    /// ratios; every other evaluated channel's spectrum is E' in MeV.
+    #[test]
+    fn two_body_neutron_channels_are_ratio_spectra() {
+        let spectrum = || {
+            vec![(
+                ParticleKind::Neutron,
+                EmissionSpectra::from_points(&[(1.0, 0.98, 1.0), (1.0, 1.0, 1.0)]),
+            )]
+        };
+        let emission: HashMap<String, ChannelEmission> = [
+            "neutron_fe_elastic",
+            "neutron_fe_inelastic",
+            "neutron_fe_misc",
+            "neutron_fe_mt91",
+        ]
+        .into_iter()
+        .map(|c| (c.to_string(), spectrum()))
+        .collect();
+        let tables =
+            HadronicTables::from_rows_with_yields(Vec::new(), Vec::new(), HashMap::new(), emission);
+        for (channel, ratio) in [
+            ("neutron_fe_elastic", true),
+            ("neutron_fe_inelastic", true),
+            ("neutron_fe_misc", false),
+            ("neutron_fe_mt91", false),
+        ] {
+            assert_eq!(
+                tables.emission[channel][0].1.velocity_scaled, ratio,
+                "{channel}"
+            );
+        }
     }
 }

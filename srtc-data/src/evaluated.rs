@@ -172,6 +172,9 @@ pub fn process_run_libraries_with_selection(
                 }
             }
         }
+        // Neutron elastic / discrete-inelastic outgoing energies from two-body
+        // kinematics (ratio spectra; see `neutron_two_body_spectra`).
+        mf6_spectra.extend(neutron_two_body_spectra(&catalog, &fractions, &label)?);
         stopping.extend(build_neutron_kerma_rows(
             &catalog,
             material,
@@ -948,6 +951,245 @@ fn mixed_spectrum_rows(
         }
     }
     Ok(Some(rows))
+}
+
+/// Incident energies per decade of the neutron two-body ratio spectra.
+const TWO_BODY_PER_DECADE: f64 = 40.0;
+/// Lowest incident energy [MeV] of those spectra; below it the runtime uses
+/// the first table (keyed at keV resolution, so no finer grid there).
+const TWO_BODY_E_MIN_MEV: f64 = 0.1;
+/// Coarsest cosine table per constituent: 2/N wide steps.
+const TWO_BODY_MU_POINTS: usize = 32;
+
+/// One nuclide's elastic (MT2) or discrete inelastic level (MT50–90) as a
+/// constituent of a material's `neutron_<label>_elastic` / `_inelastic`
+/// channel.
+struct TwoBodyPart {
+    atoms: f64,
+    /// Target-to-neutron mass ratio (ENDF AWR).
+    awr: f64,
+    /// Reaction Q [MeV]: 0 for elastic, −(level energy) for a level.
+    q_mev: f64,
+    sigma: Vec<(f64, f64)>,
+    /// Centre-of-mass mean cosine vs incident energy, from MF4 (isotropic
+    /// where the file gives none).
+    mu: crate::endf_mf4::AngularMoments,
+}
+
+/// Cosine `κ` of the maximum-entropy distribution `f(μ) ∝ exp(κμ)` on
+/// [−1, 1] whose mean is `mean` — the mean of the piecewise-linear table
+/// [`cosine_points`] actually stores, so the stored mean is exact rather
+/// than that of the continuous `coth κ − 1/κ` less the chords' error.
+fn kappa_for_mean_cosine(mean: f64) -> f64 {
+    let m = mean.clamp(-0.995, 0.995);
+    if m.abs() < 1e-6 {
+        return 0.0;
+    }
+    let table_mean = |k: f64| {
+        let pts = cosine_points(k, TWO_BODY_MU_POINTS);
+        let (mut a, mut first) = (0.0, 0.0);
+        for w in pts.windows(2) {
+            let ((x0, f0), (x1, f1)) = (w[0], w[1]);
+            a += 0.5 * (f0 + f1) * (x1 - x0);
+            first += (x1 - x0) * (f0 * (2.0 * x0 + x1) + f1 * (x0 + 2.0 * x1)) / 6.0;
+        }
+        first / a
+    };
+    let (mut lo, mut hi) = if m > 0.0 {
+        (1e-9, 2.0e3)
+    } else {
+        (-2.0e3, -1e-9)
+    };
+    for _ in 0..100 {
+        let mid = 0.5 * (lo + hi);
+        if table_mean(mid) < m {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
+}
+
+/// `(μ, f(μ))` of `f(μ) ∝ exp(κμ)` on [−1, 1], ascending: from the peak
+/// outwards in steps over which the density falls by at most e^{−1/2} (so
+/// a chord is within ~1% of the curve), no coarser than 2/`n`, out to where
+/// it has fallen by e^{−15}; then the far end.
+fn cosine_points(kappa: f64, n: usize) -> Vec<(f64, f64)> {
+    if kappa.abs() < 1e-6 {
+        return vec![(-1.0, 0.5), (1.0, 0.5)];
+    }
+    let k = kappa.abs();
+    let step = (0.5 / k).min(2.0 / n as f64);
+    // Shape relative to the peak at μ = 1 (callers normalise).
+    let mut pts: Vec<(f64, f64)> = Vec::new();
+    let mut j = 0usize;
+    loop {
+        let mu = 1.0 - j as f64 * step;
+        if mu <= -1.0 || k * (1.0 - mu) > 15.0 {
+            break;
+        }
+        pts.push((mu, (k * (mu - 1.0)).exp()));
+        j += 1;
+    }
+    pts.push((-1.0, (-2.0 * k).exp()));
+    pts.reverse();
+    if kappa > 0.0 {
+        pts
+    } else {
+        pts.into_iter().rev().map(|(mu, f)| (-mu, f)).collect()
+    }
+}
+
+impl TwoBodyPart {
+    /// Unit-area density of x = E'/E for this constituent at incident `e_mev`,
+    /// or `None` below its threshold. Two-body kinematics with the
+    /// centre-of-mass cosine distributed as `exp(κμ)` with the evaluated mean:
+    ///
+    /// ```text
+    /// x(μ) = (1 + A²β² + 2Aβμ) / (A+1)²,   β² = 1 + (A+1)Q / (A·E)
+    /// ```
+    fn ratio_density(&self, e_mev: f64) -> Option<Vec<(f64, f64)>> {
+        let a = self.awr;
+        let beta2 = 1.0 + (a + 1.0) * self.q_mev / (a * e_mev);
+        if beta2 <= 0.0 {
+            return None;
+        }
+        let beta = beta2.sqrt();
+        let scale = (a + 1.0) * (a + 1.0);
+        let dx_dmu = 2.0 * a * beta / scale;
+        let mean = self.mu.mu_at(e_mev * 1.0e6);
+        let pts: Vec<(f64, f64)> = cosine_points(kappa_for_mean_cosine(mean), TWO_BODY_MU_POINTS)
+            .into_iter()
+            .map(|(mu, f)| {
+                (
+                    (1.0 + a * a * beta2 + 2.0 * a * beta * mu) / scale,
+                    f / dx_dmu,
+                )
+            })
+            .collect();
+        normalised_density(&pts)
+    }
+}
+
+/// Outgoing-neutron spectra of a material's neutron elastic and discrete
+/// inelastic channels, as RATIOS x = E'/E (the runtime treats `_elastic` /
+/// `_inelastic` spectra as ratio tables, like the `_g4ion` ones, so the
+/// nearest tabulated incident energy does not shift E').
+///
+/// Each nuclide's MT2 and each of its levels MT50–90 is a two-body reaction:
+/// the outgoing energy follows from the target mass, the level's Q and the
+/// centre-of-mass cosine, whose mean is the evaluation's MF4 (isotropic for
+/// a level the file gives no MF4 for — JENDL-5 Fe-56's levels carry their
+/// angles in MF6 LAW 2). The mixture weights each by its σ, on a log grid of
+/// incident energies. Until 2026-12 these channels re-emitted the neutron at
+/// 0.9·E (elastic) and 0.55·E (inelastic, continuum included): for iron the
+/// evaluated mean elastic E'/E is 0.963 at 0.5 MeV and above 0.99 from 5 MeV.
+fn neutron_two_body_spectra(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    label: &str,
+) -> Result<Vec<Mf6SpectrumRow>> {
+    const NEUTRON_MASS_U: f64 = 1.008_664_915_88;
+    let folder = projectile_folder("neutron").context("neutron folder")?;
+    let mut parts: BTreeMap<u32, Vec<TwoBodyPart>> = BTreeMap::new(); // 2 or 51
+    for element in fractions {
+        if element.atom_fraction <= 0.0 {
+            continue;
+        }
+        let Ok(shares) = catalog.resolve_element(folder, element.z) else {
+            continue;
+        };
+        for share in shares {
+            let text = read_dat_from_zip(&share.path)?;
+            let awr = share.mass / NEUTRON_MASS_U;
+            for section in parse_mf3_sections(&text) {
+                let (key, q_mev) = match section.mt {
+                    2 => (2, 0.0),
+                    50..=90 => (51, section.qi / 1.0e6),
+                    _ => continue,
+                };
+                if key == 51 && q_mev > 0.0 {
+                    continue; // not a level of the target
+                }
+                let mu = crate::endf_mf4::parse_mf4_moments(&text, section.mt);
+                if mu.lab_frame {
+                    eprintln!(
+                        "srtc-data: {}-{} MF4 MT{} is given in the lab frame; its mean \
+                         cosine is used as the centre-of-mass one",
+                        element.element, share.a, section.mt
+                    );
+                }
+                parts.entry(key).or_default().push(TwoBodyPart {
+                    atoms: element.atom_fraction * share.atom_share,
+                    awr,
+                    q_mev,
+                    sigma: section
+                        .points
+                        .iter()
+                        .map(|&(e, s)| (energy_ev_to_mev(e), s))
+                        .filter(|&(e, _)| e > 0.0)
+                        .collect(),
+                    mu,
+                });
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    for (mt, parts) in &parts {
+        let channel = mt_to_channel("neutron", label, *mt);
+        let top = parts
+            .iter()
+            .filter_map(|p| p.sigma.last().map(|s| s.0))
+            .fold(0.0_f64, f64::max);
+        if top <= TWO_BODY_E_MIN_MEV {
+            continue;
+        }
+        let n = ((top / TWO_BODY_E_MIN_MEV).log10() * TWO_BODY_PER_DECADE).ceil() as usize;
+        for i in 0..=n {
+            let e_in = (TWO_BODY_E_MIN_MEV * 10f64.powf(i as f64 / TWO_BODY_PER_DECADE)).min(top);
+            let weighted: Vec<(f64, Vec<(f64, f64)>)> = parts
+                .iter()
+                .filter_map(|p| {
+                    let w = p.atoms * interp_in_range(&p.sigma, e_in);
+                    if w <= 0.0 {
+                        return None;
+                    }
+                    p.ratio_density(e_in).map(|d| (w, d))
+                })
+                .collect();
+            let total: f64 = weighted.iter().map(|(w, _)| w).sum();
+            if total <= 0.0 {
+                continue;
+            }
+            let mut grid: Vec<f64> = weighted
+                .iter()
+                .flat_map(|(_, d)| d.iter().map(|p| p.0))
+                .collect();
+            grid.sort_by(|a, b| a.total_cmp(b));
+            grid.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+            let mixed: Vec<(f64, f64)> = grid
+                .iter()
+                .map(|&x| {
+                    let d: f64 = weighted
+                        .iter()
+                        .map(|(w, d)| w * interp_in_range(d, x))
+                        .sum();
+                    (x, d / total)
+                })
+                .collect();
+            for (x, density) in thin_density(&mixed, SPECTRUM_THIN_TOLERANCE) {
+                rows.push(Mf6SpectrumRow {
+                    channel: channel.clone(),
+                    product: "neutron".to_string(),
+                    incident_mev: e_in,
+                    secondary_mev: x,
+                    density,
+                });
+            }
+        }
+    }
+    Ok(rows)
 }
 
 /// Evaluated MF3 reaction channels for one material and projectile, σ in barn
@@ -1734,6 +1976,79 @@ mod neutron_nonelastic_tests {
                 "{product}: mean {mean:.2} MeV vs Fe-56 {mean_want}"
             );
         }
+    }
+
+    fn mean_of(pts: &[(f64, f64)]) -> f64 {
+        let (mut a, mut m) = (0.0, 0.0);
+        for w in pts.windows(2) {
+            let ((x0, f0), (x1, f1)) = (w[0], w[1]);
+            a += 0.5 * (f0 + f1) * (x1 - x0);
+            m += (x1 - x0) * (f0 * (2.0 * x0 + x1) + f1 * (x0 + 2.0 * x1)) / 6.0;
+        }
+        m / a
+    }
+
+    /// The cosine distribution exp(κμ) reproduces the mean it was solved for,
+    /// isotropic through strongly forward.
+    #[test]
+    fn cosine_distribution_keeps_its_mean() {
+        for want in [-0.4, 0.0, 0.08, 0.35, 0.7, 0.84, 0.95, 0.99] {
+            let pts = cosine_points(kappa_for_mean_cosine(want), TWO_BODY_MU_POINTS);
+            let got = mean_of(&pts);
+            assert!((got - want).abs() < 1e-4, "mean cosine {got} for {want}");
+        }
+    }
+
+    /// Iron elastic: the stored E'/E has the two-body mean
+    /// (1 + A² + 2A⟨μ⟩)/(A+1)² with Fe-56's MF4 ⟨μ⟩_CM — 0.0773 at 1 MeV,
+    /// 0.707 at 5 MeV, 0.834 at 14 MeV (independent reader) — i.e. E'/E =
+    /// 0.968 / 0.990 / 0.994, not the 0.9 it was.
+    #[test]
+    fn iron_elastic_ratio_is_two_body() {
+        if !repo().join("data/reference/endf/jendl-5/n").is_dir() {
+            return;
+        }
+        let catalog = EndfCatalog::for_selection(repo(), LibrarySelection::Jendl5);
+        let fe = iron();
+        let rows = neutron_two_body_spectra(&catalog, &[&fe], "fe").expect("two-body");
+        let at = |channel: &str, e: f64| -> (f64, Vec<(f64, f64)>) {
+            let e_in = rows
+                .iter()
+                .filter(|r| r.channel == channel)
+                .map(|r| r.incident_mev)
+                .min_by(|a, b| (a - e).abs().total_cmp(&(b - e).abs()))
+                .unwrap();
+            let pts = rows
+                .iter()
+                .filter(|r| r.channel == channel && r.incident_mev == e_in)
+                .map(|r| (r.secondary_mev, r.density))
+                .collect();
+            (e_in, pts)
+        };
+        let a = 55.454_f64; // Fe-56 AWR
+        for (e, mu) in [(1.0, 0.0773), (5.0, 0.707), (14.0, 0.834)] {
+            let (e_in, pts) = at("neutron_fe_elastic", e);
+            assert!((e_in / e - 1.0).abs() < 0.03);
+            let want = (1.0 + a * a + 2.0 * a * mu) / ((a + 1.0) * (a + 1.0));
+            let got = mean_of(&pts);
+            // Natural iron: Fe-54/57/58 (8%) have their own ⟨μ⟩ and mass.
+            assert!(
+                (got - want).abs() < 2e-3,
+                "elastic E'/E at {e} MeV: {got} vs {want}"
+            );
+            assert!(
+                pts.iter().all(|p| p.0 <= 1.0 + 1e-9),
+                "elastic gains energy"
+            );
+        }
+        // Discrete inelastic at 14 MeV: every level loses at least the first
+        // level's 0.847 MeV, and none more than the incident energy.
+        let (_, pts) = at("neutron_fe_inelastic", 14.0);
+        let x = mean_of(&pts);
+        assert!(
+            x < 1.0 - 0.8 / 14.0 && x > 0.3,
+            "inelastic E'/E at 14 MeV: {x}"
+        );
     }
 
     /// The other single-MT channels take their products from MF6 too:
