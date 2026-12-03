@@ -1099,6 +1099,28 @@ enum DataCommand {
         /// using the first library that has data for each nuclide.
         #[arg(long, default_value = "jendl5")]
         library: String,
+        /// Write ONLY the listed materials. By default the materials already in
+        /// `<out>/run_materials.txt` are rebuilt alongside them: the pointwise
+        /// files are rewritten wholesale, so without the union "add one material"
+        /// silently dropped every other one from the library.
+        #[arg(long)]
+        replace: bool,
+    },
+    /// Build BOTH layers for the listed materials, adding them to `--out`:
+    /// `process-run` (pointwise, 1D) then `build-multigroup` (3D forward and
+    /// adjoint), each merging with what the library already holds. One command so
+    /// the viewer can offer "build this material" as a single job.
+    #[command(
+        name = "build-material",
+        about = "Add materials to both library layers (process-run + build-multigroup, merging)"
+    )]
+    BuildMaterial {
+        #[arg(long, value_delimiter = ',')]
+        materials: Vec<String>,
+        #[arg(long, default_value = "data/processed/jendl-5")]
+        out: PathBuf,
+        #[arg(long, default_value = "jendl5")]
+        library: String,
     },
     #[command(
         name = "build-multigroup",
@@ -5758,10 +5780,42 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             process_manifest(&manifest, &out)?;
             eprintln!("processed data written to {}", out.display());
         }
+        DataCommand::BuildMaterial {
+            materials,
+            out,
+            library,
+        } => {
+            if materials.is_empty() {
+                anyhow::bail!("build-material requires --materials");
+            }
+            let list = materials.join(",");
+            let out_s = out.display().to_string();
+            for sub in ["process-run", "build-multigroup"] {
+                let argv = [
+                    "srtc",
+                    "data",
+                    sub,
+                    "--materials",
+                    &list,
+                    "--out",
+                    &out_s,
+                    "--library",
+                    &library,
+                ];
+                let cli = Cli::try_parse_from(argv)
+                    .with_context(|| format!("building the {sub} step"))?;
+                let Some(Command::Data { command }) = cli.command else {
+                    unreachable!("argv names the data subcommand");
+                };
+                eprintln!("build-material: {sub} --materials {list}");
+                run_data_command(command, jobs)?;
+            }
+        }
         DataCommand::RunLibrary {
             materials,
             out,
             library,
+            replace,
         } => {
             let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
             let names: Vec<&str> = materials.iter().map(String::as_str).collect();
@@ -5773,7 +5827,25 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             let lib_sel = library
                 .parse::<srtc_data::LibrarySelection>()
                 .with_context(|| format!("invalid --library value {:?}", library))?;
-            let material_ids = srtc_data::resolve_run_material_ids(repo, &names)?;
+            let mut material_ids = srtc_data::resolve_run_material_ids(repo, &names)?;
+            if !replace {
+                let existing = existing_run_material_ids(&out);
+                let added = material_ids
+                    .iter()
+                    .filter(|id| !existing.contains(id))
+                    .count();
+                for id in existing {
+                    if !material_ids.contains(&id) {
+                        material_ids.push(id);
+                    }
+                }
+                eprintln!(
+                    "process-run: {added} new material(s); rebuilding {} in total with those \
+                     already in {} (--replace writes only the listed ones)",
+                    material_ids.len(),
+                    out.display()
+                );
+            }
             srtc_data::process_run_libraries_with_selection(repo, &material_ids, &out, lib_sel)?;
             srtc_rs::provenance::write_data_stamp_layer(
                 &out,
@@ -6028,13 +6100,40 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             // (scripts/data_version.sh), so adding even a `pub use` there disowns
             // every built library — 184 MB of jendl-5 and a multi-hour rebuild —
             // over a line that changes no physics.
-            let can_rebuild = repo.join("data/compendium/materials.csv").is_file();
+            //
+            // Both halves are needed: the compendium says WHAT a material is, the
+            // raw ENDF evaluations (data/reference/endf, ~32 GB, never shipped in
+            // an image or a data release) are what either layer is built FROM.
+            // Testing only the compendium reported a checkout without the ENDF
+            // store as able to rebuild, and the job then failed.
+            let has_compendium = repo.join("data/compendium/materials.csv").is_file();
+            let endf_dir = repo.join("data/reference/endf/jendl-5");
+            let has_endf = ["photo", "e", "p", "n"]
+                .iter()
+                .all(|sub| endf_dir.join(sub).is_dir());
+            let can_rebuild = has_compendium && has_endf;
+            let cannot_rebuild_reason = if !has_compendium {
+                Some(format!(
+                    "this srtc binary was built from {}, which is not on this machine \
+                     (a deployed image carries the libraries, not the source checkout)",
+                    repo.display()
+                ))
+            } else if !has_endf {
+                Some(format!(
+                    "no raw JENDL-5 evaluations under {} (photo/e/p/n); fetch them with \
+                     scripts/download_iaea_endf_libraries.sh",
+                    endf_dir.display()
+                ))
+            } else {
+                None
+            };
             let expected = srtc_rs::provenance::xs_source_version();
             let layers = srtc_rs::provenance::read_data_layers(&data_dir);
             let mut out = serde_json::json!({
                 "data_dir": data_dir.display().to_string(),
                 "expected_version": expected,
                 "can_rebuild": can_rebuild,
+                "cannot_rebuild_reason": cannot_rebuild_reason,
                 "source_repo": repo.display().to_string(),
                 "srtc_commit": srtc_rs::provenance::git_commit(),
             });
@@ -7016,4 +7115,14 @@ mod tests {
             );
         }
     }
+}
+
+/// Compendium ids in `<dir>/run_materials.txt`, the pointwise library's run set
+/// (empty when there is no library there yet).
+fn existing_run_material_ids(dir: &Path) -> Vec<u16> {
+    std::fs::read_to_string(dir.join("run_materials.txt"))
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|s| s.trim().parse().ok())
+        .collect()
 }

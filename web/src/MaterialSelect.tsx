@@ -16,22 +16,24 @@ interface Props {
   disabled?: boolean;
 }
 
-/// Fidelity badge for a compendium entry: prebuilt hadronic tables > adjoint-
-/// ready multigroup > analytic elemental fallback.
+/// Library badge for a compendium entry: `prebuilt` (pointwise, 1D) and
+/// `adjoint` (multigroup, 3D) say which layers hold it; `not built` says neither
+/// does. There is no analytic fallback: assigning an unbuilt material builds it
+/// where the server can, and a run on it is refused where it cannot.
 function badges(m: MaterialEntry): { label: string; cls: string }[] {
   const out: { label: string; cls: string }[] = [];
   if (m.user) out.push({ label: "user", cls: "matbadge-user" });
   if (m.prebuilt) out.push({ label: "prebuilt", cls: "matbadge-prebuilt" });
   if (m.adjoint_ready) out.push({ label: "adjoint", cls: "matbadge-adjoint" });
-  if (!m.prebuilt && !m.adjoint_ready) out.push({ label: "analytic", cls: "matbadge-analytic" });
+  if (!m.prebuilt && !m.adjoint_ready) out.push({ label: "not built", cls: "matbadge-analytic" });
   return out;
 }
 
 // Searchable material picker over the FULL compendium (~400 entries — a flat
 // <select> is unusable at that size). Type to filter by name or slug; click to
-// assign. Badges show physics fidelity: `prebuilt` (tabulated hadronic),
-// `adjoint` (present in multigroup_coupled.h5), else `analytic` (elemental
-// fallback — fine for raytrace/1D forward, not the 3D adjoint).
+// assign. Badges show which library layers hold the material: `prebuilt`
+// (pointwise, 1D forward), `adjoint` (multigroup_coupled.h5, 3D), else
+// `not built` (built on assignment where the server can; refused otherwise).
 export function MaterialSelect({
   materials,
   value,

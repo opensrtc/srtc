@@ -90,7 +90,7 @@ export function DataBanner({ info, onRefresh }: Props) {
   const bad: DataLayerStatus[] = (info.data_layers ?? status?.layers ?? []).filter(
     (l) => l.status === "stale" || l.status === "unstamped" || l.content === "mismatch",
   );
-  const canRebuild = status?.can_rebuild === true;
+  const canRebuild = status?.can_rebuild === true && status?.data_dir_writable !== false;
   const pointwiseBad = bad.some((l) => l.layer === "pointwise");
 
   return (
@@ -155,7 +155,11 @@ export function DataBanner({ info, onRefresh }: Props) {
         <div className="k data-banner-actions">
           {pointwiseBad && canRebuild
             ? "The pointwise layer is evaluated from the raw ENDF/JENDL store, so rebuild it from a source checkout with the command above."
-            : "This server cannot rebuild in place — a deployed image carries the libraries but not the source tree the synthesis reads."}{" "}
+            : status?.cannot_rebuild_reason
+              ? `This server cannot rebuild in place: ${status.cannot_rebuild_reason}.`
+              : status?.data_dir_writable === false
+                ? "This server cannot rebuild in place: its data volume is mounted read-only."
+                : "This server cannot rebuild in place — a deployed image carries the libraries but not the source checkout and raw ENDF store a build reads."}{" "}
           Run the command(s) above on the host, then reload this deployment's volume with{" "}
           <code>docker compose --profile init up data-init</code>.
         </div>
