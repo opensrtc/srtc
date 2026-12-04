@@ -236,6 +236,10 @@ impl PhysicsTables {
 
     pub fn load(data_dir: impl AsRef<Path>) -> Result<Self> {
         let data_dir = data_dir.as_ref();
+        crate::library_cache::cached("pointwise", data_dir, || Self::load_uncached(data_dir))
+    }
+
+    fn load_uncached(data_dir: &Path) -> Result<Self> {
         let bundle = srtc_data::load_libraries(data_dir)
             .with_context(|| format!("loading HDF5 libraries from {}", data_dir.display()))?;
 

@@ -29,6 +29,10 @@ pub struct MultigroupData {
 impl MultigroupData {
     /// Load from a `multigroup_coupled.h5` file (or a directory containing it).
     pub fn load(path: &Path) -> Result<Self> {
+        crate::library_cache::cached("multigroup", path, || Self::load_uncached(path))
+    }
+
+    fn load_uncached(path: &Path) -> Result<Self> {
         let file = if path.is_dir() {
             path.join("multigroup_coupled.h5")
         } else {
