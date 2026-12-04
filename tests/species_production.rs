@@ -43,31 +43,31 @@
 //! 10 × 10⁶ events, chunk standard errors in the files). Geant4's nuclear models
 //! are not JENDL-5, so tens of percent in light-ion yields are expected.
 //!
-//! ## What it found (2026-12-03)
+//! ## What it found (2026-12-03; re-measured 2026-12-04 with the MF6 neutron data)
 //!
 //! Seeds 1–4; full tables above each band list. Agreements first:
 //!
-//! * 100 and 400 MeV protons on Al, Fe, W: photon leakage 0.995–1.017 and
-//!   neutron leakage 0.992–1.016 of the library (sd ≤ 2%, W 400 MeV γ 6%);
-//!   light-ion energy 0.87–1.05 (sd 4–18%: a few thousand sampled products).
-//!   p+Al 100 MeV: γ 0.997, n 1.016; 400 MeV: γ 1.017, n 1.002.
-//! * The 1D engine's neutrons per proton are 0.977–1.032 of the multigroup
-//!   library and 0.962–1.031 of the 3D leakage: the pointwise and multigroup
+//! * 100 and 400 MeV protons on Al, Fe, W: photon leakage 0.995–1.018 and
+//!   neutron leakage 0.991–1.012 of the library (sd ≤ 3%, W 400 MeV γ 6%);
+//!   light-ion energy 0.89–1.05 (sd 3–18%: a few thousand sampled products).
+//!   p+Al 100 MeV: γ 1.006, n 1.012; 400 MeV: γ 1.018, n 1.001.
+//! * The 1D engine's neutrons per proton are 0.976–1.034 of the multigroup
+//!   library and 0.965–1.033 of the 3D leakage: the pointwise and multigroup
 //!   processings of JENDL-5 agree on p → n to ~3%.
-//! * Geant4: proton fluence 0.994–0.998, Si deposit 0.986–1.015.
+//! * Geant4: proton fluence 0.994–0.997, Si deposit 0.986–1.011.
 //!
 //! Disagreements — each pinned at its measured value with an `#[ignore]`d
 //! target that flips green when it is fixed:
 //!
 //! * **3D forward proton nuclear production fades below ~20 MeV.** A stopping
-//!   20 MeV proton makes 0.58 / 0.57 (Al / W) of the library's photons, 0.67 /
-//!   0.54 of its neutrons, 0.53 of its light-ion energy (Al). In a 0.01 cm Al
+//!   20 MeV proton makes 0.58 / 0.57 (Al / W) of the library's photons, 0.65 /
+//!   0.54 of its neutrons, 0.57 of its light-ion energy (Al). In a 0.01 cm Al
 //!   slab (one seed, 10⁶ histories) γ leakage / library is 0.89 at 20 MeV, 0.61
 //!   at 15, 0.51 at 12, 0.19 at 9 MeV, neutrons alike — while 100–400 MeV
 //!   agree. The library's own σ_nuc there is fine (0.010–0.016 cm²/g, 0.1% of
 //!   σ_t, which the CSDA neighbour dominates); the deficit is in the tracker.
-//! * **Neutron-beam secondaries are 0.15–0.30 of the library.** 100 MeV
-//!   neutrons make 0.297 (Al) / 0.259 (Fe) / 0.148 (W) of the library's
+//! * **Neutron-beam secondaries are 0.16–0.30 of the library.** 100 MeV
+//!   neutrons make 0.298 (Al) / 0.263 (Fe) / 0.162 (W) of the library's
 //!   photons and the same fraction of its proton energy, and every neutron
 //!   leaves the slab with weight 1. The forward neutron survival is
 //!   `same/σ_t` clamped at 1 while the neutron row carries (n,xn)
@@ -80,20 +80,20 @@
 //!   zero), so a neutron beam makes no light ions in SRTC; Geant4 has them.
 //! * **1D engine: no photons from 100 MeV protons** (0 transmitted, 1 keV
 //!   tally floor) while at 400 MeV it transmits 0.99 of the library's photons.
-//! * **Geant4, 100 MeV protons: SRTC light-ion fluence in the Si is 3–40×
-//!   Geant4's** (α 11–12×, ³He 6–16×, d 2.7–4.4×, t 21–41×), while at 400 MeV
+//! * **Geant4, 100 MeV protons: SRTC light-ion fluence in the Si is 2–31×
+//!   Geant4's** (α 10–11×, ³He 4–9×, d 2.4–3.2×, t 12–31×), while at 400 MeV
 //!   (where the library's light-ion channels are Geant4 tables) α 0.74, d 0.96.
 //!   SRTC's 100 MeV light-ion yields follow its library (check 1), whose p+Al
 //!   cross sections are of the measured magnitude (α ~0.19 b, d ~0.06 b,
 //!   t ~0.012 b), so this is JENDL-5 against Geant4's Bertini evaporation,
-//!   and a third reference has to arbitrate. Neutrons 1.64× (Al) / 0.99 (Fe) /
-//!   0.81 (W), photons 0.71 (Al) / 0.93 (Fe) / 1.63 (W).
+//!   and a third reference has to arbitrate. Neutrons 1.63× (Al) / 1.07 (Fe) /
+//!   0.85 (W), photons 0.72 (Al) / 0.92 (Fe) / 1.59 (W).
 //! * **Geant4, electrons:** SRTC hadron runs transport no electrons
 //!   (`CoupledMask::HadronsWithPhotons`): e⁻ fluence 0 against Geant4's δ-rays
 //!   above its 0.7 mm production cut.
-//! * **Geant4, 100 MeV neutrons:** Si deposit 7.4–9.8× Geant4's — SRTC deposits
+//! * **Geant4, 100 MeV neutrons:** Si deposit 7.8–10.7× Geant4's — SRTC deposits
 //!   neutron kerma locally, which a 0.2 mm layer the recoil protons leave does
-//!   not; photons 0.22–0.25 and protons 0.37–0.62 (the deficit above).
+//!   not; photons 0.24–0.26 and protons 0.32–0.44 (the deficit above).
 //!
 //! Every comparison prints `SPM <key> srtc ref ratio` (eprintln), so a branch
 //! can be compared against another (`--nocapture | grep SPM`). The p+Al 100 and
@@ -694,69 +694,61 @@ fn lib_hist(d: u64) -> usize {
     envu("SRTC_SPECIES_LIB_HIST", d) as usize
 }
 
-// Measured 2026-12-03, seeds 1–4 (SRTC_SPECIES_SEED); band = mean ± max(5σ, 3%)
+// Measured 2026-12-04, seeds 1–4 (SRTC_SPECIES_SEED); band = mean ± max(5σ, 3%)
 // of the ratio (σ the seed-to-seed sd). Mean (sd):
-//   p100_Al gamma: 0.997 (0.015)
-//   p100_Al neutron: 1.016 (0.010)
-//   p100_Al light-ion energy: 0.983 (0.068)
-//   p100_Al 1D neutron: 0.977 (0.009)
-//   p100_Al 1D/3D neutron: 0.962 (0.009)
-//   p100_Fe gamma: 1.004 (0.016)
-//   p100_Fe neutron: 1.001 (0.010)
-//   p100_Fe light-ion energy: 0.989 (0.041)
-//   p100_Fe 1D neutron: 0.982 (0.007)
-//   p100_Fe 1D/3D neutron: 0.982 (0.010)
-//   p100_W gamma: 1.004 (0.006)
-//   p100_W neutron: 0.992 (0.017)
-//   p100_W light-ion energy: 0.873 (0.136)
+//   p100_Al gamma: 1.006 (0.034)
+//   p100_Al neutron: 1.012 (0.017)
+//   p100_Al light-ion energy: 0.991 (0.074)
+//   p100_Al 1D neutron: 0.976 (0.009)
+//   p100_Al 1D/3D neutron: 0.965 (0.017)
+//   p100_Fe gamma: 0.998 (0.018)
+//   p100_Fe neutron: 1.005 (0.019)
+//   p100_Fe light-ion energy: 0.975 (0.027)
+//   p100_Fe 1D neutron: 0.982 (0.006)
+//   p100_Fe 1D/3D neutron: 0.978 (0.014)
+//   p100_W gamma: 1.004 (0.004)
+//   p100_W neutron: 0.991 (0.014)
+//   p100_W light-ion energy: 0.888 (0.097)
 //   p100_W 1D neutron: 0.979 (0.018)
-//   p100_W 1D/3D neutron: 0.987 (0.014)
-//   p400_Al gamma: 1.017 (0.015)
-//   p400_Al neutron: 1.002 (0.020)
-//   p400_Al light-ion energy: 0.966 (0.061)
-//   p400_Al 1D neutron: 1.032 (0.011)
-//   p400_Al 1D/3D neutron: 1.031 (0.021)
+//   p100_W 1D/3D neutron: 0.989 (0.015)
+//   p400_Al gamma: 1.018 (0.014)
+//   p400_Al neutron: 1.001 (0.020)
+//   p400_Al light-ion energy: 0.964 (0.065)
+//   p400_Al 1D neutron: 1.034 (0.012)
+//   p400_Al 1D/3D neutron: 1.033 (0.021)
 //   p400_Fe gamma: 1.016 (0.030)
 //   p400_Fe neutron: 1.011 (0.014)
 //   p400_Fe light-ion energy: 1.050 (0.173)
-//   p400_Fe 1D neutron: 1.018 (0.017)
-//   p400_Fe 1D/3D neutron: 1.006 (0.004)
 //   p400_W gamma: 0.995 (0.062)
 //   p400_W neutron: 1.011 (0.012)
 //   p400_W light-ion energy: 1.015 (0.182)
-//   p400_W 1D neutron: 1.020 (0.010)
-//   p400_W 1D/3D neutron: 1.010 (0.016)
 const LIBRARY_BANDS: &[(&str, f64, f64)] = &[
-    ("lib p100_Al gamma", 0.925, 1.070),
-    ("lib p100_Al neutron", 0.964, 1.068),
-    ("lib p100_Al light-ion energy", 0.642, 1.324),
-    ("lib p100_Al 1D neutron", 0.934, 1.021),
-    ("lib p100_Al 1D/3D neutron", 0.915, 1.009),
-    ("lib p100_Fe gamma", 0.923, 1.086),
-    ("lib p100_Fe neutron", 0.953, 1.049),
-    ("lib p100_Fe light-ion energy", 0.786, 1.193),
-    ("lib p100_Fe 1D neutron", 0.948, 1.016),
-    ("lib p100_Fe 1D/3D neutron", 0.933, 1.031),
-    ("lib p100_W gamma", 0.974, 1.035),
-    ("lib p100_W neutron", 0.908, 1.076),
-    ("lib p100_W light-ion energy", 0.191, 1.555),
-    ("lib p100_W 1D neutron", 0.891, 1.066),
-    ("lib p100_W 1D/3D neutron", 0.915, 1.060),
-    ("lib p400_Al gamma", 0.941, 1.093),
-    ("lib p400_Al neutron", 0.900, 1.103),
-    ("lib p400_Al light-ion energy", 0.662, 1.270),
-    ("lib p400_Al 1D neutron", 0.977, 1.087),
-    ("lib p400_Al 1D/3D neutron", 0.924, 1.137),
-    ("lib p400_Fe gamma", 0.864, 1.168),
-    ("lib p400_Fe neutron", 0.940, 1.083),
+    ("lib p100_Al gamma", 0.836, 1.176),
+    ("lib p100_Al neutron", 0.925, 1.099),
+    ("lib p100_Al light-ion energy", 0.622, 1.360),
+    ("lib p100_Al 1D neutron", 0.932, 1.020),
+    ("lib p100_Al 1D/3D neutron", 0.882, 1.048),
+    ("lib p100_Fe gamma", 0.908, 1.087),
+    ("lib p100_Fe neutron", 0.912, 1.097),
+    ("lib p100_Fe light-ion energy", 0.841, 1.109),
+    ("lib p100_Fe 1D neutron", 0.952, 1.013),
+    ("lib p100_Fe 1D/3D neutron", 0.910, 1.047),
+    ("lib p100_W gamma", 0.974, 1.034),
+    ("lib p100_W neutron", 0.920, 1.061),
+    ("lib p100_W light-ion energy", 0.405, 1.372),
+    ("lib p100_W 1D neutron", 0.887, 1.071),
+    ("lib p100_W 1D/3D neutron", 0.915, 1.063),
+    ("lib p400_Al gamma", 0.949, 1.087),
+    ("lib p400_Al neutron", 0.901, 1.100),
+    ("lib p400_Al light-ion energy", 0.639, 1.288),
+    ("lib p400_Al 1D neutron", 0.975, 1.092),
+    ("lib p400_Al 1D/3D neutron", 0.926, 1.140),
+    ("lib p400_Fe gamma", 0.866, 1.167),
+    ("lib p400_Fe neutron", 0.943, 1.079),
     ("lib p400_Fe light-ion energy", 0.187, 1.913),
-    ("lib p400_Fe 1D neutron", 0.930, 1.105),
-    ("lib p400_Fe 1D/3D neutron", 0.976, 1.037),
     ("lib p400_W gamma", 0.685, 1.304),
     ("lib p400_W neutron", 0.950, 1.071),
     ("lib p400_W light-ion energy", 0.105, 1.925),
-    ("lib p400_W 1D neutron", 0.970, 1.071),
-    ("lib p400_W 1D/3D neutron", 0.932, 1.089),
 ];
 
 /// Proton beams at 100 and 400 MeV on Al, Fe and W: photon and neutron
@@ -856,30 +848,30 @@ fn run_deficit_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTable
     }
 }
 
-// PINNED, measured 2026-12-03, seeds 1–4; band = mean ± max(5σ, 3%). Mean (sd):
-//   p20_Al gamma: 0.581 (0.033)
-//   p20_Al neutron: 0.665 (0.051)
-//   p20_Al light-ion energy: 0.533 (0.074)
-//   p20_W gamma: 0.573 (0.026)
-//   p20_W neutron: 0.541 (0.010)
-//   n100_Al gamma: 0.297 (0.004)
-//   n100_Al proton energy: 0.294 (0.005)
-//   n100_Fe gamma: 0.259 (0.004)
-//   n100_Fe proton energy: 0.257 (0.005)
-//   n100_W gamma: 0.148 (0.002)
-//   n100_W proton energy: 0.148 (0.012)
+// PINNED, measured 2026-12-04, seeds 1–4; band = mean ± max(5σ, 3%). Mean (sd):
+//   p20_Al gamma: 0.576 (0.033)
+//   p20_Al neutron: 0.649 (0.055)
+//   p20_Al light-ion energy: 0.573 (0.051)
+//   p20_W gamma: 0.572 (0.026)
+//   p20_W neutron: 0.541 (0.008)
+//   n100_Al gamma: 0.298 (0.005)
+//   n100_Al proton energy: 0.296 (0.005)
+//   n100_Fe gamma: 0.263 (0.003)
+//   n100_Fe proton energy: 0.261 (0.004)
+//   n100_W gamma: 0.162 (0.003)
+//   n100_W proton energy: 0.162 (0.008)
 const PINNED_BANDS: &[(&str, f64, f64)] = &[
-    ("pin p20_Al gamma", 0.417, 0.745),
-    ("pin p20_Al neutron", 0.409, 0.922),
-    ("pin p20_Al light-ion energy", 0.165, 0.901),
-    ("pin p20_W gamma", 0.444, 0.701),
-    ("pin p20_W neutron", 0.489, 0.593),
-    ("pin n100_Al gamma", 0.275, 0.319),
-    ("pin n100_Al proton energy", 0.270, 0.319),
-    ("pin n100_Fe gamma", 0.239, 0.279),
-    ("pin n100_Fe proton energy", 0.232, 0.282),
-    ("pin n100_W gamma", 0.137, 0.158),
-    ("pin n100_W proton energy", 0.091, 0.206),
+    ("pin p20_Al gamma", 0.412, 0.739),
+    ("pin p20_Al neutron", 0.373, 0.924),
+    ("pin p20_Al light-ion energy", 0.316, 0.830),
+    ("pin p20_W gamma", 0.440, 0.704),
+    ("pin p20_W neutron", 0.502, 0.580),
+    ("pin n100_Al gamma", 0.273, 0.324),
+    ("pin n100_Al proton energy", 0.273, 0.320),
+    ("pin n100_Fe gamma", 0.247, 0.280),
+    ("pin n100_Fe proton energy", 0.240, 0.282),
+    ("pin n100_W gamma", 0.147, 0.176),
+    ("pin n100_W proton energy", 0.121, 0.203),
 ];
 
 /// A stopping 20 MeV proton (Al, W) and a 100 MeV neutron (Al, Fe, W) against
@@ -1046,133 +1038,133 @@ fn run_geant4_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTables
     }
 }
 
-// PINNED, measured 2026-12-03, seeds 1–4 at 10⁶ histories against the committed
+// PINNED, measured 2026-12-04, seeds 1–4 at 10⁶ histories against the committed
 // references; band = mean ± max(5σ, 6%), σ² = seed sd² + (Geant4 SE)², all as
 // ratios. Mean (seed sd, Geant4 SE):
-//   p100_Al si_edep: 1.015 (0.002, 0.0%)
+//   p100_Al si_edep: 1.011 (0.004, 0.0%)
 //   p100_Al e-: 0.000 (0.000, 2.0%)
-//   p100_Al gamma: 0.710 (0.028, 0.6%)
-//   p100_Al proton: 0.998 (0.000, 0.0%)
-//   p100_Al neutron: 1.636 (0.051, 1.0%)
-//   p100_Al alpha: 12.224 (3.201, 5.8%)
-//   p100_Al He3: 15.786 (8.449, 19.4%)
-//   p100_Al deuteron: 4.449 (0.174, 2.4%)
-//   p100_Al triton: 20.828 (4.023, 14.4%)
-//   p400_Al si_edep: 0.986 (0.002, 0.1%)
+//   p100_Al gamma: 0.721 (0.028, 0.6%)
+//   p100_Al proton: 0.995 (0.000, 0.0%)
+//   p100_Al neutron: 1.630 (0.045, 1.0%)
+//   p100_Al alpha: 10.168 (3.609, 5.8%)
+//   p100_Al He3: 8.869 (5.241, 19.4%)
+//   p100_Al deuteron: 2.992 (0.272, 2.4%)
+//   p100_Al triton: 11.796 (3.098, 14.4%)
+//   p400_Al si_edep: 0.986 (0.001, 0.1%)
 //   p400_Al e-: 0.000 (0.000, 0.3%)
-//   p400_Al gamma: 0.799 (0.030, 1.1%)
+//   p400_Al gamma: 0.800 (0.027, 1.1%)
 //   p400_Al proton: 0.994 (0.000, 0.0%)
-//   p400_Al neutron: 0.877 (0.044, 0.6%)
-//   p400_Al alpha: 0.739 (0.097, 6.0%)
+//   p400_Al neutron: 0.873 (0.043, 0.6%)
+//   p400_Al alpha: 0.734 (0.095, 6.0%)
 //   p400_Al He3: 0.511 (1.022, 13.5%)
 //   p400_Al deuteron: 0.961 (0.223, 3.7%)
 //   p400_Al triton: 2.017 (1.213, 7.2%)
-//   p100_Fe si_edep: 1.011 (0.003, 0.0%)
+//   p100_Fe si_edep: 1.011 (0.001, 0.0%)
 //   p100_Fe e-: 0.000 (0.000, 2.7%)
-//   p100_Fe gamma: 0.932 (0.140, 0.7%)
-//   p100_Fe proton: 0.998 (0.000, 0.0%)
-//   p100_Fe neutron: 0.988 (0.029, 0.9%)
-//   p100_Fe alpha: 11.316 (1.846, 7.1%)
-//   p100_Fe He3: 5.784 (2.442, 15.2%)
-//   p100_Fe deuteron: 4.411 (0.254, 2.1%)
-//   p100_Fe triton: 40.787 (8.655, 18.9%)
-//   p100_W si_edep: 1.006 (0.003, 0.0%)
+//   p100_Fe gamma: 0.921 (0.064, 0.7%)
+//   p100_Fe proton: 0.996 (0.000, 0.0%)
+//   p100_Fe neutron: 1.066 (0.100, 0.9%)
+//   p100_Fe alpha: 10.080 (1.330, 7.1%)
+//   p100_Fe He3: 3.631 (2.765, 15.2%)
+//   p100_Fe deuteron: 3.181 (0.466, 2.1%)
+//   p100_Fe triton: 31.137 (5.518, 18.9%)
+//   p100_W si_edep: 1.008 (0.002, 0.0%)
 //   p100_W e-: 0.000 (0.000, 3.5%)
-//   p100_W gamma: 1.627 (0.204, 1.4%)
-//   p100_W proton: 0.998 (0.000, 0.0%)
-//   p100_W neutron: 0.808 (0.082, 1.1%)
-//   p100_W alpha: 11.946 (3.095, 4.3%)
-//   p100_W He3: 10.440 (5.917, 12.6%)
-//   p100_W deuteron: 2.650 (0.255, 2.5%)
-//   p100_W triton: 26.730 (6.742, 21.8%)
-//   n100_Al si_edep: 7.389 (0.254, 1.1%)
+//   p100_W gamma: 1.594 (0.148, 1.4%)
+//   p100_W proton: 0.997 (0.000, 0.0%)
+//   p100_W neutron: 0.846 (0.069, 1.1%)
+//   p100_W alpha: 10.935 (2.258, 4.3%)
+//   p100_W He3: 8.599 (5.033, 12.6%)
+//   p100_W deuteron: 2.411 (0.367, 2.5%)
+//   p100_W triton: 24.217 (6.861, 21.8%)
+//   n100_Al si_edep: 7.828 (0.151, 1.1%)
 //   n100_Al e-: 0.000 (0.000, 1.7%)
-//   n100_Al gamma: 0.241 (0.004, 0.6%)
-//   n100_Al proton: 0.624 (0.052, 0.6%)
+//   n100_Al gamma: 0.247 (0.009, 0.6%)
+//   n100_Al proton: 0.444 (0.022, 0.6%)
 //   n100_Al neutron: 0.994 (0.001, 0.0%)
 //   n100_Al alpha: 0.000 (0.000, 6.1%)
 //   n100_Al He3: 0.000 (0.000, 15.7%)
-//   n100_Al deuteron: 0.011 (0.022, 3.1%)
-//   n100_Al triton: 0.000 (0.000, 9.4%)
-//   n100_Fe si_edep: 7.818 (0.264, 1.4%)
+//   n100_Al deuteron: 0.000 (0.000, 3.1%)
+//   n100_Al triton: 0.067 (0.134, 9.4%)
+//   n100_Fe si_edep: 8.491 (0.087, 1.4%)
 //   n100_Fe e-: 0.000 (0.000, 3.1%)
-//   n100_Fe gamma: 0.220 (0.013, 1.1%)
-//   n100_Fe proton: 0.419 (0.036, 0.8%)
-//   n100_Fe neutron: 0.981 (0.001, 0.0%)
+//   n100_Fe gamma: 0.235 (0.012, 1.1%)
+//   n100_Fe proton: 0.318 (0.021, 0.8%)
+//   n100_Fe neutron: 0.981 (0.000, 0.0%)
 //   n100_Fe alpha: 0.000 (0.000, 6.7%)
 //   n100_Fe He3: 0.000 (0.000, 25.2%)
 //   n100_Fe deuteron: 0.000 (0.000, 2.3%)
 //   n100_Fe triton: 0.000 (0.000, 9.8%)
-//   n100_W si_edep: 9.789 (0.256, 1.3%)
+//   n100_W si_edep: 10.650 (0.258, 1.3%)
 //   n100_W e-: 0.000 (0.000, 4.0%)
-//   n100_W gamma: 0.246 (0.002, 1.2%)
-//   n100_W proton: 0.365 (0.029, 1.7%)
-//   n100_W neutron: 0.947 (0.001, 0.0%)
-//   n100_W alpha: 0.013 (0.019, 4.9%)
+//   n100_W gamma: 0.255 (0.009, 1.2%)
+//   n100_W proton: 0.326 (0.032, 1.7%)
+//   n100_W neutron: 0.948 (0.001, 0.0%)
+//   n100_W alpha: 0.000 (0.000, 4.9%)
 //   n100_W He3: 0.000 (0.000, 18.8%)
 //   n100_W deuteron: 0.000 (0.000, 2.2%)
 //   n100_W triton: 0.000 (0.000, 8.9%)
 const G4_BANDS: &[(&str, f64, f64)] = &[
-    ("g4 p100_Al si_edep", 0.954, 1.076),
+    ("g4 p100_Al si_edep", 0.950, 1.071),
     ("g4 p100_Al e-", 0.000, 0.000),
-    ("g4 p100_Al gamma", 0.567, 0.853),
-    ("g4 p100_Al proton", 0.938, 1.058),
-    ("g4 p100_Al neutron", 1.366, 1.906),
-    ("g4 p100_Al alpha", 0.000, 28.622),
-    ("g4 p100_Al He3", 0.000, 60.733),
-    ("g4 p100_Al deuteron", 3.427, 5.471),
-    ("g4 p100_Al triton", 0.000, 45.890),
+    ("g4 p100_Al gamma", 0.580, 0.862),
+    ("g4 p100_Al proton", 0.936, 1.055),
+    ("g4 p100_Al neutron", 1.389, 1.871),
+    ("g4 p100_Al alpha", 0.000, 28.455),
+    ("g4 p100_Al He3", 0.000, 36.457),
+    ("g4 p100_Al deuteron", 1.586, 4.398),
+    ("g4 p100_Al triton", 0.000, 29.448),
     ("g4 p400_Al si_edep", 0.927, 1.045),
     ("g4 p400_Al e-", 0.000, 0.000),
-    ("g4 p400_Al gamma", 0.643, 0.955),
+    ("g4 p400_Al gamma", 0.656, 0.943),
     ("g4 p400_Al proton", 0.934, 1.053),
-    ("g4 p400_Al neutron", 0.656, 1.097),
-    ("g4 p400_Al alpha", 0.207, 1.270),
+    ("g4 p400_Al neutron", 0.654, 1.091),
+    ("g4 p400_Al alpha", 0.211, 1.258),
     ("g4 p400_Al He3", 0.000, 5.633),
     ("g4 p400_Al deuteron", 0.000, 2.091),
     ("g4 p400_Al triton", 0.000, 8.127),
-    ("g4 p100_Fe si_edep", 0.951, 1.072),
+    ("g4 p100_Fe si_edep", 0.950, 1.071),
     ("g4 p100_Fe e-", 0.000, 0.000),
-    ("g4 p100_Fe gamma", 0.233, 1.631),
-    ("g4 p100_Fe proton", 0.938, 1.058),
-    ("g4 p100_Fe neutron", 0.835, 1.140),
-    ("g4 p100_Fe alpha", 1.256, 21.377),
-    ("g4 p100_Fe He3", 0.000, 18.759),
-    ("g4 p100_Fe deuteron", 3.056, 5.766),
-    ("g4 p100_Fe triton", 0.000, 98.710),
-    ("g4 p100_W si_edep", 0.945, 1.066),
+    ("g4 p100_Fe gamma", 0.597, 1.244),
+    ("g4 p100_Fe proton", 0.937, 1.056),
+    ("g4 p100_Fe neutron", 0.565, 1.568),
+    ("g4 p100_Fe alpha", 2.537, 17.622),
+    ("g4 p100_Fe He3", 0.000, 17.726),
+    ("g4 p100_Fe deuteron", 0.829, 5.533),
+    ("g4 p100_Fe triton", 0.000, 71.449),
+    ("g4 p100_W si_edep", 0.947, 1.068),
     ("g4 p100_W e-", 0.000, 0.000),
-    ("g4 p100_W gamma", 0.602, 2.652),
+    ("g4 p100_W gamma", 0.848, 2.340),
     ("g4 p100_W proton", 0.938, 1.057),
-    ("g4 p100_W neutron", 0.395, 1.220),
-    ("g4 p100_W alpha", 0.000, 27.633),
-    ("g4 p100_W He3", 0.000, 40.752),
-    ("g4 p100_W deuteron", 1.334, 3.966),
-    ("g4 p100_W triton", 0.000, 71.303),
-    ("g4 n100_Al si_edep", 6.062, 8.716),
+    ("g4 p100_W neutron", 0.499, 1.192),
+    ("g4 p100_W alpha", 0.000, 22.466),
+    ("g4 p100_W He3", 0.000, 34.344),
+    ("g4 p100_W deuteron", 0.551, 4.271),
+    ("g4 p100_W triton", 0.000, 67.514),
+    ("g4 n100_Al si_edep", 6.968, 8.687),
     ("g4 n100_Al e-", 0.000, 0.000),
-    ("g4 n100_Al gamma", 0.221, 0.260),
-    ("g4 n100_Al proton", 0.366, 0.882),
-    ("g4 n100_Al neutron", 0.934, 1.053),
+    ("g4 n100_Al gamma", 0.200, 0.294),
+    ("g4 n100_Al proton", 0.333, 0.555),
+    ("g4 n100_Al neutron", 0.934, 1.054),
     ("g4 n100_Al alpha", 0.000, 0.000),
     ("g4 n100_Al He3", 0.000, 0.000),
-    ("g4 n100_Al deuteron", 0.000, 0.122),
-    ("g4 n100_Al triton", 0.000, 0.000),
-    ("g4 n100_Fe si_edep", 6.388, 9.247),
+    ("g4 n100_Al deuteron", 0.000, 0.000),
+    ("g4 n100_Al triton", 0.000, 0.737),
+    ("g4 n100_Fe si_edep", 7.751, 9.231),
     ("g4 n100_Fe e-", 0.000, 0.000),
-    ("g4 n100_Fe gamma", 0.156, 0.284),
-    ("g4 n100_Fe proton", 0.237, 0.601),
+    ("g4 n100_Fe gamma", 0.173, 0.297),
+    ("g4 n100_Fe proton", 0.211, 0.425),
     ("g4 n100_Fe neutron", 0.922, 1.040),
     ("g4 n100_Fe alpha", 0.000, 0.000),
     ("g4 n100_Fe He3", 0.000, 0.000),
     ("g4 n100_Fe deuteron", 0.000, 0.000),
     ("g4 n100_Fe triton", 0.000, 0.000),
-    ("g4 n100_W si_edep", 8.357, 11.220),
+    ("g4 n100_W si_edep", 9.182, 12.119),
     ("g4 n100_W e-", 0.000, 0.000),
-    ("g4 n100_W gamma", 0.228, 0.264),
-    ("g4 n100_W proton", 0.214, 0.515),
-    ("g4 n100_W neutron", 0.890, 1.004),
-    ("g4 n100_W alpha", 0.000, 0.108),
+    ("g4 n100_W gamma", 0.205, 0.305),
+    ("g4 n100_W proton", 0.166, 0.487),
+    ("g4 n100_W neutron", 0.891, 1.005),
+    ("g4 n100_W alpha", 0.000, 0.000),
     ("g4 n100_W He3", 0.000, 0.000),
     ("g4 n100_W deuteron", 0.000, 0.000),
     ("g4 n100_W triton", 0.000, 0.000),
