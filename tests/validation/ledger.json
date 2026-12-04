@@ -1392,6 +1392,32 @@
    "ignored": 0,
    "results": []
   },
+  "neutron_adjoint": {
+   "key": "4b66d9db410ae20e",
+   "components": {
+    "engine": "c608427c0f0c5458",
+    "data": "c984be2595052091",
+    "suite": "4662dda39b22efec"
+   },
+   "engine_parts": {
+    "transport_1d": "b5e030a140b04765",
+    "mc3d": "257f386095acdd3c",
+    "geometry": "a28697dc2d3fa1c3",
+    "physics": "b68936f71cebf48e"
+   },
+   "inputs": [
+    "test_spectrums/350x350x53_export",
+    "tests/neutron_adjoint.rs"
+   ],
+   "recorded_at": "2026-12-04T14:56:55Z",
+   "commit": "cd6e1ff",
+   "cores": 96,
+   "threads": 96,
+   "duration_s": 5.4,
+   "passed": 5,
+   "ignored": 1,
+   "results": []
+  },
   "nist_photon_attenuation": {
    "key": "3d4d750cf4c86312",
    "components": {
