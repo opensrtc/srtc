@@ -1175,6 +1175,7 @@ impl TransportEngine {
 
         while let Some((mut particle, mut layer_index, mut remaining_g_cm2)) = stack.pop() {
             let mut reacted = false;
+            let mut truncated = false;
             let mut traversed_g_cm2 = 0.0f64;
             // Electron MS angular walk state (direction cosine along the
             // depth axis) and the depth budget at track/layer entry (albedo
@@ -1476,6 +1477,19 @@ impl TransportEngine {
                 if reacted {
                     break;
                 }
+                // The inner loop also stops when the history's step budget runs
+                // out. That is not a layer exit: the particle is still inside the
+                // shield with shield left to cross. Advancing the layer here used
+                // to carry it to the exit test below and score it on the detector
+                // at whatever energy it had -- deep (several hundred g/cm²) proton
+                // histories exhausted MAX_STEPS and put a spurious, roughly
+                // log-flat proton spectrum down to the cutoff on the detector.
+                // Drop it instead (and say so once).
+                if steps >= max_steps_per_history && remaining_g_cm2 > 0.0 {
+                    truncated = true;
+                    warn_step_cap(max_steps_per_history);
+                    break;
+                }
                 layer_index += 1;
                 remaining_g_cm2 = layers
                     .get(layer_index)
@@ -1490,6 +1504,7 @@ impl TransportEngine {
             let track_end_energy = particle.energy_mev;
 
             if !reacted
+                && !truncated
                 && layer_index >= layers.len()
                 && cuts.is_trackable(
                     &self.tables,
@@ -1524,6 +1539,8 @@ impl TransportEngine {
                     "stopped"
                 } else if reacted {
                     "reacted"
+                } else if truncated {
+                    "step_cap"
                 } else if layer_index >= layers.len() {
                     "exited"
                 } else {
@@ -2231,6 +2248,33 @@ mod tests {
         );
     }
 
+    /// A history that runs out of steps inside the shield must not score its
+    /// in-flight particle on the detector. With a 50-step budget nothing can
+    /// legitimately cross 300 g/cm² of aluminium (a neutron moves at most
+    /// 1 g/cm² per step, a proton loses a fixed fraction per step), so the
+    /// detector dose must be exactly zero. Before the fix the truncated
+    /// particle was carried to the exit test and scored at its current energy.
+    #[test]
+    fn step_cap_truncation_is_not_scored() {
+        if !crate::processed_libraries_present() {
+            eprintln!("skip: physics libraries (data/processed) unavailable");
+            return;
+        }
+        let mut config =
+            monoenergetic_config(ParticleKind::Proton, MaterialKind::Al, MaterialKind::Si, 400.0);
+        config.transport.max_steps_per_history = 50;
+        let engine = TransportEngine::new(config).expect("transport engine");
+        let result = engine
+            .run(RunRequest::new(300.0, 2000, HistorySamplingMode::FixedPerBin, 7))
+            .expect("transport run");
+        assert_eq!(
+            result.dose_rad_day, 0.0,
+            "step-capped histories scored {} rad/day on the detector",
+            result.dose_rad_day
+        );
+        assert!(STEP_CAP_TRUNCATIONS.load(std::sync::atomic::Ordering::Relaxed) > 0);
+    }
+
     #[test]
     fn areal_step_loses_energy() {
         if !crate::processed_libraries_present() {
@@ -2765,4 +2809,21 @@ mod detector_side_tail_tests {
         let total: f64 = t.iter().map(|l| l.thickness_g_cm2).sum();
         assert!((total - 7.0).abs() < 1e-12);
     }
+}
+
+/// Tracks dropped because their history hit `MAX_STEPS` with shield still to
+/// cross (see `transport_history`). Counted for tests and diagnostics.
+pub static STEP_CAP_TRUNCATIONS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+fn warn_step_cap(max_steps: usize) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    STEP_CAP_TRUNCATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    ONCE.call_once(|| {
+        eprintln!(
+            "warning: a history reached MAX_STEPS={max_steps} inside the shield; \
+             its in-flight particles are dropped, not scored. Raise MAX_STEPS if \
+             this repeats (deep shields)."
+        );
+    });
 }
