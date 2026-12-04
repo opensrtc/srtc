@@ -265,6 +265,10 @@ require_real_data() {
 }
 
 run_physics() {
+  # Each test binary loads the physics libraries once instead of once per test
+  # (~8 s a test); keyed on the files' size and mtime, so never stale.
+  export SRTC_LIBRARY_CACHE=1
+
   echo "==> [physics] ensure physics libraries are current with srtc-data"
   require_real_data
   require_pointwise
@@ -443,6 +447,26 @@ run_physics() {
     # else here can catch it. The open sequential-vs-parallel seeding difference
     # is an #[ignore]d target inside.
     reproducibility
+    # Structural tier (tests/validation/suites.toml): library loads and builds,
+    # weight / particle / energy conservation and the rustino closed forms,
+    # forward/adjoint consistency, raytrace path integration against closed
+    # forms, committed inputs. Seconds each.
+    multigroup_on_demand
+    estar_stopping_check
+    adjoint_surface_coupling
+    rustino_forward_1d_3d
+    rustino_power_law_spectrum
+    mono_forward_1d_3d
+    annihilation_photons_3d
+    raytrace_cube_analytic
+    raytrace_cube_3d_parity
+    raytrace_mcnp_geometry
+    raytrace_multi_material
+    raytrace_sphere_parity
+    raytrace_sphere_1d_parity
+    raytrace_spectrum_parity
+    raytrace_curve_deck
+    step_csg_chord_equivalence
   )
 
   for t in "${tests[@]}"; do
