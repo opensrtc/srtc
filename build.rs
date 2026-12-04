@@ -79,7 +79,8 @@ fn emit_git_commit() {
     // `.git/HEAD` never exists, which cargo reads as "always stale" — every
     // `cargo test --test X` then recompiled the crate (~30 s a suite).
     for name in ["HEAD", "index"] {
-        if let Some(path) = git_output(&["rev-parse", "--path-format=absolute", "--git-path", name]) {
+        if let Some(path) = git_output(&["rev-parse", "--path-format=absolute", "--git-path", name])
+        {
             if std::path::Path::new(&path).exists() {
                 println!("cargo:rerun-if-changed={path}");
             }
