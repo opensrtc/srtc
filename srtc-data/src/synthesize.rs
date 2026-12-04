@@ -249,10 +249,10 @@ pub fn default_products_for_channels(reactions: &[ReactionRow]) -> Vec<ProductRo
                 energy_fraction: 0.55,
             });
         } else if channel.contains("_misc") {
-            // MT=5 lumped non-elastic: the projectile row. For protons the MF6
-            // MT5 yields and spectra (`evaluated.rs`, mixed over every nuclide)
-            // give this row its multiplicity and energy and add the neutron row;
-            // no secondary is assumed here. (Until 2026-12 a neutron at 0.18·E,
+            // MT=5 lumped non-elastic: the projectile row. For protons and
+            // neutrons the MF6 MT5 yields and spectra (`evaluated.rs`, mixed
+            // over every nuclide) give this row its multiplicity and energy and
+            // add the other nucleon's row; no secondary is assumed here. (Until 2026-12 a neutron at 0.18·E,
             // a fraction read off aluminium's tables, was added for every
             // material.)
             rows.push(ProductRow {
@@ -262,24 +262,23 @@ pub fn default_products_for_channels(reactions: &[ReactionRow]) -> Vec<ProductRo
                 energy_fraction: 0.55,
             });
         } else {
-            // Infer product from MT number range for discrete-level reactions
-            // mt6xx (600–699): (n/p,p) to excited states → proton
-            // mt7xx (700–749): (n/p,d) to excited states → deuteron
-            // mt8xx (800–849): (n/p,α) to excited states → alpha
+            // The light ejectile of a level-resolved (x,p)/(x,d)/(x,t)/(x,³He)/
+            // (x,α) partial, by ENDF MT range: 600–649 p, 650–699 d,
+            // 700–749 t, 750–799 ³He, 800–849 α. (Until 2026-12 the ranges
+            // were off by one block: 650–699 emitted a proton, 700–749 a
+            // deuteron and 750–799 the projectile.) `build_hadronic_rows`
+            // keeps these only where the file has no summary MT103–107.
             let product = channel
                 .rsplit("_mt")
                 .next()
                 .and_then(|s| s.parse::<u32>().ok())
-                .map(|mt| {
-                    if (600..700).contains(&mt) {
-                        "proton"
-                    } else if (700..750).contains(&mt) {
-                        "deuteron"
-                    } else if (800..850).contains(&mt) {
-                        "alpha"
-                    } else {
-                        proj
-                    }
+                .map(|mt| match mt {
+                    600..=649 => "proton",
+                    650..=699 => "deuteron",
+                    700..=749 => "triton",
+                    750..=799 => "he3",
+                    800..=849 => "alpha",
+                    _ => proj,
                 })
                 .unwrap_or(proj);
             rows.push(ProductRow {

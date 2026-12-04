@@ -82,10 +82,96 @@ fn subsample_still_thins_for_storage() {
         .map(|i| (1.0 + i as f64, (i as f64).sin().abs()))
         .collect();
     let thinned = subsample_tab1(&dense, 400);
-    assert_eq!(thinned.len(), 400, "storage thinning must still cap");
+    // 400 by index, the last point, and the gap fill at the bottom of this
+    // linear grid (ten points per decade where the index step is coarser).
+    assert!(
+        (400..=440).contains(&thinned.len()),
+        "storage thinning must still cap: {} points",
+        thinned.len()
+    );
     assert!(
         thinned.windows(2).all(|w| w[0].0 < w[1].0),
         "must stay sorted"
+    );
+    assert_eq!(thinned.last(), dense.last(), "the table's top is kept");
+}
+
+/// The stored table keeps the evaluation's top and its sparse high-energy
+/// tail. Fe-56 elastic has 19 004 points (0.49 b at 200 MeV), nearly all in the resolved
+/// resonances; index decimation alone (step 47) stopped at 16 MeV, and every
+/// consumer reads a table as zero past its last point, so the stored natural-
+/// iron elastic σ was 0.08 b from 16 to 150 MeV instead of ~1 b.
+#[test]
+fn stored_fe56_elastic_keeps_its_high_energy_range() {
+    if !nuclide_path(FE56).is_file() {
+        eprintln!("skip: {FE56} not on disk");
+        return;
+    }
+    let text = read_dat_from_zip(&nuclide_path(FE56)).expect("reading evaluation");
+    let elastic = parse_mf3_sections(&text)
+        .into_iter()
+        .find(|s| s.mt == 2)
+        .expect("MT2");
+    let stored = subsample_tab1(&elastic.points, srtc_data::endf6::STORED_TAB1_POINTS);
+    assert_eq!(
+        stored.last().map(|p| p.0),
+        elastic.points.last().map(|p| p.0),
+        "the stored elastic must end where the evaluation does"
+    );
+    let lin = |pts: &[(f64, f64)], e: f64| -> f64 {
+        let k = pts.partition_point(|p| p.0 < e);
+        let ((x0, y0), (x1, y1)) = (pts[k - 1], pts[k]);
+        y0 + (y1 - y0) * (e - x0) / (x1 - x0)
+    };
+    for e_mev in [20.0, 30.0, 50.0, 100.0, 150.0, 199.0] {
+        let e = e_mev * 1.0e6;
+        let (faithful, kept) = (lin(&elastic.points, e), lin(&stored, e));
+        assert!(
+            faithful > 0.3 && (kept / faithful - 1.0).abs() < 0.03,
+            "Fe-56 elastic at {e_mev} MeV: stored {kept:.3} b vs evaluated {faithful:.3} b"
+        );
+    }
+}
+
+/// Storage thinning keeps a resonance region's average, not its peaks.
+/// Fe-56 capture over 10-100 keV (MF2 + MF3): the lethargy average of the
+/// stored curve is within 10% of the faithful one. Point picking from the
+/// reconstruction grid (densest at the peaks) read it ~60x high.
+#[test]
+fn stored_fe56_capture_keeps_its_resonance_average() {
+    if !nuclide_path(FE56).is_file() {
+        eprintln!("skip: {FE56} not on disk");
+        return;
+    }
+    let text = read_dat_from_zip(&nuclide_path(FE56)).expect("reading evaluation");
+    let sections = parse_mf3_sections(&text);
+    let get = |mt: u32| {
+        sections
+            .iter()
+            .find(|s| s.mt == mt)
+            .map(|s| s.table())
+            .unwrap_or_default()
+    };
+    let (_, _, capture) =
+        augment_with_resonances(&parse_mf2(&text), &get(1), &get(2), &get(102)).expect("RRR");
+    let stored = subsample_tab1(&capture.points, srtc_data::endf6::STORED_TAB1_POINTS);
+    let lethargy_mean = |pts: &[(f64, f64)]| -> f64 {
+        let n = 200_000;
+        let (a, b) = (1.0e4_f64.ln(), 1.0e5_f64.ln());
+        (0..n)
+            .map(|i| {
+                let e = (a + (b - a) * (i as f64 + 0.5) / n as f64).exp();
+                let k = pts.partition_point(|p| p.0 < e);
+                let ((x0, y0), (x1, y1)) = (pts[k - 1], pts[k]);
+                y0 + (y1 - y0) * (e - x0) / (x1 - x0)
+            })
+            .sum::<f64>()
+            / n as f64
+    };
+    let (faithful, kept) = (lethargy_mean(&capture.points), lethargy_mean(&stored));
+    assert!(
+        (kept / faithful - 1.0).abs() < 0.1,
+        "Fe-56 capture 10-100 keV: stored {kept:.4} b vs evaluated {faithful:.4} b"
     );
 }
 

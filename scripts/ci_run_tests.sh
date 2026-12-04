@@ -458,6 +458,7 @@ run_physics() {
     rustino_power_law_spectrum
     mono_forward_1d_3d
     annihilation_photons_3d
+    neutron_adjoint
     raytrace_cube_analytic
     raytrace_cube_3d_parity
     raytrace_mcnp_geometry

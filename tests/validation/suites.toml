@@ -116,6 +116,11 @@ name = "rustino_power_law_spectrum"
 name = "mono_forward_1d_3d"
 [[suite]]
 name = "annihilation_photons_3d"
+# Neutron channels in both modes; the Si detector response is the kerma
+# factor and never exceeds sigma_tot * E (failed while the pointwise
+# Si elastic lacked its resolved resonances: sigma_tot = 0 below 1.78 MeV)
+[[suite]]
+name = "neutron_adjoint"
 
 # Geometry: path-length integration against closed forms
 [[suite]]

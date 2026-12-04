@@ -3,7 +3,10 @@ use crate::types::ReactionRow;
 pub fn mt_to_channel(projectile: &str, target_label: &str, mt: u32) -> String {
     let reaction = match mt {
         2 => "elastic",
-        4 | 51..=91 => "inelastic",
+        // The discrete levels. MT91 (the continuum) is a channel of its own
+        // (`_mt91`): its products are an evaporation-like MF6 spectrum, not a
+        // two-body line, and keep their own evaluated data that way.
+        4 | 50..=90 => "inelastic",
         102 => "capture",
         103 => "p_prod",
         104 => "d_prod",

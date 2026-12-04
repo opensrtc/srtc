@@ -61,8 +61,9 @@ pub const EMISSION_L_MAX: usize = 3;
 pub struct IncidentSpectrum {
     /// Incident projectile energy [eV].
     pub incident_ev: f64,
-    /// Secondary-energy distribution `(E'_eV, density)`, integrated over cosine
-    /// (mean over the LAW=7 μ grid). Not yet normalised.
+    /// Secondary-energy distribution `(E'_eV, density)`, averaged over cosine
+    /// (trapezoid over the LAW=7 μ grid, divided by its width). Not yet
+    /// normalised.
     pub secondary: Vec<(f64, f64)>,
     /// Per secondary energy, the Legendre moments of the emission over cosine:
     /// `(E'_eV, [m_0 … m_EMISSION_L_MAX])` with
@@ -323,7 +324,7 @@ fn capture_law7_spectra(cur: &mut Cursor) -> Option<Vec<IncidentSpectrum>> {
         }
         incident.push(IncidentSpectrum {
             incident_ev: e_in,
-            secondary: angle_integrate(&dists),
+            secondary: angle_integrate(&mus, &dists),
             secondary_moments: legendre_moments_over_mu(&mus, &dists),
         });
     }
@@ -425,19 +426,39 @@ fn capture_law1_spectra(cur: &mut Cursor) -> Option<Vec<IncidentSpectrum>> {
 }
 
 /// Integrate per-μ secondary-energy distributions over cosine into one curve:
-/// union E' grid, mean of the interpolated densities across the μ grid.
-fn angle_integrate(dists: &[Vec<(f64, f64)>]) -> Vec<(f64, f64)> {
-    if dists.is_empty() {
+/// union E' grid, trapezoid over the evaluation's own cosine grid divided by
+/// its width — the cosine AVERAGE `∫ f(μ, E') dμ / ∫ dμ`, so the scale is
+/// that of the old plain mean for an isotropic emission.
+///
+/// Until 2026-12 this was the plain mean of the densities at the tabulated
+/// cosines. JENDL-5 tabulates LAW=7 at equal ANGLE steps (μ = cos 0°, 10°,
+/// …, plus extra forward points), so the cosines crowd at ±1 and the plain
+/// mean over-weighted the forward, hard part of the emission: the mean energy
+/// of the neutrons from p + Al-27 at 200 MeV read 47.4 MeV for the 29.2 MeV
+/// of the evaluation, and of those from n + Fe-56 at 100 MeV 20.3 for 14.0.
+fn angle_integrate(mus: &[f64], dists: &[Vec<(f64, f64)>]) -> Vec<(f64, f64)> {
+    if dists.is_empty() || mus.len() != dists.len() {
         return Vec::new();
     }
     let mut grid: Vec<f64> = dists.iter().flat_map(|d| d.iter().map(|p| p.0)).collect();
     grid.sort_by(|a, b| a.total_cmp(b));
     grid.dedup();
-    let n = dists.len() as f64;
+    let mut order: Vec<usize> = (0..mus.len()).collect();
+    order.sort_by(|&a, &b| mus[a].total_cmp(&mus[b]));
+    let width = mus[order[order.len() - 1]] - mus[order[0]];
     grid.into_iter()
         .map(|e| {
-            let mean = dists.iter().map(|d| interp(d, e)).sum::<f64>() / n;
-            (e, mean)
+            let f: Vec<f64> = order.iter().map(|&i| interp(&dists[i], e)).collect();
+            if width <= 0.0 {
+                // A single cosine (or a degenerate grid): its own density.
+                return (e, f.iter().sum::<f64>() / f.len() as f64);
+            }
+            let integral: f64 = order
+                .windows(2)
+                .zip(f.windows(2))
+                .map(|(m, v)| 0.5 * (v[0] + v[1]) * (mus[m[1]] - mus[m[0]]))
+                .sum();
+            (e, integral / width)
         })
         .collect()
 }
@@ -529,8 +550,11 @@ mod tests {
     }
 
     /// Validate the LAW=7 neutron emission spectra: angle-integrated mean
-    /// secondary energy vs cross-checked values (2.19 / 21.6 / 47.4 MeV at
-    /// 10 / 100 / 200 MeV incident).
+    /// secondary energy 2.20 / 15.24 / 29.19 MeV at 10 / 100 / 200 MeV
+    /// incident, from an independent reader integrating f(μ, E') over μ by
+    /// trapezoid on the file's cosine grid. (The 21.6 / 47.4 MeV this test
+    /// pinned until 2026-12 were the plain mean over the cosine points, which
+    /// over-weights the forward-crowded grid.)
     #[test]
     fn proton_al_neutron_spectra_mean_energy() {
         let zip = PathBuf::from("../data/reference/endf/jendl-5/p/p_013-AL-27_1325.zip");
@@ -576,7 +600,7 @@ mod tests {
                 0.0
             }
         };
-        for (e_in, expected) in [(10.0, 2.19), (100.0, 21.56), (200.0, 47.35)] {
+        for (e_in, expected) in [(10.0, 2.20), (100.0, 15.24), (200.0, 29.19)] {
             let got = mean_at(e_in);
             assert!(
                 (got - expected).abs() < 0.1,
