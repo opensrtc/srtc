@@ -364,6 +364,13 @@ run_physics() {
     # proton edep+spectrum agreement bands; electron known-MG deviation pinned.
     # ~9 s at CI statistics; SRTC_REF_SLAB_HIST overrides. docs/REFERENCE_CURVES.md.
     reference_slab_spectra
+    # Thin-target (~1 g/cm² Al/Fe/W) secondary-species production for p/n
+    # pencil beams: 3D leakage and light-ion energy balance vs the multigroup
+    # library's own T_forward, the 1D neutron yield vs both, and per-species Si
+    # fluence vs committed Geant4 thin_* references. Localizes a production or
+    # processing bug in seconds; pins the 20 MeV proton and neutron-beam deficits
+    # with #[ignore]d targets. ~70 s on 24 threads.
+    species_production
     # SRTC 1D secondary fast-neutron (>1 MeV) production vs the committed OLTARIS
     # Fe solid-sphere centre flux. ~4 s; SRTC_REF_OLT_HIST overrides.
     reference_oltaris_spectra

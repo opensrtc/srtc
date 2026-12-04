@@ -281,24 +281,82 @@ pub fn slab_run_coupled_material(
     tables: &PhysicsTables,
     shield_material: crate::physics::MaterialKind,
 ) -> Result<SlabRunResult> {
+    let seed = std::env::var("SRTC_SLAB_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(9000);
+    slab_species_run(
+        e0_mev,
+        shield_mm,
+        particle,
+        n_histories,
+        mg,
+        tables,
+        shield_material,
+        &SlabSpeciesOptions {
+            n_jobs: 1,
+            seed,
+            lateral_half_width_cm: None,
+        },
+    )
+}
+
+/// Run controls for [`slab_species_run`].
+#[derive(Debug, Clone, Copy)]
+pub struct SlabSpeciesOptions {
+    /// Forward worker count. The result is fixed by (`seed`, `n_jobs`) — the
+    /// histories are cut into `4·n_jobs` chunks with their own RNG streams —
+    /// and not by how many threads rayon actually runs them on. 1 runs the
+    /// sequential loop.
+    pub n_jobs: usize,
+    /// Seed of the runner's RNG.
+    pub seed: u64,
+    /// `Some(L)`: the slab stops at `|x|, |y| ≤ L` cm (the Geant4 `box` slab,
+    /// [`crate::mc3d::slab::build_finite_shield_slab_geometry`]); `None`: the
+    /// laterally infinite slab.
+    pub lateral_half_width_cm: Option<f64>,
+}
+
+/// The coupled pencil-beam slab run behind [`slab_run_coupled_material`], with
+/// the worker count, seed and lateral extent explicit (0.2 mm Si transport
+/// detector behind `shield_mm` of `shield_material`).
+#[allow(clippy::too_many_arguments)]
+pub fn slab_species_run(
+    e0_mev: f64,
+    shield_mm: f64,
+    particle: ParticleType,
+    n_histories: usize,
+    mg: &MultigroupData,
+    tables: &PhysicsTables,
+    shield_material: crate::physics::MaterialKind,
+    opts: &SlabSpeciesOptions,
+) -> Result<SlabRunResult> {
     use crate::mc3d::config::{TransportConfig, WeightConfig, WorkflowMode};
     use crate::mc3d::detector::{DetectorBank, VolumetricDetector};
     use crate::mc3d::forward_source::PencilBeamSource;
-    use crate::mc3d::slab::{build_shield_slab_geometry_with_material, SiDetectorMode};
+    use crate::mc3d::slab::{
+        build_finite_shield_slab_geometry, build_shield_slab_geometry_with_material, SiDetectorMode,
+    };
     use crate::mc3d::workflow::WorkflowRunner;
     use crate::mc3d::{mgxs::MultigroupXs, DVec3, TransportMode};
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
-    let (geometry, layout) = build_shield_slab_geometry_with_material(
-        shield_mm / 10.0,
-        0.02,
-        5.0,
-        SiDetectorMode::Transport,
-        shield_material,
-    );
+    let (geometry, layout) = match opts.lateral_half_width_cm {
+        Some(l) => build_finite_shield_slab_geometry(shield_mm / 10.0, 0.02, l, shield_material),
+        None => build_shield_slab_geometry_with_material(
+            shield_mm / 10.0,
+            0.02,
+            5.0,
+            SiDetectorMode::Transport,
+            shield_material,
+        ),
+    };
     let xs = MultigroupXs::for_species(mg, particle)?;
-    let m = mg.material(crate::physics::MaterialKind::Al.id()).unwrap();
+    let m = mg
+        .material(shield_material.id())
+        .or_else(|| mg.material(crate::physics::MaterialKind::Al.id()))
+        .ok_or_else(|| anyhow::anyhow!("multigroup library has no shield material"))?;
     let n_groups = m.n_total;
 
     let mut bank = DetectorBank::new();
@@ -329,6 +387,7 @@ pub fn slab_run_coupled_material(
     let mut runner =
         WorkflowRunner::new(config, geometry, Box::new(xs), Some(tables.clone()), bank);
     runner.particle_type = particle;
+    runner.n_jobs = opts.n_jobs.max(1);
     runner.forward_pencil_beam = Some(PencilBeamSource::new(
         DVec3::new(0.0, 0.0, -1e-4),
         DVec3::new(0.0, 0.0, 1.0),
@@ -336,11 +395,7 @@ pub fn slab_run_coupled_material(
         1.0,
         particle,
     ));
-    let seed = std::env::var("SRTC_SLAB_SEED")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(9000);
-    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+    let mut rng = ChaCha8Rng::seed_from_u64(opts.seed);
     let _ = runner.run(&mut rng);
 
     let det = runner
@@ -356,10 +411,74 @@ pub fn slab_run_coupled_material(
     })
 }
 
+/// Species labels of the coupled blocks, spelled as Geant4 names the particles
+/// in the `SPECTRUM_OUT` CSV, with each block's `[lo, hi)` coupled-group range.
+pub fn species_blocks(m: &srtc_data::MultigroupMatrices) -> [(&'static str, usize, usize); 8] {
+    [
+        ("e-", m.electron_base(), m.photon_base()),
+        ("gamma", m.photon_base(), m.hadron_base()),
+        ("proton", m.hadron_base(), m.neutron_base()),
+        ("neutron", m.neutron_base(), m.neutron_end()),
+        ("alpha", m.alpha_base(), m.he3_base()),
+        ("He3", m.he3_base(), m.he3_end()),
+        ("deuteron", m.deuteron_base(), m.triton_base()),
+        ("triton", m.triton_base(), m.triton_end()),
+    ]
+}
+
+fn split_species(
+    run: &SlabRunResult,
+    m: &srtc_data::MultigroupMatrices,
+) -> Vec<(&'static str, Vec<(f64, f64)>)> {
+    let mut out = Vec::new();
+    for (label, lo, hi) in species_blocks(m) {
+        let mut spec = Vec::new();
+        for g in lo..hi.min(run.group_energies_mev.len()) {
+            if run.group_energies_mev[g] > 0.0 {
+                spec.push((run.group_energies_mev[g], run.flux_per_src[g]));
+            }
+        }
+        out.push((label, spec));
+    }
+    out
+}
+
+/// Per-species Si track-length spectra of [`slab_species_run`] (labels as
+/// [`species_blocks`]), plus the Si energy deposit [MeV/src].
+#[allow(clippy::too_many_arguments)]
+pub fn slab_species_spectra(
+    e0_mev: f64,
+    shield_mm: f64,
+    particle: ParticleType,
+    n_histories: usize,
+    mg: &MultigroupData,
+    tables: &PhysicsTables,
+    shield_material: crate::physics::MaterialKind,
+    opts: &SlabSpeciesOptions,
+) -> Result<(Vec<(&'static str, Vec<(f64, f64)>)>, f64)> {
+    let run = slab_species_run(
+        e0_mev,
+        shield_mm,
+        particle,
+        n_histories,
+        mg,
+        tables,
+        shield_material,
+        opts,
+    )?;
+    let m = mg
+        .material(shield_material.id())
+        .or_else(|| mg.material(crate::physics::MaterialKind::Al.id()))
+        .ok_or_else(|| anyhow::anyhow!("multigroup library has no shield material"))?;
+    Ok((split_species(&run, m), run.edep_mev_per_src))
+}
+
 /// Per-species slab spectra for the mono pencil case — `(species label,
 /// [(e_mid_MeV, tracklen_cm_per_src)])` for every coupled block, plus Si edep.
 /// The species labels match the Geant4 `SPECTRUM_OUT` CSV (`e-`, `gamma`,
-/// `proton`, `neutron`) so the two files compare row-for-row.
+/// `proton`, `neutron`, `alpha`, `He3`, `deuteron`, `triton`) so the two files
+/// compare row-for-row; a light-ion block a schema-1/2 library lacks comes back
+/// empty.
 pub fn slab_spectrum_all_species(
     e0_mev: f64,
     shield_mm: f64,
@@ -399,24 +518,11 @@ pub fn slab_spectrum_all_species_material(
         tables,
         shield_material,
     )?;
-    let m = mg.material(crate::physics::MaterialKind::Al.id()).unwrap();
-    let blocks: [(&'static str, usize, usize); 4] = [
-        ("e-", 0, m.n_e()),
-        ("gamma", m.n_e(), m.n_e() + m.n_g()),
-        ("proton", m.n_e() + m.n_g(), m.neutron_base()),
-        ("neutron", m.neutron_base(), m.neutron_end()),
-    ];
-    let mut out = Vec::new();
-    for (label, lo, hi) in blocks {
-        let mut spec = Vec::new();
-        for g in lo..hi.min(run.group_energies_mev.len()) {
-            if run.group_energies_mev[g] > 0.0 {
-                spec.push((run.group_energies_mev[g], run.flux_per_src[g]));
-            }
-        }
-        out.push((label, spec));
-    }
-    Ok((out, run.edep_mev_per_src))
+    let m = mg
+        .material(shield_material.id())
+        .or_else(|| mg.material(crate::physics::MaterialKind::Al.id()))
+        .ok_or_else(|| anyhow::anyhow!("multigroup library has no shield material"))?;
+    Ok((split_species(&run, m), run.edep_mev_per_src))
 }
 
 #[cfg(test)]

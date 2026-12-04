@@ -51,6 +51,9 @@ name = "xs_provenance"
 [[suite]]
 name = "reference_slab_spectra"
 [[suite]]
+name = "species_production"
+inputs = ["src/validation/sphere_spectrum_dump.rs"]
+[[suite]]
 name = "reference_oltaris_spectra"
 [[suite]]
 name = "deterministic_raytrace"

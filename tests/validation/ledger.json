@@ -2539,6 +2539,832 @@
    "ignored": 0,
    "results": []
   },
+  "species_production": {
+   "key": "cff600ca41efe7c3",
+   "components": {
+    "engine": "f088de61dd69d1db",
+    "data": "d5607391ad44ac42",
+    "suite": "3d58ca42bb91dd9e"
+   },
+   "engine_parts": {
+    "transport_1d": "c5377fbd4c2db953",
+    "mc3d": "b5ce7b8d7e9b2d4d",
+    "geometry": "a28697dc2d3fa1c3",
+    "physics": "205fae2d958ffc87"
+   },
+   "inputs": [
+    "src/validation/sphere_spectrum_dump.rs",
+    "tests/species_production.rs"
+   ],
+   "recorded_at": "2026-12-04T05:32:39Z",
+   "commit": "f374a5c",
+   "cores": 96,
+   "duration_s": 87.5,
+   "passed": 3,
+   "ignored": 2,
+   "results": [
+    {
+     "case": "1D straight-ahead p100_Al: neutrons per proton vs 3D multigroup leakage",
+     "srtc": 0.016021855391759834,
+     "reference": 0.01673095981085823,
+     "ratio": 0.9576172301461034,
+     "lo": 0.915,
+     "hi": 1.009
+    },
+    {
+     "case": "1D straight-ahead p100_Al: neutrons per proton vs the multigroup library",
+     "srtc": 0.016021855391759834,
+     "reference": 0.016577635242707757,
+     "ratio": 0.9664741175197228,
+     "lo": 0.934,
+     "hi": 1.021
+    },
+    {
+     "case": "1D straight-ahead p100_Fe: neutrons per proton vs 3D multigroup leakage",
+     "srtc": 0.013417405031298827,
+     "reference": 0.013524269578989803,
+     "ratio": 0.9920983128096624,
+     "lo": 0.933,
+     "hi": 1.031
+    },
+    {
+     "case": "1D straight-ahead p100_Fe: neutrons per proton vs the multigroup library",
+     "srtc": 0.013417405031298827,
+     "reference": 0.013714984123371472,
+     "ratio": 0.9783026294893374,
+     "lo": 0.948,
+     "hi": 1.016
+    },
+    {
+     "case": "1D straight-ahead p100_W: neutrons per proton vs 3D multigroup leakage",
+     "srtc": 0.02199530718465584,
+     "reference": 0.02274230786152185,
+     "ratio": 0.9671536995535148,
+     "lo": 0.915,
+     "hi": 1.06
+    },
+    {
+     "case": "1D straight-ahead p100_W: neutrons per proton vs the multigroup library",
+     "srtc": 0.02199530718465584,
+     "reference": 0.02266705492905745,
+     "ratio": 0.9703645777316894,
+     "lo": 0.891,
+     "hi": 1.066
+    },
+    {
+     "case": "1D straight-ahead p400_Al: neutrons per proton vs 3D multigroup leakage",
+     "srtc": 0.015298211704440083,
+     "reference": 0.015223758719993659,
+     "ratio": 1.004890578326668,
+     "lo": 0.924,
+     "hi": 1.137
+    },
+    {
+     "case": "1D straight-ahead p400_Al: neutrons per proton vs the multigroup library",
+     "srtc": 0.015298211704440083,
+     "reference": 0.014969907088158941,
+     "ratio": 1.021930972206289,
+     "lo": 0.977,
+     "hi": 1.087
+    },
+    {
+     "case": "3D thin slab n100_Al: He3 track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 5.822836e-07,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_Al: Si energy deposit vs Geant4",
+     "srtc": 0.0467624658552268,
+     "reference": 0.006224661,
+     "ratio": 7.512451819500981,
+     "lo": 6.062,
+     "hi": 8.716
+    },
+    {
+     "case": "3D thin slab n100_Al: alpha track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 3.144823e-06,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_Al: deuteron track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 5.000909e-05,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.122
+    },
+    {
+     "case": "3D thin slab n100_Al: e- track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 0.0001108545,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_Al: gamma leakage per source vs the multigroup library",
+     "srtc": 0.005719347422480198,
+     "reference": 0.01953392508394486,
+     "ratio": 0.2927904861875912,
+     "lo": 0.275,
+     "hi": 0.319
+    },
+    {
+     "case": "3D thin slab n100_Al: gamma track length in Si vs Geant4",
+     "srtc": 0.0022536198840678607,
+     "reference": 0.009304306,
+     "ratio": 0.24221257169184468,
+     "lo": 0.221,
+     "hi": 0.26
+    },
+    {
+     "case": "3D thin slab n100_Al: neutron track length in Si vs Geant4",
+     "srtc": 0.2046618692723458,
+     "reference": 0.2061729,
+     "ratio": 0.992671050716878,
+     "lo": 0.934,
+     "hi": 1.053
+    },
+    {
+     "case": "3D thin slab n100_Al: proton energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.11982109370746821,
+     "reference": 0.4004004275875296,
+     "ratio": 0.29925316121515555,
+     "lo": 0.27,
+     "hi": 0.319
+    },
+    {
+     "case": "3D thin slab n100_Al: proton track length in Si vs Geant4",
+     "srtc": 0.0003971249529197019,
+     "reference": 0.0006604105,
+     "ratio": 0.601330464793794,
+     "lo": 0.366,
+     "hi": 0.882
+    },
+    {
+     "case": "3D thin slab n100_Al: triton track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 3.359505e-06,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_Fe: He3 track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 3.89188e-07,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_Fe: Si energy deposit vs Geant4",
+     "srtc": 0.04797793219216914,
+     "reference": 0.005915013,
+     "ratio": 8.111213313000182,
+     "lo": 6.388,
+     "hi": 9.247
+    },
+    {
+     "case": "3D thin slab n100_Fe: alpha track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 3.26353e-06,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_Fe: deuteron track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 4.497301e-05,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_Fe: e- track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 0.0001084583,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_Fe: gamma leakage per source vs the multigroup library",
+     "srtc": 0.00496267631579062,
+     "reference": 0.019248996741252612,
+     "ratio": 0.2578148036752007,
+     "lo": 0.239,
+     "hi": 0.279
+    },
+    {
+     "case": "3D thin slab n100_Fe: gamma track length in Si vs Geant4",
+     "srtc": 0.0020897236983626385,
+     "reference": 0.008808376,
+     "ratio": 0.23724279008555477,
+     "lo": 0.156,
+     "hi": 0.284
+    },
+    {
+     "case": "3D thin slab n100_Fe: neutron track length in Si vs Geant4",
+     "srtc": 0.2042698084820053,
+     "reference": 0.20802,
+     "ratio": 0.9819719665513186,
+     "lo": 0.922,
+     "hi": 1.04
+    },
+    {
+     "case": "3D thin slab n100_Fe: proton energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.05394432372912277,
+     "reference": 0.20792987988473408,
+     "ratio": 0.25943516996704274,
+     "lo": 0.232,
+     "hi": 0.282
+    },
+    {
+     "case": "3D thin slab n100_Fe: proton track length in Si vs Geant4",
+     "srtc": 0.0002050425327595515,
+     "reference": 0.0005412548,
+     "ratio": 0.3788281097175517,
+     "lo": 0.237,
+     "hi": 0.601
+    },
+    {
+     "case": "3D thin slab n100_Fe: triton track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 1.940472e-06,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_W: He3 track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 4.454576e-07,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_W: Si energy deposit vs Geant4",
+     "srtc": 0.04728927468867013,
+     "reference": 0.004651119,
+     "ratio": 10.167289783097385,
+     "lo": 8.357,
+     "hi": 11.22
+    },
+    {
+     "case": "3D thin slab n100_W: alpha track length in Si vs Geant4",
+     "srtc": 4.4282791209389645e-08,
+     "reference": 3.359108e-06,
+     "ratio": 0.01318290189222545,
+     "lo": 0.0,
+     "hi": 0.108
+    },
+    {
+     "case": "3D thin slab n100_W: deuteron track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 3.372389e-05,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_W: e- track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 6.368918e-05,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab n100_W: gamma leakage per source vs the multigroup library",
+     "srtc": 0.0034466856933687965,
+     "reference": 0.023612855412910687,
+     "ratio": 0.1459664929589273,
+     "lo": 0.137,
+     "hi": 0.158
+    },
+    {
+     "case": "3D thin slab n100_W: gamma track length in Si vs Geant4",
+     "srtc": 0.0014340408447001192,
+     "reference": 0.005873899,
+     "ratio": 0.2441378111370521,
+     "lo": 0.228,
+     "hi": 0.264
+    },
+    {
+     "case": "3D thin slab n100_W: neutron track length in Si vs Geant4",
+     "srtc": 0.20255496005209514,
+     "reference": 0.2139488,
+     "ratio": 0.9467450158734012,
+     "lo": 0.89,
+     "hi": 1.004
+    },
+    {
+     "case": "3D thin slab n100_W: proton energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.014419758125574288,
+     "reference": 0.10126257084656906,
+     "ratio": 0.14239968435546443,
+     "lo": 0.091,
+     "hi": 0.206
+    },
+    {
+     "case": "3D thin slab n100_W: proton track length in Si vs Geant4",
+     "srtc": 0.00012757015001536488,
+     "reference": 0.0003404525,
+     "ratio": 0.37470763179992767,
+     "lo": 0.214,
+     "hi": 0.515
+    },
+    {
+     "case": "3D thin slab n100_W: triton track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 1.900054e-06,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab p100_Al: He3 track length in Si vs Geant4",
+     "srtc": 5.22932314798441e-06,
+     "reference": 7.020648e-07,
+     "ratio": 7.448490720492481,
+     "lo": 0.0,
+     "hi": 60.733
+    },
+    {
+     "case": "3D thin slab p100_Al: Si energy deposit vs Geant4",
+     "srtc": 0.2996807760391788,
+     "reference": 0.2946424,
+     "ratio": 1.0170999694517109,
+     "lo": 0.954,
+     "hi": 1.076
+    },
+    {
+     "case": "3D thin slab p100_Al: alpha track length in Si vs Geant4",
+     "srtc": 3.399147804816875e-05,
+     "reference": 2.792552e-06,
+     "ratio": 12.172191618336472,
+     "lo": 0.0,
+     "hi": 28.622
+    },
+    {
+     "case": "3D thin slab p100_Al: deuteron track length in Si vs Geant4",
+     "srtc": 0.00020250149326614717,
+     "reference": 4.746933e-05,
+     "ratio": 4.265943784463509,
+     "lo": 3.427,
+     "hi": 5.471
+    },
+    {
+     "case": "3D thin slab p100_Al: e- track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 9.952166e-05,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab p100_Al: gamma leakage per source vs the multigroup library",
+     "srtc": 0.01637965980169839,
+     "reference": 0.016282326433655906,
+     "ratio": 1.0059778538674482,
+     "lo": 0.925,
+     "hi": 1.07
+    },
+    {
+     "case": "3D thin slab p100_Al: gamma track length in Si vs Geant4",
+     "srtc": 0.006388026900449519,
+     "reference": 0.00859917,
+     "ratio": 0.7428655207943929,
+     "lo": 0.567,
+     "hi": 0.853
+    },
+    {
+     "case": "3D thin slab p100_Al: neutron leakage per source vs the multigroup library",
+     "srtc": 0.01673095981085823,
+     "reference": 0.01657533654695931,
+     "ratio": 1.0093888448936181,
+     "lo": 0.964,
+     "hi": 1.068
+    },
+    {
+     "case": "3D thin slab p100_Al: neutron track length in Si vs Geant4",
+     "srtc": 0.006341630398235317,
+     "reference": 0.003996966,
+     "ratio": 1.5866110440357304,
+     "lo": 1.366,
+     "hi": 1.906
+    },
+    {
+     "case": "3D thin slab p100_Al: proton track length in Si vs Geant4",
+     "srtc": 0.20003064036414908,
+     "reference": 0.2004403,
+     "ratio": 0.9979562012437074,
+     "lo": 0.938,
+     "hi": 1.058
+    },
+    {
+     "case": "3D thin slab p100_Al: triton track length in Si vs Geant4",
+     "srtc": 2.8113033512557787e-05,
+     "reference": 1.11723e-06,
+     "ratio": 25.163156657588665,
+     "lo": 0.0,
+     "hi": 45.89
+    },
+    {
+     "case": "3D thin slab p100_Al: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.1155437297702094,
+     "reference": 0.12543710485658877,
+     "ratio": 0.9211287991883232,
+     "lo": 0.642,
+     "hi": 1.324
+    },
+    {
+     "case": "3D thin slab p100_Fe: He3 track length in Si vs Geant4",
+     "srtc": 5.116303317701337e-06,
+     "reference": 6.525785e-07,
+     "ratio": 7.840134662268733,
+     "lo": 0.0,
+     "hi": 18.759
+    },
+    {
+     "case": "3D thin slab p100_Fe: Si energy deposit vs Geant4",
+     "srtc": 0.29520489251808957,
+     "reference": 0.2911689,
+     "ratio": 1.013861344800525,
+     "lo": 0.951,
+     "hi": 1.072
+    },
+    {
+     "case": "3D thin slab p100_Fe: alpha track length in Si vs Geant4",
+     "srtc": 3.4395612849545246e-05,
+     "reference": 2.776371e-06,
+     "ratio": 12.388694756408723,
+     "lo": 1.256,
+     "hi": 21.377
+    },
+    {
+     "case": "3D thin slab p100_Fe: deuteron track length in Si vs Geant4",
+     "srtc": 0.00019589105998440943,
+     "reference": 4.282707e-05,
+     "ratio": 4.574000976121164,
+     "lo": 3.056,
+     "hi": 5.766
+    },
+    {
+     "case": "3D thin slab p100_Fe: e- track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 9.674515e-05,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab p100_Fe: gamma leakage per source vs the multigroup library",
+     "srtc": 0.019867998083462745,
+     "reference": 0.01937593487441312,
+     "ratio": 1.0253955854124706,
+     "lo": 0.923,
+     "hi": 1.086
+    },
+    {
+     "case": "3D thin slab p100_Fe: gamma track length in Si vs Geant4",
+     "srtc": 0.00915146620070674,
+     "reference": 0.008118042,
+     "ratio": 1.1272996863907256,
+     "lo": 0.233,
+     "hi": 1.631
+    },
+    {
+     "case": "3D thin slab p100_Fe: neutron leakage per source vs the multigroup library",
+     "srtc": 0.013524269578989803,
+     "reference": 0.01371105107311462,
+     "ratio": 0.9863773030142766,
+     "lo": 0.953,
+     "hi": 1.049
+    },
+    {
+     "case": "3D thin slab p100_Fe: neutron track length in Si vs Geant4",
+     "srtc": 0.005799254789667387,
+     "reference": 0.00585724,
+     "ratio": 0.9901002502317453,
+     "lo": 0.835,
+     "hi": 1.14
+    },
+    {
+     "case": "3D thin slab p100_Fe: proton track length in Si vs Geant4",
+     "srtc": 0.19988270505012143,
+     "reference": 0.2002922,
+     "ratio": 0.9979555122472139,
+     "lo": 0.938,
+     "hi": 1.058
+    },
+    {
+     "case": "3D thin slab p100_Fe: triton track length in Si vs Geant4",
+     "srtc": 3.1832912647579556e-05,
+     "reference": 7.755934e-07,
+     "ratio": 41.04330006879836,
+     "lo": 0.0,
+     "hi": 98.71
+    },
+    {
+     "case": "3D thin slab p100_Fe: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.07419043575840925,
+     "reference": 0.07808073682000144,
+     "ratio": 0.9501759176458535,
+     "lo": 0.786,
+     "hi": 1.193
+    },
+    {
+     "case": "3D thin slab p100_W: He3 track length in Si vs Geant4",
+     "srtc": 3.8019729534220386e-06,
+     "reference": 5.030396e-07,
+     "ratio": 7.557999317393778,
+     "lo": 0.0,
+     "hi": 40.752
+    },
+    {
+     "case": "3D thin slab p100_W: Si energy deposit vs Geant4",
+     "srtc": 0.2881588505080351,
+     "reference": 0.2855642,
+     "ratio": 1.0090860496800198,
+     "lo": 0.945,
+     "hi": 1.066
+    },
+    {
+     "case": "3D thin slab p100_W: alpha track length in Si vs Geant4",
+     "srtc": 3.686368845907107e-05,
+     "reference": 2.61712e-06,
+     "ratio": 14.085593499369946,
+     "lo": 0.0,
+     "hi": 27.633
+    },
+    {
+     "case": "3D thin slab p100_W: deuteron track length in Si vs Geant4",
+     "srtc": 0.0001063964035825771,
+     "reference": 3.5397e-05,
+     "ratio": 3.00580285285694,
+     "lo": 1.334,
+     "hi": 3.966
+    },
+    {
+     "case": "3D thin slab p100_W: e- track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 6.563814e-05,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab p100_W: gamma leakage per source vs the multigroup library",
+     "srtc": 0.022600133848178716,
+     "reference": 0.022482126052957234,
+     "ratio": 1.005248960660727,
+     "lo": 0.974,
+     "hi": 1.035
+    },
+    {
+     "case": "3D thin slab p100_W: gamma track length in Si vs Geant4",
+     "srtc": 0.009233683444154076,
+     "reference": 0.005564956,
+     "ratio": 1.6592554270247735,
+     "lo": 0.602,
+     "hi": 2.652
+    },
+    {
+     "case": "3D thin slab p100_W: neutron leakage per source vs the multigroup library",
+     "srtc": 0.02274230786152185,
+     "reference": 0.022653828206695113,
+     "ratio": 1.0039057263972977,
+     "lo": 0.908,
+     "hi": 1.076
+    },
+    {
+     "case": "3D thin slab p100_W: neutron track length in Si vs Geant4",
+     "srtc": 0.010286076123371957,
+     "reference": 0.01223818,
+     "ratio": 0.8404906712739931,
+     "lo": 0.395,
+     "hi": 1.22
+    },
+    {
+     "case": "3D thin slab p100_W: proton track length in Si vs Geant4",
+     "srtc": 0.1997223834375507,
+     "reference": 0.200218,
+     "ratio": 0.9975246153570143,
+     "lo": 0.938,
+     "hi": 1.057
+    },
+    {
+     "case": "3D thin slab p100_W: triton track length in Si vs Geant4",
+     "srtc": 3.068753661791549e-05,
+     "reference": 8.433959e-07,
+     "ratio": 36.385683897580584,
+     "lo": 0.0,
+     "hi": 71.303
+    },
+    {
+     "case": "3D thin slab p100_W: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.02588215759223889,
+     "reference": 0.033968966451060525,
+     "ratio": 0.7619353868045295,
+     "lo": 0.191,
+     "hi": 1.555
+    },
+    {
+     "case": "3D thin slab p20_Al: gamma leakage per source vs the multigroup library",
+     "srtc": 0.006966061961280228,
+     "reference": 0.011211044584951344,
+     "ratio": 0.6213570830527975,
+     "lo": 0.417,
+     "hi": 0.745
+    },
+    {
+     "case": "3D thin slab p20_Al: neutron leakage per source vs the multigroup library",
+     "srtc": 0.0010226734978485096,
+     "reference": 0.0016812502010838774,
+     "ratio": 0.6082815616552533,
+     "lo": 0.409,
+     "hi": 0.922
+    },
+    {
+     "case": "3D thin slab p20_Al: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.00761616278342654,
+     "reference": 0.013249374951800829,
+     "ratio": 0.5748318551730145,
+     "lo": 0.165,
+     "hi": 0.901
+    },
+    {
+     "case": "3D thin slab p20_W: gamma leakage per source vs the multigroup library",
+     "srtc": 0.00318974770070875,
+     "reference": 0.005474605738602369,
+     "ratio": 0.582644276685954,
+     "lo": 0.444,
+     "hi": 0.701
+    },
+    {
+     "case": "3D thin slab p20_W: neutron leakage per source vs the multigroup library",
+     "srtc": 0.001997180277012746,
+     "reference": 0.0036233078019825135,
+     "ratio": 0.5512035924521724,
+     "lo": 0.489,
+     "hi": 0.593
+    },
+    {
+     "case": "3D thin slab p400_Al: He3 track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 1.825684e-06,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 5.633
+    },
+    {
+     "case": "3D thin slab p400_Al: Si energy deposit vs Geant4",
+     "srtc": 0.1242102302569818,
+     "reference": 0.1258718,
+     "ratio": 0.9867995075702564,
+     "lo": 0.927,
+     "hi": 1.045
+    },
+    {
+     "case": "3D thin slab p400_Al: alpha track length in Si vs Geant4",
+     "srtc": 3.2651605775067e-06,
+     "reference": 4.23893e-06,
+     "ratio": 0.7702794284186576,
+     "lo": 0.207,
+     "hi": 1.27
+    },
+    {
+     "case": "3D thin slab p400_Al: deuteron track length in Si vs Geant4",
+     "srtc": 9.197328988190424e-05,
+     "reference": 7.793461e-05,
+     "ratio": 1.1801340878193172,
+     "lo": 0.0,
+     "hi": 2.091
+    },
+    {
+     "case": "3D thin slab p400_Al: e- track length in Si vs Geant4",
+     "srtc": 0.0,
+     "reference": 0.006932608,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "3D thin slab p400_Al: gamma leakage per source vs the multigroup library",
+     "srtc": 0.021883816855127088,
+     "reference": 0.021376151275429696,
+     "ratio": 1.0237491573275361,
+     "lo": 0.941,
+     "hi": 1.093
+    },
+    {
+     "case": "3D thin slab p400_Al: gamma track length in Si vs Geant4",
+     "srtc": 0.007560391243185224,
+     "reference": 0.009852773,
+     "ratio": 0.7673363877545158,
+     "lo": 0.643,
+     "hi": 0.955
+    },
+    {
+     "case": "3D thin slab p400_Al: neutron leakage per source vs the multigroup library",
+     "srtc": 0.015223758719993659,
+     "reference": 0.014967910170573747,
+     "ratio": 1.0170931376861747,
+     "lo": 0.9,
+     "hi": 1.103
+    },
+    {
+     "case": "3D thin slab p400_Al: neutron track length in Si vs Geant4",
+     "srtc": 0.005622303248875864,
+     "reference": 0.006261865,
+     "ratio": 0.8978640147744903,
+     "lo": 0.656,
+     "hi": 1.097
+    },
+    {
+     "case": "3D thin slab p400_Al: proton track length in Si vs Geant4",
+     "srtc": 0.20108662638663652,
+     "reference": 0.2024058,
+     "ratio": 0.9934825305729209,
+     "lo": 0.934,
+     "hi": 1.053
+    },
+    {
+     "case": "3D thin slab p400_Al: triton track length in Si vs Geant4",
+     "srtc": 5.486746722097676e-06,
+     "reference": 3.402949e-06,
+     "ratio": 1.6123505589116016,
+     "lo": 0.0,
+     "hi": 8.127
+    },
+    {
+     "case": "3D thin slab p400_Al: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.04205478328658944,
+     "reference": 0.04141886126854621,
+     "ratio": 1.015353440402915,
+     "lo": 0.662,
+     "hi": 1.27
+    },
+    {
+     "case": "3D thin slab p400_Fe: gamma leakage per source vs the multigroup library",
+     "srtc": 0.019029802010411084,
+     "reference": 0.019040648316228627,
+     "ratio": 0.9994303604773637,
+     "lo": 0.864,
+     "hi": 1.168
+    },
+    {
+     "case": "3D thin slab p400_Fe: neutron leakage per source vs the multigroup library",
+     "srtc": 0.01975956154006347,
+     "reference": 0.019901226681877607,
+     "ratio": 0.9928815874479165,
+     "lo": 0.94,
+     "hi": 1.083
+    },
+    {
+     "case": "3D thin slab p400_Fe: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.040115814916170306,
+     "reference": 0.036320737959008774,
+     "ratio": 1.1044878813157546,
+     "lo": 0.187,
+     "hi": 1.913
+    },
+    {
+     "case": "3D thin slab p400_W: gamma leakage per source vs the multigroup library",
+     "srtc": 0.01194637401185011,
+     "reference": 0.0131622390658689,
+     "ratio": 0.9076247553372847,
+     "lo": 0.685,
+     "hi": 1.304
+    },
+    {
+     "case": "3D thin slab p400_W: neutron leakage per source vs the multigroup library",
+     "srtc": 0.04410440703185229,
+     "reference": 0.043840501966972756,
+     "ratio": 1.0060196633943277,
+     "lo": 0.95,
+     "hi": 1.071
+    },
+    {
+     "case": "3D thin slab p400_W: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.049666339037016026,
+     "reference": 0.04237094508696649,
+     "ratio": 1.1721791651112743,
+     "lo": 0.105,
+     "hi": 1.925
+    }
+   ]
+  },
   "xs_provenance": {
    "key": "4627a83d90074590",
    "components": {

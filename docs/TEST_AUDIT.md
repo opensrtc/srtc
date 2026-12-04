@@ -28,6 +28,7 @@ policy below.
 | `production_transport_entrypoints.rs` | PRODUCTION | `TransportEngine::run` — explicit smoke tests for audit |
 | `mono_forward_1d_3d.rs` | VALIDATION-HARNESS | `compare_mono_forward_1d_3d` |
 | `reference_adjoint_dose.rs` | VALIDATION-HARNESS | 3D adjoint dose pinned vs the Geant4 adjoint reference |
+| `species_production.rs` | PRODUCTION + VALIDATION-HARNESS | `WorkflowRunner` (3D forward pencil, `SurfaceDetector` leakage + species dose meshes) vs the multigroup library's own `T_forward`; `TransportEngine` 1D neutron yield; `validation::sphere_spectrum_dump::slab_species_spectra` per-species Si fluence vs Geant4 `thin_*` references. Pinned deficits with `#[ignore]`d targets |
 | `electron_coupling.rs` | PRODUCTION | `MultigroupXs::sample_collision`, cross-species production |
 | `electron_sphere_brems.rs` | PRODUCTION | 3D MC brems flag via sphere exit harness |
 | `spherical_adjoint_debug.rs` | PRODUCTION | `MultigroupXs`, `spherical_adjoint_dose_g_cm2` |
