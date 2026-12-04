@@ -74,9 +74,18 @@ fn emit_xs_source_version() {
 /// `-dirty` suffix when the working tree has uncommitted changes, and falls back to
 /// `"unknown"` when git or the repository is unavailable (CI tarballs, vendored builds).
 fn emit_git_commit() {
-    // Rebuild the stamp whenever HEAD moves or the index changes.
-    println!("cargo:rerun-if-changed=.git/HEAD");
-    println!("cargo:rerun-if-changed=.git/index");
+    // Rebuild the stamp whenever HEAD moves or the index changes. Ask git where
+    // they are: in a linked worktree `.git` is a file, and a literal
+    // `.git/HEAD` never exists, which cargo reads as "always stale" — every
+    // `cargo test --test X` then recompiled the crate (~30 s a suite).
+    for name in ["HEAD", "index"] {
+        if let Some(path) = git_output(&["rev-parse", "--path-format=absolute", "--git-path", name])
+        {
+            if std::path::Path::new(&path).exists() {
+                println!("cargo:rerun-if-changed={path}");
+            }
+        }
+    }
     println!("cargo:rerun-if-env-changed=SRTC_GIT_COMMIT");
 
     // Allow an explicit override (useful for reproducible/vendored builds).

@@ -1,0 +1,3 @@
+# energy_MeV  flux (mono)
+100  1.0
+100.001  1.0

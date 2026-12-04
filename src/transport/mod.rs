@@ -2260,12 +2260,21 @@ mod tests {
             eprintln!("skip: physics libraries (data/processed) unavailable");
             return;
         }
-        let mut config =
-            monoenergetic_config(ParticleKind::Proton, MaterialKind::Al, MaterialKind::Si, 400.0);
+        let mut config = monoenergetic_config(
+            ParticleKind::Proton,
+            MaterialKind::Al,
+            MaterialKind::Si,
+            400.0,
+        );
         config.transport.max_steps_per_history = 50;
         let engine = TransportEngine::new(config).expect("transport engine");
         let result = engine
-            .run(RunRequest::new(300.0, 2000, HistorySamplingMode::FixedPerBin, 7))
+            .run(RunRequest::new(
+                300.0,
+                2000,
+                HistorySamplingMode::FixedPerBin,
+                7,
+            ))
             .expect("transport run");
         assert_eq!(
             result.dose_rad_day, 0.0,

@@ -1,0 +1,1223 @@
+//! Thin-target secondary-species production: single-collision checks that
+//! localize a nuclear-data or processing bug in seconds.
+//!
+//! A deep-penetration integral test (dose behind 30 g/cm², say) folds every
+//! production channel, every transport step and every species together, so
+//! when it moves it does not say which. Here a mono pencil beam crosses a slab
+//! of about 1 g/cm² — thin enough that most primaries collide at most once —
+//! and each secondary species is counted on its own:
+//!
+//! | material | slab | g/cm² |
+//! |---|---|---|
+//! | Al | 4.0 mm | 1.08 |
+//! | Fe | 1.3 mm | 1.02 |
+//! | W  | 0.5 mm | 0.97 |
+//!
+//! ## 1. Library consistency (tight)
+//!
+//! SRTC 3D multigroup forward against the multigroup library it reads. Surface
+//! detectors on the slab's two faces count every particle leaving it, per
+//! coupled group. Photons and neutrons escape a thin slab almost entirely, so
+//! their leakage per source must equal the library's production
+//! `∫ Σ_{g'∈species} T_forward(0, g(E(x)), g') dx` along the primary's CSDA path
+//! (each step at the group the tracker would use), times the primary's survival
+//! `exp(−∫σ_nuc dx)` with `σ_nuc = σ_t − T(g,g) − T(g,g+1)` (the tracker's
+//! nuclear split), times each secondary group's escape probability from a slab
+//! with the library's own removal cross section (`σ_t` minus the in-species
+//! row; uniform isotropic source, `(1 − 2E₃(μτ))/(2μτ)`). That correction is
+//! under 1% except for tungsten photons (up to 20%). Light ions stop in the
+//! slab, so for them the check is energy: deposit (species-filtered dose mesh)
+//! plus kinetic energy leaving the faces against `∫ Σ T(g,g')·E_g' dx`.
+//!
+//! The 1D continuous-energy engine (`TransportEngine`, pointwise tables — the
+//! other processing of the same JENDL-5 evaluation) runs the same slab
+//! straight-ahead, and its neutrons per incident proton are held to the
+//! library and to the 3D leakage.
+//!
+//! ## 2. Geant4 (looser)
+//!
+//! The same slab with the 0.2 mm Si detector behind it, 200 mm wide as in
+//! Geant4's `box` geometry: per-species track length in the Si per source and
+//! the Si energy deposit against `FTFP_BERT_EMZ`
+//! (`geant4/sphere_dose/reference/thin_*`, `scripts/run_thin_species.py`,
+//! 10 × 10⁶ events, chunk standard errors in the files). Geant4's nuclear models
+//! are not JENDL-5, so tens of percent in light-ion yields are expected.
+//!
+//! ## What it found (2026-12-03)
+//!
+//! Seeds 1–4; full tables above each band list. Agreements first:
+//!
+//! * 100 and 400 MeV protons on Al, Fe, W: photon leakage 0.995–1.017 and
+//!   neutron leakage 0.992–1.016 of the library (sd ≤ 2%, W 400 MeV γ 6%);
+//!   light-ion energy 0.87–1.05 (sd 4–18%: a few thousand sampled products).
+//!   p+Al 100 MeV: γ 0.997, n 1.016; 400 MeV: γ 1.017, n 1.002.
+//! * The 1D engine's neutrons per proton are 0.977–1.032 of the multigroup
+//!   library and 0.962–1.031 of the 3D leakage: the pointwise and multigroup
+//!   processings of JENDL-5 agree on p → n to ~3%.
+//! * Geant4: proton fluence 0.994–0.998, Si deposit 0.986–1.015.
+//!
+//! Disagreements — each pinned at its measured value with an `#[ignore]`d
+//! target that flips green when it is fixed:
+//!
+//! * **3D forward proton nuclear production fades below ~20 MeV.** A stopping
+//!   20 MeV proton makes 0.58 / 0.57 (Al / W) of the library's photons, 0.67 /
+//!   0.54 of its neutrons, 0.53 of its light-ion energy (Al). In a 0.01 cm Al
+//!   slab (one seed, 10⁶ histories) γ leakage / library is 0.89 at 20 MeV, 0.61
+//!   at 15, 0.51 at 12, 0.19 at 9 MeV, neutrons alike — while 100–400 MeV
+//!   agree. The library's own σ_nuc there is fine (0.010–0.016 cm²/g, 0.1% of
+//!   σ_t, which the CSDA neighbour dominates); the deficit is in the tracker.
+//! * **Neutron-beam secondaries are 0.15–0.30 of the library.** 100 MeV
+//!   neutrons make 0.297 (Al) / 0.259 (Fe) / 0.148 (W) of the library's
+//!   photons and the same fraction of its proton energy, and every neutron
+//!   leaves the slab with weight 1. The forward neutron survival is
+//!   `same/σ_t` clamped at 1 while the neutron row carries (n,xn)
+//!   multiplicity (Σ row ≈ 2.5 σ_t at 100 MeV in Al) — consistent with, not yet
+//!   shown to be, the cause.
+//! * **Library: almost no n → γ below 20 MeV** (Al: 1.8e-2 cm²/g in the
+//!   102 MeV group, 2.8e-2 at 20.7 MeV, 6e-6 at 15.5 MeV) — a processing gap,
+//!   recorded here, not gated.
+//! * **Library: no neutron → light-ion columns** (n → α / ³He / d / t are
+//!   zero), so a neutron beam makes no light ions in SRTC; Geant4 has them.
+//! * **1D engine: no photons from 100 MeV protons** (0 transmitted, 1 keV
+//!   tally floor) while at 400 MeV it transmits 0.99 of the library's photons.
+//! * **Geant4, 100 MeV protons: SRTC light-ion fluence in the Si is 3–40×
+//!   Geant4's** (α 11–12×, ³He 6–16×, d 2.7–4.4×, t 21–41×), while at 400 MeV
+//!   (where the library's light-ion channels are Geant4 tables) α 0.74, d 0.96.
+//!   SRTC's 100 MeV light-ion yields follow its library (check 1), whose p+Al
+//!   cross sections are of the measured magnitude (α ~0.19 b, d ~0.06 b,
+//!   t ~0.012 b), so this is JENDL-5 against Geant4's Bertini evaporation,
+//!   and a third reference has to arbitrate. Neutrons 1.64× (Al) / 0.99 (Fe) /
+//!   0.81 (W), photons 0.71 (Al) / 0.93 (Fe) / 1.63 (W).
+//! * **Geant4, electrons:** SRTC hadron runs transport no electrons
+//!   (`CoupledMask::HadronsWithPhotons`): e⁻ fluence 0 against Geant4's δ-rays
+//!   above its 0.7 mm production cut.
+//! * **Geant4, 100 MeV neutrons:** Si deposit 7.4–9.8× Geant4's — SRTC deposits
+//!   neutron kerma locally, which a 0.2 mm layer the recoil protons leave does
+//!   not; photons 0.22–0.25 and protons 0.37–0.62 (the deficit above).
+//!
+//! Every comparison prints `SPM <key> srtc ref ratio` (eprintln), so a branch
+//! can be compared against another (`--nocapture | grep SPM`). The p+Al 100 and
+//! 400 MeV rows are there to judge proton-on-aluminium production changes.
+//!
+//! Overrides: `SRTC_SPECIES_SEED` (default 1), `SRTC_SPECIES_LIB_HIST`,
+//! `SRTC_SPECIES_G4_HIST`; `SRTC_SPECIES_MEASURE=1` prints without asserting
+//! (how the bands below were measured).
+#![cfg(feature = "geometry_3d")]
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use geometry::DVec3;
+use rand::SeedableRng;
+use rand_chacha::ChaCha8Rng;
+
+use srtc_rs::adjoint::MultigroupData;
+use srtc_rs::io::{
+    GeometryConfig, HistorySamplingMode, PhysicsConfig, ScoringConfig, ShieldLayer,
+    SimulationConfig, SourceConfig, SpectrumPoint, TransportConfig as Transport1d,
+    TransportGeometry,
+};
+use srtc_rs::mc3d::config::{TransportConfig, WeightConfig, WorkflowMode};
+use srtc_rs::mc3d::detector::{DetectorBank, SurfaceDetector, SurfaceSide};
+use srtc_rs::mc3d::forward_source::PencilBeamSource;
+use srtc_rs::mc3d::mesh_tally::{MeshScore, MeshTally, MeshTallySpec};
+use srtc_rs::mc3d::mgxs::MultigroupXs;
+use srtc_rs::mc3d::slab::{build_shield_slab_geometry_with_material, SiDetectorMode};
+use srtc_rs::mc3d::workflow::WorkflowRunner;
+use srtc_rs::mc3d::{ParticleType, TransportMode};
+use srtc_rs::physics::{MaterialKind, PhysicsTables};
+use srtc_rs::transport::{RunRequest, TransportEngine};
+use srtc_rs::validation::sphere_spectrum_dump::{
+    slab_species_spectra, species_blocks, SlabSpeciesOptions,
+};
+
+const DATA: &str = "data/processed/jendl-5";
+
+/// Forward worker count. Fixed, so a seed gives the same sample on any machine
+/// (the runner cuts histories into 4 chunks per job, each with its own stream).
+const JOBS: usize = 24;
+
+/// Species blocks in `species_blocks` order.
+const SPECIES: [&str; 8] = [
+    "e-", "gamma", "proton", "neutron", "alpha", "He3", "deuteron", "triton",
+];
+/// Energy-balance species and their dose-mesh particle names.
+const MESH_SPECIES: [(&str, &str); 5] = [
+    ("proton", "proton"),
+    ("alpha", "alpha"),
+    ("He3", "he3"),
+    ("deuteron", "deuteron"),
+    ("triton", "triton"),
+];
+
+fn libraries() -> Option<(MultigroupData, PhysicsTables)> {
+    let dir = Path::new(DATA);
+    if !dir.join("multigroup_coupled.h5").is_file() || !dir.join("em_stopping.h5").is_file() {
+        srtc_rs::testsupport::note_skip(&format!("physics libraries ({DATA}) unavailable"));
+        return None;
+    }
+    let mg = MultigroupData::load(dir).expect("multigroup");
+    for mat in [MaterialKind::Al, MaterialKind::Iron, MaterialKind::Tungsten] {
+        if mg.material(mat.id()).is_none() {
+            srtc_rs::testsupport::note_skip(&format!(
+                "multigroup library has no {} block",
+                mat.slug()
+            ));
+            return None;
+        }
+    }
+    if !mg.materials[0].has_hydrogen_ions() {
+        srtc_rs::testsupport::note_skip(
+            "multigroup library predates schema 3 (no d/t blocks) — rebuild with \
+             `srtc data build-multigroup`",
+        );
+        return None;
+    }
+    let tables = PhysicsTables::load(dir).expect("pointwise tables");
+    Some((mg, tables))
+}
+
+fn envu(k: &str, d: u64) -> u64 {
+    std::env::var(k)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(d)
+}
+
+fn seed() -> u64 {
+    envu("SRTC_SPECIES_SEED", 1)
+}
+
+fn measuring() -> bool {
+    std::env::var("SRTC_SPECIES_MEASURE").is_ok_and(|v| v == "1")
+}
+
+/// Thin-slab thickness [cm] per material (~1 g/cm²).
+fn slab_cm(mat: MaterialKind) -> f64 {
+    if mat == MaterialKind::Al {
+        0.4
+    } else if mat == MaterialKind::Iron {
+        0.13
+    } else {
+        0.05
+    }
+}
+
+fn mat_tag(mat: MaterialKind) -> &'static str {
+    if mat == MaterialKind::Al {
+        "Al"
+    } else if mat == MaterialKind::Iron {
+        "Fe"
+    } else {
+        "W"
+    }
+}
+
+fn particle_tag(p: ParticleType) -> &'static str {
+    if p == ParticleType::Neutron {
+        "n"
+    } else {
+        "p"
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Banded comparison bookkeeping
+// ---------------------------------------------------------------------------
+
+/// Collects one test's comparisons: prints each, records it for the ledger
+/// and, unless measuring, holds it to its band.
+struct Gate<'a> {
+    bands: &'a [(&'a str, f64, f64)],
+    failures: Vec<String>,
+}
+
+impl<'a> Gate<'a> {
+    fn new(bands: &'a [(&'a str, f64, f64)]) -> Self {
+        Self {
+            bands,
+            failures: Vec::new(),
+        }
+    }
+
+    fn check(&mut self, key: &str, what: &str, srtc: f64, reference: f64) {
+        let ratio = srtc / reference;
+        eprintln!("SPM {key} {srtc:.5e} {reference:.5e} {ratio:.4}");
+        let Some(&(_, lo, hi)) = self.bands.iter().find(|(k, _, _)| *k == key) else {
+            if !measuring() {
+                self.failures.push(format!("{key}: no band"));
+            }
+            return;
+        };
+        srtc_rs::testsupport::record_comparison(what, srtc, reference, lo, hi);
+        if !measuring() && !(lo..=hi).contains(&ratio) {
+            self.failures.push(format!(
+                "{key}: SRTC {srtc:.4e} / reference {reference:.4e} = {ratio:.3} outside [{lo}, {hi}]"
+            ));
+        }
+    }
+
+    fn finish(self, what: &str) {
+        assert!(
+            self.failures.is_empty(),
+            "{what}:\n{}",
+            self.failures.join("\n")
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3D thin-slab leakage run
+// ---------------------------------------------------------------------------
+
+fn runner_config(n_histories: usize) -> TransportConfig {
+    TransportConfig {
+        mesh_tallies: Vec::new(),
+        charging: Default::default(),
+        mode: TransportMode::Forward,
+        workflow: WorkflowMode::PureForward,
+        weight: WeightConfig::default(),
+        n_histories,
+        output_path: "unused.h5".into(),
+        geometry_path: "unused.mcnp".into(),
+        xs_path: DATA.into(),
+        source_path: DATA.into(),
+        track_output: None,
+        seed: None,
+        forward_source: None,
+        source_sampling: HistorySamplingMode::Population,
+    }
+}
+
+struct Leakage {
+    /// Particles leaving the slab (either face) per source, per coupled group.
+    per_group: Vec<f64>,
+    /// Energy deposited in the slab per source [MeV], by `MESH_SPECIES`.
+    deposit: [f64; 5],
+}
+
+/// Mono pencil beam through the bare slab; surface detectors on both faces.
+fn slab_leakage(
+    mg: &MultigroupData,
+    tables: &PhysicsTables,
+    particle: ParticleType,
+    e0: f64,
+    mat: MaterialKind,
+    histories: usize,
+) -> Leakage {
+    let t_cm = slab_cm(mat);
+    let (mut geometry, _) =
+        build_shield_slab_geometry_with_material(t_cm, 1.0e-4, 5.0, SiDetectorMode::Thin, mat);
+    // The builder registers only the exit plane (surface 2); the tracker scores
+    // surface detectors on registered surfaces only.
+    geometry
+        .detectors
+        .push(geometry::Detector::surface(2, "front", 1));
+    let xs = MultigroupXs::for_species(mg, particle).expect("xs");
+    let ng = mg.material(mat.id()).expect("material").n_total;
+    let mut bank = DetectorBank::new();
+    // Surface normals are +z: leaving through the front is the inward side.
+    let mut front = SurfaceDetector::new(1, "front", 1, ng);
+    front.n_sides = SurfaceSide::Inward;
+    let mut back = SurfaceDetector::new(2, "back", 2, ng);
+    back.n_sides = SurfaceSide::Outward;
+    bank.surface_detectors.push(front);
+    bank.surface_detectors.push(back);
+    for (_, name) in MESH_SPECIES {
+        let spec = MeshTallySpec {
+            name: name.into(),
+            origin: [-50.0, -50.0, 0.0],
+            size: [100.0, 100.0, t_cm],
+            bins: [1, 1, 1],
+            score: vec![MeshScore::Dose],
+            particles: vec![name.into()],
+        };
+        bank.mesh_tallies
+            .push(MeshTally::new(&spec, &geometry, &xs).expect("mesh"));
+    }
+    let mut runner = WorkflowRunner::new(
+        runner_config(histories),
+        geometry,
+        Box::new(xs),
+        Some(tables.clone()),
+        bank,
+    );
+    runner.n_jobs = JOBS;
+    runner.particle_type = particle;
+    runner.forward_pencil_beam = Some(PencilBeamSource::new(
+        DVec3::new(0.0, 0.0, -0.5),
+        DVec3::Z,
+        e0,
+        1.0,
+        particle,
+    ));
+    let mut rng = ChaCha8Rng::seed_from_u64(seed());
+    runner.run(&mut rng);
+    let nn = histories as f64;
+    let d = &runner.detectors;
+    let per_group = (0..ng)
+        .map(|g| {
+            (d.surface_detectors[0].current_tally[0][g]
+                + d.surface_detectors[1].current_tally[1][g])
+                / nn
+        })
+        .collect();
+    let mut deposit = [0.0; 5];
+    for (k, mesh) in d.mesh_tallies.iter().enumerate() {
+        deposit[k] = mesh.dose[0] * mesh.voxel_mass_g[0] / nn;
+    }
+    Leakage { per_group, deposit }
+}
+
+// ---------------------------------------------------------------------------
+// Library expectation
+// ---------------------------------------------------------------------------
+
+/// E₃(x) = ∫₀¹ u·e^{−x/u} du.
+fn e3(x: f64) -> f64 {
+    if x <= 0.0 {
+        return 0.5;
+    }
+    let n = 2000;
+    let h = 1.0 / n as f64;
+    let f = |u: f64| if u <= 0.0 { 0.0 } else { u * (-x / u).exp() };
+    let mut s = f(0.0) + f(1.0);
+    for k in 1..n {
+        s += f(k as f64 * h) * if k % 2 == 1 { 4.0 } else { 2.0 };
+    }
+    s * h / 3.0
+}
+
+/// Escape probability from a slab `tau` [g/cm²] thick of an isotropic source
+/// uniform in depth, removal coefficient `mu` [cm²/g].
+fn p_escape(mu: f64, tau: f64) -> f64 {
+    let b = mu * tau;
+    if b < 1e-9 {
+        1.0
+    } else {
+        (1.0 - 2.0 * e3(b)) / (2.0 * b)
+    }
+}
+
+/// Library production per source, in `species_blocks` order.
+struct LibraryYield {
+    /// Number escaping the slab (attenuation-corrected).
+    escape: [f64; 8],
+    /// Number produced.
+    number: [f64; 8],
+    /// Kinetic energy produced [MeV].
+    energy: [f64; 8],
+}
+
+/// The library's secondary production in the thin slab for a mono beam (see
+/// the module doc for the construction).
+fn library_yield(
+    mg: &MultigroupData,
+    tables: &PhysicsTables,
+    particle: ParticleType,
+    e0: f64,
+    mat: MaterialKind,
+) -> LibraryYield {
+    let m = mg.material(mat.id()).expect("material");
+    let xs = MultigroupXs::for_species(mg, particle).expect("xs");
+    let blocks = species_blocks(m);
+    let en: Vec<f64> = m.group_energies().iter().map(|e| e / 1e6).collect();
+    let tau = mat.density_g_cm3() * slab_cm(mat);
+    let removal = |g: usize, lo: usize, hi: usize| {
+        let same: f64 = (lo..hi).map(|to| m.forward(0, g, to)).sum();
+        (m.sigma_total[g] - same).max(0.0)
+    };
+    let mut p_esc = vec![1.0; m.n_total];
+    for (_, lo, hi) in blocks {
+        for (g, p) in p_esc.iter_mut().enumerate().take(hi).skip(lo) {
+            *p = p_escape(removal(g, lo, hi), tau);
+        }
+    }
+    let primary_block = if particle == ParticleType::Neutron {
+        3
+    } else {
+        2
+    };
+    let mut out = LibraryYield {
+        escape: [0.0; 8],
+        number: [0.0; 8],
+        energy: [0.0; 8],
+    };
+    // Production at group `g` over `dx` g/cm² at primary weight `w`, skipping
+    // the primary's own non-nuclear elements (self, CSDA neighbour).
+    let add = |g: usize, dx: f64, w: f64, out: &mut LibraryYield| {
+        for (k, (_, lo, hi)) in blocks.iter().enumerate() {
+            for to in *lo..*hi {
+                if k == primary_block && (to == g || to == g + 1) {
+                    continue;
+                }
+                let t = m.forward(0, g, to) * dx * w;
+                if t <= 0.0 {
+                    continue;
+                }
+                out.number[k] += t;
+                out.energy[k] += t * en[to];
+                out.escape[k] += t * p_esc[to];
+            }
+        }
+    };
+    if particle == ParticleType::Neutron {
+        add(xs.group_of_energy_for(e0, particle), tau, 1.0, &mut out);
+        return out;
+    }
+    let block_end = blocks[primary_block].2;
+    let (mut e, mut x, mut surv) = (e0, 0.0, 1.0);
+    while x < tau && e > 0.5 {
+        let de = (0.002 * e).max(0.01);
+        let s = tables
+            .stopping_power(particle, mat, e - 0.5 * de)
+            .expect("stopping power");
+        let dx = (de / s).min(tau - x);
+        let g = xs.group_of_energy_for(e - 0.5 * dx * s, particle);
+        let nb = if g + 1 < block_end {
+            m.forward(0, g, g + 1)
+        } else {
+            0.0
+        };
+        let sig_nuc = (m.sigma_total[g] - m.forward(0, g, g) - nb).max(0.0);
+        add(g, dx, surv * (-0.5 * sig_nuc * dx).exp(), &mut out);
+        surv *= (-sig_nuc * dx).exp();
+        x += dx;
+        e -= dx * s;
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// 1D engine
+// ---------------------------------------------------------------------------
+
+fn mono_line(e0: f64) -> Vec<SpectrumPoint> {
+    let w = 5.0e-3 * e0;
+    let phi = 1.0 / (2.0 * w);
+    vec![
+        SpectrumPoint {
+            energy_mev: (e0 - w) * (1.0 - 1e-9),
+            value: 0.0,
+        },
+        SpectrumPoint {
+            energy_mev: e0 - w,
+            value: phi,
+        },
+        SpectrumPoint {
+            energy_mev: e0 + w,
+            value: phi,
+        },
+        SpectrumPoint {
+            energy_mev: (e0 + w) * (1.0 + 1e-9),
+            value: 0.0,
+        },
+    ]
+}
+
+/// 1D straight-ahead forward MC of a mono proton beam: particles per source
+/// leaving the back of the slab, by species (transmitted-spectrum tally, 1 keV
+/// floor). Every 1D secondary moves forward, so for neutrons this is the
+/// production.
+fn transmitted_1d(e0: f64, mat: MaterialKind, histories: u64) -> BTreeMap<String, f64> {
+    let mut densities = std::collections::HashMap::new();
+    densities.insert("DET".to_string(), mat.density_g_cm3());
+    let config = SimulationConfig {
+        source: SourceConfig {
+            particle: ParticleType::Proton,
+            spectrum_csv: "inline".to_string(),
+            spectrum_unit: "per_cm2_mev_interval".to_string(),
+            spectrum_form: "differential".to_string(),
+            spectrum_interpolation: "log_linear".to_string(),
+            inline_spectrum: mono_line(e0),
+            spectra: Vec::new(),
+        },
+        geometry: GeometryConfig {
+            shield_material: mat,
+            detector_material: mat,
+            detector_thickness_cm: 1.0e-5,
+            layers: Vec::<ShieldLayer>::new(),
+            material_densities: densities,
+            detector_material_name: "DET".to_string(),
+        },
+        scoring: ScoringConfig {
+            detector_area_cm2: 1.0,
+            detector_mass_kg: None,
+            ..Default::default()
+        },
+        physics: PhysicsConfig {
+            data_dir: DATA.to_string(),
+            provider: "jendl".to_string(),
+            stopping_mode: "total".to_string(),
+            allow_effective_charge_scaling: false,
+        },
+        transport: Transport1d {
+            geometry: TransportGeometry::StraightAhead,
+            ion_min_energy_mev_per_nucleon: 0.1,
+            separate_hi_secondary_tally: false,
+            spectrum_tally_emin_mev: Some(1.0e-3),
+            ..Transport1d::default()
+        },
+        energy_groups: Default::default(),
+        raytrace: None,
+        raytrace_curves: Default::default(),
+        raytrace_spectra: Default::default(),
+        mcnp_geometry: None,
+    };
+    let t0 = std::time::Instant::now();
+    let engine = TransportEngine::new(config).expect("1D engine");
+    let t_new = t0.elapsed().as_secs_f64();
+    let r = engine
+        .run(RunRequest::new(
+            mat.density_g_cm3() * slab_cm(mat),
+            histories,
+            HistorySamplingMode::Population,
+            seed(),
+        ))
+        .expect("1D run");
+    eprintln!(
+        "  1D engine: setup {t_new:.1} s, run {:.1} s",
+        t0.elapsed().as_secs_f64() - t_new
+    );
+    let mut sums = BTreeMap::new();
+    for row in &r.spectrum_rows {
+        if let (Some(p), false) = (row.particle, row.hi_secondary) {
+            *sums.entry(format!("{p:?}")).or_insert(0.0) += row.weighted_counts;
+        }
+    }
+    sums
+}
+
+// ---------------------------------------------------------------------------
+// Check 1: library consistency
+// ---------------------------------------------------------------------------
+
+/// One beam against the library: γ / n leakage counts and the light-ion (and,
+/// for a neutron beam, proton) energy balance. Returns the 3D neutron leakage
+/// and the library's neutron production, for the 1D comparison.
+#[allow(clippy::too_many_arguments)]
+fn library_case(
+    gate: &mut Gate,
+    mg: &MultigroupData,
+    tables: &PhysicsTables,
+    particle: ParticleType,
+    e0: f64,
+    mat: MaterialKind,
+    histories: usize,
+    label: &str,
+) -> (f64, f64) {
+    let t0 = std::time::Instant::now();
+    let leak = slab_leakage(mg, tables, particle, e0, mat, histories);
+    let lib = library_yield(mg, tables, particle, e0, mat);
+    let m = mg.material(mat.id()).expect("material");
+    let blocks = species_blocks(m);
+    let en: Vec<f64> = m.group_energies().iter().map(|e| e / 1e6).collect();
+    let case = format!("{}{e0}_{}", particle_tag(particle), mat_tag(mat));
+    eprintln!(
+        "{case}: {histories} histories, {:.1} s; library production per source: \
+         γ {:.4e} n {:.4e} p {:.4e} α {:.4e} ³He {:.4e} d {:.4e} t {:.4e}",
+        t0.elapsed().as_secs_f64(),
+        lib.number[1],
+        lib.number[3],
+        lib.number[2],
+        lib.number[4],
+        lib.number[5],
+        lib.number[6],
+        lib.number[7]
+    );
+    let count = |k: usize| -> f64 {
+        let (_, lo, hi) = blocks[k];
+        leak.per_group[lo..hi].iter().sum()
+    };
+    for k in [1usize, 3] {
+        if particle == ParticleType::Neutron && k == 3 {
+            continue; // the primary
+        }
+        gate.check(
+            &format!("{label} {case} {}", SPECIES[k]),
+            &format!(
+                "3D thin slab {case}: {} leakage per source vs the multigroup library",
+                SPECIES[k]
+            ),
+            count(k),
+            lib.escape[k],
+        );
+    }
+    // Energy balance for the species that stop in the slab. The light ions are
+    // gated as one sum: per species (printed) a 10⁶-history run carries 5–150%
+    // seed scatter (³He and t are a few hundred sampled products), the sum
+    // 4–18%.
+    let (mut ion_srtc, mut ion_lib) = (0.0, 0.0);
+    for (j, (sp, _)) in MESH_SPECIES.iter().enumerate() {
+        if *sp == "proton" && particle == ParticleType::Proton {
+            continue; // the primary
+        }
+        let k = SPECIES.iter().position(|s| s == sp).expect("species");
+        let (_, lo, hi) = blocks[k];
+        let e_leak: f64 = (lo..hi).map(|g| leak.per_group[g] * en[g]).sum();
+        let srtc = leak.deposit[j] + e_leak;
+        if *sp == "proton" && lib.energy[k] > 1.0e-4 {
+            gate.check(
+                &format!("{label} {case} proton energy"),
+                &format!(
+                    "3D thin slab {case}: proton energy (deposit + leakage) vs the multigroup library"
+                ),
+                srtc,
+                lib.energy[k],
+            );
+        } else if *sp != "proton" {
+            eprintln!(
+                "  {sp} energy: SRTC {srtc:.4e} / library {:.4e} = {:.3} (not gated alone)",
+                lib.energy[k],
+                srtc / lib.energy[k]
+            );
+            ion_srtc += srtc;
+            ion_lib += lib.energy[k];
+        }
+    }
+    // Below 5e-4 MeV per source (the library has no neutron → light-ion
+    // columns; 20 MeV protons in W) the sum is a handful of products.
+    if ion_lib > 5.0e-4 {
+        gate.check(
+            &format!("{label} {case} light-ion energy"),
+            &format!(
+            "3D thin slab {case}: α+³He+d+t energy (deposit + leakage) vs the multigroup library"
+        ),
+            ion_srtc,
+            ion_lib,
+        );
+    }
+    (count(3), lib.number[3])
+}
+
+fn lib_hist(d: u64) -> usize {
+    envu("SRTC_SPECIES_LIB_HIST", d) as usize
+}
+
+// Measured 2026-12-03, seeds 1–4 (SRTC_SPECIES_SEED); band = mean ± max(5σ, 3%)
+// of the ratio (σ the seed-to-seed sd). Mean (sd):
+//   p100_Al gamma: 0.997 (0.015)
+//   p100_Al neutron: 1.016 (0.010)
+//   p100_Al light-ion energy: 0.983 (0.068)
+//   p100_Al 1D neutron: 0.977 (0.009)
+//   p100_Al 1D/3D neutron: 0.962 (0.009)
+//   p100_Fe gamma: 1.004 (0.016)
+//   p100_Fe neutron: 1.001 (0.010)
+//   p100_Fe light-ion energy: 0.989 (0.041)
+//   p100_Fe 1D neutron: 0.982 (0.007)
+//   p100_Fe 1D/3D neutron: 0.982 (0.010)
+//   p100_W gamma: 1.004 (0.006)
+//   p100_W neutron: 0.992 (0.017)
+//   p100_W light-ion energy: 0.873 (0.136)
+//   p100_W 1D neutron: 0.979 (0.018)
+//   p100_W 1D/3D neutron: 0.987 (0.014)
+//   p400_Al gamma: 1.017 (0.015)
+//   p400_Al neutron: 1.002 (0.020)
+//   p400_Al light-ion energy: 0.966 (0.061)
+//   p400_Al 1D neutron: 1.032 (0.011)
+//   p400_Al 1D/3D neutron: 1.031 (0.021)
+//   p400_Fe gamma: 1.016 (0.030)
+//   p400_Fe neutron: 1.011 (0.014)
+//   p400_Fe light-ion energy: 1.050 (0.173)
+//   p400_Fe 1D neutron: 1.018 (0.017)
+//   p400_Fe 1D/3D neutron: 1.006 (0.004)
+//   p400_W gamma: 0.995 (0.062)
+//   p400_W neutron: 1.011 (0.012)
+//   p400_W light-ion energy: 1.015 (0.182)
+//   p400_W 1D neutron: 1.020 (0.010)
+//   p400_W 1D/3D neutron: 1.010 (0.016)
+const LIBRARY_BANDS: &[(&str, f64, f64)] = &[
+    ("lib p100_Al gamma", 0.925, 1.070),
+    ("lib p100_Al neutron", 0.964, 1.068),
+    ("lib p100_Al light-ion energy", 0.642, 1.324),
+    ("lib p100_Al 1D neutron", 0.934, 1.021),
+    ("lib p100_Al 1D/3D neutron", 0.915, 1.009),
+    ("lib p100_Fe gamma", 0.923, 1.086),
+    ("lib p100_Fe neutron", 0.953, 1.049),
+    ("lib p100_Fe light-ion energy", 0.786, 1.193),
+    ("lib p100_Fe 1D neutron", 0.948, 1.016),
+    ("lib p100_Fe 1D/3D neutron", 0.933, 1.031),
+    ("lib p100_W gamma", 0.974, 1.035),
+    ("lib p100_W neutron", 0.908, 1.076),
+    ("lib p100_W light-ion energy", 0.191, 1.555),
+    ("lib p100_W 1D neutron", 0.891, 1.066),
+    ("lib p100_W 1D/3D neutron", 0.915, 1.060),
+    ("lib p400_Al gamma", 0.941, 1.093),
+    ("lib p400_Al neutron", 0.900, 1.103),
+    ("lib p400_Al light-ion energy", 0.662, 1.270),
+    ("lib p400_Al 1D neutron", 0.977, 1.087),
+    ("lib p400_Al 1D/3D neutron", 0.924, 1.137),
+    ("lib p400_Fe gamma", 0.864, 1.168),
+    ("lib p400_Fe neutron", 0.940, 1.083),
+    ("lib p400_Fe light-ion energy", 0.187, 1.913),
+    ("lib p400_Fe 1D neutron", 0.930, 1.105),
+    ("lib p400_Fe 1D/3D neutron", 0.976, 1.037),
+    ("lib p400_W gamma", 0.685, 1.304),
+    ("lib p400_W neutron", 0.950, 1.071),
+    ("lib p400_W light-ion energy", 0.105, 1.925),
+    ("lib p400_W 1D neutron", 0.970, 1.071),
+    ("lib p400_W 1D/3D neutron", 0.932, 1.089),
+];
+
+/// Proton beams at 100 and 400 MeV on Al, Fe and W: photon and neutron
+/// leakage, the light-ion energy balance and the 1D neutron yield against the
+/// multigroup library.
+#[test]
+fn proton_secondaries_match_the_library() {
+    let Some((mg, tables)) = libraries() else {
+        return;
+    };
+    // The 1D engines load their tables for ~6 s each and run in 0.1 s: one
+    // thread works through them while the 3D cases run.
+    let one_d_cases = [
+        (100.0, MaterialKind::Al),
+        (100.0, MaterialKind::Iron),
+        (100.0, MaterialKind::Tungsten),
+        (400.0, MaterialKind::Al),
+    ];
+    let one_d = std::thread::spawn(move || {
+        one_d_cases
+            .iter()
+            .map(|&(e0, mat)| transmitted_1d(e0, mat, 400_000))
+            .collect::<Vec<_>>()
+    });
+    let mut gate = Gate::new(LIBRARY_BANDS);
+    let mut neutrons = Vec::new();
+    for e0 in [100.0, 400.0] {
+        for mat in [MaterialKind::Al, MaterialKind::Iron, MaterialKind::Tungsten] {
+            let n = library_case(
+                &mut gate,
+                &mg,
+                &tables,
+                ParticleType::Proton,
+                e0,
+                mat,
+                lib_hist(1_000_000),
+                "lib",
+            );
+            neutrons.push(((e0, mat), n));
+        }
+    }
+    let one_d = one_d.join().expect("1D thread");
+    for (&(e0, mat), sums) in one_d_cases.iter().zip(&one_d) {
+        let case = format!("p{e0}_{}", mat_tag(mat));
+        let &(_, (n3, n_lib)) = neutrons
+            .iter()
+            .find(|((e, m), _)| *e == e0 && *m == mat)
+            .expect("3D case");
+        eprintln!(
+            "{case} 1D transmitted per source: {}",
+            sums.iter()
+                .map(|(k, v)| format!("{k} {v:.4e}"))
+                .collect::<Vec<_>>()
+                .join("  ")
+        );
+        let n1 = sums.get("Neutron").copied().unwrap_or(0.0);
+        gate.check(
+            &format!("lib {case} 1D neutron"),
+            &format!("1D straight-ahead {case}: neutrons per proton vs the multigroup library"),
+            n1,
+            n_lib,
+        );
+        gate.check(
+            &format!("lib {case} 1D/3D neutron"),
+            &format!("1D straight-ahead {case}: neutrons per proton vs 3D multigroup leakage"),
+            n1,
+            n3,
+        );
+    }
+    gate.finish("SRTC 3D thin-target proton secondaries drifted from the library");
+}
+
+fn run_deficit_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTables, label: &str) {
+    for mat in [MaterialKind::Al, MaterialKind::Tungsten] {
+        let _ = library_case(
+            gate,
+            mg,
+            tables,
+            ParticleType::Proton,
+            20.0,
+            mat,
+            lib_hist(200_000),
+            label,
+        );
+    }
+    for mat in [MaterialKind::Al, MaterialKind::Iron, MaterialKind::Tungsten] {
+        let _ = library_case(
+            gate,
+            mg,
+            tables,
+            ParticleType::Neutron,
+            100.0,
+            mat,
+            lib_hist(1_000_000),
+            label,
+        );
+    }
+}
+
+// PINNED, measured 2026-12-03, seeds 1–4; band = mean ± max(5σ, 3%). Mean (sd):
+//   p20_Al gamma: 0.581 (0.033)
+//   p20_Al neutron: 0.665 (0.051)
+//   p20_Al light-ion energy: 0.533 (0.074)
+//   p20_W gamma: 0.573 (0.026)
+//   p20_W neutron: 0.541 (0.010)
+//   n100_Al gamma: 0.297 (0.004)
+//   n100_Al proton energy: 0.294 (0.005)
+//   n100_Fe gamma: 0.259 (0.004)
+//   n100_Fe proton energy: 0.257 (0.005)
+//   n100_W gamma: 0.148 (0.002)
+//   n100_W proton energy: 0.148 (0.012)
+const PINNED_BANDS: &[(&str, f64, f64)] = &[
+    ("pin p20_Al gamma", 0.417, 0.745),
+    ("pin p20_Al neutron", 0.409, 0.922),
+    ("pin p20_Al light-ion energy", 0.165, 0.901),
+    ("pin p20_W gamma", 0.444, 0.701),
+    ("pin p20_W neutron", 0.489, 0.593),
+    ("pin n100_Al gamma", 0.275, 0.319),
+    ("pin n100_Al proton energy", 0.270, 0.319),
+    ("pin n100_Fe gamma", 0.239, 0.279),
+    ("pin n100_Fe proton energy", 0.232, 0.282),
+    ("pin n100_W gamma", 0.137, 0.158),
+    ("pin n100_W proton energy", 0.091, 0.206),
+];
+
+/// A stopping 20 MeV proton (Al, W) and a 100 MeV neutron (Al, Fe, W) against
+/// the library: PINNED at the measured deficits (module doc) so they cannot
+/// drift unnoticed. The `_target` test below holds the library value.
+#[test]
+fn low_energy_proton_and_neutron_secondaries_pinned() {
+    let Some((mg, tables)) = libraries() else {
+        return;
+    };
+    let mut gate = Gate::new(PINNED_BANDS);
+    run_deficit_cases(&mut gate, &mg, &tables, "pin");
+    gate.finish("SRTC 3D thin-target secondaries moved off their pinned values");
+}
+
+/// TARGET: the 20 MeV proton and 100 MeV neutron secondaries at the library
+/// rate (γ / n counts within 5%, energy balance within 15%). Fails today
+/// (module doc); flips green when forward production is fixed.
+#[test]
+#[ignore = "target for the low-energy proton and neutron-beam production deficits"]
+fn low_energy_proton_and_neutron_secondaries_target() {
+    let Some((mg, tables)) = libraries() else {
+        return;
+    };
+    let mut owned = Vec::new();
+    for case in ["p20_Al", "p20_W", "n100_Al", "n100_Fe", "n100_W"] {
+        for sp in ["gamma", "neutron"] {
+            owned.push((format!("target {case} {sp}"), 0.95, 1.05));
+        }
+        for sp in ["proton", "light-ion"] {
+            owned.push((format!("target {case} {sp} energy"), 0.85, 1.15));
+        }
+    }
+    let bands: Vec<(&str, f64, f64)> = owned.iter().map(|(k, l, h)| (k.as_str(), *l, *h)).collect();
+    let mut gate = Gate::new(&bands);
+    run_deficit_cases(&mut gate, &mg, &tables, "target");
+    gate.finish("thin-target secondaries are not yet at the library rate");
+}
+
+// ---------------------------------------------------------------------------
+// Check 2: Geant4
+// ---------------------------------------------------------------------------
+
+struct G4Case {
+    dir: &'static str,
+    particle: ParticleType,
+    e0: f64,
+    mat: MaterialKind,
+}
+
+/// Committed references, `scripts/run_thin_species.py` (10 × 10⁶ events each).
+const G4_CASES: [G4Case; 7] = [
+    G4Case {
+        dir: "geant4/sphere_dose/reference/thin_p100_al",
+        particle: ParticleType::Proton,
+        e0: 100.0,
+        mat: MaterialKind::Al,
+    },
+    G4Case {
+        dir: "geant4/sphere_dose/reference/thin_p400_al",
+        particle: ParticleType::Proton,
+        e0: 400.0,
+        mat: MaterialKind::Al,
+    },
+    G4Case {
+        dir: "geant4/sphere_dose/reference/thin_p100_fe",
+        particle: ParticleType::Proton,
+        e0: 100.0,
+        mat: MaterialKind::Iron,
+    },
+    G4Case {
+        dir: "geant4/sphere_dose/reference/thin_p100_w",
+        particle: ParticleType::Proton,
+        e0: 100.0,
+        mat: MaterialKind::Tungsten,
+    },
+    G4Case {
+        dir: "geant4/sphere_dose/reference/thin_n100_al",
+        particle: ParticleType::Neutron,
+        e0: 100.0,
+        mat: MaterialKind::Al,
+    },
+    G4Case {
+        dir: "geant4/sphere_dose/reference/thin_n100_fe",
+        particle: ParticleType::Neutron,
+        e0: 100.0,
+        mat: MaterialKind::Iron,
+    },
+    G4Case {
+        dir: "geant4/sphere_dose/reference/thin_n100_w",
+        particle: ParticleType::Neutron,
+        e0: 100.0,
+        mat: MaterialKind::Tungsten,
+    },
+];
+
+/// `species_totals.csv`: species → (track length [mm/src], standard error).
+fn g4_totals(dir: &str) -> Option<BTreeMap<String, (f64, f64)>> {
+    let text = std::fs::read_to_string(Path::new(dir).join("species_totals.csv")).ok()?;
+    let mut out = BTreeMap::new();
+    for line in text.lines() {
+        if line.starts_with('#') || line.starts_with("species") {
+            continue;
+        }
+        let f: Vec<&str> = line.split(',').collect();
+        if f.len() >= 3 {
+            out.insert(f[0].to_string(), (f[1].parse().ok()?, f[2].parse().ok()?));
+        }
+    }
+    Some(out)
+}
+
+fn run_geant4_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTables, label: &str) {
+    let histories = envu("SRTC_SPECIES_G4_HIST", 1_000_000) as usize;
+    for c in &G4_CASES {
+        let Some(g4) = g4_totals(c.dir) else {
+            srtc_rs::testsupport::note_skip(&format!("Geant4 reference {} unavailable", c.dir));
+            continue;
+        };
+        let t0 = std::time::Instant::now();
+        let (spec, edep) = slab_species_spectra(
+            c.e0,
+            slab_cm(c.mat) * 10.0,
+            c.particle,
+            histories,
+            mg,
+            tables,
+            c.mat,
+            &SlabSpeciesOptions {
+                n_jobs: JOBS,
+                seed: seed(),
+                // Geant4's slab: SLAB_LATERAL_MM = 200 (full width).
+                lateral_half_width_cm: Some(10.0),
+            },
+        )
+        .expect("SRTC slab run");
+        let case = format!("{}{}_{}", particle_tag(c.particle), c.e0, mat_tag(c.mat));
+        let (g_edep, g_edep_se) = g4["si_edep_MeV"];
+        eprintln!(
+            "{case} vs Geant4: {histories} histories, {:.1} s",
+            t0.elapsed().as_secs_f64()
+        );
+        eprintln!("G4SE {label} {case} si_edep {:.5}", g_edep_se / g_edep);
+        gate.check(
+            &format!("{label} {case} si_edep"),
+            &format!("3D thin slab {case}: Si energy deposit vs Geant4"),
+            edep,
+            g_edep,
+        );
+        for (sp, s) in &spec {
+            // SRTC track length is cm/src (detector volume 1); Geant4's mm/src.
+            let v: f64 = s.iter().map(|(_, w)| w * 10.0).sum();
+            let Some(&(g, se)) = g4.get(*sp) else {
+                continue;
+            };
+            eprintln!("G4SE {label} {case} {sp} {:.5}", se / g);
+            gate.check(
+                &format!("{label} {case} {sp}"),
+                &format!("3D thin slab {case}: {sp} track length in Si vs Geant4"),
+                v,
+                g,
+            );
+        }
+    }
+}
+
+// PINNED, measured 2026-12-03, seeds 1–4 at 10⁶ histories against the committed
+// references; band = mean ± max(5σ, 6%), σ² = seed sd² + (Geant4 SE)², all as
+// ratios. Mean (seed sd, Geant4 SE):
+//   p100_Al si_edep: 1.015 (0.002, 0.0%)
+//   p100_Al e-: 0.000 (0.000, 2.0%)
+//   p100_Al gamma: 0.710 (0.028, 0.6%)
+//   p100_Al proton: 0.998 (0.000, 0.0%)
+//   p100_Al neutron: 1.636 (0.051, 1.0%)
+//   p100_Al alpha: 12.224 (3.201, 5.8%)
+//   p100_Al He3: 15.786 (8.449, 19.4%)
+//   p100_Al deuteron: 4.449 (0.174, 2.4%)
+//   p100_Al triton: 20.828 (4.023, 14.4%)
+//   p400_Al si_edep: 0.986 (0.002, 0.1%)
+//   p400_Al e-: 0.000 (0.000, 0.3%)
+//   p400_Al gamma: 0.799 (0.030, 1.1%)
+//   p400_Al proton: 0.994 (0.000, 0.0%)
+//   p400_Al neutron: 0.877 (0.044, 0.6%)
+//   p400_Al alpha: 0.739 (0.097, 6.0%)
+//   p400_Al He3: 0.511 (1.022, 13.5%)
+//   p400_Al deuteron: 0.961 (0.223, 3.7%)
+//   p400_Al triton: 2.017 (1.213, 7.2%)
+//   p100_Fe si_edep: 1.011 (0.003, 0.0%)
+//   p100_Fe e-: 0.000 (0.000, 2.7%)
+//   p100_Fe gamma: 0.932 (0.140, 0.7%)
+//   p100_Fe proton: 0.998 (0.000, 0.0%)
+//   p100_Fe neutron: 0.988 (0.029, 0.9%)
+//   p100_Fe alpha: 11.316 (1.846, 7.1%)
+//   p100_Fe He3: 5.784 (2.442, 15.2%)
+//   p100_Fe deuteron: 4.411 (0.254, 2.1%)
+//   p100_Fe triton: 40.787 (8.655, 18.9%)
+//   p100_W si_edep: 1.006 (0.003, 0.0%)
+//   p100_W e-: 0.000 (0.000, 3.5%)
+//   p100_W gamma: 1.627 (0.204, 1.4%)
+//   p100_W proton: 0.998 (0.000, 0.0%)
+//   p100_W neutron: 0.808 (0.082, 1.1%)
+//   p100_W alpha: 11.946 (3.095, 4.3%)
+//   p100_W He3: 10.440 (5.917, 12.6%)
+//   p100_W deuteron: 2.650 (0.255, 2.5%)
+//   p100_W triton: 26.730 (6.742, 21.8%)
+//   n100_Al si_edep: 7.389 (0.254, 1.1%)
+//   n100_Al e-: 0.000 (0.000, 1.7%)
+//   n100_Al gamma: 0.241 (0.004, 0.6%)
+//   n100_Al proton: 0.624 (0.052, 0.6%)
+//   n100_Al neutron: 0.994 (0.001, 0.0%)
+//   n100_Al alpha: 0.000 (0.000, 6.1%)
+//   n100_Al He3: 0.000 (0.000, 15.7%)
+//   n100_Al deuteron: 0.011 (0.022, 3.1%)
+//   n100_Al triton: 0.000 (0.000, 9.4%)
+//   n100_Fe si_edep: 7.818 (0.264, 1.4%)
+//   n100_Fe e-: 0.000 (0.000, 3.1%)
+//   n100_Fe gamma: 0.220 (0.013, 1.1%)
+//   n100_Fe proton: 0.419 (0.036, 0.8%)
+//   n100_Fe neutron: 0.981 (0.001, 0.0%)
+//   n100_Fe alpha: 0.000 (0.000, 6.7%)
+//   n100_Fe He3: 0.000 (0.000, 25.2%)
+//   n100_Fe deuteron: 0.000 (0.000, 2.3%)
+//   n100_Fe triton: 0.000 (0.000, 9.8%)
+//   n100_W si_edep: 9.789 (0.256, 1.3%)
+//   n100_W e-: 0.000 (0.000, 4.0%)
+//   n100_W gamma: 0.246 (0.002, 1.2%)
+//   n100_W proton: 0.365 (0.029, 1.7%)
+//   n100_W neutron: 0.947 (0.001, 0.0%)
+//   n100_W alpha: 0.013 (0.019, 4.9%)
+//   n100_W He3: 0.000 (0.000, 18.8%)
+//   n100_W deuteron: 0.000 (0.000, 2.2%)
+//   n100_W triton: 0.000 (0.000, 8.9%)
+const G4_BANDS: &[(&str, f64, f64)] = &[
+    ("g4 p100_Al si_edep", 0.954, 1.076),
+    ("g4 p100_Al e-", 0.000, 0.000),
+    ("g4 p100_Al gamma", 0.567, 0.853),
+    ("g4 p100_Al proton", 0.938, 1.058),
+    ("g4 p100_Al neutron", 1.366, 1.906),
+    ("g4 p100_Al alpha", 0.000, 28.622),
+    ("g4 p100_Al He3", 0.000, 60.733),
+    ("g4 p100_Al deuteron", 3.427, 5.471),
+    ("g4 p100_Al triton", 0.000, 45.890),
+    ("g4 p400_Al si_edep", 0.927, 1.045),
+    ("g4 p400_Al e-", 0.000, 0.000),
+    ("g4 p400_Al gamma", 0.643, 0.955),
+    ("g4 p400_Al proton", 0.934, 1.053),
+    ("g4 p400_Al neutron", 0.656, 1.097),
+    ("g4 p400_Al alpha", 0.207, 1.270),
+    ("g4 p400_Al He3", 0.000, 5.633),
+    ("g4 p400_Al deuteron", 0.000, 2.091),
+    ("g4 p400_Al triton", 0.000, 8.127),
+    ("g4 p100_Fe si_edep", 0.951, 1.072),
+    ("g4 p100_Fe e-", 0.000, 0.000),
+    ("g4 p100_Fe gamma", 0.233, 1.631),
+    ("g4 p100_Fe proton", 0.938, 1.058),
+    ("g4 p100_Fe neutron", 0.835, 1.140),
+    ("g4 p100_Fe alpha", 1.256, 21.377),
+    ("g4 p100_Fe He3", 0.000, 18.759),
+    ("g4 p100_Fe deuteron", 3.056, 5.766),
+    ("g4 p100_Fe triton", 0.000, 98.710),
+    ("g4 p100_W si_edep", 0.945, 1.066),
+    ("g4 p100_W e-", 0.000, 0.000),
+    ("g4 p100_W gamma", 0.602, 2.652),
+    ("g4 p100_W proton", 0.938, 1.057),
+    ("g4 p100_W neutron", 0.395, 1.220),
+    ("g4 p100_W alpha", 0.000, 27.633),
+    ("g4 p100_W He3", 0.000, 40.752),
+    ("g4 p100_W deuteron", 1.334, 3.966),
+    ("g4 p100_W triton", 0.000, 71.303),
+    ("g4 n100_Al si_edep", 6.062, 8.716),
+    ("g4 n100_Al e-", 0.000, 0.000),
+    ("g4 n100_Al gamma", 0.221, 0.260),
+    ("g4 n100_Al proton", 0.366, 0.882),
+    ("g4 n100_Al neutron", 0.934, 1.053),
+    ("g4 n100_Al alpha", 0.000, 0.000),
+    ("g4 n100_Al He3", 0.000, 0.000),
+    ("g4 n100_Al deuteron", 0.000, 0.122),
+    ("g4 n100_Al triton", 0.000, 0.000),
+    ("g4 n100_Fe si_edep", 6.388, 9.247),
+    ("g4 n100_Fe e-", 0.000, 0.000),
+    ("g4 n100_Fe gamma", 0.156, 0.284),
+    ("g4 n100_Fe proton", 0.237, 0.601),
+    ("g4 n100_Fe neutron", 0.922, 1.040),
+    ("g4 n100_Fe alpha", 0.000, 0.000),
+    ("g4 n100_Fe He3", 0.000, 0.000),
+    ("g4 n100_Fe deuteron", 0.000, 0.000),
+    ("g4 n100_Fe triton", 0.000, 0.000),
+    ("g4 n100_W si_edep", 8.357, 11.220),
+    ("g4 n100_W e-", 0.000, 0.000),
+    ("g4 n100_W gamma", 0.228, 0.264),
+    ("g4 n100_W proton", 0.214, 0.515),
+    ("g4 n100_W neutron", 0.890, 1.004),
+    ("g4 n100_W alpha", 0.000, 0.108),
+    ("g4 n100_W He3", 0.000, 0.000),
+    ("g4 n100_W deuteron", 0.000, 0.000),
+    ("g4 n100_W triton", 0.000, 0.000),
+];
+
+/// Per-species Si track length and Si deposit against Geant4, PINNED at the
+/// measured ratios (several are far from 1 — module doc); the `_target` test
+/// holds the agreement Geant4's model spread allows.
+#[test]
+fn species_fluence_behind_thin_slabs_pinned_vs_geant4() {
+    let Some((mg, tables)) = libraries() else {
+        return;
+    };
+    let mut gate = Gate::new(G4_BANDS);
+    run_geant4_cases(&mut gate, &mg, &tables, "g4");
+    gate.finish("SRTC thin-slab species fluence moved off its pinned Geant4 ratios");
+}
+
+/// TARGET: agreement with Geant4 within model spread — n / γ / p and the Si
+/// deposit within 15%, light ions and e⁻ within 30%. Fails today (module doc).
+#[test]
+#[ignore = "target for the light-ion, electron and neutron-kerma disagreements with Geant4"]
+fn species_fluence_behind_thin_slabs_target_vs_geant4() {
+    let Some((mg, tables)) = libraries() else {
+        return;
+    };
+    let mut owned = Vec::new();
+    for c in &G4_CASES {
+        let case = format!("{}{}_{}", particle_tag(c.particle), c.e0, mat_tag(c.mat));
+        for (sp, tol) in [
+            ("si_edep", 0.15),
+            ("gamma", 0.15),
+            ("proton", 0.15),
+            ("neutron", 0.15),
+            ("e-", 0.30),
+            ("alpha", 0.30),
+            ("He3", 0.30),
+            ("deuteron", 0.30),
+            ("triton", 0.30),
+        ] {
+            owned.push((format!("target {case} {sp}"), 1.0 - tol, 1.0 + tol));
+        }
+    }
+    let bands: Vec<(&str, f64, f64)> = owned.iter().map(|(k, l, h)| (k.as_str(), *l, *h)).collect();
+    let mut gate = Gate::new(&bands);
+    run_geant4_cases(&mut gate, &mg, &tables, "target");
+    gate.finish("SRTC thin-slab species fluence is not yet within Geant4 model spread");
+}

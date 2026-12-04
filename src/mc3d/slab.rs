@@ -342,6 +342,92 @@ pub fn build_shield_slab_geometry_with_material(
     }
 }
 
+/// [`build_shield_slab_geometry_with_material`] in `SiDetectorMode::Transport`,
+/// cut off laterally at `|x|, |y| ≤ lateral_half_width_cm` — the Geant4 `box`
+/// slab (`SLAB_LATERAL_MM`, 200 mm wide by default) instead of an infinite one.
+///
+/// The cut matters for the track length of isotropic secondaries in the thin Si
+/// layer: a particle crossing it at grazing angle `μ` scores `d/μ`, so in an
+/// infinite layer the integral over `μ` is cut off only by the particle's own
+/// interaction length, in Geant4's by the slab edge.
+pub fn build_finite_shield_slab_geometry(
+    shield_thickness_cm: f64,
+    detector_thickness_cm: f64,
+    lateral_half_width_cm: f64,
+    shield_material: MaterialKind,
+) -> (Geometry, SlabLayout) {
+    let l = lateral_half_width_cm.abs();
+    let z_detector_front = shield_thickness_cm;
+    let z_detector_back = shield_thickness_cm + detector_thickness_cm;
+    let surfaces = vec![
+        Surface::Pz(-1.0),
+        Surface::Pz(0.0),
+        Surface::Pz(z_detector_front),
+        Surface::Pz(z_detector_back),
+        Surface::Px(-l),
+        Surface::Px(l),
+        Surface::Py(-l),
+        Surface::Py(l),
+    ];
+    let lateral = || vec![pos(4), neg(5), pos(6), neg(7)];
+    let slab = |lo: usize, hi: usize| {
+        let mut v = lateral();
+        v.push(pos(lo));
+        v.push(neg(hi));
+        RegionNode::Intersection(v)
+    };
+    let inside = slab(0, 3);
+    let regions = vec![
+        Region {
+            id: 0,
+            name: "source".into(),
+            material_id: 0,
+            importance: 1.0,
+            is_void: true,
+            is_world: false,
+            tree: slab(0, 1),
+        },
+        Region {
+            id: 1,
+            name: "shield".into(),
+            material_id: shield_material.id() as usize,
+            importance: 1.0,
+            is_void: false,
+            is_world: false,
+            tree: slab(1, 2),
+        },
+        Region {
+            id: 2,
+            name: "detector".into(),
+            material_id: MaterialKind::Si.id() as usize,
+            importance: 1.0,
+            is_void: false,
+            is_world: false,
+            tree: slab(2, 3),
+        },
+        Region {
+            id: 3,
+            name: "world".into(),
+            material_id: 0,
+            importance: 0.0,
+            is_void: false,
+            is_world: true,
+            tree: RegionNode::Complement(Box::new(inside)),
+        },
+    ];
+    let exit_surface_id = 2;
+    let layout = SlabLayout {
+        source_region: 0,
+        shield_region: 1,
+        detector_region: 2,
+        world_region: 3,
+        exit_surface_id,
+        detector_position: DVec3::new(0.0, 0.0, z_detector_front + detector_thickness_cm * 0.5),
+    };
+    let detectors = vec![GeoDetector::surface(1, "al_exit", exit_surface_id)];
+    (Geometry::new(surfaces, regions, detectors), layout)
+}
+
 /// Slab stack with **transport** Si detector (legacy default for forward MC tests).
 pub fn build_shield_slab_geometry(
     shield_thickness_cm: f64,

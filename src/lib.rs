@@ -6,6 +6,7 @@ pub mod debug;
 pub mod fxhash;
 pub mod io;
 pub mod kernel;
+mod library_cache;
 pub mod parallel;
 pub mod physics;
 pub mod provenance;

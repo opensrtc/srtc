@@ -123,6 +123,29 @@ depended on. `scripts/validation_ledger.py` is the only thing that writes it.
 ./scripts/validation_ledger.py check    # exit 1 if anything is stale (CI)
 ```
 
+**Budget: 15 minutes for a full `run`** on the 96-core validation box, so a
+complete rerun fits before every merge. `run` builds every test binary in one
+cargo call, then runs the suites `--jobs` at a time (default 4, longest first),
+splitting `RAYON_NUM_THREADS` (default: every core) between them, with the
+library cache on (`SRTC_LIBRARY_CACHE=1`, one library load per test binary
+instead of one per test). The run is CPU-bound, so its wall time is roughly the
+summed suite time × threads ÷ cores: a new suite has to pay for its own minutes.
+It prints the wall time at the end; keep it under the budget.
+
+The suites come in three layers (`tests/validation/suites.toml`):
+
+| Layer | What it checks | Cost |
+|---|---|---|
+| Structural | libraries load and rebuild reproducibly; weight, particle and energy conservation; rustino (zero-σ) closed forms; forward ↔ adjoint consistency; raytrace path integration vs closed-form geometry; committed inputs | seconds each |
+| Production | thin-target secondary-species yields (`species_production`): the transport against its own library, 1D against 3D, and per-species fluence against Geant4. Localizes a nuclear-data or processing fault to one reaction | ~1 min |
+| Integral | dose against Geant4, PHITS, OLTARIS and Shield2Dose, pinned; a few deep sentinels (Al to 300 mm, Fe 50 mm neutrons) rather than every deep row | the rest |
+
+Deep-penetration rows are the most expensive and the least specific: they
+integrate every fault along the path into one number. They were trimmed on
+2026-12-04 (their last measured values are kept in the test comments); a fault
+that only shows at depth should get a thin-target or structural test that
+pinpoints it.
+
 A suite's digest covers three things:
 
 | Component | What is hashed |

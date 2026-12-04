@@ -265,6 +265,10 @@ require_real_data() {
 }
 
 run_physics() {
+  # Each test binary loads the physics libraries once instead of once per test
+  # (~8 s a test); keyed on the files' size and mtime, so never stale.
+  export SRTC_LIBRARY_CACHE=1
+
   echo "==> [physics] ensure physics libraries are current with srtc-data"
   require_real_data
   require_pointwise
@@ -364,6 +368,13 @@ run_physics() {
     # proton edep+spectrum agreement bands; electron known-MG deviation pinned.
     # ~9 s at CI statistics; SRTC_REF_SLAB_HIST overrides. docs/REFERENCE_CURVES.md.
     reference_slab_spectra
+    # Thin-target (~1 g/cm² Al/Fe/W) secondary-species production for p/n
+    # pencil beams: 3D leakage and light-ion energy balance vs the multigroup
+    # library's own T_forward, the 1D neutron yield vs both, and per-species Si
+    # fluence vs committed Geant4 thin_* references. Localizes a production or
+    # processing bug in seconds; pins the 20 MeV proton and neutron-beam deficits
+    # with #[ignore]d targets. ~70 s on 24 threads.
+    species_production
     # SRTC 1D secondary fast-neutron (>1 MeV) production vs the committed OLTARIS
     # Fe solid-sphere centre flux. ~4 s; SRTC_REF_OLT_HIST overrides.
     reference_oltaris_spectra
@@ -436,6 +447,26 @@ run_physics() {
     # else here can catch it. The open sequential-vs-parallel seeding difference
     # is an #[ignore]d target inside.
     reproducibility
+    # Structural tier (tests/validation/suites.toml): library loads and builds,
+    # weight / particle / energy conservation and the rustino closed forms,
+    # forward/adjoint consistency, raytrace path integration against closed
+    # forms, committed inputs. Seconds each.
+    multigroup_on_demand
+    estar_stopping_check
+    adjoint_surface_coupling
+    rustino_forward_1d_3d
+    rustino_power_law_spectrum
+    mono_forward_1d_3d
+    annihilation_photons_3d
+    raytrace_cube_analytic
+    raytrace_cube_3d_parity
+    raytrace_mcnp_geometry
+    raytrace_multi_material
+    raytrace_sphere_parity
+    raytrace_sphere_1d_parity
+    raytrace_spectrum_parity
+    raytrace_curve_deck
+    step_csg_chord_equivalence
   )
 
   for t in "${tests[@]}"; do
