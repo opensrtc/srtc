@@ -86,3 +86,54 @@ inputs = ["test_spectrums/350x350x53_export", "geant4/sphere_dose/reference/shel
 [[suite]]
 name = "raytrace_vs_adjoint_shapes"
 inputs = ["test_spectrums/350x350x53_export"]
+
+# --- Structural tier (2026-12-04) ---------------------------------------------
+# Cheap checks that the machinery is sound, independent of any reference code:
+# libraries load and rebuild reproducibly, weight and particle number are
+# conserved (rustino = zero-σ transport, where the answer is known in closed
+# form), forward and adjoint agree, geometry integrates path lengths exactly.
+# Seconds each; they fail for reasons no dose comparison can localize.
+
+# Library loading and on-demand builds
+[[suite]]
+name = "multigroup_on_demand"
+[[suite]]
+name = "estar_stopping_check"
+
+# Weight, particle and energy conservation; rustino closed forms
+[[suite]]
+name = "adjoint_verification"
+[[suite]]
+name = "adjoint_surface_coupling"
+[[suite]]
+name = "rustino_forward_1d_3d"
+[[suite]]
+name = "rustino_power_law_spectrum"
+[[suite]]
+name = "mono_forward_1d_3d"
+[[suite]]
+name = "annihilation_photons_3d"
+
+# Geometry: path-length integration against closed forms
+[[suite]]
+name = "raytrace_cube_analytic"
+[[suite]]
+name = "raytrace_cube_3d_parity"
+[[suite]]
+name = "raytrace_mcnp_geometry"
+[[suite]]
+name = "raytrace_multi_material"
+[[suite]]
+name = "raytrace_sphere_parity"
+[[suite]]
+name = "raytrace_sphere_1d_parity"
+[[suite]]
+name = "raytrace_spectrum_parity"
+[[suite]]
+name = "raytrace_curve_deck"
+[[suite]]
+name = "step_csg_chord_equivalence"
+
+# Committed inputs
+[[suite]]
+name = "examples_smoke"
