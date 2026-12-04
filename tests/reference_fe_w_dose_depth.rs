@@ -108,6 +108,8 @@ fn ref_hist_electron() -> usize {
 /// the 5% spread a four-sample sweep suggested. Protons run at 200 histories, so
 /// averaging is nearly free there.
 const SEEDS: u64 = 4;
+/// Seed multiplier for the deep (>= 2 mm) electron rows; see `assert_fe_w_bands`.
+const DEEP_ELECTRON_SEED_FACTOR: u64 = 8;
 
 fn ref_seed() -> u64 {
     std::env::var("SRTC_REF_FEW_SEED")
@@ -276,6 +278,17 @@ fn assert_fe_w_bands(
         // heavy-tailed, so a single seed is not a usable control: averaging
         // shrinks the spread as 1/sqrt(N) instead of widening the band until
         // whatever seeds were tried happen to fit.
+        //
+        // Electron rows at >= 2 mm (past the primary range in Fe and W, the
+        // dose photon-carried) get DEEP_ELECTRON_SEED_FACTOR x the seeds: since
+        // their Geant4 rows became precise enough to gate (variance-reduced,
+        // 2026-12-03) the adjoint's own seed average there read 5-10% RSD at
+        // four seeds, above MAX_RSD.
+        let seeds = if particle_label == "electron" && r.shield_mm >= 2.0 - 1e-9 {
+            seeds * DEEP_ELECTRON_SEED_FACTOR
+        } else {
+            seeds
+        };
         let mut per_seed = Vec::with_capacity(seeds as usize);
         for k in 0..seeds {
             let mc = spherical_adjoint_dose_ball_cm(
@@ -560,16 +573,32 @@ fn srtc_3d_adjoint_proton_w_vs_geant4() {
 //
 // Rows whose reference RSD is ≥ 5% are printed, never gated. W 0.5 mm stays
 // high (the 3D forward reads ~1.37 there too: shared, open).
+//
+// 2026-12-03: the shell rows were regenerated with variance reduction
+// (`geant4/sphere_dose/scripts/run_shell_ae9_vr.py`; Fe 0.7–3.3%, W 1.6–4.2%
+// SE), so every row here is now gated, and the deep (>= 2 mm) electron rows run
+// DEEP_ELECTRON_SEED_FACTOR x the seeds to keep the adjoint's own RSD below 5%.
+// Four base seeds; mean (sd), band ± max(5σ, 6%):
+//
+//   Fe  0.5 mm  0.939 (0.007)   0.883 – 0.995
+//   Fe  1.0 mm  0.940 (0.006)   0.884 – 0.996
+//   Fe  2.0 mm  1.005 (0.005)   0.944 – 1.065
+//   Fe 10.0 mm  1.126 (0.026)   0.995 – 1.258
+//   W   0.5 mm  1.359 (0.012)   1.277 – 1.441
+//   W   2.0 mm  0.421 (0.005)   0.394 – 0.448
+//
+// W 2 mm is now a real deficit (the old reference, 7 scoring chunks, read 0.079
+// rad/day ±47%; the new one 0.093 ±4.2%), pinned.
 const BANDS_ELECTRON_FE: [Band; 4] = [
     Band {
         shield_mm: 0.5,
-        lo: 0.90,
-        hi: 1.02,
+        lo: 0.883,
+        hi: 0.995,
     },
     Band {
         shield_mm: 1.0,
-        lo: 0.94,
-        hi: 1.06,
+        lo: 0.884,
+        hi: 0.996,
     },
     // M12 (same day): the photon-carried dose now comes from the two-step
     // estimator (`brems_skin_adjoint_dose`). The 10 mm over-read is in line
@@ -578,13 +607,13 @@ const BANDS_ELECTRON_FE: [Band; 4] = [
     // statistic).
     Band {
         shield_mm: 2.0,
-        lo: 0.86,
-        hi: 1.01,
+        lo: 0.944,
+        hi: 1.065,
     },
     Band {
         shield_mm: 10.0,
-        lo: 0.89,
-        hi: 1.65,
+        lo: 0.995,
+        hi: 1.258,
     },
 ];
 
@@ -601,13 +630,13 @@ const BANDS_ELECTRON_FE: [Band; 4] = [
 const BANDS_ELECTRON_W: [Band; 2] = [
     Band {
         shield_mm: 0.5,
-        lo: 1.31,
-        hi: 1.48,
+        lo: 1.277,
+        hi: 1.441,
     },
     Band {
         shield_mm: 2.0,
-        lo: 0.35,
-        hi: 0.67,
+        lo: 0.394,
+        hi: 0.448,
     },
 ];
 
@@ -667,7 +696,7 @@ fn srtc_3d_adjoint_electron_fe_target_vs_geant4() {
 /// bremsstrahlung buildup lands (same family as the missing positron
 /// annihilation gamma, also first-order in tungsten).
 #[test]
-#[ignore = "both W reference rows are above 5% RSD (6.5%, 47%), so this gates nothing; with the ball adjoint W 0.5 mm reads 1.40 (the 3D forward ~1.37) — unignore with a better W reference"]
+#[ignore = "W reads 1.36 at 0.5 mm and 0.42 at 2 mm against the variance-reduced reference (2026-12-03); flips green when the high-Z electron adjoint closes"]
 fn srtc_3d_adjoint_electron_w_target_vs_geant4() {
     let bands: Vec<Band> = [0.5, 2.0]
         .into_iter()

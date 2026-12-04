@@ -7,21 +7,16 @@
 # references (fe_w_curves/) embed the same ball INSIDE the R sphere instead (detector
 # behind R - det_mm).
 # Isotropic boundary source (cosine-law from a sphere SOURCE_GAP_MM = 0.5 mm outside
-# the shield), IRENE 350x350 km export: spectra/ae9_electron.txt, the same source and physics list as
-# the solid-sphere rows.
-# Generated 2026-11-28 as independent single-threaded 1e6-event chunks
-# (geant4/sphere_dose/scripts/run_sweep_parallel.py normalisation). geant4_rad_day is
-# the mean over chunks, sem_rad_day its standard error over chunks, nonzero_chunks
-# the chunks that scored at all; a row with few nonzero chunks is a handful of hits.
-# Per row: chunks, SEED values, standard error.
-#   0.5 mm: 600 chunks (6e+08 events), seeds 1122000-1122399, 1300000-1300199, SE 6.5%
-#   1 mm: 50 chunks (5e+07 events), seeds 1300600-1300649, SE 73.0%
-#   2 mm: 200 chunks (2e+08 events), seeds 1300300-1300499, SE 46.7%
-#   5 mm: 50 chunks (5e+07 events), seeds 1300700-1300749, SE 95.3%
-#   10 mm: 50 chunks (5e+07 events), seeds 1300800-1300849, SE n/a (no hit)
+# the shield), IRENE 350x350 km export: spectra/ae9_electron.txt.
+# Generated 2026-12-03 by scripts/run_shell_ae9_vr.py with variance reduction:
+# SOURCE_SAMPLING=loguniform (weighted log-uniform primary energies) and
+# BREM_SPLIT=100 (eBrem secondary splitting, weight w/100); both unbiased, all
+# scoring uses track weights. 40 independent 1e+06-event chunks per row, seeds from
+# 9700000 in row order. geant4_rad_day is the dose over all chunks, sem_rad_day its
+# standard error over chunks, nonzero_chunks the chunks that scored.
 particle,shield_mm,geant4_rad_day,edep_MeV,n_events,det_mm,sem_rad_day,nonzero_chunks
-e-,0.5,1.423037e+00,3.435370e+01,600000000,0.1,9.181e-02,309
-e-,1,3.359637e-01,3.194580e-01,50000000,0.1,2.451e-01,2
-e-,2,7.878926e-02,8.418808e-01,200000000,0.2,3.679e-02,7
-e-,5,2.467202e-02,2.085333e-01,50000000,0.5,2.352e-02,2
-e-,10,0.000000e+00,0.000000e+00,50000000,1,0.000e+00,0
+e-,0.5,1.467457e+00,2.361736e+00,40000000,0.1,2.311e-02,40
+e-,1,2.113808e-01,1.607966e-01,40000000,0.1,9.814e-03,40
+e-,2,9.292013e-02,1.985745e-01,40000000,0.2,3.896e-03,40
+e-,5,2.840015e-02,1.920354e-01,40000000,0.5,1.481e-03,40
+e-,10,1.056351e-02,1.555478e-01,40000000,1,7.018e-04,40

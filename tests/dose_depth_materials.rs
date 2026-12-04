@@ -494,7 +494,13 @@ fn forward_electron_matches_geant4_in_iron() {
     // 1.2–1.9× below the point, so against them the point-calibrated 1D reads
     // high by about that factor. Four seeds: 1.331 (0.019) / 1.411 (0.013); against the
     // point rows the same 1D reads 0.99 / 0.92. Bands mean ± max(4σ, 5%).
-    for (mm, lo, hi) in [(5u64, 1.255, 1.41), (10, 1.34, 1.48)] {
+    //
+    // 2026-12-03: the shell rows were regenerated with variance reduction
+    // (`scripts/run_shell_ae9_vr.py`: weighted log-uniform source energies and
+    // bremsstrahlung splitting, ±0.6–7% at every row).
+    // 1 mm moved +6% (8.89 → 9.45 rad/day). Seeds 1–4: 1.303 (0.019) / 1.330
+    // (0.012). Bands mean ± max(4σ, 5%).
+    for (mm, lo, hi) in [(5u64, 1.227, 1.379), (10, 1.263, 1.396)] {
         let Some(&g4) = curve.get(&mm) else { continue };
         let depth = mm as f64 / 10.0 * FE.density_g_cm3 / 10.0;
         let srtc = forward_electron_dose(&FE, &spectrum, mm as f64 / 10.0);
@@ -864,6 +870,11 @@ fn forward_electron_matches_geant4_in_polyethylene_and_copper_shallow() {
 /// "800 rule" at the atom-averaged Z = 2.7, which made 29% too little
 /// bremsstrahlung at 10 MeV. 20 mm 0.627 → 0.742 (sd 0.011), 50 mm 0.557 →
 /// 0.716 (0.004), seeds 1–4.
+///
+/// 2026-12-03: the shell rows were regenerated with variance reduction
+/// (`scripts/run_shell_ae9_vr.py`, ±0.7–1.1% here); 20 mm moved 0.152 → 0.130
+/// rad/day (the old row was ±10%). Seeds 1–4: 0.871 (0.013) / 0.683 (0.004).
+/// Bands mean ± max(4σ, 5%).
 #[test]
 fn forward_electron_deep_polyethylene_matches_geant4() {
     if !prerequisites_present() {
@@ -871,7 +882,7 @@ fn forward_electron_deep_polyethylene_matches_geant4() {
     }
     let spectrum = read_spectrum("ae9_electron.txt");
     let curve = shell_e_curve("pe");
-    for (mm_tenths, lo, hi) in [(200u64, 0.70, 0.785), (500, 0.68, 0.75)] {
+    for (mm_tenths, lo, hi) in [(200u64, 0.821, 0.922), (500, 0.649, 0.717)] {
         let Some(&g4) = curve.get(&mm_tenths) else {
             continue;
         };
@@ -928,6 +939,12 @@ fn forward_matches_geant4_in_aluminium() {
     // high by about that factor. Four seeds: 1.118 (0.006) / 1.107 (0.008) / 1.428
     // (0.003) / 1.440 (0.026) at 1 / 2 / 3 / 5 mm; against the point rows
     // 0.98 / 0.92 / 1.06 at 1 / 2 / 3 mm. Bands mean ± max(4σ, 5%).
+    //
+    // 2026-12-03: the shell rows were regenerated with variance reduction
+    // (`scripts/run_shell_ae9_vr.py`: weighted log-uniform source energies and
+    // bremsstrahlung splitting, ±0.6–7% at every row).
+    // 5 mm moved −11% (0.953 ± 7% → 0.851 ± 1.1%). Seeds 1–4: 1.153 (0.006) /
+    // 1.169 (0.008) / 1.411 (0.003) / 1.624 (0.030). Bands mean ± max(4σ, 5%).
     let curve = shell_e_curve("al");
     assert!(
         !curve.is_empty(),
@@ -935,10 +952,10 @@ fn forward_matches_geant4_in_aluminium() {
     );
     let spectrum = read_spectrum("ae9_electron.txt");
     for (mm_tenths, lo, hi) in [
-        (10u64, 1.06, 1.175),
-        (20, 1.05, 1.16),
-        (30, 1.355, 1.5),
-        (50, 1.335, 1.545),
+        (10u64, 1.095, 1.211),
+        (20, 1.111, 1.228),
+        (30, 1.34, 1.481),
+        (50, 1.504, 1.743),
     ] {
         let Some(&g4) = curve.get(&mm_tenths) else {
             continue;
