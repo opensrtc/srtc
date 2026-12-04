@@ -85,7 +85,7 @@ spectrum is too hard. See [`DEFERRED_ADJOINT_ELECTRON.md`](DEFERRED_ADJOINT_ELEC
 | NIST XCOM | **Pointwise** (1D) photon μ/ρ at 1 MeV, elements and compounds; compounds weight-additive over 1 keV–1 GeV (2026-11-25) | 0.96–1.00; additive to 0.2% | `nist_photon_attenuation` |
 | Geant4 forward sphere (regenerated 2026-11-25, 3e7–3e8 events) | **1D forward**, AE9 electron dose behind polyethylene, 3 / 5 / 10 / 20 / 50 mm (2026-11-27) | **1.03 / 1.01 / 1.24 / 1.10 / 1.24** — was 1.46 / 1.20 / 1.17 / 1.00 / 1.33 on a 4-point placeholder electron stopping curve, and 1.47 / 1.20 / 1.19 / 2.28 / 3.57 before the 11-25 photon fix. **Against the shell rows** (2026-11-28, mean-chord Si slab, after the ramp recalibration): **1.01 / 0.91 / 1.10 / 0.50 / 0.56** — the deep two are the 1D's photon-carried dose in a 2.7 / 6.7 mm slab, half its 0.1 mm-slab value (the 3D forward shows no such drop) | `dose_depth_materials` |
 | SRTC 3D adjoint (internal consistency) | **Raytrace** (per-material transport, 180 × 90 rays) vs 3D adjoint in all 409 sited parts of an all-aluminium STEP truck, AP9 (2026-11-28) | **1.026** median (10–90 % 1.007–1.063); 1.02 behind < 2 g/cm², 1.03–1.07 behind 10–81 g/cm² (was 0.67–0.84 before the > 200 MeV Geant4 tables) | `scania_truck_all_parts` |
-| Geant4 forward sphere, **shell convention** (new 2026-11-28, 4×10⁷–5×10⁸ events, 2.4–3.0%) | AP9 proton dose behind 100 / 200 / 300 mm Al, Si detector slab of the reference ball's mean chord: **3D adjoint** (seeds 1–4) / **1D forward** (two seeds) | **0.96 / 0.95 / 1.04 · 0.97 / 0.96 / 1.09** — against the solid rows with a thin 0.43 mm slab they read 1.10 / 1.28 / 1.81 and 0.89 / 0.77 / 0.77; see *Deep proton dose* below | `reference_deep_proton` |
+| Geant4 forward sphere, **shell convention** (new 2026-11-28, 4×10⁷–5×10⁸ events, 2.4–3.0%) | AP9 proton dose behind 100 / 200 / 300 mm Al, Si detector slab of the reference ball's mean chord: **3D adjoint** (seeds 1–4) / **1D forward** (two seeds) | **0.90 / 0.87 / 0.89 · 0.97 / 0.96 / 1.09** — the 3D adjoint from 2026-12-04, after the MF6 LAW=7 integration fix (was 0.96 / 0.95 / 1.04; see *Deep proton dose* below); the 1D not re-measured since. Against the solid rows with a thin 0.43 mm slab they read 1.10 / 1.28 / 1.81 and 0.89 / 0.77 / 0.77; see *Deep proton dose* below | `reference_deep_proton` |
 
 **Which "sphere" a Geant4 forward-sphere row means.** Every *Geant4 forward
 sphere* row except the shell-convention ones is the `sphere_dose` default: a solid
@@ -384,6 +384,20 @@ to inference.
   The 1D's old "deep deficit" was the solid sphere's embedded ball: 10% less
   aluminium in front of its detector. `reference_deep_proton` gates all three
   depths now.
+  **Moved 2026-12-04 by the MF6 LAW=7 fix** (commit "MF6 LAW=7 spectra:
+  integrate over the file's cosine grid, not its points"): the adjoint now reads
+  **0.90 / 0.87 / 0.89** at 100 / 200 / 300 mm (seeds 1–4, sd ≤ 0.02), where
+  the code just before read 0.97 / 0.99 / 1.08. A per-commit rebuild puts the
+  whole shift on that one commit. The library's light-ion multiplicities are
+  unchanged to 0.05%; their emission spectra are softer — the α energy
+  produced by a 150 MeV proton in Al is 0.82× what it was, with the same number
+  of alphas (`helium_3d`) — and the offset is flat with depth, as a change in
+  what deposits at the detector would be, not growing along the path as a
+  change in primary attenuation would. The thin-target deuteron fluence behind
+  1 g/cm² Al moved from 4.4× to 3.0× Geant4 (`species_production`). Integrating
+  over the cosine grid is the correct reading of LAW=7; whether JENDL-5's
+  light-ion spectra or Geant4's evaporation is nearer the truth at 100 MeV is
+  for a third reference to settle.
   Measurement caveat: before 2026-11-25 `detector-report` ignored `--seed`
   (every seed reproduced one stream), so no earlier spread through it was real.
 - **Proton stopping in the 3D multigroup forward solver — the "100% escape"
@@ -420,6 +434,29 @@ to inference.
   runs about 1.5–3.7× above Geant4 in the sphere geometry at these depths, while
   the 1D fast-neutron integral sits *below* OLTARIS (iron 0.77–0.84 to 100 mm; tungsten 0.8–0.9 shallow, 0.39 at 50 mm). The two
   references disagree in direction.
+- **Deep straight-ahead iron over-produces 1–10 MeV neutrons.** Before the
+  neutron-data fix (2026-12-03), n+Fe from 20 to 200 MeV had no evaluated
+  product data: the MF6 MT5 extraction read protons only, and the neutron
+  channel fell back to a synthetic "one neutron at 0.55 E" product. With
+  evaluated MF6 for every channel, two-body elastic/inelastic kinematics and
+  resolved resonances, the AP9 1D straight-ahead proton fold at the centre of
+  the OLTARIS iron spheres reads, over seeds 1–4:
+  - 197 g/cm² (250 mm): **0.77 ± 0.03** × OLTARIS. It was 0.67 ± 0.01 with the
+    step-cap fix alone; Geant4 reads 0.72.
+  - 394 g/cm² (500 mm): **0.69 ± 0.26** × OLTARIS. It was 0.30 ± 0.06; Geant4
+    reads 0.33. One seed in four reads 1.07.
+
+  The 500 mm fold is heavy-tailed. The neutron spectrum there is
+  1.8× OLTARIS between 1 and 10 MeV, and 0.81× / 0.87× in the 10–100 MeV and
+  above-100 MeV bands. Straight-ahead 1D transport keeps every secondary neutron
+  on axis, so the 1–10 MeV neutrons that a 3D shield scatters out of the line of
+  sight all stay in it and keep feeding the proton field at depth. This is a
+  1D-geometry limitation, not a data error. It matters only beyond ~150 g/cm² of
+  high-density metal, where the dose is already below 10⁻⁵ of the unshielded value.
+  Known data items left open: the proton MT2 nuclear + interference term can go
+  negative, TENDL proton MT50–91 labels, MF6 LAW 2 level
+  angles, (n,2n) below the MT5 range in the multigroup operator, d / t / ³He /
+  α from MT5 dropped in 1D, and resonance aliasing from index decimation.
 - **Thermal neutrons are not resolved** — there is no thermal group mesh.
 - **A run's answer depends on the job count.** Same seed and same job count is
   bit-identical, and the parallel path is schedule-independent — both pinned by
