@@ -203,19 +203,43 @@ fn read_spectrum(name: &str) -> Vec<SpectrumPoint> {
 /// sphere with a central detector, which is the geometry the Geant4 references
 /// were generated in. (`StraightAhead`, the CLI default, is a normal-incidence
 /// beam and reads 2.5–3.6× hot for electrons at these depths.)
+///
+/// Memoized for the life of the test binary: the three invariant tests ask for
+/// many of the same points (same seed, same histories, so the same dose), and
+/// each is a full transport run. Concurrent requests for one point wait for a
+/// single run.
 fn forward_dose(
     shield: &Shield,
     particle: ParticleKind,
     spectrum: &[SpectrumPoint],
     depth_g_cm2: f64,
 ) -> f64 {
-    forward_dose_det(
-        shield,
-        particle,
-        spectrum,
-        depth_g_cm2,
-        DETECTOR_THICKNESS_CM,
-    )
+    use std::sync::{Arc, Mutex, OnceLock};
+    type Key = (&'static str, String, u64, usize, u64);
+    static MEMO: OnceLock<Mutex<HashMap<Key, Arc<OnceLock<f64>>>>> = OnceLock::new();
+    let key = (
+        shield.slug,
+        format!("{particle:?}"),
+        depth_g_cm2.to_bits(),
+        spectrum.len(),
+        spectrum.first().map_or(0, |p| p.value.to_bits()),
+    );
+    let cell = MEMO
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap()
+        .entry(key)
+        .or_default()
+        .clone();
+    *cell.get_or_init(|| {
+        forward_dose_det(
+            shield,
+            particle,
+            spectrum,
+            depth_g_cm2,
+            DETECTOR_THICKNESS_CM,
+        )
+    })
 }
 
 /// [`forward_dose`] with an explicit silicon detector-slab thickness [cm].

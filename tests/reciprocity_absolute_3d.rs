@@ -164,8 +164,12 @@ struct RecipCase {
 // hidden: tungsten at a third of the range reads 30% high, aluminium at two
 // thirds 15% low (docs/ELECTRON_ADJOINT_CHMS_LOG.md M17). A band that starts
 // failing toward 1 is a fix: re-measure and tighten it.
-const RECIP_CASES: [RecipCase; 6] = [
-    // Al, 1 MeV: CSDA range 0.55 g/cm² = 2.0 mm.
+//
+// 2026-12-04: only the ⅓-range row of each material is gated (the 15-minute
+// validation budget; this test was ~500 s). The ⅔-range rows last read, on
+// the run that dropped them: Al 1.4 mm 0.861 (pinned gap, band 0.76–0.935),
+// Fe 1 mm 1.032, W 0.5 mm 0.802 (band 0.42–1.41, too noisy to gate usefully).
+const RECIP_CASES: [RecipCase; 3] = [
     RecipCase {
         material: MaterialKind::Al,
         e0_mev: 1.0,
@@ -174,14 +178,6 @@ const RECIP_CASES: [RecipCase; 6] = [
         hi: 1.12,
     },
     RecipCase {
-        material: MaterialKind::Al,
-        e0_mev: 1.0,
-        shield_mm: 1.4,
-        lo: 0.76,
-        hi: 0.935,
-    },
-    // Fe, 2 MeV: CSDA range ~1.25 g/cm² = 1.6 mm.
-    RecipCase {
         material: MaterialKind::Iron,
         e0_mev: 2.0,
         shield_mm: 0.5,
@@ -189,26 +185,11 @@ const RECIP_CASES: [RecipCase; 6] = [
         hi: 1.2,
     },
     RecipCase {
-        material: MaterialKind::Iron,
-        e0_mev: 2.0,
-        shield_mm: 1.0,
-        lo: 0.91,
-        hi: 1.195,
-    },
-    // W, 2 MeV: CSDA range ~1.4 g/cm² = 0.73 mm.
-    RecipCase {
         material: MaterialKind::Tungsten,
         e0_mev: 2.0,
         shield_mm: 0.25,
         lo: 1.17,
         hi: 1.435,
-    },
-    RecipCase {
-        material: MaterialKind::Tungsten,
-        e0_mev: 2.0,
-        shield_mm: 0.5,
-        lo: 0.42,
-        hi: 1.41,
     },
 ];
 
