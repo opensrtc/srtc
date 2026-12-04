@@ -28,6 +28,7 @@ a narrower per-suite scope could mark a changed result current. The per-engine
 digests are recorded beside it for information: they say WHICH engine moved.
 """
 import argparse
+import concurrent.futures
 import datetime
 import hashlib
 import json
@@ -76,6 +77,8 @@ NEUTRAL_ENV = {
     "SRTC_SKIP_DATA_BUILD",
     "SRTC_CI_SKIP_CAD",
     "SRTC_CI_SKIP_WEB",
+    # Caches loaded libraries within a process; the bytes read are the same.
+    "SRTC_LIBRARY_CACHE",
 }
 
 
@@ -230,16 +233,63 @@ def cmd_check(args):
     return rc
 
 
-def cargo_cmd(suite):
+def cargo_base(package):
     cmd = ["cargo", "test", "--release"]
-    if suite.get("package"):
-        cmd += ["-p", suite["package"]]
+    if package:
+        cmd += ["-p", package]
     else:
         cmd += ["--features", "geometry_3d"]
-    cmd += ["--test", suite["name"]]
-    if suite.get("filter"):
-        cmd += [suite["filter"]]
     return cmd
+
+
+def build_test_binaries(suites):
+    """Compile every suite's test binary in one cargo call per package (cargo
+    links them in parallel) and return {suite name: executable}. Running the
+    executables directly lets several suites run at once without contending
+    for cargo's build lock."""
+    exes = {}
+    by_pkg = {}
+    for s in suites:
+        by_pkg.setdefault(s.get("package"), []).append(s["name"])
+    for pkg, names in by_pkg.items():
+        cmd = cargo_base(pkg) + ["--no-run", "--message-format=json"]
+        for n in names:
+            cmd += ["--test", n]
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        if p.returncode != 0:
+            sys.exit(f"validation_ledger: building test binaries failed:\n{p.stderr[-3000:]}")
+        for line in p.stdout.splitlines():
+            if not line.startswith("{"):
+                continue
+            msg = json.loads(line)
+            if msg.get("executable") and msg.get("target", {}).get("name") in names:
+                exes[msg["target"]["name"]] = msg["executable"]
+    missing = [s["name"] for s in suites if s["name"] not in exes]
+    if missing:
+        sys.exit(f"validation_ledger: no test executable for {', '.join(missing)}")
+    return exes
+
+
+def run_one(suite, exe, threads):
+    """Run one suite's binary; return (returncode, stdout+stderr, results, seconds)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        record = Path(tmp) / "record.jsonl"
+        env = dict(
+            os.environ,
+            SRTC_VALIDATION_RECORD=str(record),
+            SRTC_REQUIRE_DATA="1",
+            SRTC_LIBRARY_CACHE="1",
+            RAYON_NUM_THREADS=str(threads),
+        )
+        cmd = [exe] + ([suite["filter"]] if suite.get("filter") else [])
+        pkg_dir = ROOT / suite["dir"].rsplit("/tests", 1)[0] if suite.get("package") else ROOT
+        t0 = time.time()
+        p = subprocess.run(cmd, cwd=pkg_dir, env=env, capture_output=True, text=True)
+        dt = time.time() - t0
+        results = []
+        if p.returncode == 0 and record.is_file():
+            results = [json.loads(l) for l in record.read_text().splitlines() if l.strip()]
+        return p.returncode, p.stdout + p.stderr, results, dt
 
 
 def cmd_run(args):
@@ -255,53 +305,59 @@ def cmd_run(args):
         print("every suite is current; nothing to run")
         return 0
     commit = git("rev-parse", "--short", "HEAD").strip()
+    t_start = time.time()
+    print(f"==> building {len(todo)} test binaries", flush=True)
+    exes = build_test_binaries([r["suite"] for r in todo])
+    # Longest first (last recorded duration), so the long poles start at once
+    # and the short suites fill in around them.
+    todo.sort(key=lambda r: -((r["entry"] or {}).get("duration_s") or 60.0))
+    jobs = max(1, min(args.jobs, len(todo)))
+    budget = int(os.environ.get("RAYON_NUM_THREADS") or os.cpu_count() or 1)
+    threads = max(1, budget // jobs)
+    print(f"==> running {len(todo)} suites, {jobs} at a time, {threads} threads each", flush=True)
     failed = []
-    for r in todo:
-        suite = r["suite"]
-        name = suite["name"]
-        print(f"==> {name}", flush=True)
-        with tempfile.TemporaryDirectory() as tmp:
-            record = Path(tmp) / "record.jsonl"
-            env = dict(os.environ, SRTC_VALIDATION_RECORD=str(record), SRTC_REQUIRE_DATA="1")
-            t0 = time.time()
-            p = subprocess.run(cargo_cmd(suite), cwd=ROOT, env=env, capture_output=True, text=True)
-            dt = time.time() - t0
-            if p.returncode != 0:
-                tail = "\n".join((p.stdout + p.stderr).splitlines()[-25:])
-                print(f"    FAILED after {dt:.0f} s — ledger entry left as it was\n{tail}")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        futures = {pool.submit(run_one, r["suite"], exes[r["suite"]["name"]], threads): r for r in todo}
+        for fut in concurrent.futures.as_completed(futures):
+            r = futures[fut]
+            suite = r["suite"]
+            name = suite["name"]
+            rc, out, results, dt = fut.result()
+            if rc != 0:
+                tail = "\n".join(out.splitlines()[-25:])
+                print(f"==> {name}\n    FAILED after {dt:.0f} s — ledger entry left as it was\n{tail}", flush=True)
                 failed.append(name)
                 continue
-            results = []
-            if record.is_file():
-                results = [json.loads(l) for l in record.read_text().splitlines() if l.strip()]
             # Tests in one binary run on parallel threads, so sort for a
             # stable diff.
             results.sort(key=lambda x: (x["case"], x["lo"], x["hi"]))
-            counts = re.findall(r"test result: ok\. (\d+) passed; 0 failed; (\d+) ignored", p.stdout)
-        # Inputs may have been edited while the suite ran; a key computed
-        # before the run would then describe a tree that was never tested.
-        key_after, comp_after, _ = Keys().for_suite(suite)
-        if key_after != r["key"]:
-            print("    inputs changed during the run — not recorded")
-            failed.append(name)
-            continue
-        ledger["suites"][name] = {
-            "key": r["key"],
-            "components": r["comp"],
-            "engine_parts": keys.parts,
-            "inputs": r["inputs"],
-            "recorded_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "commit": commit,
-            "cores": os.cpu_count(),
-            "duration_s": round(dt, 1),
-            "passed": sum(int(a) for a, _ in counts),
-            "ignored": sum(int(b) for _, b in counts),
-            "results": results,
-        }
-        save_ledger(ledger)
-        print(f"    ok in {dt:.0f} s, {len(results)} comparison(s) recorded")
+            counts = re.findall(r"test result: ok\. (\d+) passed; 0 failed; (\d+) ignored", out)
+            # Inputs may have been edited while the suite ran; a key computed
+            # before the run would then describe a tree that was never tested.
+            key_after, _, _ = Keys().for_suite(suite)
+            if key_after != r["key"]:
+                print(f"==> {name}\n    inputs changed during the run — not recorded", flush=True)
+                failed.append(name)
+                continue
+            ledger["suites"][name] = {
+                "key": r["key"],
+                "components": r["comp"],
+                "engine_parts": keys.parts,
+                "inputs": r["inputs"],
+                "recorded_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "commit": commit,
+                "cores": os.cpu_count(),
+                "threads": threads,
+                "duration_s": round(dt, 1),
+                "passed": sum(int(a) for a, _ in counts),
+                "ignored": sum(int(b) for _, b in counts),
+                "results": results,
+            }
+            save_ledger(ledger)
+            print(f"==> {name}\n    ok in {dt:.0f} s, {len(results)} comparison(s) recorded", flush=True)
+    print(f"\nwall {time.time() - t_start:.0f} s for {len(todo)} suites", flush=True)
     if failed:
-        print(f"\nfailed: {', '.join(failed)}", file=sys.stderr)
+        print(f"\nfailed: {', '.join(sorted(failed))}", file=sys.stderr)
         return 1
     return 0
 
@@ -338,6 +394,8 @@ def main():
         p.set_defaults(fn=fn, fail_on_stale=False, all=False)
         if name == "run":
             p.add_argument("--all", action="store_true", help="rerun current suites too")
+            p.add_argument("--jobs", type=int, default=4,
+                           help="suites run at once; RAYON_NUM_THREADS (default: all cores) is split between them")
     args = ap.parse_args()
     sys.exit(args.fn(args))
 
