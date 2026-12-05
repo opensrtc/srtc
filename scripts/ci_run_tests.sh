@@ -470,6 +470,11 @@ run_physics() {
     step_csg_chord_equivalence
   )
 
+  # Build every binary first in one cargo call, so cargo compiles and links
+  # them in parallel; the loop below then only runs them.
+  echo "==> [physics] building ${#tests[@]} integration test binaries"
+  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --no-run "${tests[@]/#/--test=}"
+
   for t in "${tests[@]}"; do
     echo "==> [physics] integration test ${t}"
     $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t"
