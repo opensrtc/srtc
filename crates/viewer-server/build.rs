@@ -12,10 +12,23 @@
 use std::process::Command;
 
 fn main() {
-    // Restamp whenever HEAD moves or the index changes; otherwise cargo caches
-    // the build script's output and the commit goes stale within one binary.
-    println!("cargo:rerun-if-changed=../../.git/HEAD");
-    println!("cargo:rerun-if-changed=../../.git/index");
+    // Restamp when HEAD moves or a compiled source changes — not on the index,
+    // which `git status` rewrites mid-build (see the main crate's `build.rs`).
+    // Paths come from git, so a linked worktree (where `.git` is a file) works.
+    let mut refs = vec!["HEAD".to_string(), "packed-refs".to_string()];
+    if let Some(branch) = git(&["symbolic-ref", "-q", "HEAD"]) {
+        refs.push(branch);
+    }
+    for name in &refs {
+        if let Some(path) = git(&["rev-parse", "--path-format=absolute", "--git-path", name]) {
+            if std::path::Path::new(&path).exists() {
+                println!("cargo:rerun-if-changed={path}");
+            }
+        }
+    }
+    for src in STAMP_SOURCES {
+        println!("cargo:rerun-if-changed={src}");
+    }
     println!("cargo:rerun-if-env-changed=SRTC_GIT_COMMIT");
 
     println!("cargo:rustc-env=SRTC_GIT_COMMIT={}", git_commit());
@@ -76,15 +89,30 @@ fn git_commit() -> String {
         Some(hash) if !hash.is_empty() => hash,
         _ => return "unknown".to_string(),
     };
-    let dirty = git(&["status", "--porcelain"])
-        .map(|s| !s.is_empty())
-        .unwrap_or(false);
+    // `--no-optional-locks`: report without refreshing (rewriting) the index.
+    let mut status = vec!["--no-optional-locks", "status", "--porcelain", "--"];
+    status.extend(STAMP_SOURCES);
+    let dirty = git(&status).map(|s| !s.is_empty()).unwrap_or(false);
     if dirty {
         format!("{commit}-dirty")
     } else {
         commit
     }
 }
+
+/// What compiles into the viewer (relative to this crate): the `-dirty` stamp is
+/// about these, not about docs or test output.
+const STAMP_SOURCES: [&str; 9] = [
+    "src",
+    "migrations",
+    "build.rs",
+    "Cargo.toml",
+    "../geometry",
+    "../../srtc-data",
+    "../../Cargo.toml",
+    "../../Cargo.lock",
+    "../../rust-toolchain.toml",
+];
 
 /// UTC build time, ISO-8601. Falls back to epoch seconds where `date` is missing,
 /// and to "unknown" rather than failing the build — provenance is diagnostic.
