@@ -309,7 +309,11 @@ fn run_adjoint_material(
         let n_forward: usize = std::env::var("SRTC_ADJ_SKIN_FWD")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(2000);
+            .unwrap_or(SKIN_FORWARD_HISTORIES);
+        let n_photon: usize = std::env::var("SRTC_ADJ_PHOTON_HIST")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or_else(|| n_histories.max(PHOTON_PASS_MIN_HISTORIES));
         let photon = brems_skin_adjoint_dose_in(
             shield_material,
             thickness_cm,
@@ -319,7 +323,7 @@ fn run_adjoint_material(
             data_dir,
             detector_areal_g_cm2,
             n_forward,
-            n_histories,
+            n_photon,
             seed,
             ball_cm,
         )?;
@@ -1054,6 +1058,23 @@ pub fn brems_skin_adjoint_dose(
         None,
     )
 }
+
+/// Forward electron histories per source bin for the photon-carried leg's
+/// emission table (`SRTC_ADJ_SKIN_FWD` overrides). Was 2 000 until 2026-12-05,
+/// which was ~all of an electron row's runtime and none of its noise: at PE
+/// 20 mm, twelve seeds read the photon leg 0.1999 at 2 000 and 0.2000 at 500
+/// (32 000 adjoint histories), and 0.1709 vs 0.1707 at 20 000 vs 2 000 with
+/// 2 000 adjoint histories — the same spread, at a tenth of the time.
+const SKIN_FORWARD_HISTORIES: usize = 500;
+
+/// Floor on the adjoint PHOTON pass's histories (`SRTC_ADJ_PHOTON_HIST`
+/// overrides). That pass is cheap — photons cross the shield in a few
+/// collisions — and it is where a deep electron row's variance lives, heavy-
+/// tailed enough that a short run reads LOW: at PE 20 mm (twelve seeds) the
+/// photon leg was 0.171 at 2 000 histories, 0.207 at 8 000, 0.200 at 32 000
+/// and 0.1925 ± 0.0019 at 128 000 (per-run spread 34% → 3%). It used to run
+/// at the electron pass's count (2 000 in the suites).
+const PHOTON_PASS_MIN_HISTORIES: usize = 128_000;
 
 /// [`brems_skin_adjoint_dose`], optionally with a Si detector ball of radius
 /// `ball_cm` inside the shield (see [`spherical_adjoint_dose_ball_cm`]). The

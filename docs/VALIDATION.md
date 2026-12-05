@@ -73,7 +73,7 @@ spectrum is too hard. See [`DEFERRED_ADJOINT_ELECTRON.md`](DEFERRED_ADJOINT_ELEC
 | Geant4 forward sphere | **3D forward**, AE9 electron dose vs aluminium depth, 0.5 / 1 / 2 / 3 / 5 / 8 mm (2026-11-28, 200 000 histories, `SRTC_PROBE_MATCH_G4_GEOM=1`) | **0.98 / 0.96 / 0.94 / 1.00 / 1.04 / 1.26 ± 15%** — was 1.15 / 1.09 / 1.04 / 1.10 / 1.13 / 2.2 ± 43% on the same settings before the CSD-loss electron step dose and the γ→e fixes (`ADJOINT_FIX_STRATEGY.md` Phase 7); 8 mm is noise-limited | `sphere_forward_electron_probe` (probe, not a gated test) |
 | Geant4 forward slab | **3D forward**, 5 MeV electron pencil, silicon energy deposition behind 1 / 5 mm Al (2026-11-28, seeds 1–4) | **1.03 / 1.04** (was 1.10 / 1.08: the electron step dose scored S(E_after)·ρ·ℓ for a step that lost S(E_before)·ρ·ℓ) | `reference_slab_spectra` |
 | Geant4 forward sphere | **3D adjoint** (sphere harness, two-step photon estimator), AE9 electron dose, Al 3 / 5 / 8 mm (2026-11-24) | **0.84 / 0.81 / 0.99–1.18** | `sphere_forward_electron_probe` (probe, not a gated test) |
-| Geant4 adjoint sphere | **3D adjoint** (same), AE9 electron dose, Al 1 / 10 mm (2026-11-24) | **0.78–0.81 / 1.37–1.69** — the 10 mm reference row is itself 2.06× below Shield2Dose; see the caveat below | `reference_adjoint_dose` |
+| Geant4 adjoint sphere | **3D adjoint** (same), AE9 electron dose, Al 1 / 10 mm (2026-11-24) | **0.78–0.81 / 1.49–1.65** (10 mm: 1.37–1.69 until 2026-12-05, when the photon pass got ≥ 128 000 histories) — the 10 mm reference row is itself 2.06× below Shield2Dose; see the caveat below | `reference_adjoint_dose` |
 | Geant4 forward sphere (regenerated 2026-11-24, 1.5e8–3e8 events) | **3D adjoint** (sphere harness, two-step photon estimator), AE9 electron dose, Fe 0.5 / 1 / 2 / 10 mm; W 0.5 / 2 mm | **0.81 / 0.89 / 0.72 / 1.38–1.49; 0.93–0.95 / 0.49–0.60** (W 2 mm reference ± 34%) — solid rows. **Against the shell rows** (2026-11-28, four base seeds): **1.30 / 1.34 / 1.34 / 1.32; 2.45 / 0.52** (references ±2.5 / 3.4 / 22 / 29%; ±6.5 / 47%) — the point adjoint reads high where the 3D forward reads 1.00 / 1.02 (Fe 0.5 / 1 mm). **Scoring the rows' Si ball, thin-detector response (2026-12-04): Fe 1.01 / 1.00 at 0.5 / 1 mm, W 1.40 at 0.5 mm** (W 1–2 mm 0.5–0.6, open) | `reference_fe_w_dose_depth` |
 | same | **3D forward**, AE9 electron dose, solid Fe / W spheres — **solid convention** (Si ball of radius max(0.1 mm, R/10) embedded, behind R − r_det, exactly as the Geant4 reference); 2026-11-28, seeds 1–4, 200k/bin, after the γ→e, step-dose and birth-roulette fixes | **Fe 0.5 / 1 / 2 mm: 0.980 ± 0.004 / 1.007 ± 0.015 / 0.93 ± 0.13**; W 0.5 / 1 mm: 1.18 ± 0.03 / 1.43 ± 0.16 (W rows ±8% / ±28% in Geant4). Deep, photon-carried points are unusable per seed or high: Fe 5 mm 1.01 ± 0.72, **Fe 10 mm 1.76 ± 0.49** (photon-carried part alone 1.66× Geant4's total, steady across seeds; the 3D adjoint reads 1.38–1.49 there), W 2 / 5 mm 1.96 ± 1.16 / 0.70 ± 0.23 (Geant4 ±35% / ±33%). Was 1.05 / 1.10 / 0.91; 1.08 before the fixes | `reference_fe_w_forward_3d` (gated: Fe 0.5 / 1 mm), `sphere_forward_electron_probe::ae9_material_sphere_forward_and_adjoint` (probe, all points; log M15) |
 | OLTARIS | **1D forward**, secondary fast-neutron flux (> 1 MeV) at the centre of iron spheres, 1–100 / 250 / 500 mm (2026-11-28) | **0.77 – 0.84 / 0.93 / 1.30** (0.72 – 0.79 before the >200 MeV tables) | `reference_oltaris_spectra`; full table `tests/comparisons/oltaris_neutron/fe` |
@@ -247,6 +247,18 @@ to inference.
   long CSD step under a stopping-power tally (S at the pre-step energy), not
   the adjoint: a 2–5% energy-fraction step cap closes it (0.99–1.03) and moves
   the ball adjoint by less than its noise.
+- **The photon-carried electron dose in the 3D adjoint depends on the
+  shield's Z (open, 2026-12-05).** Converged — the adjoint photon pass at
+  ≥ 128 000 histories, four seeds, ±1–4% — the deep, bremsstrahlung-carried
+  rows read PE 1.64 / 1.66 at 20 / 50 mm, Al 1.32 at 8 mm, Fe 1.03 / 1.14 at
+  5 / 10 mm, Cu 1.06 at 5 mm and W 0.53 / 0.44 / 0.72 / 0.83 at 1–10 mm of
+  the Geant4 shell rows: high in light shields, low in tungsten. At 2 000
+  photon histories the same rows ran ±13–44% and 10–15% low (a heavy tail
+  under-sampled), which hid the trend. At PE 20 mm the 3D forward reads
+  1.10 ± 0.08 (twelve seeds) and its photon kerma fold 1.20 against the
+  adjoint's 1.62, so the excess is in the adjoint's two-step bremsstrahlung
+  leg; the silicon photon response itself matches NIST μ_en/ρ within 1%
+  from 15 to 150 keV.
 - **Very thin shields — against Shield2Dose only.** Below roughly 0.5 mm aluminium,
   the 1D proton dose reads about **0.6× Shield2Dose at 0.1 mm**. Against OLTARIS with a
   matched input, geometry and thin-silicon dose it reads **1.00 at 0.1 g/cm²** (0.37 mm),
