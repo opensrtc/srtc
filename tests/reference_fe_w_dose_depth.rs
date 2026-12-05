@@ -65,14 +65,18 @@ const SHELL_E_DIR: &str = "geant4/sphere_dose/reference/shell_ae9";
 const EXPORT_DIR: &str = "test_spectrums/350x350x53_export";
 const DATA_DIR: &str = "data/processed/jendl-5";
 
-/// Proton histories. At 2 000 with 4-seed averaging the residual seed-to-seed
-/// spread is 1.3–2.6% across nine of the ten Fe/W points (4.5% at W 10 mm;
-/// twelve-seed sweep, 2026-11-28), which is what the bands below are built on.
+/// Proton histories. 100 000 since the thin-detector ball response
+/// (2026-12-04), which births most adjoint protons in low-energy groups that
+/// rarely reach the source, so a few heavy histories set each seed. Per-run
+/// spread over eight seeds: Fe 2–10% at 20 000 (a base seed read 0.91 at 2 mm
+/// in both Fe and W, against 0.99–1.01 for the others), 1.2–3.4% at 100 000.
+/// (At 2 000 with the capped slab response it was 1.3–2.6%, twelve-seed
+/// sweep, 2026-11-28.)
 fn ref_hist() -> usize {
     std::env::var("SRTC_REF_FEW_HIST")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(2_000)
+        .unwrap_or(100_000)
 }
 
 /// Electron histories.
@@ -256,13 +260,11 @@ fn assert_fe_w_bands(
             continue;
         };
 
-        // Match the reference's own detector at this depth: a Si slab of the
-        // ball's mean chord, 4/3 of its radius — same volume-to-surface ratio,
-        // which is what sets the dose of particles that stop in it
-        // (`dose_depth_materials::shell_detector_mm`). Both species since
-        // 2026-11-28; the electrons used the radius itself against the solid
-        // rows.
-        let detector_thickness_cm = 4.0 / 3.0 * r.det_mm / 10.0;
+        // Thin-detector response (zero slab): the ball below is modelled, so a
+        // particle that stops in it is already scored down to rest. The 4/3·r
+        // mean-chord slab this used until 2026-12-04 capped that stopping a
+        // second time and read the protons 4–15% low (see the table below).
+        let detector_thickness_cm = 0.0;
         let radius_cm = r.shield_mm / 10.0;
         // The reference's detector ball itself (radius det_mm, R of shield
         // outside it), the adjoint born over the ball: the shell rows are a
@@ -392,61 +394,78 @@ fn assert_fe_w_bands(
 //
 // Bands are mean ± max(5σ, 6%) — a σ more than the usual 4 for the adjoint's
 // heavy tail (it once failed a ±3σ band of a ten-seed sweep on the eighth seed).
+//
+// 2026-12-04: the ball's response is the thin-detector one. The 4/3·r Si slab
+// it used capped stopping that the modelled ball already accounts for, and
+// read every proton row 4–15% low. 100 000 histories (see `ref_hist`). Base
+// seeds 1–4, mean (sd):
+//
+//            capped (11-29)   thin (12-04)     band
+//   Fe  0.5 mm 0.928          0.996 (0.011)    0.935 – 1.055
+//   Fe  1.0 mm 0.934          0.997 (0.005)    0.935 – 1.06
+//   Fe  2.0 mm 0.957          0.998 (0.004)    0.94 – 1.06
+//   Fe  5.0 mm 0.915          0.987 (0.017)    0.90 – 1.075
+//   Fe 10.0 mm 0.909          0.986 (0.020)    0.88 – 1.09
+//   W   0.5 mm 0.954          1.010 (0.014)    0.94 – 1.08
+//   W   1.0 mm 0.940          0.999 (0.006)    0.94 – 1.06
+//   W   2.0 mm 0.947          0.990 (0.005)    0.93 – 1.05
+//   W   5.0 mm 0.903          0.968 (0.014)    0.90 – 1.04
+//   W  10.0 mm 0.859          0.919 (0.022)    0.81 – 1.03
 // ---------------------------------------------------------------------------
 
 const BANDS_PROTON_FE: [Band; 5] = [
     Band {
         shield_mm: 0.5,
-        lo: 0.87,
-        hi: 0.985,
+        lo: 0.935,
+        hi: 1.055,
     },
     Band {
         shield_mm: 1.0,
-        lo: 0.87,
-        hi: 0.995,
+        lo: 0.935,
+        hi: 1.06,
     },
     Band {
         shield_mm: 2.0,
-        lo: 0.845,
-        hi: 1.07,
+        lo: 0.94,
+        hi: 1.06,
     },
     Band {
         shield_mm: 5.0,
-        lo: 0.86,
-        hi: 0.97,
+        lo: 0.9,
+        hi: 1.075,
     },
     Band {
         shield_mm: 10.0,
-        lo: 0.82,
-        hi: 1.0,
+        lo: 0.88,
+        hi: 1.09,
     },
 ];
 
 const BANDS_PROTON_W: [Band; 5] = [
     Band {
         shield_mm: 0.5,
-        lo: 0.895,
-        hi: 1.01,
+        lo: 0.94,
+        hi: 1.08,
     },
     Band {
         shield_mm: 1.0,
-        lo: 0.87,
-        hi: 1.01,
+        lo: 0.94,
+        hi: 1.06,
     },
     Band {
         shield_mm: 2.0,
-        lo: 0.82,
-        hi: 1.07,
+        lo: 0.93,
+        hi: 1.05,
     },
     Band {
         shield_mm: 5.0,
-        lo: 0.83,
-        hi: 0.98,
+        lo: 0.9,
+        hi: 1.04,
     },
     Band {
         shield_mm: 10.0,
-        lo: 0.76,
-        hi: 0.96,
+        lo: 0.81,
+        hi: 1.03,
     },
 ];
 
@@ -584,16 +603,31 @@ fn srtc_3d_adjoint_proton_w_vs_geant4() {
 // carried deep electron adjoint stays gated in `reference_adjoint_dose`
 // (Al 10 mm, converged); the Fe/W thin rows above keep the high-Z electron
 // adjoint. Their last measured values are the table above.
+//
+// 2026-12-04: thin-detector response in the ball (no 4/3·r slab cap on top of
+// the modelled ball, which counted stopping twice). Four base seeds; mean (sd),
+// band ± max(5σ, 6%):
+//
+//               capped (12-03)   thin (12-04)     band
+//   Fe  0.5 mm  0.939 (0.007)    1.009 (0.017)    0.92 – 1.10
+//   Fe  1.0 mm  0.940 (0.006)    0.999 (0.018)    0.91 – 1.09
+//   W   0.5 mm  1.359 (0.012)    1.399 (0.025)    1.27 – 1.53
+//
+// The 3D forward deposit and the uncapped track-length fold of its own
+// flux disagree by 7–19% for electrons — that is the forward's long CSD
+// step (S at the pre-step energy) under the stopping-power tally, not the
+// adjoint: a 2–5% energy-fraction step cap closes the fold to the deposit
+// (0.99–1.03) and moves the ball adjoint by under its noise.
 const BANDS_ELECTRON_FE: [Band; 2] = [
     Band {
         shield_mm: 0.5,
-        lo: 0.883,
-        hi: 0.995,
+        lo: 0.92,
+        hi: 1.10,
     },
     Band {
         shield_mm: 1.0,
-        lo: 0.884,
-        hi: 0.996,
+        lo: 0.91,
+        hi: 1.09,
     },
 ];
 
@@ -607,10 +641,11 @@ const BANDS_ELECTRON_FE: [Band; 2] = [
 // (sd 0.039, 7%) — see the Fe block above for how the bands are drawn.
 // Against the shell rows since 2026-11-28: 2.453 (0.041) and 0.515 (0.045) —
 // see the Fe block's table.
+// Thin-detector response since 2026-12-04: 1.399 (0.025) — see the Fe table.
 const BANDS_ELECTRON_W: [Band; 1] = [Band {
     shield_mm: 0.5,
-    lo: 1.277,
-    hi: 1.441,
+    lo: 1.27,
+    hi: 1.53,
 }];
 
 #[test]
@@ -645,7 +680,7 @@ fn pinned_srtc_3d_adjoint_electron_w_vs_geant4() {
 /// bremsstrahlung buildup lands (same family as the missing positron
 /// annihilation gamma, also first-order in tungsten).
 #[test]
-#[ignore = "W reads 1.36 at 0.5 mm and 0.42 at 2 mm against the variance-reduced reference (2026-12-03); flips green when the high-Z electron adjoint closes"]
+#[ignore = "W reads 1.40 at 0.5 mm and 0.4–0.6 at 1–2 mm against the variance-reduced reference (2026-12-04); flips green when the high-Z electron adjoint closes"]
 fn srtc_3d_adjoint_electron_w_target_vs_geant4() {
     let bands: Vec<Band> = [0.5, 2.0]
         .into_iter()
