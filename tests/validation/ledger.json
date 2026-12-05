@@ -188,11 +188,11 @@
    "results": []
   },
   "dose_depth_materials": {
-   "key": "5a6ec7d7bf5249c9",
+   "key": "9cca6cf3000dbcc5",
    "components": {
     "engine": "c608427c0f0c5458",
     "data": "c984be2595052091",
-    "suite": "8bbcec25baf0cb45"
+    "suite": "017ec3f175c77f32"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -209,11 +209,11 @@
     "tests/comparisons/site_plots/materials_dose_depth.csv",
     "tests/dose_depth_materials.rs"
    ],
-   "recorded_at": "2026-12-04T14:39:22Z",
-   "commit": "6473f63",
+   "recorded_at": "2026-12-05T03:26:11Z",
+   "commit": "37e456f",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 428.0,
+   "threads": 48,
+   "duration_s": 389.3,
    "passed": 13,
    "ignored": 3,
    "results": [
@@ -403,59 +403,59 @@
     },
     {
      "case": "copper adjoint electron at 0.3 mm [PINNED], vs Geant4",
-     "srtc": 209.44184488113174,
+     "srtc": 151.8719954889856,
      "reference": 153.6492,
-     "ratio": 1.3631170541801176,
-     "lo": 1.22,
-     "hi": 1.51
+     "ratio": 0.9884333630698082,
+     "lo": 0.745,
+     "hi": 1.26
     },
     {
      "case": "copper adjoint electron at 0.5 mm [PINNED], vs Geant4",
-     "srtc": 71.54730181851703,
+     "srtc": 51.038075847146395,
      "reference": 52.87886,
-     "ratio": 1.3530416846830098,
-     "lo": 1.035,
-     "hi": 1.595
+     "ratio": 0.9651886566228242,
+     "lo": 0.69,
+     "hi": 1.325
     },
     {
      "case": "copper adjoint proton at 0.3 mm, vs Geant4",
-     "srtc": 5.816162737038719,
+     "srtc": 6.0137853045596374,
      "reference": 6.075707,
-     "ratio": 0.9572816360365499,
-     "lo": 0.9,
-     "hi": 1.015
+     "ratio": 0.9898083144166823,
+     "lo": 0.94,
+     "hi": 1.06
     },
     {
      "case": "copper adjoint proton at 0.5 mm, vs Geant4",
-     "srtc": 3.697312361170914,
+     "srtc": 3.7814512984016524,
      "reference": 3.912798,
-     "ratio": 0.944927993004217,
-     "lo": 0.885,
-     "hi": 1.0
+     "ratio": 0.9664315148396755,
+     "lo": 0.92,
+     "hi": 1.04
     },
     {
      "case": "copper adjoint proton at 1.0 mm, vs Geant4",
-     "srtc": 2.183706780382374,
+     "srtc": 2.221393614102306,
      "reference": 2.255685,
-     "ratio": 0.9680903053318056,
-     "lo": 0.905,
-     "hi": 1.02
+     "ratio": 0.9847977949502282,
+     "lo": 0.93,
+     "hi": 1.085
     },
     {
      "case": "copper adjoint proton at 2.0 mm, vs Geant4",
-     "srtc": 1.44046432245138,
+     "srtc": 1.4690447324517037,
      "reference": 1.574247,
-     "ratio": 0.9150179879341552,
-     "lo": 0.86,
-     "hi": 0.975
+     "ratio": 0.9331729598034513,
+     "lo": 0.87,
+     "hi": 1.04
     },
     {
      "case": "copper adjoint proton at 5.0 mm, vs Geant4",
-     "srtc": 0.7643735589264734,
+     "srtc": 0.7719861541207678,
      "reference": 0.8198276,
-     "ratio": 0.9323588995131091,
-     "lo": 0.875,
-     "hi": 1.005
+     "ratio": 0.9416445044308923,
+     "lo": 0.855,
+     "hi": 1.1
     },
     {
      "case": "copper electron at 0.3 mm (0.27 g/cm\u00b2) [ball row], vs Geant4",
@@ -587,59 +587,59 @@
     },
     {
      "case": "polyethylene adjoint electron at 3.0 mm [PINNED], vs Geant4",
-     "srtc": 155.63808898978434,
+     "srtc": 132.91635450748558,
      "reference": 146.5593,
-     "ratio": 1.0619461814418076,
-     "lo": 1.02,
-     "hi": 1.155
+     "ratio": 0.9069117722825203,
+     "lo": 0.75,
+     "hi": 1.135
     },
     {
      "case": "polyethylene adjoint electron at 5.0 mm [PINNED], vs Geant4",
-     "srtc": 47.55515893839222,
+     "srtc": 38.24590707472435,
      "reference": 40.88888,
-     "ratio": 1.1630340312180774,
-     "lo": 1.1,
-     "hi": 1.24
+     "ratio": 0.935362061145337,
+     "lo": 0.77,
+     "hi": 1.1
     },
     {
      "case": "polyethylene adjoint proton at 10.0 mm, vs Geant4",
-     "srtc": 1.3409713981380034,
+     "srtc": 1.426940555849917,
      "reference": 1.49067,
-     "ratio": 0.8995762966572102,
-     "lo": 0.85,
-     "hi": 0.96
+     "ratio": 0.9572477851234124,
+     "lo": 0.89,
+     "hi": 1.07
     },
     {
      "case": "polyethylene adjoint proton at 20.0 mm, vs Geant4",
-     "srtc": 0.866273103229486,
+     "srtc": 0.9113107314422374,
      "reference": 0.9670895,
-     "ratio": 0.8957527749287796,
-     "lo": 0.84,
-     "hi": 0.955
+     "ratio": 0.9423230543214846,
+     "lo": 0.87,
+     "hi": 1.07
     },
     {
      "case": "polyethylene adjoint proton at 3.0 mm, vs Geant4",
-     "srtc": 2.8412064099911585,
+     "srtc": 2.993364136955185,
      "reference": 3.018331,
-     "ratio": 0.9413170424287988,
-     "lo": 0.885,
-     "hi": 1.0
+     "ratio": 0.9917282554349358,
+     "lo": 0.945,
+     "hi": 1.075
     },
     {
      "case": "polyethylene adjoint proton at 5.0 mm, vs Geant4",
-     "srtc": 2.004023960191574,
+     "srtc": 2.126260633703842,
      "reference": 2.176754,
-     "ratio": 0.9206478822097371,
-     "lo": 0.865,
-     "hi": 0.98
+     "ratio": 0.9768033657932143,
+     "lo": 0.92,
+     "hi": 1.075
     },
     {
      "case": "polyethylene adjoint proton at 50.0 mm, vs Geant4",
-     "srtc": 0.42164961811594365,
+     "srtc": 0.4433153362853726,
      "reference": 0.4790969,
-     "ratio": 0.880092561892894,
-     "lo": 0.81,
-     "hi": 0.95
+     "ratio": 0.9253145580473858,
+     "lo": 0.83,
+     "hi": 1.1
     },
     {
      "case": "polyethylene electron at 10.0 mm (0.94 g/cm\u00b2) [ball row], vs Geant4",
@@ -2307,11 +2307,11 @@
    ]
   },
   "reference_fe_w_dose_depth": {
-   "key": "6b011c744238417f",
+   "key": "535df3a8c0daaf48",
    "components": {
     "engine": "c608427c0f0c5458",
     "data": "c984be2595052091",
-    "suite": "b85edd60eb6f559d"
+    "suite": "02d415596c4a87f8"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -2325,117 +2325,117 @@
     "test_spectrums/350x350x53_export",
     "tests/reference_fe_w_dose_depth.rs"
    ],
-   "recorded_at": "2026-12-04T14:35:22Z",
-   "commit": "6473f63",
+   "recorded_at": "2026-12-05T03:21:09Z",
+   "commit": "37e456f",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 90.2,
+   "threads": 48,
+   "duration_s": 87.6,
    "passed": 4,
    "ignored": 1,
    "results": [
     {
      "case": "3D adjoint electron dose, Iron sphere 0.5 mm, vs Geant4",
-     "srtc": 68.35028444737856,
+     "srtc": 71.46630921218053,
      "reference": 72.59431,
-     "ratio": 0.9415377658025617,
-     "lo": 0.883,
-     "hi": 0.995
+     "ratio": 0.9844615812476286,
+     "lo": 0.92,
+     "hi": 1.1
     },
     {
      "case": "3D adjoint electron dose, Iron sphere 1 mm, vs Geant4",
-     "srtc": 8.800945250784956,
+     "srtc": 9.51735395149065,
      "reference": 9.453131,
-     "ratio": 0.9310084934594639,
-     "lo": 0.884,
-     "hi": 0.996
+     "ratio": 1.0067938285728453,
+     "lo": 0.91,
+     "hi": 1.09
     },
     {
      "case": "3D adjoint electron dose, Tungsten sphere 0.5 mm, vs Geant4",
-     "srtc": 2.0167086909018654,
+     "srtc": 2.071281650715626,
      "reference": 1.467457,
-     "ratio": 1.3742880990051942,
-     "lo": 1.277,
-     "hi": 1.441
+     "ratio": 1.4114768955517103,
+     "lo": 1.27,
+     "hi": 1.53
     },
     {
      "case": "3D adjoint proton dose, Iron sphere 0.5 mm, vs Geant4",
-     "srtc": 3.8083979061099735,
+     "srtc": 4.042456155718872,
      "reference": 4.095854,
-     "ratio": 0.9298177879655801,
-     "lo": 0.87,
-     "hi": 0.985
+     "ratio": 0.9869629522240959,
+     "lo": 0.935,
+     "hi": 1.055
     },
     {
      "case": "3D adjoint proton dose, Iron sphere 1 mm, vs Geant4",
-     "srtc": 2.211690094772207,
+     "srtc": 2.379158196243294,
      "reference": 2.370504,
-     "ratio": 0.9330041606224697,
-     "lo": 0.87,
-     "hi": 0.995
+     "ratio": 1.0036507832272352,
+     "lo": 0.935,
+     "hi": 1.06
     },
     {
      "case": "3D adjoint proton dose, Iron sphere 10 mm, vs Geant4",
-     "srtc": 0.4533358935528041,
+     "srtc": 0.5101828512708747,
      "reference": 0.5058974,
-     "ratio": 0.8961024380690711,
-     "lo": 0.82,
-     "hi": 1.0
+     "ratio": 1.0084709889216166,
+     "lo": 0.88,
+     "hi": 1.09
     },
     {
      "case": "3D adjoint proton dose, Iron sphere 2 mm, vs Geant4",
-     "srtc": 1.4911884867666136,
+     "srtc": 1.574463236518508,
      "reference": 1.572071,
-     "ratio": 0.9485503433156732,
-     "lo": 0.845,
-     "hi": 1.07
+     "ratio": 1.0015217102271514,
+     "lo": 0.94,
+     "hi": 1.06
     },
     {
      "case": "3D adjoint proton dose, Iron sphere 5 mm, vs Geant4",
-     "srtc": 0.78004213715232,
+     "srtc": 0.854431455374803,
      "reference": 0.8565511,
-     "ratio": 0.9106778768392452,
-     "lo": 0.86,
-     "hi": 0.97
+     "ratio": 0.9975253728292486,
+     "lo": 0.9,
+     "hi": 1.075
     },
     {
      "case": "3D adjoint proton dose, Tungsten sphere 0.5 mm, vs Geant4",
-     "srtc": 2.7021949433819596,
+     "srtc": 2.812554558420603,
      "reference": 2.826736,
-     "ratio": 0.955941744606486,
-     "lo": 0.895,
-     "hi": 1.01
+     "ratio": 0.9949831036292753,
+     "lo": 0.94,
+     "hi": 1.08
     },
     {
      "case": "3D adjoint proton dose, Tungsten sphere 1 mm, vs Geant4",
-     "srtc": 1.7135494364646882,
+     "srtc": 1.8319346516196673,
      "reference": 1.822025,
-     "ratio": 0.9404642836759585,
-     "lo": 0.87,
-     "hi": 1.01
+     "ratio": 1.005438812101737,
+     "lo": 0.94,
+     "hi": 1.06
     },
     {
      "case": "3D adjoint proton dose, Tungsten sphere 10 mm, vs Geant4",
-     "srtc": 0.2810721059893512,
+     "srtc": 0.3097297124258394,
      "reference": 0.332863,
-     "ratio": 0.8444077773418829,
-     "lo": 0.76,
-     "hi": 0.96
+     "ratio": 0.9305020757063398,
+     "lo": 0.81,
+     "hi": 1.03
     },
     {
      "case": "3D adjoint proton dose, Tungsten sphere 2 mm, vs Geant4",
-     "srtc": 1.1332130736383978,
+     "srtc": 1.1920661828819872,
      "reference": 1.197385,
-     "ratio": 0.9464066057603845,
-     "lo": 0.82,
-     "hi": 1.07
+     "ratio": 0.9955579724833594,
+     "lo": 0.93,
+     "hi": 1.05
     },
     {
      "case": "3D adjoint proton dose, Tungsten sphere 5 mm, vs Geant4",
-     "srtc": 0.5368616350107934,
+     "srtc": 0.5856946563022176,
      "reference": 0.6001735,
-     "ratio": 0.8945107289988535,
-     "lo": 0.83,
-     "hi": 0.98
+     "ratio": 0.9758755698180902,
+     "lo": 0.9,
+     "hi": 1.04
     }
    ]
   },

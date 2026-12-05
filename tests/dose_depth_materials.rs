@@ -51,8 +51,8 @@
 //!
 //! **Every reference here uses the shell convention** (2026-11-28,
 //! `geant4/sphere_dose/reference/shell_ap9/` and `shell_ae9/`): R of shield *outside* the Si
-//! detector ball, which is the question SRTC's 1D `Spherical4Pi` and the 3D
-//! point-detector adjoint ask. The older solid-sphere references embed the
+//! detector ball, which is the question SRTC's 1D `Spherical4Pi` asks; the 3D
+//! adjoint scores that ball itself since 2026-12-04 ([`adjoint_dose`]). The older solid-sphere references embed the
 //! detector ball (radius max(0.1 mm, R/10)) INSIDE the R sphere, so its surface
 //! sits behind only R − r_det: 0.2 mm of a "0.3 mm" shield, 0.9 R from 1 mm up.
 //! That reads +7% at every depth ≥ 1 mm and +15–30% at 0.3–0.5 mm on a proton
@@ -64,7 +64,7 @@
 //! (Cu 0.3 mm) to 0.86 of the solid row, so every electron band below was
 //! re-pinned against `shell_ae9/` on 2026-11-28, and the 1D `Spherical4Pi`
 //! electron ramp — which had been calibrated against the solid aluminium rows —
-//! was recalibrated against the aluminium shell rows the same day. The SRTC
+//! was recalibrated against the aluminium shell rows the same day. The SRTC 1D
 //! electron detector is now, like the protons', a Si slab of the reference ball's
 //! mean chord ([`shell_e_detector_mm`]); it was a fixed 0.1 mm before.
 //!
@@ -88,7 +88,7 @@ use srtc_rs::io::{
     SimulationConfig, SourceConfig, SpectrumPoint, TransportConfig, TransportGeometry,
 };
 #[cfg(feature = "geometry_3d")]
-use srtc_rs::mc3d::{spherical_run::spherical_adjoint_dose_material_cm, ParticleType};
+use srtc_rs::mc3d::{spherical_run::spherical_adjoint_dose_ball_cm, ParticleType};
 #[cfg(feature = "geometry_3d")]
 use srtc_rs::physics::PhysicsTables;
 use srtc_rs::physics::{MaterialKind, ParticleKind};
@@ -121,6 +121,25 @@ fn shell_detector_mm(shield_mm: f64) -> f64 {
 /// 2026-11-28 (where the reference ball has a 0.5 mm radius).
 fn shell_e_detector_mm(shield_mm: f64) -> f64 {
     4.0 / 3.0 * (shield_mm / 10.0).max(0.1)
+}
+
+/// Si response-slab thickness [cm] for the ball adjoint: zero, the
+/// thin-detector stopping power. The modelled ball already ranges out what
+/// stops in it ([`adjoint_dose`]).
+#[cfg(feature = "geometry_3d")]
+const BALL_RESPONSE_CM: f64 = 0.0;
+
+/// Radius [mm] of a shell PROTON row's Si detector ball: what the 3D adjoint
+/// models, born over the ball ([`adjoint_dose`]).
+#[cfg(feature = "geometry_3d")]
+fn shell_ball_mm(shield_mm: f64) -> f64 {
+    (shield_mm / 10.0).max(0.03)
+}
+
+/// Radius [mm] of a shell ELECTRON row's Si detector ball.
+#[cfg(feature = "geometry_3d")]
+fn shell_e_ball_mm(shield_mm: f64) -> f64 {
+    (shield_mm / 10.0).max(0.1)
 }
 const DETECTOR_THICKNESS_CM: f64 = 0.01;
 
@@ -306,38 +325,47 @@ fn forward_dose_det(
         .dose_rad_day
 }
 
-/// 3D multigroup adjoint dose [rad/day] at the centre of a `shield` sphere of
-/// radius `shield_mm` (a point detector behind exactly `shield_mm`), with a Si
-/// response slab `det_mm` thick — the reference row's detector radius for the
-/// solid-sphere electron rows (as before), [`shell_detector_mm`] for protons.
+/// 3D multigroup adjoint dose [rad/day] in the Geant4 shell geometry: a Si
+/// ball of radius `ball_mm` with `shield_mm` of `shield` outside it, the
+/// adjoint born over the ball — the ball average the `shell_*` rows tally.
+/// Until 2026-12-04 this was the dose at a POINT behind `shield_mm`, which
+/// reads high wherever the dose falls with depth (Al AE9 1.10–1.45 of the
+/// shell rows at 0.5–8 mm).
+///
+/// The response is the thin-detector one ([`BALL_RESPONSE_CM`]): the ball is
+/// modelled, so a particle that stops in it is already scored along its whole
+/// track down to rest. A Si slab cap on top (the 4/3·radius mean chord the
+/// point detector needed) counts that stopping twice and read the AP9 protons
+/// 0.80–0.95 in all five materials, against 0.93–1.07 uncapped (four seeds,
+/// 2026-12-04).
 #[cfg(feature = "geometry_3d")]
 fn adjoint_dose(
     shield: &Shield,
     particle: ParticleType,
     spectrum: &[SpectrumPoint],
     shield_mm: f64,
-    det_mm: f64,
+    ball_mm: f64,
 ) -> f64 {
     let data = Path::new(DATA_DIR);
     let mg = MultigroupData::load(data).expect("multigroup library");
     let tables = PhysicsTables::load(data).expect("physics tables");
     let material = MaterialKind::from_str(shield.slug).expect("material");
-    let det_cm = det_mm / 10.0;
     // Averaged over seeds: the adjoint estimator is heavy-tailed, so one seed is
     // not a control — the same reason `reference_fe_w_dose_depth.rs` averages.
     let seeds = 3u64;
     let mut sum = 0.0;
     for k in 0..seeds {
-        let mc = spherical_adjoint_dose_material_cm(
+        let mc = spherical_adjoint_dose_ball_cm(
             material,
             shield_mm / 10.0,
+            ball_mm / 10.0,
             spectrum,
             particle,
             &mg,
             &tables,
             data,
-            det_cm,
-            adjoint_hist(),
+            BALL_RESPONSE_CM,
+            adjoint_hist(particle),
             ref_seed() * 1_000 + k,
         )
         .unwrap_or_else(|e| panic!("{} adjoint at {shield_mm} mm: {e}", shield.slug));
@@ -346,12 +374,24 @@ fn adjoint_dose(
     sum / seeds as f64
 }
 
+/// Adjoint histories per seed: 2 000 for electrons, 100 000 for protons
+/// (`SRTC_REF_ADJ_HIST` overrides both). The ball adjoint births protons in
+/// proportion to the thin-detector response, which is largest in the
+/// low-energy groups that rarely reach the source, so a few heavy histories
+/// set each seed: at 2 000 the 4-base-seed spread of a 3-seed average was
+/// 0.04–0.10 and a base seed read high or low at every depth at once. Per-run
+/// spread over eight seeds (PE and Fe, 2026-12-04): 0.02–0.10 at 20 000,
+/// 0.012–0.034 at 100 000 (2.4× the time).
 #[cfg(feature = "geometry_3d")]
-fn adjoint_hist() -> usize {
+fn adjoint_hist(particle: ParticleType) -> usize {
     std::env::var("SRTC_REF_ADJ_HIST")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(2_000)
+        .unwrap_or(if particle == ParticleType::Proton {
+            100_000
+        } else {
+            2_000
+        })
 }
 
 /// A Geant4 curve from `dir`/`file`, keyed by shield mm·10. Zero rows are
@@ -1023,27 +1063,36 @@ fn adjoint_3d_proton_matches_geant4_in_polyethylene_and_copper() {
     // mm, Cu 0.958 (0.007) / 0.944 (0.006) / 0.963 (0.008) / 0.918 (0.010) /
     // 0.941 (0.013) at 0.3 / 0.5 / 1 / 2 / 5 mm. Bands mean ± max(5σ, 6%) — the
     // extra σ for the adjoint's heavy tail (see `reference_fe_w_dose_depth.rs`).
+    //
+    // 2026-12-04: the adjoint scores the shell rows' Si BALL with the
+    // thin-detector response ([`adjoint_dose`]) instead of a point behind R,
+    // at 100 000 histories. Base seeds 1–4, mean (sd); point in brackets:
+    //   PE 1.009 (0.013) [0.945] / 0.998 (0.015) [0.927] / 0.982 (0.018)
+    //   [0.907] / 0.970 (0.019) [0.903] / 0.964 (0.027) [0.888] at 3 / 5 / 10 /
+    //   20 / 50 mm; Cu 0.998 (0.006) [0.960] / 0.980 (0.010) [0.945] / 1.006
+    //   (0.015) [0.966] / 0.956 (0.017) [0.918] / 0.976 (0.024) [0.934] at
+    //   0.3 / 0.5 / 1 / 2 / 5 mm. Same bands rule.
     for (shield, file, bands) in [
         (
             &PE,
             "ap9_proton_pe.csv",
             vec![
-                (30u64, 0.885, 1.0),
-                (50, 0.865, 0.98),
-                (100, 0.85, 0.96),
-                (200, 0.84, 0.955),
-                (500, 0.81, 0.95),
+                (30u64, 0.945, 1.075),
+                (50, 0.92, 1.075),
+                (100, 0.89, 1.07),
+                (200, 0.87, 1.07),
+                (500, 0.83, 1.10),
             ],
         ),
         (
             &CU,
             "ap9_proton_cu.csv",
             vec![
-                (3u64, 0.9, 1.015),
-                (5, 0.885, 1.0),
-                (10, 0.905, 1.02),
-                (20, 0.86, 0.975),
-                (50, 0.875, 1.005),
+                (3u64, 0.94, 1.06),
+                (5, 0.92, 1.04),
+                (10, 0.93, 1.085),
+                (20, 0.87, 1.04),
+                (50, 0.855, 1.10),
             ],
         ),
     ] {
@@ -1064,7 +1113,7 @@ fn adjoint_3d_proton_matches_geant4_in_polyethylene_and_copper() {
                 ParticleType::Proton,
                 &spectrum,
                 mm,
-                shell_detector_mm(mm),
+                shell_ball_mm(mm),
             );
             assert_band(
                 &format!("{} adjoint proton at {mm:.1} mm", shield.slug),
@@ -1099,6 +1148,13 @@ fn adjoint_3d_proton_matches_geant4_in_polyethylene_and_copper() {
 /// Si ball, reads 0.98 / 0.95 for copper, so the excess is in the adjoint
 /// leg (the same signature as iron and tungsten in
 /// `reference_fe_w_dose_depth.rs`). Bands mean ± max(5σ, 6%).
+///
+/// 2026-12-04: that excess was the POINT. The shell rows tally a Si ball, and
+/// the adjoint now scores the same ball ([`adjoint_dose`]). Four base seeds,
+/// mean (sd): PE 0.942 (0.038) / 0.936 (0.033) at 3 / 5 mm, Cu 1.003 (0.051)
+/// / 1.007 (0.063) at 0.3 / 0.5 mm (point: 1.065 / 1.161, 1.374 / 1.315).
+/// Bands mean ± max(5σ, 6%); the ball's electron spread at 2 000 histories
+/// is 4–6× the point's.
 #[cfg(feature = "geometry_3d")]
 #[test]
 fn adjoint_3d_electron_deficit_is_pinned_in_polyethylene_and_copper() {
@@ -1107,8 +1163,8 @@ fn adjoint_3d_electron_deficit_is_pinned_in_polyethylene_and_copper() {
     }
     let spectrum = read_spectrum("ae9_electron.txt");
     for (shield, file, bands) in [
-        (&PE, "pe", vec![(30u64, 1.02, 1.155), (50, 1.10, 1.24)]),
-        (&CU, "cu", vec![(3u64, 1.22, 1.51), (5u64, 1.035, 1.595)]),
+        (&PE, "pe", vec![(30u64, 0.75, 1.135), (50, 0.77, 1.10)]),
+        (&CU, "cu", vec![(3u64, 0.745, 1.26), (5u64, 0.69, 1.325)]),
     ] {
         let curve = shell_e_curve(file);
         assert!(!curve.is_empty(), "no Geant4 electron reference for {file}");
@@ -1122,7 +1178,7 @@ fn adjoint_3d_electron_deficit_is_pinned_in_polyethylene_and_copper() {
                 ParticleType::Electron,
                 &spectrum,
                 mm,
-                shell_e_detector_mm(mm),
+                shell_e_ball_mm(mm),
             );
             assert_band(
                 &format!("{} adjoint electron at {mm:.1} mm [PINNED]", shield.slug),
@@ -1155,7 +1211,7 @@ fn adjoint_3d_electron_target_in_polyethylene_and_copper() {
                 ParticleType::Electron,
                 &spectrum,
                 mm,
-                shell_e_detector_mm(mm),
+                shell_e_ball_mm(mm),
             );
             assert_band(
                 &format!("{} adjoint electron at {mm:.1} mm [TARGET]", shield.slug),
@@ -1246,7 +1302,12 @@ fn emit_site_csv() {
                     shell_e_detector_mm(mm)
                 };
                 let fwd = forward_dose_det(shield, pk, &spectrum, g_cm2, det_mm / 10.0);
-                let adj = adjoint_dose(shield, pt, &spectrum, mm, det_mm);
+                let ball_mm = if particle == "proton" {
+                    shell_ball_mm(mm)
+                } else {
+                    shell_e_ball_mm(mm)
+                };
+                let adj = adjoint_dose(shield, pt, &spectrum, mm, ball_mm);
                 rows.push_str(&format!(
                     "{label},{particle},{mm},{g_cm2:.4},{g4:.6e},{fwd:.6e},{adj:.6e}\n"
                 ));

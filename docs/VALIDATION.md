@@ -38,7 +38,10 @@ moving from a point detector to a 1 mm silicon ball costs Geant4 a factor 2.45 a
 SRTC only 1.46 — so the *same problem* reads SRTC/Geant4 = **1.01** with a point
 detector and **1.70** with the ball.
 
-**Every figure on this page is point-detector.** That asymmetry is itself a
+**Every figure on this page is point-detector**, except the 3D adjoint rows
+against the Geant4 shell references: since 2026-12-04 those score the
+reference's own Si ball, with the thin-detector response inside the modelled
+ball (`dose_depth_materials`, `reference_fe_w_dose_depth`). That asymmetry is itself a
 diagnostic, and a useful one: because a thick detector is diluted by exactly the
 electrons that *stop* in it, a smaller penalty means SRTC's arriving electron
 spectrum is too hard. See [`DEFERRED_ADJOINT_ELECTRON.md`](DEFERRED_ADJOINT_ELECTRON.md).
@@ -63,15 +66,15 @@ spectrum is too hard. See [`DEFERRED_ADJOINT_ELECTRON.md`](DEFERRED_ADJOINT_ELEC
 | Geant4 forward sphere, **shell convention** (AE9, new 2026-11-28, 5×10⁷–4×10⁸ events per depth, ±2–8%; Si ball of radius max(0.1 mm, R/10)) | **1D forward**, same runs: Al 1 / 2 / 3 / 5, PE 3 / 5 / 10, Fe 0.5 / 1, Cu 0.3 / 0.5 / 1, W 0.5 / 2 mm | **1.12 / 1.11 / 1.43 / 1.44, 1.42 / 1.44 / 1.91, 1.33 / 1.41, 1.43 / 1.27 / 1.52, 0.73 / 0.85** — pinned: the point-calibrated 1D reads above a ball tally by about the point ÷ ball factor (1.2–1.9 where both exist; W 2 mm row ±47%) | `dose_depth_materials` |
 | same | **3D forward** (sphere harness, energy tallied in the Si ball of the shell geometry, `sphere_forward_electron_probe`), Al 0.5 / 1, Fe 0.5 / 1, Cu 0.3 / 0.5 / 1, PE 3 / 5 / 20 / 50 mm (2026-11-28, seed 1) | **0.97 / 0.92, 1.00 / 1.02, 0.98 / 0.95 / 0.95, 1.02 / 1.02 / 1.20 / 1.46** — the independent check of the shell rows (the deep PE pair is photon-carried, where the 3D forward runs high; reference ±9.5 / 4.6%) | probe, not a gated test |
 | Geant4 forward sphere (solid rows) | **3D adjoint** (production chain, as `srtc mc3d` runs it), AE9 electron dose, Al 0.5–5 mm / 8 mm (2026-11-27) | **0.81 – 0.85 / 1.30** — against the embedded-ball rows; the point adjoint behind exactly R reads high against the shell rows (next rows) | site CSV |
-| Geant4 forward sphere (solid rows) | **3D adjoint** (production chain), AE9 electron dose at matched areal depth: Fe 0.39–1.6 / Cu 0.27–4.5 / W 1.9–9.7 g/cm² (2026-11-27) | **0.76 – 0.92 / 0.66 – 1.05 / 0.50** — Cu was 0.57–0.79 on Z/A-scaled aluminium stopping. Against the shell rows (2026-11-28, four base seeds): PE 1.09 / 1.17 at 3 / 5 mm, Cu 1.36 / 1.32 at 0.3 / 0.5 mm | `dose_depth_materials` |
+| Geant4 forward sphere (solid rows) | **3D adjoint** (production chain), AE9 electron dose at matched areal depth: Fe 0.39–1.6 / Cu 0.27–4.5 / W 1.9–9.7 g/cm² (2026-11-27) | **0.76 – 0.92 / 0.66 – 1.05 / 0.50** — Cu was 0.57–0.79 on Z/A-scaled aluminium stopping. Against the shell rows (2026-11-28, four base seeds): PE 1.09 / 1.17 at 3 / 5 mm, Cu 1.36 / 1.32 at 0.3 / 0.5 mm with a point adjoint; **scoring the rows' Si ball (2026-12-04): PE 0.94 / 0.94, Cu 1.00 / 1.01** | `dose_depth_materials` |
 | Geant4 forward sphere, **shell convention** (R of shield outside the Si detector; new 2026-11-28, 4×10⁷ events per depth, 1.5–3% standard error) | **1D forward**, AP9 proton dose, five materials: iron 0.3–10 mm / tungsten 0.5–10 / copper 0.3–5 / aluminium 1–20 / polyethylene 3–50 mm (2026-11-28, seeds 1–4) | **0.95 – 0.98 / 0.92 – 1.00 / 0.95 – 0.99 / 0.93 – 0.98 / 0.93 – 0.96** — against the old solid-sphere rows iron read 0.78 / 0.86 / 1.16 at 0.5 / 2 / 5 mm, tungsten 0.59–0.83, copper 0.75–0.95; see *Shallow high-Z proton dose* below | `dose_depth_materials` |
-| same | **3D adjoint**, AP9 proton dose: iron 0.5–10 mm / tungsten 0.5–10 / copper 0.3–5 / polyethylene 3–50 mm (2026-11-28, base seeds 1–4) | **0.94 – 0.98 / 0.90 – 0.99 / 0.92 – 0.96 / 0.88 – 0.94** — was iron 0.68–1.08, tungsten 0.57–1.49, copper 0.73–0.90, polyethylene 0.83–0.94 against the solid rows | `reference_fe_w_dose_depth`, `dose_depth_materials` |
+| same | **3D adjoint**, AP9 proton dose: iron 0.5–10 mm / tungsten 0.5–10 / copper 0.3–5 / polyethylene 3–50 mm (2026-11-28, base seeds 1–4) | **0.97 – 1.00 / 0.90 – 1.01 / 0.96 – 1.01 / 0.96 – 1.01** — the adjoint scoring the rows' Si ball with the thin-detector response, 100 000 histories (2026-12-04); a point behind R read 0.94 – 0.98 / 0.90 – 0.99 / 0.92 – 0.96 / 0.88 – 0.94, and the ball with a 4/3·r slab cap 4–15% low. Was iron 0.68–1.08, tungsten 0.57–1.49, copper 0.73–0.90, polyethylene 0.83–0.94 against the solid rows | `reference_fe_w_dose_depth`, `dose_depth_materials` |
 | Geant4 forward sphere | **Surface-coupled**, AE9 electron dose, Al 0.5 / 1 / 2 / 3 / 5 / 8 mm; AP9 proton 1–20 mm (2026-11-27) | **1.11 / 1.03 / 1.02 / 1.05 / 0.97 / 1.04; 0.96 – 1.04** — the 8 mm electron point is seed-sensitive (0.58–1.04 across runs), like every deep-electron adjoint figure | `scripts/compare_surface_coupled.py` (not a gated test) |
 | Geant4 forward sphere | **3D forward**, AE9 electron dose vs aluminium depth, 0.5 / 1 / 2 / 3 / 5 / 8 mm (2026-11-28, 200 000 histories, `SRTC_PROBE_MATCH_G4_GEOM=1`) | **0.98 / 0.96 / 0.94 / 1.00 / 1.04 / 1.26 ± 15%** — was 1.15 / 1.09 / 1.04 / 1.10 / 1.13 / 2.2 ± 43% on the same settings before the CSD-loss electron step dose and the γ→e fixes (`ADJOINT_FIX_STRATEGY.md` Phase 7); 8 mm is noise-limited | `sphere_forward_electron_probe` (probe, not a gated test) |
 | Geant4 forward slab | **3D forward**, 5 MeV electron pencil, silicon energy deposition behind 1 / 5 mm Al (2026-11-28, seeds 1–4) | **1.03 / 1.04** (was 1.10 / 1.08: the electron step dose scored S(E_after)·ρ·ℓ for a step that lost S(E_before)·ρ·ℓ) | `reference_slab_spectra` |
 | Geant4 forward sphere | **3D adjoint** (sphere harness, two-step photon estimator), AE9 electron dose, Al 3 / 5 / 8 mm (2026-11-24) | **0.84 / 0.81 / 0.99–1.18** | `sphere_forward_electron_probe` (probe, not a gated test) |
 | Geant4 adjoint sphere | **3D adjoint** (same), AE9 electron dose, Al 1 / 10 mm (2026-11-24) | **0.78–0.81 / 1.37–1.69** — the 10 mm reference row is itself 2.06× below Shield2Dose; see the caveat below | `reference_adjoint_dose` |
-| Geant4 forward sphere (regenerated 2026-11-24, 1.5e8–3e8 events) | **3D adjoint** (sphere harness, two-step photon estimator), AE9 electron dose, Fe 0.5 / 1 / 2 / 10 mm; W 0.5 / 2 mm | **0.81 / 0.89 / 0.72 / 1.38–1.49; 0.93–0.95 / 0.49–0.60** (W 2 mm reference ± 34%) — solid rows. **Against the shell rows** (2026-11-28, four base seeds): **1.30 / 1.34 / 1.34 / 1.32; 2.45 / 0.52** (references ±2.5 / 3.4 / 22 / 29%; ±6.5 / 47%) — the point adjoint reads high where the 3D forward reads 1.00 / 1.02 (Fe 0.5 / 1 mm); pinned, open | `reference_fe_w_dose_depth` |
+| Geant4 forward sphere (regenerated 2026-11-24, 1.5e8–3e8 events) | **3D adjoint** (sphere harness, two-step photon estimator), AE9 electron dose, Fe 0.5 / 1 / 2 / 10 mm; W 0.5 / 2 mm | **0.81 / 0.89 / 0.72 / 1.38–1.49; 0.93–0.95 / 0.49–0.60** (W 2 mm reference ± 34%) — solid rows. **Against the shell rows** (2026-11-28, four base seeds): **1.30 / 1.34 / 1.34 / 1.32; 2.45 / 0.52** (references ±2.5 / 3.4 / 22 / 29%; ±6.5 / 47%) — the point adjoint reads high where the 3D forward reads 1.00 / 1.02 (Fe 0.5 / 1 mm). **Scoring the rows' Si ball, thin-detector response (2026-12-04): Fe 1.01 / 1.00 at 0.5 / 1 mm, W 1.40 at 0.5 mm** (W 1–2 mm 0.5–0.6, open) | `reference_fe_w_dose_depth` |
 | same | **3D forward**, AE9 electron dose, solid Fe / W spheres — **solid convention** (Si ball of radius max(0.1 mm, R/10) embedded, behind R − r_det, exactly as the Geant4 reference); 2026-11-28, seeds 1–4, 200k/bin, after the γ→e, step-dose and birth-roulette fixes | **Fe 0.5 / 1 / 2 mm: 0.980 ± 0.004 / 1.007 ± 0.015 / 0.93 ± 0.13**; W 0.5 / 1 mm: 1.18 ± 0.03 / 1.43 ± 0.16 (W rows ±8% / ±28% in Geant4). Deep, photon-carried points are unusable per seed or high: Fe 5 mm 1.01 ± 0.72, **Fe 10 mm 1.76 ± 0.49** (photon-carried part alone 1.66× Geant4's total, steady across seeds; the 3D adjoint reads 1.38–1.49 there), W 2 / 5 mm 1.96 ± 1.16 / 0.70 ± 0.23 (Geant4 ±35% / ±33%). Was 1.05 / 1.10 / 0.91; 1.08 before the fixes | `reference_fe_w_forward_3d` (gated: Fe 0.5 / 1 mm), `sphere_forward_electron_probe::ae9_material_sphere_forward_and_adjoint` (probe, all points; log M15) |
 | OLTARIS | **1D forward**, secondary fast-neutron flux (> 1 MeV) at the centre of iron spheres, 1–100 / 250 / 500 mm (2026-11-28) | **0.77 – 0.84 / 0.93 / 1.30** (0.72 – 0.79 before the >200 MeV tables) | `reference_oltaris_spectra`; full table `tests/comparisons/oltaris_neutron/fe` |
 | OLTARIS | **1D forward**, same, tungsten spheres 0.1–5 / 10–20 / 50 / 100 mm (2026-11-28) | **0.81 – 0.94 / 0.52 – 0.55 / 0.39 / 0.20** (was 0.68 – 0.71 / 0.36 – 0.40 / 0.25 / 0.12) — high-Z secondary-neutron production gap, pinned | `reference_oltaris_spectra`; full table `tests/comparisons/oltaris_neutron/w` |
@@ -187,7 +190,8 @@ to inference.
   Against the new shell-convention references (`reference/shell_ap9/`, 4×10⁷
   events per depth) the 1D forward reads iron **0.95–0.98** at 0.3–10 mm and
   tungsten **0.92–1.00** at 0.5–10 mm, the 3D adjoint iron 0.94–0.98 and tungsten
-  0.90–0.99 (rows above). Residuals: tungsten 10 mm 0.92 (1D) / 0.90 (3D), and
+  0.90–0.99 (rows above; 0.97–1.00 and 0.90–1.01 since it scores the ball,
+  2026-12-04). Residuals: tungsten 10 mm 0.92 (1D) / 0.90 (3D), and
   the comparison now matches the detector size too (a Si slab of the ball's mean
   chord; the suite's fixed 0.1 mm slab read 0.90 against a 0.03 mm ball behind
   0.3 mm of iron because protons stop in it).
@@ -234,7 +238,15 @@ to inference.
   the same multigroup data agrees with Geant4, the excess is in the adjoint
   electron leg (open). But the point adjoint is a point too: against the Fe
   0.5 mm point row it reads 0.88 (`ELECTRON_ADJOINT_CHMS_LOG.md` M17), so most
-  of that "excess" is the ball.
+  of that "excess" is the ball. Scoring the ball itself with the thin-detector
+  response (2026-12-04) the adjoint reads PE 0.94 / 0.94, Al 0.89–0.95, Fe
+  0.96–1.06, Cu 1.00–1.17 and W 1.47 at 0.5 mm; W 1–2 mm reads 0.5–0.6 either
+  way. A Si slab cap on top of the modelled ball counts stopping twice and read
+  every row 4–20% low. The 3D forward's own track-length fold with the
+  uncapped stopping power reads 7–19% above its deposit; that is the forward's
+  long CSD step under a stopping-power tally (S at the pre-step energy), not
+  the adjoint: a 2–5% energy-fraction step cap closes it (0.99–1.03) and moves
+  the ball adjoint by less than its noise.
 - **Very thin shields — against Shield2Dose only.** Below roughly 0.5 mm aluminium,
   the 1D proton dose reads about **0.6× Shield2Dose at 0.1 mm**. Against OLTARIS with a
   matched input, geometry and thin-silicon dose it reads **1.00 at 0.1 g/cm²** (0.37 mm),
