@@ -25,6 +25,7 @@
 //! not clash with the 1D [`crate::transport::Particle`].
 
 pub mod adjoint_species;
+pub mod brems_angle;
 pub mod brems_mesh;
 pub mod config;
 pub mod coupled;
