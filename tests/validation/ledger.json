@@ -2957,11 +2957,11 @@
    "results": []
   },
   "species_production": {
-   "key": "842407689ae3abc1",
+   "key": "f0e7202972278994",
    "components": {
     "engine": "f990cc1b7523261a",
     "data": "4636c0d24c06c3ba",
-    "suite": "e3d7921325085587"
+    "suite": "c191af6ca91ee3d9"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -2980,11 +2980,11 @@
     "src/validation/sphere_spectrum_dump.rs",
     "tests/species_production.rs"
    ],
-   "recorded_at": "2026-12-06T22:03:46Z",
-   "commit": "96c7c4c",
+   "recorded_at": "2026-12-06T22:36:08Z",
+   "commit": "e1edeb6",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 35.6,
+   "threads": 96,
+   "duration_s": 35.7,
    "passed": 3,
    "ignored": 2,
    "results": [
@@ -3361,8 +3361,8 @@
      "srtc": 0.016819814389767773,
      "reference": 0.01627379206938107,
      "ratio": 1.033552248797257,
-     "lo": 0.836,
-     "hi": 1.176
+     "lo": 0.882,
+     "hi": 1.144
     },
     {
      "case": "3D thin slab p100_Al: gamma track length in Si vs Geant4",
@@ -3457,8 +3457,8 @@
      "srtc": 0.020060867762084496,
      "reference": 0.019369154414429608,
      "ratio": 1.0357121086886258,
-     "lo": 0.908,
-     "hi": 1.087
+     "lo": 0.939,
+     "hi": 1.112
     },
     {
      "case": "3D thin slab p100_Fe: gamma track length in Si vs Geant4",
@@ -3553,8 +3553,8 @@
      "srtc": 0.0230732436334779,
      "reference": 0.022476450617375684,
      "ratio": 1.026551924334568,
-     "lo": 0.974,
-     "hi": 1.034
+     "lo": 0.98,
+     "hi": 1.062
     },
     {
      "case": "3D thin slab p100_W: gamma track length in Si vs Geant4",
@@ -3689,8 +3689,8 @@
      "srtc": 0.021929882329285316,
      "reference": 0.021376151275429696,
      "ratio": 1.0259041511599,
-     "lo": 0.949,
-     "hi": 1.087
+     "lo": 0.962,
+     "hi": 1.081
     },
     {
      "case": "3D thin slab p400_Al: gamma track length in Si vs Geant4",
@@ -3745,8 +3745,8 @@
      "srtc": 0.01991126421295416,
      "reference": 0.019040648316228627,
      "ratio": 1.0457240679133544,
-     "lo": 0.866,
-     "hi": 1.167
+     "lo": 0.914,
+     "hi": 1.216
     },
     {
      "case": "3D thin slab p400_Fe: neutron leakage per source vs the multigroup library",
@@ -3769,8 +3769,8 @@
      "srtc": 0.013363056417479072,
      "reference": 0.0131622390658689,
      "ratio": 1.015257081307003,
-     "lo": 0.685,
-     "hi": 1.304
+     "lo": 0.8,
+     "hi": 1.402
     },
     {
      "case": "3D thin slab p400_W: neutron leakage per source vs the multigroup library",

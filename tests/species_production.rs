@@ -693,6 +693,17 @@ fn lib_hist(d: u64) -> usize {
     envu("SRTC_SPECIES_LIB_HIST", d) as usize
 }
 
+// Photon rows re-measured 2026-12-06, same rule: a reaction's secondary
+// neutrons now make their own (n,n′γ) photons in the slab (n → γ below 20 MeV
+// was essentially absent from the library, and a neutron's products carried
+// too little weight), which the p → γ expectation here does not count — +1–2%
+// at 100 MeV, up to +10% at 400 MeV in Fe / W:
+//   p100_Al gamma: 1.013 (0.026)
+//   p100_Fe gamma: 1.025 (0.017)
+//   p100_W gamma: 1.021 (0.008)
+//   p400_Al gamma: 1.022 (0.012)
+//   p400_Fe gamma: 1.065 (0.030)
+//   p400_W gamma: 1.101 (0.060)
 // Measured 2026-12-04, seeds 1–4 (SRTC_SPECIES_SEED); band = mean ± max(5σ, 3%)
 // of the ratio (σ the seed-to-seed sd). Mean (sd):
 //   p100_Al gamma: 1.006 (0.034)
@@ -722,30 +733,30 @@ fn lib_hist(d: u64) -> usize {
 //   p400_W neutron: 1.011 (0.012)
 //   p400_W light-ion energy: 1.015 (0.182)
 const LIBRARY_BANDS: &[(&str, f64, f64)] = &[
-    ("lib p100_Al gamma", 0.836, 1.176),
+    ("lib p100_Al gamma", 0.882, 1.144),
     ("lib p100_Al neutron", 0.925, 1.099),
     ("lib p100_Al light-ion energy", 0.622, 1.360),
     ("lib p100_Al 1D neutron", 0.932, 1.020),
     ("lib p100_Al 1D/3D neutron", 0.882, 1.048),
-    ("lib p100_Fe gamma", 0.908, 1.087),
+    ("lib p100_Fe gamma", 0.939, 1.112),
     ("lib p100_Fe neutron", 0.912, 1.097),
     ("lib p100_Fe light-ion energy", 0.841, 1.109),
     ("lib p100_Fe 1D neutron", 0.952, 1.013),
     ("lib p100_Fe 1D/3D neutron", 0.910, 1.047),
-    ("lib p100_W gamma", 0.974, 1.034),
+    ("lib p100_W gamma", 0.980, 1.062),
     ("lib p100_W neutron", 0.920, 1.061),
     ("lib p100_W light-ion energy", 0.405, 1.372),
     ("lib p100_W 1D neutron", 0.887, 1.071),
     ("lib p100_W 1D/3D neutron", 0.915, 1.063),
-    ("lib p400_Al gamma", 0.949, 1.087),
+    ("lib p400_Al gamma", 0.962, 1.081),
     ("lib p400_Al neutron", 0.901, 1.100),
     ("lib p400_Al light-ion energy", 0.639, 1.288),
     ("lib p400_Al 1D neutron", 0.975, 1.092),
     ("lib p400_Al 1D/3D neutron", 0.926, 1.140),
-    ("lib p400_Fe gamma", 0.866, 1.167),
+    ("lib p400_Fe gamma", 0.914, 1.216),
     ("lib p400_Fe neutron", 0.943, 1.079),
     ("lib p400_Fe light-ion energy", 0.187, 1.913),
-    ("lib p400_W gamma", 0.685, 1.304),
+    ("lib p400_W gamma", 0.800, 1.402),
     ("lib p400_W neutron", 0.950, 1.071),
     ("lib p400_W light-ion energy", 0.105, 1.925),
 ];
