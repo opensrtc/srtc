@@ -66,16 +66,13 @@
 //!   at 15, 0.51 at 12, 0.19 at 9 MeV, neutrons alike — while 100–400 MeV
 //!   agree. The library's own σ_nuc there is fine (0.010–0.016 cm²/g, 0.1% of
 //!   σ_t, which the CSDA neighbour dominates); the deficit is in the tracker.
-//! * **Neutron-beam secondaries are 0.16–0.30 of the library.** 100 MeV
-//!   neutrons make 0.298 (Al) / 0.263 (Fe) / 0.162 (W) of the library's
-//!   photons and the same fraction of its proton energy, and every neutron
-//!   leaves the slab with weight 1. The forward neutron survival is
-//!   `same/σ_t` clamped at 1 while the neutron row carries (n,xn)
-//!   multiplicity (Σ row ≈ 2.5 σ_t at 100 MeV in Al) — consistent with, not yet
-//!   shown to be, the cause.
-//! * **Library: almost no n → γ below 20 MeV** (Al: 1.8e-2 cm²/g in the
-//!   102 MeV group, 2.8e-2 at 20.7 MeV, 6e-6 at 15.5 MeV) — a processing gap,
-//!   recorded here, not gated.
+//! * **Neutron-beam secondaries (fixed 2026-12-06).** 100 MeV neutrons made
+//!   0.16–0.30 of the library's photons and proton energy: the forward neutron
+//!   survival was `same/σ_t` clamped at 1 while the row carries the (n,xn)
+//!   multiplicity, and a neutron's cross-block products carried its own
+//!   weight. Now 0.98–1.05 of the library (pinned at that, below); below 20 MeV
+//!   the library itself carries n → γ from every channel's MF6 since the same
+//!   day.
 //! * **Library: no neutron → light-ion columns** (n → α / ³He / d / t are
 //!   zero), so a neutron beam makes no light ions in SRTC; Geant4 has them.
 //! * **1D engine: no photons from 100 MeV protons** (0 transmitted, 1 keV
@@ -91,9 +88,11 @@
 //! * **Geant4, electrons:** SRTC hadron runs transport no electrons
 //!   (`CoupledMask::HadronsWithPhotons`): e⁻ fluence 0 against Geant4's δ-rays
 //!   above its 0.7 mm production cut.
-//! * **Geant4, 100 MeV neutrons:** Si deposit 7.8–10.7× Geant4's — SRTC deposits
-//!   neutron kerma locally, which a 0.2 mm layer the recoil protons leave does
-//!   not; photons 0.24–0.26 and protons 0.32–0.44 (the deficit above).
+//! * **Geant4, 100 MeV neutrons:** Si deposit 10–14× Geant4's: a neutron
+//!   collision deposits the neutron's own energy loss locally, including what
+//!   its transported products carry away (issue #32). Photons 0.78 (Al) / 0.88
+//!   (Fe) / 1.67 (W), protons 1.18–1.55 (were 0.24–0.26 and 0.32–0.44 before
+//!   the neutron-beam fix above).
 //!
 //! Every comparison prints `SPM <key> srtc ref ratio` (eprintln), so a branch
 //! can be compared against another (`--nocapture | grep SPM`). The p+Al 100 and
@@ -854,24 +853,26 @@ fn run_deficit_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTable
 //   p20_Al light-ion energy: 0.573 (0.051)
 //   p20_W gamma: 0.572 (0.026)
 //   p20_W neutron: 0.541 (0.008)
-//   n100_Al gamma: 0.298 (0.005)
-//   n100_Al proton energy: 0.296 (0.005)
-//   n100_Fe gamma: 0.263 (0.003)
-//   n100_Fe proton energy: 0.261 (0.004)
-//   n100_W gamma: 0.162 (0.003)
-//   n100_W proton energy: 0.162 (0.008)
+// n100 rows re-measured 2026-12-06 (neutron multiplicity and product-weight
+// fixes), seeds 1–4, same rule — now at the library rate:
+//   n100_Al gamma: 1.019 (0.007)
+//   n100_Al proton energy: 0.983 (0.013)
+//   n100_Fe gamma: 1.050 (0.007)
+//   n100_Fe proton energy: 1.001 (0.038)
+//   n100_W gamma: 1.051 (0.025)
+//   n100_W proton energy: 1.025 (0.061)
 const PINNED_BANDS: &[(&str, f64, f64)] = &[
     ("pin p20_Al gamma", 0.412, 0.739),
     ("pin p20_Al neutron", 0.373, 0.924),
     ("pin p20_Al light-ion energy", 0.316, 0.830),
     ("pin p20_W gamma", 0.440, 0.704),
     ("pin p20_W neutron", 0.502, 0.580),
-    ("pin n100_Al gamma", 0.273, 0.324),
-    ("pin n100_Al proton energy", 0.273, 0.320),
-    ("pin n100_Fe gamma", 0.247, 0.280),
-    ("pin n100_Fe proton energy", 0.240, 0.282),
-    ("pin n100_W gamma", 0.147, 0.176),
-    ("pin n100_W proton energy", 0.121, 0.203),
+    ("pin n100_Al gamma", 0.984, 1.055),
+    ("pin n100_Al proton energy", 0.921, 1.046),
+    ("pin n100_Fe gamma", 1.015, 1.084),
+    ("pin n100_Fe proton energy", 0.810, 1.191),
+    ("pin n100_W gamma", 0.925, 1.178),
+    ("pin n100_W proton energy", 0.722, 1.328),
 ];
 
 /// A stopping 20 MeV proton (Al, W) and a 100 MeV neutron (Al, Fe, W) against
@@ -897,7 +898,9 @@ fn low_energy_proton_and_neutron_secondaries_target() {
         return;
     };
     let mut owned = Vec::new();
-    for case in ["p20_Al", "p20_W", "n100_Al", "n100_Fe", "n100_W"] {
+    // The 100 MeV neutron rows reached the library rate on 2026-12-06 and are
+    // gated by the pins above; the 20 MeV proton rows are still open.
+    for case in ["p20_Al", "p20_W"] {
         for sp in ["gamma", "neutron"] {
             owned.push((format!("target {case} {sp}"), 0.95, 1.05));
         }
@@ -1077,28 +1080,28 @@ fn run_geant4_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTables
 //   p100_W He3: 8.599 (5.033, 12.6%)
 //   p100_W deuteron: 2.411 (0.367, 2.5%)
 //   p100_W triton: 24.217 (6.861, 21.8%)
-//   n100_Al si_edep: 7.828 (0.151, 1.1%)
+//   n100_Al si_edep: 10.721 (0.482; re-measured 2026-12-06, issue #32)
 //   n100_Al e-: 0.000 (0.000, 1.7%)
-//   n100_Al gamma: 0.247 (0.009, 0.6%)
-//   n100_Al proton: 0.444 (0.022, 0.6%)
+//   n100_Al gamma: 0.779 (0.063; re-measured 2026-12-06)
+//   n100_Al proton: 1.421 (0.128; re-measured 2026-12-06)
 //   n100_Al neutron: 0.994 (0.001, 0.0%)
 //   n100_Al alpha: 0.000 (0.000, 6.1%)
 //   n100_Al He3: 0.000 (0.000, 15.7%)
 //   n100_Al deuteron: 0.000 (0.000, 3.1%)
 //   n100_Al triton: 0.067 (0.134, 9.4%)
-//   n100_Fe si_edep: 8.491 (0.087, 1.4%)
+//   n100_Fe si_edep: 11.295 (0.560; re-measured 2026-12-06, issue #32)
 //   n100_Fe e-: 0.000 (0.000, 3.1%)
-//   n100_Fe gamma: 0.235 (0.012, 1.1%)
-//   n100_Fe proton: 0.318 (0.021, 0.8%)
+//   n100_Fe gamma: 0.879 (0.082; re-measured 2026-12-06)
+//   n100_Fe proton: 1.177 (0.165; re-measured 2026-12-06)
 //   n100_Fe neutron: 0.981 (0.000, 0.0%)
 //   n100_Fe alpha: 0.000 (0.000, 6.7%)
 //   n100_Fe He3: 0.000 (0.000, 25.2%)
 //   n100_Fe deuteron: 0.000 (0.000, 2.3%)
 //   n100_Fe triton: 0.000 (0.000, 9.8%)
-//   n100_W si_edep: 10.650 (0.258, 1.3%)
+//   n100_W si_edep: 14.270 (0.393; re-measured 2026-12-06, issue #32)
 //   n100_W e-: 0.000 (0.000, 4.0%)
-//   n100_W gamma: 0.255 (0.009, 1.2%)
-//   n100_W proton: 0.326 (0.032, 1.7%)
+//   n100_W gamma: 1.668 (0.098; re-measured 2026-12-06)
+//   n100_W proton: 1.551 (0.121; re-measured 2026-12-06)
 //   n100_W neutron: 0.948 (0.001, 0.0%)
 //   n100_W alpha: 0.000 (0.000, 4.9%)
 //   n100_W He3: 0.000 (0.000, 18.8%)
@@ -1141,28 +1144,28 @@ const G4_BANDS: &[(&str, f64, f64)] = &[
     ("g4 p100_W He3", 0.000, 34.344),
     ("g4 p100_W deuteron", 0.551, 4.271),
     ("g4 p100_W triton", 0.000, 67.514),
-    ("g4 n100_Al si_edep", 6.968, 8.687),
+    ("g4 n100_Al si_edep", 8.310, 13.133),
     ("g4 n100_Al e-", 0.000, 0.000),
-    ("g4 n100_Al gamma", 0.200, 0.294),
-    ("g4 n100_Al proton", 0.333, 0.555),
+    ("g4 n100_Al gamma", 0.462, 1.095),
+    ("g4 n100_Al proton", 0.781, 2.062),
     ("g4 n100_Al neutron", 0.934, 1.054),
     ("g4 n100_Al alpha", 0.000, 0.000),
     ("g4 n100_Al He3", 0.000, 0.000),
     ("g4 n100_Al deuteron", 0.000, 0.000),
     ("g4 n100_Al triton", 0.000, 0.737),
-    ("g4 n100_Fe si_edep", 7.751, 9.231),
+    ("g4 n100_Fe si_edep", 8.495, 14.095),
     ("g4 n100_Fe e-", 0.000, 0.000),
-    ("g4 n100_Fe gamma", 0.173, 0.297),
-    ("g4 n100_Fe proton", 0.211, 0.425),
+    ("g4 n100_Fe gamma", 0.466, 1.291),
+    ("g4 n100_Fe proton", 0.349, 2.004),
     ("g4 n100_Fe neutron", 0.922, 1.040),
     ("g4 n100_Fe alpha", 0.000, 0.000),
     ("g4 n100_Fe He3", 0.000, 0.000),
     ("g4 n100_Fe deuteron", 0.000, 0.000),
     ("g4 n100_Fe triton", 0.000, 0.000),
-    ("g4 n100_W si_edep", 9.182, 12.119),
+    ("g4 n100_W si_edep", 12.306, 16.234),
     ("g4 n100_W e-", 0.000, 0.000),
-    ("g4 n100_W gamma", 0.205, 0.305),
-    ("g4 n100_W proton", 0.166, 0.487),
+    ("g4 n100_W gamma", 1.180, 2.156),
+    ("g4 n100_W proton", 0.948, 2.155),
     ("g4 n100_W neutron", 0.891, 1.005),
     ("g4 n100_W alpha", 0.000, 0.000),
     ("g4 n100_W He3", 0.000, 0.000),

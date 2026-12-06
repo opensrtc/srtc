@@ -84,8 +84,13 @@ fn neutron_response_is_the_kerma_factor() {
         let all_of_e =
             macroscopic_sigma_cm2_g(&tables, ParticleKind::Neutron, MaterialKind::Si, e_mev)
                 * e_mev;
+        // The bound uses the 1D pointwise σ, which the library stores
+        // index-decimated (400 points per table) and reads as zero in parts of
+        // the eV range; the neutron mesh reaches thermal since 2026-12, so the
+        // bound is checked from 1 keV up. The kerma equality above holds in
+        // every group.
         assert!(
-            got <= all_of_e * (1.0 + 1e-9),
+            e_mev < 1.0e-3 || got <= all_of_e * (1.0 + 1e-9),
             "group {g} ({e_mev:.3} MeV): kerma {got:.4e} exceeds sigma_tot*E {all_of_e:.4e}"
         );
         if got > 0.0 {
