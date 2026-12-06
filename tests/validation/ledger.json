@@ -2,15 +2,15 @@
  "schema": 1,
  "suites": {
   "adjoint_escape_fold": {
-   "key": "e2eea07762d1e48d",
+   "key": "e980f0c7a6dbd6a2",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "0327780d48c96db3"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -18,75 +18,75 @@
     "test_spectrums/350x350x53_export/350x350x53.AP9.output_mean_fluenceIntv.txt",
     "tests/adjoint_escape_fold.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:14Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:24Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 22.6,
+   "duration_s": 21.2,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "adjoint_regression": {
-   "key": "0230986df8039ec2",
+   "key": "9a668aff91fa2678",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "0432e2f03c382b7a"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/adjoint_regression.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:08Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:14Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 3.5,
+   "duration_s": 3.4,
    "passed": 3,
    "ignored": 1,
    "results": []
   },
   "adjoint_rustino_conservation": {
-   "key": "4b7c9e35e6689c99",
+   "key": "12ea61073afb46e1",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "b56f5b3646474b2a"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/adjoint_rustino_conservation.rs"
    ],
-   "recorded_at": "2026-12-06T20:33:53Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:13:02Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 94.7,
+   "duration_s": 88.8,
    "passed": 11,
    "ignored": 0,
    "results": []
   },
   "adjoint_surface_coupling": {
-   "key": "88b69a3a9929e17c",
+   "key": "459269c3c35a9e12",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "defb8313cc2da613"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -94,58 +94,58 @@
     "tests/adjoint_surface_coupling.rs",
     "tests/comparisons/adjoint_convergence/convergence.csv"
    ],
-   "recorded_at": "2026-12-06T20:38:37Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:50Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 12.4,
+   "duration_s": 12.2,
    "passed": 17,
    "ignored": 1,
    "results": []
   },
   "adjoint_verification": {
-   "key": "19318e47486aade1",
+   "key": "c483707ac1681a14",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "1c516739403d236a"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/adjoint_verification.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:59Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:14Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 3.8,
+   "duration_s": 3.9,
    "passed": 7,
    "ignored": 4,
    "results": []
   },
   "annihilation_photons_3d": {
-   "key": "0b695b9d6c82300d",
+   "key": "f0b46aa8a9e4ad47",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "191878ac5fb9ba52"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/annihilation_photons_3d.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:56Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:09Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 6.2,
@@ -163,40 +163,40 @@
    ]
   },
   "deterministic_raytrace": {
-   "key": "59f9cff98dee9f13",
+   "key": "e6e0f08f936e2f60",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "9119d9442013c4fc"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/deterministic_raytrace.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:10Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:17Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 2.6,
+   "duration_s": 2.7,
    "passed": 4,
    "ignored": 1,
    "results": []
   },
   "dose_depth_materials": {
-   "key": "673c0469509defd9",
+   "key": "b8a82f1f780b461e",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "017ec3f175c77f32"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -209,11 +209,11 @@
     "tests/comparisons/site_plots/materials_dose_depth.csv",
     "tests/dose_depth_materials.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:43Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:37Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 607.9,
+   "duration_s": 595.2,
    "passed": 13,
    "ignored": 3,
    "results": [
@@ -780,65 +780,65 @@
    ]
   },
   "electron_backscatter": {
-   "key": "8f80a0dec378caf6",
+   "key": "5ac411dace08b92f",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "1d9d02e8d513bd86"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/electron_backscatter.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:01Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:06Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 6.8,
+   "duration_s": 7.1,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "electron_coupling": {
-   "key": "ded314a39a38f19f",
+   "key": "ffee51f2e805912a",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "59d19a5d5c836880"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/electron_coupling.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:04Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:10Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 5.0,
+   "duration_s": 4.8,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "electron_radiative_split": {
-   "key": "5ef7ea9b4bfd0424",
+   "key": "0664cf2d85ebbec3",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "bec469c37498e1ff"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -846,11 +846,11 @@
     "data/fixtures/estar_electron_stopping.csv",
     "tests/electron_radiative_split.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:07Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:19Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 2.0,
+   "duration_s": 2.2,
    "passed": 2,
    "ignored": 0,
    "results": [
@@ -913,40 +913,40 @@
    ]
   },
   "electron_secondary_deep_shield": {
-   "key": "11b7e4b9fec90547",
+   "key": "452a60af7afca32e",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "33fea21436f1d3eb"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/electron_secondary_deep_shield.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:05Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:03Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 25.2,
+   "duration_s": 25.5,
    "passed": 2,
    "ignored": 0,
    "results": []
   },
   "estar_stopping_check": {
-   "key": "9a3ead1f00aeee78",
+   "key": "2e469f3e229a07be",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "ab091d391ad32299"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -955,8 +955,8 @@
     "data/xs_sample/stopping_power.csv",
     "tests/estar_stopping_check.rs"
    ],
-   "recorded_at": "2026-12-06T20:33:59Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:12:35Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -965,15 +965,15 @@
    "results": []
   },
   "examples_smoke": {
-   "key": "bfd6b4fbf3b74b18",
+   "key": "387597f0b9c1fdaf",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "a3fbb836f358f1fd"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -981,8 +981,8 @@
     "examples/fwd_transport/oltaris_al_si.toml",
     "tests/examples_smoke.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:54Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:59Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 8.7,
@@ -991,48 +991,48 @@
    "results": []
   },
   "forward_3d_angular_distributions": {
-   "key": "8870fa34d8f533e9",
+   "key": "d14bdd35f03756fb",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "01f56a7b0b0ab263"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/forward_3d_angular_distributions.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:41Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:51Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 10.1,
+   "duration_s": 10.4,
    "passed": 7,
    "ignored": 0,
    "results": []
   },
   "forward_3d_normalization": {
-   "key": "cd933fb33dfc7405",
+   "key": "38e50d30bcb35b7a",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "a4c0cd6c88756680"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/forward_3d_normalization.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:09Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:17Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.2,
@@ -1041,40 +1041,40 @@
    "results": []
   },
   "forward_environment_source": {
-   "key": "f43012daf88ae2dd",
+   "key": "aaa9b58429669366",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "6ddce7c149e89988"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/forward_environment_source.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:45Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:46Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 15.3,
+   "duration_s": 15.9,
    "passed": 2,
    "ignored": 0,
    "results": []
   },
   "heavy_ion_oltaris": {
-   "key": "dce919ff76048959",
+   "key": "5bf74a9799668281",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "07fade52aa0824e7"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -1082,36 +1082,36 @@
     "test_spectrums/oltaris_bon2020_hi/spectrums",
     "tests/heavy_ion_oltaris.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:05Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:10Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 4.5,
+   "duration_s": 3.9,
    "passed": 4,
    "ignored": 1,
    "results": []
   },
   "helium_3d": {
-   "key": "d489fd2aed458630",
+   "key": "3c117d9d98cbc961",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "38db1cae15f6f3c1"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/helium_3d.rs"
    ],
-   "recorded_at": "2026-12-06T20:33:51Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:12:34Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 98.5,
+   "duration_s": 101.4,
    "passed": 11,
    "ignored": 0,
    "results": [
@@ -1318,90 +1318,90 @@
    ]
   },
   "light_ion_curve_adjoint": {
-   "key": "e83a9814eed4e52e",
+   "key": "4f53916927cf59ce",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "076e82b25deed7f4"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/light_ion_curve_adjoint.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:30Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:22Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 19.8,
+   "duration_s": 19.3,
    "passed": 3,
    "ignored": 0,
    "results": []
   },
   "mono_forward_1d_3d": {
-   "key": "d19fe513d1b8e327",
+   "key": "88171ebaf96d4080",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "6d20af13338f295c"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/mono_forward_1d_3d.rs"
    ],
-   "recorded_at": "2026-12-06T20:37:23Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:14:47Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 28.1,
+   "duration_s": 27.4,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "multigroup_on_demand": {
-   "key": "e8684605b63c2c85",
+   "key": "7805660b5b7bd88b",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "1c228b1169e6a478"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/multigroup_on_demand.rs"
    ],
-   "recorded_at": "2026-12-06T20:37:40Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:03Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 27.3,
+   "duration_s": 27.7,
    "passed": 3,
    "ignored": 0,
    "results": []
   },
   "neutron_adjoint": {
-   "key": "c783048c926897ab",
+   "key": "0f70c06249d4f532",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "dbbafff2b7622df8"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -1409,50 +1409,50 @@
     "test_spectrums/350x350x53_export",
     "tests/neutron_adjoint.rs"
    ],
-   "recorded_at": "2026-12-06T20:48:48Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:06Z",
+   "commit": "8c4b8c6",
    "cores": 96,
-   "threads": 48,
+   "threads": 24,
    "duration_s": 6.6,
    "passed": 5,
    "ignored": 1,
    "results": []
   },
   "neutron_transport_consistency": {
-   "key": "abd140e0973dc8e7",
+   "key": "ade76118e3869af1",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "51eb46d97a2dcd19"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/neutron_transport_consistency.rs"
    ],
-   "recorded_at": "2026-12-06T20:37:19Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:10:53Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 208.7,
+   "duration_s": 250.9,
    "passed": 4,
    "ignored": 1,
    "results": []
   },
   "nist_photon_attenuation": {
-   "key": "f0fd4aef7fb395be",
+   "key": "f1ab96d0dc37175a",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "317aaa6650f93239"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -1460,11 +1460,11 @@
     "data/compendium",
     "tests/nist_photon_attenuation.rs"
    ],
-   "recorded_at": "2026-12-06T20:36:55Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:14:37Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 30.8,
+   "duration_s": 29.0,
    "passed": 5,
    "ignored": 0,
    "results": [
@@ -1519,26 +1519,26 @@
    ]
   },
   "photon_electron_production_3d": {
-   "key": "2435ce8139f70602",
+   "key": "8e4d936161156e67",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "7a7564aa6067681c"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/photon_electron_production_3d.rs"
    ],
-   "recorded_at": "2026-12-06T20:36:06Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:14:09Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 38.7,
+   "duration_s": 39.0,
    "passed": 6,
    "ignored": 0,
    "results": [
@@ -1721,40 +1721,40 @@
    ]
   },
   "production_transport_entrypoints": {
-   "key": "476aee54a611f53f",
+   "key": "77d90c27a88f7db2",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "6dd35132a35fcbf8"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/production_transport_entrypoints.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:54Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:59Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 8.7,
+   "duration_s": 8.5,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "raytrace_cube_3d_parity": {
-   "key": "77101b05e24a48a7",
+   "key": "1a75b293a9b8ad32",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "6d524cf21ac3d8a6"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -1763,8 +1763,8 @@
     "tests/comparisons/raytrace_validation",
     "tests/raytrace_cube_3d_parity.rs"
    ],
-   "recorded_at": "2026-12-06T20:34:00Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:12:35Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -1773,23 +1773,23 @@
    "results": []
   },
   "raytrace_cube_analytic": {
-   "key": "5d5f92f8c68a59dc",
+   "key": "1228b81898fba7b9",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "67eb32d3918b0bd6"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/raytrace_cube_analytic.rs"
    ],
-   "recorded_at": "2026-12-06T20:33:59Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:12:35Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -1798,15 +1798,15 @@
    "results": []
   },
   "raytrace_curve_deck": {
-   "key": "429734ac8ce5d43d",
+   "key": "b6715e25bc39f2b3",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "fe6186415aa931cc"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -1814,8 +1814,8 @@
     "examples/raytrace/spherical_al.deck",
     "tests/raytrace_curve_deck.rs"
    ],
-   "recorded_at": "2026-12-06T20:34:01Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:12:36Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -1824,23 +1824,23 @@
    "results": []
   },
   "raytrace_mcnp_geometry": {
-   "key": "f3d91a8cc6676f63",
+   "key": "fa0b36e0c68c8c15",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "dce9b180de864b5d"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/raytrace_mcnp_geometry.rs"
    ],
-   "recorded_at": "2026-12-06T20:34:00Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:12:35Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -1849,23 +1849,23 @@
    "results": []
   },
   "raytrace_multi_material": {
-   "key": "05078c2cc3a28b43",
+   "key": "825e997613e37bce",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "637a43a3c843c2a1"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/raytrace_multi_material.rs"
    ],
-   "recorded_at": "2026-12-06T20:34:00Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:12:36Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -1874,23 +1874,23 @@
    "results": []
   },
   "raytrace_spectrum_parity": {
-   "key": "96c35da8a34a2da1",
+   "key": "bd860dc24403c4a5",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "d8bc21626ccc489e"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/raytrace_spectrum_parity.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:09Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:17Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.1,
@@ -1899,15 +1899,15 @@
    "results": []
   },
   "raytrace_sphere_1d_parity": {
-   "key": "d06b41d17845a567",
+   "key": "f931b49f85f5da0c",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "15ba6e185e385eee"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -1915,8 +1915,8 @@
     "examples/raytrace/curves/al_si_1d_dose_depth.csv",
     "tests/raytrace_sphere_1d_parity.rs"
    ],
-   "recorded_at": "2026-12-06T20:34:01Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:17Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.1,
@@ -1925,23 +1925,23 @@
    "results": []
   },
   "raytrace_sphere_parity": {
-   "key": "f76f6a8985d16c42",
+   "key": "98dea42e6511e309",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "20501f7dda97e1ba"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/raytrace_sphere_parity.rs"
    ],
-   "recorded_at": "2026-12-06T20:34:00Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:12:36Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -1950,15 +1950,15 @@
    "results": []
   },
   "raytrace_vs_adjoint_shapes": {
-   "key": "fc5c4d275bbcd630",
+   "key": "4fc06089bdb04ae2",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "45acc625f739c1fc"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -1966,11 +1966,11 @@
     "test_spectrums/350x350x53_export",
     "tests/raytrace_vs_adjoint_shapes.rs"
    ],
-   "recorded_at": "2026-12-06T20:32:19Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:09:14Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 163.4,
+   "duration_s": 152.1,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -2017,15 +2017,15 @@
    ]
   },
   "reciprocity_absolute_3d": {
-   "key": "aa7c6ddead12fc3a",
+   "key": "2a5a1ac2489777d8",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "ac9f381a74606b47"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2037,11 +2037,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt",
     "tests/reciprocity_absolute_3d.rs"
    ],
-   "recorded_at": "2026-12-06T20:32:46Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:09:43Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 190.9,
+   "duration_s": 181.0,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -2088,15 +2088,15 @@
    ]
   },
   "reference_adjoint_dose": {
-   "key": "6f8a00962f4d8940",
+   "key": "02faf7e61c188ce0",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "e77c22b836d3b928"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2105,11 +2105,11 @@
     "test_spectrums/350x350x53_export",
     "tests/reference_adjoint_dose.rs"
    ],
-   "recorded_at": "2026-12-06T20:37:13Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:11Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 23.9,
+   "duration_s": 24.6,
    "passed": 5,
    "ignored": 1,
    "results": [
@@ -2180,15 +2180,15 @@
    ]
   },
   "reference_deep_proton": {
-   "key": "5bd8c945eea2e879",
+   "key": "9ba4eeb62e0a366c",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "1ad2140f348fbcc6"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2198,11 +2198,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AP9.output_mean_fluenceIntv.txt",
     "tests/reference_deep_proton.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:46Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:03Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 8.6,
+   "duration_s": 8.4,
    "passed": 2,
    "ignored": 0,
    "results": [
@@ -2233,15 +2233,15 @@
    ]
   },
   "reference_dose_depth": {
-   "key": "a734175b618d0c6c",
+   "key": "89333f4e86fd2822",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "3fd40bb54d48ed17"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2249,11 +2249,11 @@
     "test_spectrums/350x350x53_export",
     "tests/reference_dose_depth.rs"
    ],
-   "recorded_at": "2026-12-06T20:34:55Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:13:30Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 56.1,
+   "duration_s": 55.7,
    "passed": 4,
    "ignored": 2,
    "results": [
@@ -2332,15 +2332,15 @@
    ]
   },
   "reference_fe_w_dose_depth": {
-   "key": "b7f2392ab1a76c7d",
+   "key": "742aa5f3184c47de",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "7a9759a5cf090d5d"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2350,11 +2350,11 @@
     "test_spectrums/350x350x53_export",
     "tests/reference_fe_w_dose_depth.rs"
    ],
-   "recorded_at": "2026-12-06T20:32:12Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:11:33Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 157.0,
+   "duration_s": 138.9,
    "passed": 4,
    "ignored": 1,
    "results": [
@@ -2465,15 +2465,15 @@
    ]
   },
   "reference_fe_w_forward_3d": {
-   "key": "0e5bcc78ba4c72f4",
+   "key": "f7d9aed975d059d8",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "33812cf8b51548c0"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2483,11 +2483,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt",
     "tests/reference_fe_w_forward_3d.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:10Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:38Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 16.7,
+   "duration_s": 15.7,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -2510,15 +2510,15 @@
    ]
   },
   "reference_forward_3d": {
-   "key": "3477169d22d36003",
+   "key": "26da7a8ae8893eb0",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "9052d67f0fc2a102"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2526,25 +2526,25 @@
     "tests/phits_fwd/forward3d/reference",
     "tests/reference_forward_3d.rs"
    ],
-   "recorded_at": "2026-12-06T20:35:27Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:14:19Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 31.9,
+   "duration_s": 33.4,
    "passed": 3,
    "ignored": 0,
    "results": []
   },
   "reference_oltaris_spectra": {
-   "key": "d6e9fa799404d21c",
+   "key": "a5bd3ddd8b800ee0",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "5a3f0ef873efb97e"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2554,11 +2554,11 @@
     "test_spectrums/OLTARIS/W_solid_spheres",
     "tests/reference_oltaris_spectra.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:30Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:40Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 16.2,
+   "duration_s": 16.5,
    "passed": 2,
    "ignored": 2,
    "results": [
@@ -2605,15 +2605,15 @@
    ]
   },
   "reference_phits_neutron_iron": {
-   "key": "0375be271112c362",
+   "key": "ade733f7f8cc02a0",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "b2dfd4b95492299d"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2622,25 +2622,25 @@
     "tests/comparisons/forward3d_phits_neutron_iso",
     "tests/reference_phits_neutron_iron.rs"
    ],
-   "recorded_at": "2026-12-06T20:36:24Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:12:25Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 150.9,
+   "duration_s": 162.0,
    "passed": 2,
    "ignored": 0,
    "results": []
   },
   "reference_slab_spectra": {
-   "key": "d3acce6db6d90d3c",
+   "key": "7470c34bc633fd9e",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "5c7f58126739c147"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2648,11 +2648,11 @@
     "geant4/sphere_dose/reference",
     "tests/reference_slab_spectra.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:49Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:55Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 8.8,
+   "duration_s": 8.6,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -2779,40 +2779,40 @@
    ]
   },
   "reproducibility": {
-   "key": "444f6e5f4479be89",
+   "key": "b05c81ab155d9521",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "e6af714b826ec388"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/reproducibility.rs"
    ],
-   "recorded_at": "2026-12-06T20:36:49Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:13:46Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 43.4,
+   "duration_s": 44.3,
    "passed": 1,
    "ignored": 1,
    "results": []
   },
   "response_kernel": {
-   "key": "bdb2ca4a4aa7608f",
+   "key": "19fc5369b75eaf48",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "cbcef1eba4a56130"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2820,100 +2820,100 @@
     "test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv",
     "tests/response_kernel.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:05Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:18Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 3.4,
+   "duration_s": 3.8,
    "passed": 8,
    "ignored": 0,
    "results": []
   },
   "rustino_forward_1d_3d": {
-   "key": "0bc7f69b02170d69",
+   "key": "21bfa65ec1301f5f",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "95f8afdf822d674f"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/rustino_forward_1d_3d.rs"
    ],
-   "recorded_at": "2026-12-06T20:37:52Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:14:35Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 28.5,
+   "duration_s": 26.1,
    "passed": 4,
    "ignored": 0,
    "results": []
   },
   "rustino_gate": {
-   "key": "6e47533c683105b3",
+   "key": "47a0498d34d02a5d",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "609f304340e93990"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/rustino_gate.rs"
    ],
-   "recorded_at": "2026-12-06T20:33:59Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:13:33Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 72.5,
+   "duration_s": 68.4,
    "passed": 3,
    "ignored": 0,
    "results": []
   },
   "rustino_power_law_spectrum": {
-   "key": "44815d281cc522f6",
+   "key": "5eaacd5ece830da2",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "88dcad538bab2cfb"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/rustino_power_law_spectrum.rs"
    ],
-   "recorded_at": "2026-12-06T20:38:25Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:15:30Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 19.2,
+   "duration_s": 19.0,
    "passed": 4,
    "ignored": 0,
    "results": []
   },
   "scania_truck_all_parts": {
-   "key": "4f1802ebc53ec9e1",
+   "key": "cba66ec4f84238ac",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "8a8f6d77ca7354b6"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2922,8 +2922,8 @@
     "tests/comparisons/scania_truck_all_parts",
     "tests/scania_truck_all_parts.rs"
    ],
-   "recorded_at": "2026-12-06T20:33:59Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:12:34Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -2932,40 +2932,40 @@
    "results": []
   },
   "scatter_angular_validation": {
-   "key": "b91d1af458e09f5d",
+   "key": "f741fefbbb663d28",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "81f4bf73c30b7c8a"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/scatter_angular_validation.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:08Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:13Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 4.1,
+   "duration_s": 4.0,
    "passed": 5,
    "ignored": 0,
    "results": []
   },
   "species_production": {
-   "key": "64955fd576f143c5",
+   "key": "0541167e9d262ce9",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "e3d7921325085587"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
@@ -2980,11 +2980,11 @@
     "src/validation/sphere_spectrum_dump.rs",
     "tests/species_production.rs"
    ],
-   "recorded_at": "2026-12-06T20:49:17Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:14:08Z",
+   "commit": "8c4b8c6",
    "cores": 96,
-   "threads": 48,
-   "duration_s": 35.9,
+   "threads": 24,
+   "duration_s": 34.9,
    "passed": 3,
    "ignored": 2,
    "results": [
@@ -3791,23 +3791,23 @@
    ]
   },
   "step_csg_chord_equivalence": {
-   "key": "58b8006362b33e96",
+   "key": "a8c55451cf0044d3",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "584b08907ede0ed4"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/step_csg_chord_equivalence.rs"
    ],
-   "recorded_at": "2026-12-06T20:34:01Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:12:36Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -3816,26 +3816,26 @@
    "results": []
   },
   "xs_provenance": {
-   "key": "687948566a6c217e",
+   "key": "42b45c59a76bb9ab",
    "components": {
-    "engine": "d00e163580161cff",
+    "engine": "6bf3d0c3d9e24b19",
     "data": "a0e58ae8edef54f0",
     "suite": "fb9eee9d2284ff9a"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
-    "mc3d": "995c12aa51d1f45c",
+    "mc3d": "2c2de8240192bc8c",
     "geometry": "a28697dc2d3fa1c3",
     "physics": "b68936f71cebf48e"
    },
    "inputs": [
     "tests/xs_provenance.rs"
    ],
-   "recorded_at": "2026-12-06T20:39:10Z",
-   "commit": "6ca8a22",
+   "recorded_at": "2026-12-06T21:16:17Z",
+   "commit": "8c4b8c6",
    "cores": 96,
    "threads": 24,
-   "duration_s": 2.3,
+   "duration_s": 2.9,
    "passed": 5,
    "ignored": 0,
    "results": []
