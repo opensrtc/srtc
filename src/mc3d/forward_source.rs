@@ -840,8 +840,8 @@ impl GeometrySurfaceSource {
         // still counting as source particles: a sphere source delivered ~0.54
         // of its nominal current (2026-12-06). Step the birth just past the
         // surface, along its own direction, into the cell it is heading for.
-        let position = self.spread.position(position, Some(axis), rng)
-            + direction * SURFACE_BIRTH_STEP_CM;
+        let position =
+            self.spread.position(position, Some(axis), rng) + direction * SURFACE_BIRTH_STEP_CM;
         Some(Particle::new(
             position,
             direction,
@@ -1184,7 +1184,10 @@ mod tests {
             // On the sphere, stepped SURFACE_BIRTH_STEP_CM inward along the
             // direction (into the cell it heads for), never outward.
             let r = p.position.length();
-            assert!(r <= 4.0 && r > 4.0 - 2.0 * SURFACE_BIRTH_STEP_CM, "off the sphere: {r}");
+            assert!(
+                r <= 4.0 && r > 4.0 - 2.0 * SURFACE_BIRTH_STEP_CM,
+                "off the sphere: {r}"
+            );
             // along_normal = false ⇒ heading inward.
             assert!(p.direction.dot(p.position.normalize()) <= 1e-12);
             centroid += p.position;
@@ -1217,7 +1220,10 @@ mod tests {
             let p = src.sample_particle(&mut rng).expect("sample");
             // Stepped SURFACE_BIRTH_STEP_CM past the plane along +normal.
             let dz = p.position.z - 2.0;
-            assert!(dz >= 0.0 && dz <= 2.0 * SURFACE_BIRTH_STEP_CM, "left the plane: {dz}");
+            assert!(
+                (0.0..=2.0 * SURFACE_BIRTH_STEP_CM).contains(&dz),
+                "left the plane: {dz}"
+            );
             assert!(p.position.length() <= (3.0f64.powi(2) + 4.0).sqrt() + 1e-9);
             assert!(p.direction.z > -1e-12, "should fire along +normal");
             // Uniform in AREA ⇒ half the samples inside r/√2.

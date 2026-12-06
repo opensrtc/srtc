@@ -300,9 +300,11 @@ impl EnergyGroupConfig {
     }
 
     pub fn resolved_neutron(&self) -> EnergyGroupSpec {
-        self.neutron.clone().unwrap_or_else(|| EnergyGroupSpec::Explicit {
-            bounds_mev: default_neutron_bounds_mev(),
-        })
+        self.neutron
+            .clone()
+            .unwrap_or_else(|| EnergyGroupSpec::Explicit {
+                bounds_mev: default_neutron_bounds_mev(),
+            })
     }
 
     pub fn to_build_config(&self, caps: SpectrumEnergyCaps) -> ResolvedEnergyGroupConfig {

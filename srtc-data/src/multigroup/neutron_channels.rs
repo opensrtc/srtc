@@ -153,8 +153,10 @@ pub fn photon_channels(
     }
     let n_g = gs_g.n_groups();
     let edges_g: Vec<f64> = gs_g.bounds_ev.iter().map(|e| e / 1.0e6).collect();
-    let folder = crate::endf_catalog::projectile_folder("neutron").ok_or_else(|| anyhow::anyhow!("neutron folder"))?;
-    let mut by_channel: BTreeMap<String, (Vec<Part>, Vec<(f64, Vec<(f64, f64)>)>)> = BTreeMap::new();
+    let folder = crate::endf_catalog::projectile_folder("neutron")
+        .ok_or_else(|| anyhow::anyhow!("neutron folder"))?;
+    let mut by_channel: BTreeMap<String, (Vec<Part>, Vec<(f64, Vec<(f64, f64)>)>)> =
+        BTreeMap::new();
     for element in fractions {
         if element.atom_fraction <= 0.0 {
             continue;
@@ -173,14 +175,17 @@ pub fn photon_channels(
                 if matches!(mt, 1 | 2 | 3 | 4 | 101 | 203..=207) {
                     continue;
                 }
-                let channel = crate::tendl::mt_to_channel("neutron", label, photon_channel_mt(mt, &present));
+                let channel =
+                    crate::tendl::mt_to_channel("neutron", label, photon_channel_mt(mt, &present));
                 let sigma: Vec<(f64, f64)> = section
                     .points
                     .iter()
                     .map(|&(e, s)| (energy_ev_to_mev(e), s))
                     .filter(|&(e, _)| e > 0.0)
                     .collect();
-                let entry = by_channel.entry(channel).or_insert_with(|| (Vec::new(), Vec::new()));
+                let entry = by_channel
+                    .entry(channel)
+                    .or_insert_with(|| (Vec::new(), Vec::new()));
                 // Every nuclide-MT behind the channel weights its σ, whether or
                 // not it has photon data (one without emits none).
                 entry.1.push((atoms, sigma.clone()));
@@ -216,8 +221,11 @@ pub fn photon_channels(
                                 v[g] += w;
                             }
                         }
-                        let cont: Vec<(f64, f64)> =
-                            inc.secondary.iter().map(|&(e, d)| (e / 1.0e6, d * 1.0e6)).collect();
+                        let cont: Vec<(f64, f64)> = inc
+                            .secondary
+                            .iter()
+                            .map(|&(e, d)| (e / 1.0e6, d * 1.0e6))
+                            .collect();
                         let area: f64 = cont
                             .windows(2)
                             .map(|w| 0.5 * (w[0].1 + w[1].1) * (w[1].0 - w[0].0))
@@ -229,7 +237,10 @@ pub fn photon_channels(
                             }
                         }
                         (total > 0.0).then(|| {
-                            (inc.incident_ev / 1.0e6, v.into_iter().map(|x| x / total).collect())
+                            (
+                                inc.incident_ev / 1.0e6,
+                                v.into_iter().map(|x| x / total).collect(),
+                            )
                         })
                     })
                     .collect();
@@ -272,13 +283,18 @@ pub fn photon_channels(
         let mut grid = Vec::with_capacity(n + 1);
         for i in 0..=n {
             let e = lo * (hi / lo).powf(i as f64 / n as f64);
-            let den: f64 = all_sigma.iter().map(|(a, s)| a * interp_in_range(s, e)).sum();
+            let den: f64 = all_sigma
+                .iter()
+                .map(|(a, s)| a * interp_in_range(s, e))
+                .sum();
             if den <= 0.0 {
                 continue;
             }
             let mut v = vec![0.0; n_g];
             for p in &parts {
-                let w = p.atoms * interp_in_range(&p.sigma, e) * interp_clamped(&p.yield_curve, e).max(0.0);
+                let w = p.atoms
+                    * interp_in_range(&p.sigma, e)
+                    * interp_clamped(&p.yield_curve, e).max(0.0);
                 if w <= 0.0 {
                     continue;
                 }
@@ -286,7 +302,11 @@ pub fn photon_channels(
                 let t = p
                     .tables
                     .iter()
-                    .min_by(|a, b| (a.0.ln() - e.ln()).abs().total_cmp(&(b.0.ln() - e.ln()).abs()))
+                    .min_by(|a, b| {
+                        (a.0.ln() - e.ln())
+                            .abs()
+                            .total_cmp(&(b.0.ln() - e.ln()).abs())
+                    })
                     .expect("non-empty");
                 for (x, f) in v.iter_mut().zip(&t.1) {
                     *x += w * f;
@@ -353,7 +373,10 @@ impl ProductSpectra {
     fn from_rows(rows: &[&Mf6SpectrumRow], ratio: bool) -> Option<Self> {
         let mut tables: Vec<(f64, Vec<(f64, f64)>)> = Vec::new();
         for r in rows {
-            match tables.iter_mut().find(|(e, _)| (*e - r.incident_mev).abs() < 1e-12) {
+            match tables
+                .iter_mut()
+                .find(|(e, _)| (*e - r.incident_mev).abs() < 1e-12)
+            {
                 Some((_, pts)) => pts.push((r.secondary_mev, r.density)),
                 None => tables.push((r.incident_mev, vec![(r.secondary_mev, r.density)])),
             }
@@ -406,7 +429,10 @@ impl ProductSpectra {
         };
         let a = scaled(k - 1);
         let b = scaled(k);
-        a.iter().zip(b).map(|(x, y)| (1.0 - f) * x + f * y).collect()
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| (1.0 - f) * x + f * y)
+            .collect()
     }
 }
 
@@ -605,7 +631,11 @@ pub fn collapse(
                     continue;
                 }
                 if let Some(pc) = photon_of(&ch.name).and_then(|pc| pc.at(e)) {
-                    let dest = if ch.kind == Kind::Capture { &mut gam_cap } else { &mut gam_ne };
+                    let dest = if ch.kind == Kind::Capture {
+                        &mut gam_cap
+                    } else {
+                        &mut gam_ne
+                    };
                     for (d, f) in dest.iter_mut().zip(pc) {
                         *d += s * f;
                     }
@@ -690,7 +720,10 @@ mod tests {
         let pts = [(0.5, 2.0), (1.0, 2.0)];
         let edges = [2.0, 1.5, 1.0];
         let f = bin_density(&pts, 2.0, &edges);
-        assert!((f[0] - 0.5).abs() < 1e-12 && (f[1] - 0.5).abs() < 1e-12, "{f:?}");
+        assert!(
+            (f[0] - 0.5).abs() < 1e-12 && (f[1] - 0.5).abs() < 1e-12,
+            "{f:?}"
+        );
     }
 
     // ----------------------------------------------------------------------
@@ -750,7 +783,12 @@ mod tests {
         };
         let he = crate::hadron_he::HadronHe::load(repo()).expect("hadron_he tables");
         let r = crate::evaluated::hadronic_projectile_rows(
-            &catalog, &material, &[&fe], "fe", "neutron", &he,
+            &catalog,
+            &material,
+            &[&fe],
+            "fe",
+            "neutron",
+            &he,
         )
         .expect("iron neutron rows");
         let mut reactions = r.evaluated_reactions;
@@ -766,7 +804,14 @@ mod tests {
         let photons = photon_channels(&catalog, &[&fe], "fe", &gs_g).expect("iron photons");
         let gs_p = proton_mesh();
         let shapes = collapse(
-            &reactions, &products, &r.yields, &r.spectra, &gs, &gs_p, &photons, gs_g.n_groups(),
+            &reactions,
+            &products,
+            &r.yields,
+            &r.spectra,
+            &gs,
+            &gs_p,
+            &photons,
+            gs_g.n_groups(),
         );
         Some((gs, shapes))
     }
@@ -792,10 +837,12 @@ mod tests {
     /// elastic scatter cannot trip it.
     #[test]
     fn iron_neutrons_never_upscatter_on_average() {
-        let Some((gs, sh)) = iron_shapes() else { return };
+        let Some((gs, sh)) = iron_shapes() else {
+            return;
+        };
         for g in 0..gs.n_groups() {
             let e_mid = gs.midpoint_energy(g) / 1.0e6;
-            if !sh.covered[g] || e_mid > 20.0 || e_mid < 2.0e-3 {
+            if !sh.covered[g] || !(2.0e-3..=20.0).contains(&e_mid) {
                 continue;
             }
             let top = gs.bounds_ev[g] / 1.0e6;
@@ -821,12 +868,17 @@ mod tests {
     /// forward-peaked. Group-averaged, E′/E must sit in [0.90, 1.0].
     #[test]
     fn iron_elastic_is_two_body() {
-        let Some((gs, sh)) = iron_shapes() else { return };
+        let Some((gs, sh)) = iron_shapes() else {
+            return;
+        };
         for e in [0.01, 0.1, 1.0, 5.0, 14.0] {
             let g = group_at(&gs, e);
             let row = &sh.elastic.rows[g];
             let n: f64 = row.iter().sum();
-            assert!((n - 1.0).abs() < 0.01, "elastic at {e} MeV keeps {n} neutrons");
+            assert!(
+                (n - 1.0).abs() < 0.01,
+                "elastic at {e} MeV keeps {n} neutrons"
+            );
             let ratio = mean_out_mev(&gs, row) / (gs.midpoint_energy(g) / 1.0e6);
             assert!(
                 (0.90..=1.0).contains(&ratio),
@@ -845,7 +897,9 @@ mod tests {
     /// group down (mean E′ 12 MeV) for every one of these reactions.
     #[test]
     fn iron_14_mev_nonelastic_emits_an_evaporation_spectrum() {
-        let Some((gs, sh)) = iron_shapes() else { return };
+        let Some((gs, sh)) = iron_shapes() else {
+            return;
+        };
         let g = group_at(&gs, 14.0);
         let row: Vec<f64> = sh.other_neutron.rows[g]
             .iter()
@@ -854,8 +908,14 @@ mod tests {
             .collect();
         let nu: f64 = row.iter().sum();
         let mean = mean_out_mev(&gs, &row);
-        assert!((1.05..=1.6).contains(&nu), "neutrons per non-elastic reaction {nu:.3}");
-        assert!((1.5..=4.5).contains(&mean), "mean emitted neutron energy {mean:.2} MeV");
+        assert!(
+            (1.05..=1.6).contains(&nu),
+            "neutrons per non-elastic reaction {nu:.3}"
+        );
+        assert!(
+            (1.5..=4.5).contains(&mean),
+            "mean emitted neutron energy {mean:.2} MeV"
+        );
         let protons = sh.proton.multiplicity(g);
         assert!(
             (0.02..=0.5).contains(&protons),
@@ -872,16 +932,26 @@ mod tests {
     /// a lone LAW=1 discrete line as a zero-area continuum point.
     #[test]
     fn iron_14_mev_photons_carry_the_847_kev_line() {
-        let Some((gs, sh)) = iron_shapes() else { return };
+        let Some((gs, sh)) = iron_shapes() else {
+            return;
+        };
         let gs_g = photon_mesh();
         let row = &sh.photon_nonelastic.rows[group_at(&gs, 14.0)];
         let n: f64 = row.iter().sum();
-        assert!((1.0..=4.0).contains(&n), "photons per non-elastic reaction {n:.3}");
+        assert!(
+            (1.0..=4.0).contains(&n),
+            "photons per non-elastic reaction {n:.3}"
+        );
         let g_line = gs_g.group_index(0.8468e6).expect("on the photon mesh");
         let line = row[g_line];
-        let strongest = (0..row.len()).max_by(|&a, &b| row[a].total_cmp(&row[b])).unwrap();
+        let strongest = (0..row.len())
+            .max_by(|&a, &b| row[a].total_cmp(&row[b]))
+            .unwrap();
         assert!(line >= 0.2, "0.847 MeV line {line:.3} photons per reaction");
-        assert_eq!(strongest, g_line, "the 0.847 MeV line is not the strongest photon group");
+        assert_eq!(
+            strongest, g_line,
+            "the 0.847 MeV line is not the strongest photon group"
+        );
     }
 
     /// A capture's cascade carries the neutron separation energy plus the
@@ -890,7 +960,9 @@ mod tests {
     /// photon per capture.
     #[test]
     fn iron_capture_cascade_carries_the_separation_energy() {
-        let Some((gs, sh)) = iron_shapes() else { return };
+        let Some((gs, sh)) = iron_shapes() else {
+            return;
+        };
         let gs_g = photon_mesh();
         for e in [0.01, 0.1] {
             let row = &sh.photon_capture.rows[group_at(&gs, e)];
@@ -900,7 +972,10 @@ mod tests {
                 .enumerate()
                 .map(|(g, w)| w * gs_g.midpoint_energy(g) / 1.0e6)
                 .sum();
-            assert!((1.5..=6.0).contains(&n), "photons per capture {n:.2} at {e} MeV");
+            assert!(
+                (1.5..=6.0).contains(&n),
+                "photons per capture {n:.2} at {e} MeV"
+            );
             assert!(
                 (6.5..=10.5).contains(&energy),
                 "cascade energy {energy:.2} MeV per capture at {e} MeV"
@@ -932,7 +1007,8 @@ mod tests {
             atom_density_atoms_b_cm: 0.0,
         };
         let gs = mesh();
-        let xs = crate::multigroup::mixing::neutron_group_xs(&catalog, &[&fe], &gs).expect("iron xs");
+        let xs =
+            crate::multigroup::mixing::neutron_group_xs(&catalog, &[&fe], &gs).expect("iron xs");
         let to_barn = 55.845 / 0.602_214_076;
         let st = |g: usize| (xs.elastic[g] + xs.inelastic[g]) * to_barn;
         // The window's minimum, between the 22.8 and 27.7 keV resonances.
@@ -941,6 +1017,10 @@ mod tests {
             assert!(st(g) < 3.0, "window group at {e} MeV: σ_t {:.2} b", st(g));
         }
         let peak = group_at(&gs, 0.0277);
-        assert!(st(peak) > 20.0, "27.7 keV resonance group σ_t {:.2} b (not resolved?)", st(peak));
+        assert!(
+            st(peak) > 20.0,
+            "27.7 keV resonance group σ_t {:.2} b (not resolved?)",
+            st(peak)
+        );
     }
 }

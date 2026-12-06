@@ -84,7 +84,8 @@ fn histories(case: Case) -> usize {
 /// `[T-Track] axis=eng unit=2` rows (`e_lo e_hi value rel_err`, per MeV).
 fn phits_rows(case: Case, species: &str) -> Option<Vec<(f64, f64, f64, f64)>> {
     let text =
-        std::fs::read_to_string(Path::new(case.dir()).join(format!("track_si_{species}.out"))).ok()?;
+        std::fs::read_to_string(Path::new(case.dir()).join(format!("track_si_{species}.out")))
+            .ok()?;
     let rows: Vec<_> = text
         .lines()
         .filter_map(|line| {
@@ -135,13 +136,16 @@ fn run_srtc(case: Case) -> Option<Srtc> {
     use srtc_rs::adjoint::MultigroupData;
     use srtc_rs::mc3d::config::{TransportConfig, WeightConfig, WorkflowMode};
     use srtc_rs::mc3d::detector::{DetectorBank, VolumetricDetector};
-    use srtc_rs::mc3d::forward_source::{GeometrySurfaceSource, HemisphereDistribution, PencilBeamSource};
+    use srtc_rs::mc3d::forward_source::{
+        GeometrySurfaceSource, HemisphereDistribution, PencilBeamSource,
+    };
     use srtc_rs::mc3d::mgxs::{CrossSections, MultigroupXs};
     use srtc_rs::mc3d::workflow::WorkflowRunner;
     use srtc_rs::mc3d::{ParticleType, TransportMode};
     use srtc_rs::physics::PhysicsTables;
 
-    let geometry = geometry::parse_geometry_file(&Path::new(case.dir()).join(case.geometry())).ok()?;
+    let geometry =
+        geometry::parse_geometry_file(&Path::new(case.dir()).join(case.geometry())).ok()?;
     let mg = MultigroupData::load(Path::new(DATA_DIR)).ok()?;
     let m = mg.material(IRON)?;
     let structures = [
@@ -295,7 +299,10 @@ fn check_case(case: Case) {
             if gated { "" } else { "  (reported)" }
         );
         if gated && !(band_lo..=band_hi).contains(&r) {
-            failures.push(format!("{} {label} {r:.3} outside {band_lo}-{band_hi}", case.name()));
+            failures.push(format!(
+                "{} {label} {r:.3} outside {band_lo}-{band_hi}",
+                case.name()
+            ));
         }
     };
     gate("1-10 keV", 1.0e-3, 1.0e-2, 0.0, f64::INFINITY, false);
@@ -320,7 +327,10 @@ fn check_case(case: Case) {
         };
         eprintln!("{} {species:>7} total: SRTC/PHITS {r:.3}", case.name());
         if !(lo..=hi).contains(&r) {
-            failures.push(format!("{} {species} {r:.3} outside {lo}-{hi}", case.name()));
+            failures.push(format!(
+                "{} {species} {r:.3} outside {lo}-{hi}",
+                case.name()
+            ));
         }
     }
     assert!(failures.is_empty(), "off PHITS: {}", failures.join("; "));

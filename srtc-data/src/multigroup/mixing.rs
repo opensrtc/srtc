@@ -410,7 +410,22 @@ pub fn neutron_group_xs(
     fractions: &[&ElementFraction],
     gs: &GroupStructure,
 ) -> Result<HadronGroupXS> {
-    charged_hadron_group_xs(catalog, fractions, gs, "n")
+    hadron_group_xs_inner(catalog, fractions, gs, "n", None)
+}
+
+/// [`neutron_group_xs`] self-shielded by ANOTHER mixture's total cross section:
+/// the group weight is `1/(E·Σ_t)` of `shield_by` instead of `fractions`.
+/// Collapsing every part of a compound with the compound's own weight makes
+/// the parts add up to the compound exactly (weight fractions), which is how
+/// `tests/hadron_mixing_additivity.rs` pins the mixing convention now that
+/// each material is shielded by itself.
+pub fn neutron_group_xs_shielded_by(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    shield_by: &[&ElementFraction],
+    gs: &GroupStructure,
+) -> Result<HadronGroupXS> {
+    hadron_group_xs_inner(catalog, fractions, gs, "n", Some(shield_by))
 }
 
 /// Group-collapsed proton cross sections on an arbitrary group mesh.
@@ -829,7 +844,11 @@ fn mf6_mt5_production(
                 // the incident share — the inverse of the AWR is negligible
                 // at the MT5 energies this reads.
                 for &(e_line, w) in &inc.discrete {
-                    let e_gamma = if e_line < 0.0 { -e_line + inc.incident_ev } else { e_line };
+                    let e_gamma = if e_line < 0.0 {
+                        -e_line + inc.incident_ev
+                    } else {
+                        e_line
+                    };
                     if w > 0.0 {
                         if let Some(g) = gs_g.group_index(e_gamma) {
                             base[g] += w;
@@ -1155,6 +1174,24 @@ fn charged_hadron_group_xs(
     gs: &GroupStructure,
     projectile_folder: &str,
 ) -> Result<HadronGroupXS> {
+    hadron_group_xs_inner(catalog, fractions, gs, projectile_folder, None)
+}
+
+/// A mixture's per-nuclide hadron tables: elastic, non-elastic, capture, the
+/// elastic MF4 moments, and each nuclide's weight fraction and mass.
+#[allow(clippy::type_complexity)]
+fn hadron_tables(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    projectile_folder: &str,
+) -> Result<(
+    Vec<XsTable>,
+    Vec<XsTable>,
+    Vec<XsTable>,
+    Vec<crate::endf_mf4::AngularMoments>,
+    Vec<f64>,
+    Vec<f64>,
+)> {
     let mut elastic_tab: Vec<XsTable> = Vec::new();
     let mut total_tab: Vec<XsTable> = Vec::new();
     let mut nonelastic_tab: Vec<XsTable> = Vec::new();
@@ -1205,6 +1242,26 @@ fn charged_hadron_group_xs(
         }
     }
 
+    let _ = &total_tab;
+    Ok((
+        elastic_tab,
+        nonelastic_tab,
+        capture_tab,
+        angular,
+        weight_fracs,
+        masses,
+    ))
+}
+
+fn hadron_group_xs_inner(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+    projectile_folder: &str,
+    shield_by: Option<&[&ElementFraction]>,
+) -> Result<HadronGroupXS> {
+    let (elastic_tab, nonelastic_tab, capture_tab, angular, weight_fracs, masses) =
+        hadron_tables(catalog, fractions, projectile_folder)?;
     let n = gs.n_groups();
     if elastic_tab.is_empty() {
         return Ok(HadronGroupXS {
@@ -1217,6 +1274,13 @@ fn charged_hadron_group_xs(
     }
 
     let (elastic, inelastic, capture) = if projectile_folder == "n" {
+        let shield = match shield_by {
+            Some(f) => {
+                let (e, ne, _, _, w, m) = hadron_tables(catalog, f, projectile_folder)?;
+                Some((e, ne, w, m))
+            }
+            None => None,
+        };
         collapse_neutron_self_shielded(
             gs,
             &elastic_tab,
@@ -1224,6 +1288,9 @@ fn charged_hadron_group_xs(
             &capture_tab,
             &weight_fracs,
             &masses,
+            shield
+                .as_ref()
+                .map(|(e, ne, w, m)| (e.as_slice(), ne.as_slice(), w.as_slice(), m.as_slice())),
         )
     } else {
         (
@@ -1232,11 +1299,6 @@ fn charged_hadron_group_xs(
             collapse_macroscopic_weight(gs, &capture_tab, &weight_fracs, &masses),
         )
     };
-    // `total_tab` is retained only so the elastic/nonelastic split above can be
-    // audited; the collapsed total itself is no longer needed, because
-    // nonelastic is now derived per nuclide in `nonelastic_from`.
-    let _ = &total_tab;
-
     let mu_bar = collapse_elastic_mu_lab(gs, &elastic_tab, &angular, &weight_fracs, &masses);
 
     Ok(HadronGroupXS {
@@ -1444,14 +1506,23 @@ fn collapse_neutron_self_shielded(
     capture: &[XsTable],
     weight_fracs: &[f64],
     masses: &[f64],
+    shield: Option<(&[XsTable], &[XsTable], &[f64], &[f64])>,
 ) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
-    let mix = |tabs: &[XsTable], e_ev: f64| -> f64 {
+    let mix_with = |tabs: &[XsTable], wf: &[f64], ms: &[f64], e_ev: f64| -> f64 {
         tabs.iter()
-            .zip(weight_fracs)
-            .zip(masses)
+            .zip(wf)
+            .zip(ms)
             .filter(|((t, _), _)| !t.is_empty())
             .map(|((t, &frac), &mass)| frac * barn_to_cm2_g(t.at(e_ev), mass))
             .sum()
+    };
+    let mix = |tabs: &[XsTable], e_ev: f64| -> f64 { mix_with(tabs, weight_fracs, masses, e_ev) };
+    // Σ_t of the mixture that sets the weight: this material, or `shield`.
+    let sigma_t_weight = |e_ev: f64| -> f64 {
+        match shield {
+            Some((el, ne, wf, ms)) => mix_with(el, wf, ms, e_ev) + mix_with(ne, wf, ms, e_ev),
+            None => mix(elastic, e_ev) + mix(nonelastic, e_ev),
+        }
     };
     let n = gs.n_groups();
     let (mut out_el, mut out_ne, mut out_cap) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
@@ -1476,6 +1547,11 @@ fn collapse_neutron_self_shielded(
             .iter()
             .chain(nonelastic)
             .chain(capture)
+            .chain(
+                shield
+                    .iter()
+                    .flat_map(|(el, ne, _, _)| el.iter().chain(ne.iter())),
+            )
             .flat_map(|t| t.points.iter().map(|p| p.0))
             .filter(|&e| e > lo && e < hi)
             .collect();
@@ -1489,13 +1565,13 @@ fn collapse_neutron_self_shielded(
             .iter()
             .map(|&e| {
                 let (el, ne, cap) = (mix(elastic, e), mix(nonelastic, e), mix(capture, e));
-                let w = weight_of(e, el + ne, thermal);
+                let w = weight_of(e, sigma_t_weight(e), thermal);
                 (e, el * w, ne * w, cap * w)
             })
             .collect();
         let weights: Vec<f64> = grid
             .iter()
-            .map(|&e| weight_of(e, mix(elastic, e) + mix(nonelastic, e), thermal))
+            .map(|&e| weight_of(e, sigma_t_weight(e), thermal))
             .collect();
         let (mut a_el, mut a_ne, mut a_cap, mut a_w) = (0.0, 0.0, 0.0, 0.0);
         for k in 1..vals.len() {

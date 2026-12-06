@@ -38,7 +38,9 @@ use std::path::Path;
 
 use srtc_data::endf_catalog::{EndfCatalog, LibrarySelection};
 use srtc_data::multigroup::groups::GroupStructure;
-use srtc_data::multigroup::mixing::{neutron_group_xs, proton_group_xs};
+use srtc_data::multigroup::mixing::{
+    neutron_group_xs, neutron_group_xs_shielded_by, proton_group_xs,
+};
 use srtc_data::types::ElementFraction;
 
 fn repo() -> &'static Path {
@@ -141,6 +143,14 @@ fn proton_cross_sections_are_weight_additive_for_water() {
 ///
 /// This is the arm Phase 2 changes most: the neutron sublibrary is isotopic, so
 /// natural-abundance mixtures land here first.
+///
+/// Since 2026-12 neutron groups are self-shielded by each material's own Σ_t
+/// (`1/(E·Σ_t)` weight), so water's group average is NOT the sum of pure H's
+/// and pure O's, each shielded by itself — a resonance is shielded by the
+/// mixture it sits in. With every part collapsed under WATER's weight
+/// (`neutron_group_xs_shielded_by`) the mixing is linear again and additivity
+/// is exact, so the weight-fraction convention stays pinned to machine
+/// precision.
 #[test]
 fn neutron_cross_sections_are_weight_additive_for_water() {
     if !endf_available() {
@@ -156,10 +166,13 @@ fn neutron_cross_sections_are_weight_additive_for_water() {
 
     let h = pure(1, "H");
     let o = pure(8, "O");
+    // Every part shielded by WATER's Σ_t (see the doc comment).
     let h_xs =
-        neutron_group_xs(&catalog, &h.iter().collect::<Vec<_>>(), &gs).expect("H neutron xs");
+        neutron_group_xs_shielded_by(&catalog, &h.iter().collect::<Vec<_>>(), &comp_refs, &gs)
+            .expect("H neutron xs");
     let o_xs =
-        neutron_group_xs(&catalog, &o.iter().collect::<Vec<_>>(), &gs).expect("O neutron xs");
+        neutron_group_xs_shielded_by(&catalog, &o.iter().collect::<Vec<_>>(), &comp_refs, &gs)
+            .expect("O neutron xs");
 
     assert_additive(
         "water neutron elastic",
@@ -213,10 +226,13 @@ fn atom_fraction_mixing_would_break_additivity() {
     let (_, weights) = water();
     let h = pure(1, "H");
     let o = pure(8, "O");
+    // Shielded by the (bad) mixture itself, like `bad_xs`.
     let h_xs =
-        neutron_group_xs(&catalog, &h.iter().collect::<Vec<_>>(), &gs).expect("H neutron xs");
+        neutron_group_xs_shielded_by(&catalog, &h.iter().collect::<Vec<_>>(), &bad_refs, &gs)
+            .expect("H neutron xs");
     let o_xs =
-        neutron_group_xs(&catalog, &o.iter().collect::<Vec<_>>(), &gs).expect("O neutron xs");
+        neutron_group_xs_shielded_by(&catalog, &o.iter().collect::<Vec<_>>(), &bad_refs, &gs)
+            .expect("O neutron xs");
 
     let mut worst = 0.0f64;
     for g in 0..bad_xs.elastic.len() {

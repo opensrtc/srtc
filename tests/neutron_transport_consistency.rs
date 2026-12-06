@@ -205,7 +205,9 @@ fn run_mc_both(op: &Operator, e_mev: f64, n: usize) -> Option<(Vec<f64>, Vec<f64
     runner.run(&mut rng);
     let flux = &runner.detectors.volumetric_detectors[0].flux;
     let per = |base: usize, len: usize| -> Vec<f64> {
-        (0..len).map(|g| flux[base + g] * volume / n as f64).collect()
+        (0..len)
+            .map(|g| flux[base + g] * volume / n as f64)
+            .collect()
     };
     let protons: f64 = per(op.g0 + op.ng, op.n0 - op.g0 - op.ng).iter().sum();
     LAST_MC_PROTONS.with(|c| c.set(protons));
@@ -257,7 +259,10 @@ fn check_neutrons(e_mev: f64, n: usize) -> Option<(Operator, Vec<f64>, Vec<f64>)
     let total: f64 = det.iter().sum();
     let mut failures = Vec::new();
     for (lo, hi) in BANDS {
-        let (d, m) = (band_sum(&op.bounds_mev, &det, lo, hi), band_sum(&op.bounds_mev, &mc, lo, hi));
+        let (d, m) = (
+            band_sum(&op.bounds_mev, &det, lo, hi),
+            band_sum(&op.bounds_mev, &mc, lo, hi),
+        );
         if d <= 0.0 {
             continue;
         }
@@ -272,7 +277,10 @@ fn check_neutrons(e_mev: f64, n: usize) -> Option<(Operator, Vec<f64>, Vec<f64>)
         }
     }
     let mt: f64 = mc.iter().sum();
-    eprintln!("{e_mev} MeV source | total: operator {total:.4e} MC {mt:.4e} ratio {:.3}", mt / total);
+    eprintln!(
+        "{e_mev} MeV source | total: operator {total:.4e} MC {mt:.4e} ratio {:.3}",
+        mt / total
+    );
     assert!(
         failures.is_empty(),
         "{e_mev} MeV: MC neutron flux departs from its own operator: {}",
@@ -318,12 +326,18 @@ fn iron_infinite_medium_14_mev_photons_match_the_operator() {
             band_sum(&op.bounds_g_mev, &mc_g, lo, hi),
         );
         let r = m / d;
-        eprintln!("photons {lo} - {hi} MeV: operator Φ {d:.4e} cm  MC {m:.4e} cm  MC/operator {r:.3}");
+        eprintln!(
+            "photons {lo} - {hi} MeV: operator Φ {d:.4e} cm  MC {m:.4e} cm  MC/operator {r:.3}"
+        );
         if !(0.93..=1.07).contains(&r) {
             failures.push(format!("{lo}-{hi} MeV {r:.3}"));
         }
     }
-    assert!(failures.is_empty(), "MC photon flux departs from its own operator: {}", failures.join("; "));
+    assert!(
+        failures.is_empty(),
+        "MC photon flux departs from its own operator: {}",
+        failures.join("; ")
+    );
 }
 
 /// Diagnostic (not gated): MC/operator total at the source energies in
@@ -331,7 +345,9 @@ fn iron_infinite_medium_14_mev_photons_match_the_operator() {
 #[test]
 #[ignore = "diagnostic scan; set SRTC_NEUTRON_SCAN_E"]
 fn scan_source_energies() {
-    let Ok(list) = std::env::var("SRTC_NEUTRON_SCAN_E") else { return };
+    let Ok(list) = std::env::var("SRTC_NEUTRON_SCAN_E") else {
+        return;
+    };
     let op = Operator::load().expect("iron in the library");
     for e in list.split(',').filter_map(|s| s.trim().parse::<f64>().ok()) {
         let det = op.infinite_medium(op.group_of(e));
@@ -343,7 +359,11 @@ fn scan_source_energies() {
                 if det[g] > 1e-3 * d && op.bounds_mev[g + 1] > 5.0 {
                     eprintln!(
                         "  g{g:3} {:7.2}-{:7.2} MeV operator {:.4e} MC {:.4e} ratio {:.3}",
-                        op.bounds_mev[g + 1], op.bounds_mev[g], det[g], mc[g], mc[g] / det[g]
+                        op.bounds_mev[g + 1],
+                        op.bounds_mev[g],
+                        det[g],
+                        mc[g],
+                        mc[g] / det[g]
                     );
                 }
             }

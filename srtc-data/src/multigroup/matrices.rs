@@ -1041,8 +1041,8 @@ pub fn build_coupled(
             // With evaluated photon shapes the capture cascade is deposited by
             // `evaluated_neutron_group`; the 7 MeV line stays for libraries
             // (and groups) without them.
-            let evaluated_capture_gamma = channels
-                .is_some_and(|c| c.photon_capture.rows[gn].iter().sum::<f64>() > 0.0);
+            let evaluated_capture_gamma =
+                channels.is_some_and(|c| c.photon_capture.rows[gn].iter().sum::<f64>() > 0.0);
             if capture > 0.0 {
                 sigma_total[from] += capture;
             }
@@ -1301,7 +1301,8 @@ fn evaluated_neutron_group(
                 if w <= 0.0 {
                     continue;
                 }
-                let mut e = kernels::electron_elastic_emission(gs.midpoint_energy(go), mu_of(go), l_max);
+                let mut e =
+                    kernels::electron_elastic_emission(gs.midpoint_energy(go), mu_of(go), l_max);
                 let m0 = e.moments[0];
                 if m0 > 0.0 {
                     for m in e.moments.iter_mut() {
@@ -1342,7 +1343,10 @@ fn evaluated_neutron_group(
         let misc = &ch.misc_neutron.rows[gn];
         let other = &ch.other_neutron.rows[gn];
         let nu: f64 = misc.iter().sum::<f64>() + other.iter().sum::<f64>();
-        let em = emissions(gs_n, &[(misc.as_slice(), &mu_misc), (other.as_slice(), &zero)]);
+        let em = emissions(
+            gs_n,
+            &[(misc.as_slice(), &mu_misc), (other.as_slice(), &zero)],
+        );
         if nu > 0.0 && !em.is_empty() {
             deposit_block_cross(t, gs_n, n_base, &em, nonelastic * nu, from);
             // Same-block production: the multiplied rate is the scatter budget.

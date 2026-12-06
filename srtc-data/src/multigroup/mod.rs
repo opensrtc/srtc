@@ -19,8 +19,8 @@ pub mod kernels;
 pub mod legendre;
 pub mod matrices;
 pub mod mixing;
-pub mod neutron_channels;
 pub mod moller;
+pub mod neutron_channels;
 pub mod stopping_lookup;
 
 pub use energy_spec::{
