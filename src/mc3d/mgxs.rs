@@ -770,6 +770,18 @@ impl MultigroupXs {
         if !self.coupled.allows_group(m, to) {
             return false;
         }
+        // No bremsstrahlung: forward e → γ, and its transpose, adjoint γ → e.
+        if self.coupled == CoupledMask::LeptonsNoBrems {
+            let is_e = |g: usize| g < m.n_e();
+            let is_g = |g: usize| g >= m.n_e() && g < m.n_e() + m.n_g();
+            let brems = match mode {
+                TransportMode::Forward => is_e(from) && is_g(to),
+                TransportMode::Adjoint => is_g(from) && is_e(to),
+            };
+            if brems {
+                return false;
+            }
+        }
         if to >= m.alpha_base() && mode == TransportMode::Adjoint && !self.light_ions_live {
             return false;
         }

@@ -393,6 +393,15 @@ fn run_adjoint_material(
             particle,
             detector_areal_g_cm2,
         )
+    } else if particle == ParticleType::Photon {
+        photon_pass_response(
+            shield_m,
+            tables,
+            detector_areal_g_cm2,
+            false,
+            ball_cm.is_some_and(|b| b > 0.0),
+        )
+        .0
     } else {
         particle_si_response(shield_m, tables, particle, detector_areal_g_cm2)
     };
@@ -702,7 +711,7 @@ fn run_adjoint_species_pass_with(
             MultigroupXs::for_species_masked(
                 mg,
                 particle,
-                crate::mc3d::coupled::CoupledMask::PhotonsOnly,
+                mask.unwrap_or(crate::mc3d::coupled::CoupledMask::PhotonsOnly),
             )?
         }
         None => match mask {
@@ -732,6 +741,13 @@ fn run_adjoint_species_pass_with(
                 .map(|n| n.get())
                 .unwrap_or(1)
         });
+    // The wall-electron photon pass (electron response, lepton operator): its
+    // score rides on the few birth groups whose adjoint electrons convert, so
+    // allocate births from a pilot. Measured at W 5 mm under a 1/k photon
+    // spectrum: per-run spread 2.6% -> 0.5% at 0.7x the CPU.
+    runner.adaptive_population = response_species == ParticleType::Photon
+        && wall_electrons_on()
+        && ball_cm.is_some_and(|b| b > 0.0);
     runner.source_spectrum = Some(source);
     runner.particle_type = particle;
     // Full 4π: isotropic adjoint launch from the central point (no direction bias).
@@ -1059,6 +1075,64 @@ pub fn brems_skin_adjoint_dose(
     )
 }
 
+/// Whether a photon pass scores the electrons photons set moving rather than
+/// the photon kerma in the Si. Default on since 2026-12-05;
+/// `SRTC_ADJ_WALL_ELECTRONS=0` restores the kerma response (A/B diagnostic).
+fn wall_electrons_on() -> bool {
+    std::env::var("SRTC_ADJ_WALL_ELECTRONS").as_deref() != Ok("0")
+}
+
+/// Detector response and coupled mask for an adjoint pass that carries
+/// PHOTON-delivered dose.
+///
+/// Photon kerma (`particle_si_response(.., Photon, ..)`) assumes charged-
+/// particle equilibrium: every electron a photon frees in the Si deposits
+/// there, and none enter from outside. Behind a high-Z wall that is far off —
+/// photo-electrons knocked out of tungsten into the ball carried 78% of a
+/// forward run's dose at 300 keV (issue #24). With wall electrons on, the
+/// response is the ELECTRON one (what the forward tracker deposits: a forward
+/// photon collision that frees electrons deposits nothing locally) on a
+/// lepton operator, so an adjoint electron born in the Si can turn into an
+/// adjoint photon through the transposed γ→e block wherever the forward
+/// electron came from, the wall included.
+///
+/// `skin`: the pass scores a bremsstrahlung skin source, so bremsstrahlung
+/// itself is masked (`LeptonsNoBrems`); otherwise the full lepton operator.
+///
+/// `ball`: only with a Si detector BALL. The electron response works because
+/// an adjoint electron born in real Si can convert there; a point detector
+/// sits in a void (`ball_cm = None`), where the photons' own interactions in
+/// the detector would vanish (Al 10 mm point row: 1.55 → 0.43 of Geant4).
+/// The thin-detector convention keeps the kerma response.
+fn photon_pass_response(
+    m: &srtc_data::MultigroupMatrices,
+    tables: &PhysicsTables,
+    detector_areal_g_cm2: f64,
+    skin: bool,
+    ball: bool,
+) -> (Vec<f64>, Option<crate::mc3d::coupled::CoupledMask>) {
+    use crate::mc3d::coupled::CoupledMask;
+    if ball && wall_electrons_on() {
+        let r = particle_si_response(m, tables, ParticleType::Electron, detector_areal_g_cm2);
+        let mask = if skin {
+            CoupledMask::LeptonsNoBrems
+        } else {
+            CoupledMask::Leptons
+        };
+        (r, Some(mask))
+    } else {
+        let r = particle_si_response(m, tables, ParticleType::Photon, detector_areal_g_cm2);
+        (
+            r,
+            if skin {
+                Some(CoupledMask::PhotonsOnly)
+            } else {
+                None
+            },
+        )
+    }
+}
+
 /// Forward electron histories per source bin for the photon-carried leg's
 /// emission table (`SRTC_ADJ_SKIN_FWD` overrides). Was 2 000 until 2026-12-05,
 /// which was ~all of an electron row's runtime and none of its noise: at PE
@@ -1168,7 +1242,13 @@ fn brems_skin_adjoint_dose_in(
     };
     let skin = std::sync::Arc::new(crate::mc3d::source::PhotonVolumeSource::Skin(skin));
 
-    let response = particle_si_response(m, tables, ParticleType::Photon, detector_areal_g_cm2);
+    let (response, mask) = photon_pass_response(
+        m,
+        tables,
+        detector_areal_g_cm2,
+        true,
+        ball_cm.is_some_and(|b| b > 0.0),
+    );
     run_adjoint_species_pass_with(
         shield_material,
         radius_cm,
@@ -1182,7 +1262,7 @@ fn brems_skin_adjoint_dose_in(
         n_adjoint,
         seed.wrapping_add(7_919),
         Some(skin),
-        None,
+        mask,
         ball_cm,
     )
 }
