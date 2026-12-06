@@ -243,11 +243,16 @@ fn srtc_3d_adjoint_electron_pinned_vs_geant4() {
             // histories (`spherical_run::PHOTON_PASS_MIN_HISTORIES`); at 1 000
             // it under-sampled its own heavy tail and read low. Base seeds
             // 1–4: 1.547 (sd 0.049), was 1.06 in the ledger; band ± 5σ.
+            //
+            // Re-banded 2026-12-06: bremsstrahlung emitted at the Tsai angle
+            // about its electron, not along it (issue #23 — collinear emission
+            // beamed the inward skin electrons' photons at the detector). Base
+            // seeds 1–4: 1.118 / 1.081 / 1.057 / 1.114, 1.093 (sd 0.029).
             AdjBand {
                 species: "electron",
                 depth_mm: 10.0,
-                lo: 1.30,
-                hi: 1.79,
+                lo: 0.95,
+                hi: 1.24,
             },
         ],
         ref_hist().max(1000),
@@ -307,15 +312,19 @@ fn srtc_3d_adjoint_electron_deep_pinned_converged_vs_geant4() {
             // Re-banded 2026-12-05 (photon pass ≥ 128 000 histories): base
             // seeds 1–4 read 1.563 (sd 0.069) — the same as the 1 000-history
             // pin above, which it no longer exceeds. Band ± 5σ.
-            lo: 1.22,
-            hi: 1.91,
+            //
+            // Re-banded 2026-12-06 (Tsai emission angle, issue #23): base seeds
+            // 1–4 read 1.166 / 1.116 / 1.082 / 1.059, 1.106 (sd 0.046) — inside
+            // the 0.80–1.25 physics target below on every seed.
+            lo: 0.88,
+            hi: 1.34,
         }],
         ref_hist().max(5000),
     );
 }
 
 #[test]
-#[ignore = "reads 1.49-1.65 (2026-12-05; 1.37-1.69 since the two-step photon estimator, M12), but this Geant4-ADJOINT row is itself 2.06x below Shield2Dose and uncertified in Al; needs a forward Geant4 AE9 point at 10 mm Al before the band means anything"]
+#[ignore = "reads 1.06-1.17 (2026-12-06, Tsai emission angle; 1.49-1.65 before), inside this band, but this Geant4-ADJOINT row is itself 2.06x below Shield2Dose and uncertified in Al; needs a forward Geant4 AE9 point at 10 mm Al before the band means anything"]
 fn srtc_3d_adjoint_electron_deep_target_vs_geant4() {
     assert_adjoint_bands_with_hist(
         &[AdjBand {
