@@ -1659,11 +1659,20 @@ pub fn track_particle_3d(
                         let out_energy = xs.energy_of_group(out_group);
                         match particle.mode {
                             TransportMode::Forward => {
+                                // Emitted at the Tsai angle about the electron
+                                // (`brems_angle`), not along it.
+                                let cos_t =
+                                    super::brems_angle::emission_cos_theta(particle.energy, rng);
+                                let photon_dir = rotate_direction(
+                                    particle.direction,
+                                    cos_t,
+                                    rng.gen::<f64>() * std::f64::consts::TAU,
+                                );
                                 enqueue_cross_species_secondary(
                                     &mut secondaries,
                                     particle,
                                     particle.position,
-                                    particle.direction,
+                                    photon_dir,
                                     out_energy,
                                     ParticleType::Photon,
                                     particle.weight,
@@ -1891,13 +1900,17 @@ pub fn track_particle_3d(
                         // The forward γ→e electron keeps the matrix angle (the
                         // Compton-recoil / photo-electron / pair-lepton cosines
                         // the kernels store), as the sampled branch did.
+                        // Not 0° since 2026-12-05: the forward emits at the Tsai
+                        // angle about the electron (`brems_angle`), so its
+                        // transpose converts at that angle, sampled at the
+                        // electron's energy.
                         let mu_x = if particle.mode == TransportMode::Adjoint
                             && opts.electron_chms
                             && particle.particle_type == ParticleType::Photon
                             && sec_kind == ParticleType::Electron
                             && !hot_env().adj_conv_matrix_mu
                         {
-                            1.0
+                            super::brems_angle::emission_cos_theta(mg.energy_of_group(out), rng)
                         } else {
                             mu_x
                         };
@@ -2569,6 +2582,20 @@ pub fn track_particle_3d(
                                 }
                             } else {
                                 0.0
+                            };
+                            // Bremsstrahlung leaves at the Tsai angle about the
+                            // electron; the e→γ block's own angle is isotropic.
+                            let out_dir = if particle.particle_type == ParticleType::Electron
+                                && sec_kind == ParticleType::Photon
+                                && super::brems_angle::tsai_on()
+                            {
+                                rotate_direction(
+                                    particle.direction,
+                                    super::brems_angle::sample_cos_theta(particle.energy, rng),
+                                    rng.gen::<f64>() * std::f64::consts::TAU,
+                                )
+                            } else {
+                                out_dir
                             };
                             if w_secondary > 0.0 {
                                 enqueue_cross_species_secondary(
@@ -4128,7 +4155,8 @@ fn bank_adjoint_photon_track_conversion(
         && sec_kind == ParticleType::Electron
         && !hot_env().adj_conv_matrix_mu
     {
-        1.0
+        // The transpose of the forward Tsai emission angle (`brems_angle`).
+        super::brems_angle::emission_cos_theta(mg.energy_of_group(out), rng)
     } else {
         mg.sample_transfer_mu(group, out, material_id, particle.mode, rng)
     };

@@ -1207,6 +1207,23 @@ fn brems_skin_adjoint_dose_in(
     let n_total = m.n_total;
     let (e0, ne, g0, ng) = (m.electron_base(), m.n_e(), m.photon_base(), m.n_g());
     let per_bin = MU_BINS as f64;
+    // Emission angle about the electron (`brems_angle`): the Tsai kernel folded
+    // over the μ bins, as the forward tracker emits; collinear under
+    // `SRTC_BREMS_ANGLE=collinear`. Collinear emission beamed the inward skin
+    // electrons' photons at the detector (issue #23).
+    let kernel: Option<Vec<Vec<f64>>> = crate::mc3d::brems_angle::tsai_on().then(|| {
+        let gse = MultigroupData::electron_structure(m);
+        (0..ne)
+            .map(|g| {
+                crate::mc3d::brems_angle::mu_bin_transfer(
+                    gse.midpoint_energy(g) / 1.0e6,
+                    MU_BINS,
+                    4_000,
+                    0x7_5A1 + g as u64,
+                )
+            })
+            .collect()
+    });
     let density: Vec<Vec<f64>> = flux
         .iter()
         .map(|phi| {
@@ -1217,8 +1234,24 @@ fn brems_skin_adjoint_dose_in(
                     if f <= 0.0 {
                         continue;
                     }
-                    for k in g0..g0 + ng {
-                        q[mb * n_total + k] += f * m.forward(0, ge, k) * rho * per_bin;
+                    match &kernel {
+                        None => {
+                            for k in g0..g0 + ng {
+                                q[mb * n_total + k] += f * m.forward(0, ge, k) * rho * per_bin;
+                            }
+                        }
+                        Some(t) => {
+                            let row = &t[ge - e0][mb * MU_BINS..(mb + 1) * MU_BINS];
+                            for (mg_out, &w) in row.iter().enumerate() {
+                                if w <= 0.0 {
+                                    continue;
+                                }
+                                for k in g0..g0 + ng {
+                                    q[mg_out * n_total + k] +=
+                                        f * w * m.forward(0, ge, k) * rho * per_bin;
+                                }
+                            }
+                        }
                     }
                 }
             }

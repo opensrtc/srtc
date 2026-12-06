@@ -25,9 +25,11 @@
 //!   however coarse the mesh** — including voxels that straddle the surface.
 //!   What a coarse mesh loses is the variation of the adjoint photon flux
 //!   across a voxel.
-//! - Bremsstrahlung is taken collinear with the electron, and an `L = 2`
-//!   expansion clamped at zero cannot hold a distribution narrower than about
-//!   a hemisphere.
+//! - Bremsstrahlung leaves at the Tsai angle about the electron
+//!   ([`crate::mc3d::brems_angle`]; collinear under
+//!   `SRTC_BREMS_ANGLE=collinear`), folded into the `L = 2` expansion order by
+//!   order. An `L = 2` expansion clamped at zero cannot hold a distribution
+//!   narrower than about a hemisphere.
 
 use std::collections::HashMap;
 
@@ -228,12 +230,37 @@ impl BremsEmissionMesh {
         production: HashMap<u16, Vec<f32>>,
         n_groups: usize,
     ) -> Self {
+        let kernel_moments: Vec<(f64, f64)> = (0..N_E_BINS)
+            .map(|b| {
+                if crate::mc3d::brems_angle::tsai_on() {
+                    let e = E_MIN_MEV * 10f64.powf((b as f64 + 0.5) / BINS_PER_DECADE);
+                    crate::mc3d::brems_angle::legendre_moments(e, 20_000, 0xB0 + b as u64)
+                } else {
+                    (1.0, 1.0)
+                }
+            })
+            .collect();
         let mut cells: HashMap<u32, Vec<(u16, Box<[f32]>)>> = HashMap::new();
         for ((voxel, mat), m) in &tally.cells {
             if !production.contains_key(mat) {
                 continue;
             }
-            let scaled: Box<[f32]> = m.iter().map(|v| (v * scale) as f32).collect();
+            // Emission at the Tsai angle about the electron, not along it
+            // (`brems_angle`): the L = 1 / 2 moments of the electron flux carry
+            // the kernel's ⟨P₁⟩ / ⟨P₂⟩ (Funk–Hecke), per energy bin.
+            let scaled: Box<[f32]> = m
+                .iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    let (bin, lm) = (i / N_SH, i % N_SH);
+                    let g = match lm {
+                        0 => 1.0,
+                        1..=3 => kernel_moments[bin].0,
+                        _ => kernel_moments[bin].1,
+                    };
+                    (v * scale * g) as f32
+                })
+                .collect();
             cells.entry(*voxel).or_default().push((*mat, scaled));
         }
         Self {
@@ -370,11 +397,23 @@ mod tests {
         let against = mesh.track_integral(DVec3::new(0.1, 0.25, 0.25), DVec3::X, 0.3, 2);
         assert!(along > 0.0);
         // A delta function truncated at L = 2 is (1 + 3μ + 5 P₂(μ)): 9 ahead,
-        // 3 behind. That third is the expansion's limit, not a bug — real
-        // skin electrons are spread over a hemisphere or more.
+        // 3 behind. Emitted at the Tsai angle about the beam the orders carry
+        // ⟨P₁⟩ / ⟨P₂⟩ of that kernel, so behind / ahead is
+        // (1 − 3g₁ + 5g₂) / (1 + 3g₁ + 5g₂) — broader than collinear's 1/3.
+        let expect = if crate::mc3d::brems_angle::tsai_on() {
+            let e = E_MIN_MEV * 10f64.powf((bin as f64 + 0.5) / BINS_PER_DECADE);
+            let (g1, g2) = crate::mc3d::brems_angle::legendre_moments(e, 20_000, 0xB0 + bin as u64);
+            assert!(
+                g1 < 1.0 && g2 < 1.0,
+                "Tsai kernel must be broader than a delta"
+            );
+            (1.0 - 3.0 * g1 + 5.0 * g2) / (1.0 + 3.0 * g1 + 5.0 * g2)
+        } else {
+            1.0 / 3.0
+        };
         assert!(
-            (against / along - 1.0 / 3.0).abs() < 0.01,
-            "along {along} against {against}"
+            (against / along - expect).abs() < 0.01,
+            "along {along} against {against}, expected ratio {expect}"
         );
     }
 }

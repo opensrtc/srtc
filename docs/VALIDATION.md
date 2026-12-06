@@ -73,8 +73,8 @@ spectrum is too hard. See [`DEFERRED_ADJOINT_ELECTRON.md`](DEFERRED_ADJOINT_ELEC
 | Geant4 forward sphere | **3D forward**, AE9 electron dose vs aluminium depth, 0.5 / 1 / 2 / 3 / 5 / 8 mm (2026-11-28, 200 000 histories, `SRTC_PROBE_MATCH_G4_GEOM=1`) | **0.98 / 0.96 / 0.94 / 1.00 / 1.04 / 1.26 ± 15%** — was 1.15 / 1.09 / 1.04 / 1.10 / 1.13 / 2.2 ± 43% on the same settings before the CSD-loss electron step dose and the γ→e fixes (`ADJOINT_FIX_STRATEGY.md` Phase 7); 8 mm is noise-limited | `sphere_forward_electron_probe` (probe, not a gated test) |
 | Geant4 forward slab | **3D forward**, 5 MeV electron pencil, silicon energy deposition behind 1 / 5 mm Al (2026-11-28, seeds 1–4) | **1.03 / 1.04** (was 1.10 / 1.08: the electron step dose scored S(E_after)·ρ·ℓ for a step that lost S(E_before)·ρ·ℓ) | `reference_slab_spectra` |
 | Geant4 forward sphere | **3D adjoint** (sphere harness, two-step photon estimator), AE9 electron dose, Al 3 / 5 / 8 mm (2026-11-24) | **0.84 / 0.81 / 0.99–1.18** | `sphere_forward_electron_probe` (probe, not a gated test) |
-| Geant4 adjoint sphere | **3D adjoint** (same), AE9 electron dose, Al 1 / 10 mm (2026-11-24) | **0.78–0.81 / 1.49–1.65** (10 mm: 1.37–1.69 until 2026-12-05, when the photon pass got ≥ 128 000 histories) — the 10 mm reference row is itself 2.06× below Shield2Dose; see the caveat below | `reference_adjoint_dose` |
-| Geant4 forward sphere (regenerated 2026-11-24, 1.5e8–3e8 events) | **3D adjoint** (sphere harness, two-step photon estimator), AE9 electron dose, Fe 0.5 / 1 / 2 / 10 mm; W 0.5 / 2 mm | **0.81 / 0.89 / 0.72 / 1.38–1.49; 0.93–0.95 / 0.49–0.60** (W 2 mm reference ± 34%) — solid rows. **Against the shell rows** (2026-11-28, four base seeds): **1.30 / 1.34 / 1.34 / 1.32; 2.45 / 0.52** (references ±2.5 / 3.4 / 22 / 29%; ±6.5 / 47%) — the point adjoint reads high where the 3D forward reads 1.00 / 1.02 (Fe 0.5 / 1 mm). **Scoring the rows' Si ball, thin-detector response (2026-12-04): Fe 1.01 / 1.00 at 0.5 / 1 mm, W 1.40 at 0.5 mm** (W 1–2 mm 0.5–0.6). **With wall electrons in the photon pass (2026-12-05): Fe unchanged (1.005 / 1.008), W 0.5 / 2 / 5 mm 1.89 / 1.66 / 1.46** — the photon-carried W dose now counted in full, carrying the shared excess of issue #23 | `reference_fe_w_dose_depth` |
+| Geant4 adjoint sphere | **3D adjoint** (same), AE9 electron dose, Al 1 / 10 mm (2026-11-24) | **0.74–0.80 / 1.06–1.17** (2026-12-06, bremsstrahlung at the Tsai angle; 10 mm was 1.49–1.65, and 1.37–1.69 until 2026-12-05, when the photon pass got ≥ 128 000 histories) — the 10 mm reference row is itself 2.06× below Shield2Dose; see the caveat below | `reference_adjoint_dose` |
+| Geant4 forward sphere (regenerated 2026-11-24, 1.5e8–3e8 events) | **3D adjoint** (sphere harness, two-step photon estimator), AE9 electron dose, Fe 0.5 / 1 / 2 / 10 mm; W 0.5 / 2 mm | **0.81 / 0.89 / 0.72 / 1.38–1.49; 0.93–0.95 / 0.49–0.60** (W 2 mm reference ± 34%) — solid rows. **Against the shell rows** (2026-11-28, four base seeds): **1.30 / 1.34 / 1.34 / 1.32; 2.45 / 0.52** (references ±2.5 / 3.4 / 22 / 29%; ±6.5 / 47%) — the point adjoint reads high where the 3D forward reads 1.00 / 1.02 (Fe 0.5 / 1 mm). **Scoring the rows' Si ball, thin-detector response (2026-12-04): Fe 1.01 / 1.00 at 0.5 / 1 mm, W 1.40 at 0.5 mm** (W 1–2 mm 0.5–0.6). **With wall electrons in the photon pass (2026-12-05): Fe unchanged (1.005 / 1.008), W 0.5 / 2 / 5 mm 1.89 / 1.66 / 1.46** — the photon-carried W dose now counted in full, carrying the shared excess of issue #23. **With the Tsai emission angle (2026-12-06): Fe 0.98–1.03 / 0.98–1.02, W 0.5 mm 1.75–1.82** (seeds 1–4) | `reference_fe_w_dose_depth` |
 | same | **3D forward**, AE9 electron dose, solid Fe / W spheres — **solid convention** (Si ball of radius max(0.1 mm, R/10) embedded, behind R − r_det, exactly as the Geant4 reference); 2026-11-28, seeds 1–4, 200k/bin, after the γ→e, step-dose and birth-roulette fixes | **Fe 0.5 / 1 / 2 mm: 0.980 ± 0.004 / 1.007 ± 0.015 / 0.93 ± 0.13**; W 0.5 / 1 mm: 1.18 ± 0.03 / 1.43 ± 0.16 (W rows ±8% / ±28% in Geant4). Deep, photon-carried points are unusable per seed or high: Fe 5 mm 1.01 ± 0.72, **Fe 10 mm 1.76 ± 0.49** (photon-carried part alone 1.66× Geant4's total, steady across seeds; the 3D adjoint reads 1.38–1.49 there), W 2 / 5 mm 1.96 ± 1.16 / 0.70 ± 0.23 (Geant4 ±35% / ±33%). Was 1.05 / 1.10 / 0.91; 1.08 before the fixes | `reference_fe_w_forward_3d` (gated: Fe 0.5 / 1 mm), `sphere_forward_electron_probe::ae9_material_sphere_forward_and_adjoint` (probe, all points; log M15) |
 | OLTARIS | **1D forward**, secondary fast-neutron flux (> 1 MeV) at the centre of iron spheres, 1–100 / 250 / 500 mm (2026-11-28) | **0.77 – 0.84 / 0.93 / 1.30** (0.72 – 0.79 before the >200 MeV tables) | `reference_oltaris_spectra`; full table `tests/comparisons/oltaris_neutron/fe` |
 | OLTARIS | **1D forward**, same, tungsten spheres 0.1–5 / 10–20 / 50 / 100 mm (2026-11-28) | **0.81 – 0.94 / 0.52 – 0.55 / 0.39 / 0.20** (was 0.68 – 0.71 / 0.36 – 0.40 / 0.25 / 0.12) — high-Z secondary-neutron production gap, pinned | `reference_oltaris_spectra`; full table `tests/comparisons/oltaris_neutron/w` |
@@ -247,8 +247,9 @@ to inference.
   long CSD step under a stopping-power tally (S at the pre-step energy), not
   the adjoint: a 2–5% energy-fraction step cap closes it (0.99–1.03) and moves
   the ball adjoint by less than its noise.
-- **The photon-carried electron dose in the 3D adjoint depends on the
-  shield's Z (open, 2026-12-05).** Converged — the adjoint photon pass at
+- **The photon-carried electron dose in the 3D adjoint depended on the
+  shield's Z (fixed 2026-12-06, issue #23 — bremsstrahlung emission angle;
+  next item).** Converged — the adjoint photon pass at
   ≥ 128 000 histories, four seeds, ±1–4% — the deep, bremsstrahlung-carried
   rows read PE 1.64 / 1.66 at 20 / 50 mm, Al 1.32 at 8 mm, Fe 1.03 / 1.14 at
   5 / 10 mm, Cu 1.06 at 5 mm and W 0.53 / 0.44 / 0.72 / 0.83 at 1–10 mm of
@@ -267,6 +268,29 @@ to inference.
   missing the electrons photons knock out of the wall (issue #24, next
   item); with those scored they read high like the rest. (An earlier
   12-seed forward at PE 20 mm read 1.10 ± 0.08: a heavy-tailed low draw.)
+- **Bremsstrahlung leaves at an angle to its electron (fixed 2026-12-06,
+  issue #23).** Every bremsstrahlung photon was emitted exactly along its
+  electron (the multigroup e→γ block carries no usable angular moment). In a
+  shell the electrons near the outer surface head inward, so collinear
+  emission beamed their photons at the detector; the excess was largest
+  below 100 keV of photon energy (1.6–1.8× in PE) and in light shields,
+  where the radiating electrons are soft and should radiate over tens of
+  degrees. Photon transport itself matches Geant4 (photon-only source:
+  PE 1.01, Fe 1.00). The polar angle is now Geant4's default generator
+  (G4ModifiedTsai) in the forward tracker (condensed-history fork and
+  matrix path), the adjoint γ→e conversion, the adjoint skin source (a
+  sampled μ-bin transfer) and the production bremsstrahlung mesh (L = 1, 2
+  moments scaled by ⟨P₁⟩, ⟨P₂⟩, Funk–Hecke). `SRTC_BREMS_ANGLE=collinear`
+  restores the old emission. Total electron-environment dose in the Si
+  ball, 3D adjoint over the fresh Geant4 shell rows (16 seeds; PHITS / Geant4
+  in brackets): PE 20 / 50 mm 1.57 / 1.59 → **1.08 / 1.05** (0.88 / 1.05),
+  Al 5 / 8 mm 0.94 / 1.19 → **0.88 / 0.90** (0.84 / 1.01), Fe 5 / 10 mm
+  1.18 / 1.18 → **0.93 / 0.80** (1.15 / 1.07), Cu 2 / 5 mm 1.10 / 1.10 →
+  **1.12 / 0.87** (1.14 / 1.00), W 2 / 5 / 10 mm 0.45 / 0.75 / 0.95 →
+  **1.27 / 1.28 / 1.20** (1.01 / 1.03 / 1.19) — before is main without the
+  wall electrons of the next item, after includes them. Forward and adjoint
+  photon-carried doses agree with the angle on (PE 20 mm 1.08 ± 0.10, Fe
+  10 mm 0.99 ± 0.06). Open: tungsten 20–28% high, Fe 10 mm 20% low.
 - **Electrons from the shield wall in the adjoint photon pass (fixed
   2026-12-05, issue #24).** The photon pass scored photon kerma in the Si
   ball (charged-particle equilibrium). Behind tungsten that is far off: in a
@@ -332,9 +356,11 @@ to inference.
   forward solver; for 3D electron work behind thick shields prefer the 3D
   forward engine (0.99–1.10 of Geant4 over 0.5–8 mm aluminium) or the Geant4
   adjoint engine, which the viewer defaults to.**
-- **Deep bremsstrahlung dose behind iron reads high.** With the estimator above
-  the adjoint is **1.38–1.49** of Geant4 at 10 mm iron, and the 3D forward
-  engine itself is about 2× there. Not investigated.
+- **Deep bremsstrahlung dose behind iron read high.** With the estimator above
+  the adjoint was **1.38–1.49** of Geant4 at 10 mm iron, and the 3D forward
+  engine itself about 2× there. Since the Tsai emission angle (2026-12-06)
+  the adjoint reads 0.80 ± 0.06 of the fresh 16-seed Geant4 shell row
+  (PHITS 1.07 ± 0.10 of it).
 - **A geometry fault fixed 2026-11-24 could affect earlier 3D results.** How
   often outside the validation spheres has not been measured; every gated
   suite passes unchanged with the fix. A particle clipping a region on a chord
