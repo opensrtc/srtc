@@ -238,11 +238,16 @@ fn srtc_3d_adjoint_electron_pinned_vs_geant4() {
             // below Shield2Dose at 10 mm and is uncertified in Al; against the
             // Geant4 FORWARD reference the same engine reads 0.81–1.09 at
             // 3–8 mm.
+            //
+            // Re-banded 2026-12-05: the photon pass runs at least 128 000
+            // histories (`spherical_run::PHOTON_PASS_MIN_HISTORIES`); at 1 000
+            // it under-sampled its own heavy tail and read low. Base seeds
+            // 1–4: 1.547 (sd 0.049), was 1.06 in the ledger; band ± 5σ.
             AdjBand {
                 species: "electron",
                 depth_mm: 10.0,
-                lo: 0.80,
-                hi: 2.70,
+                lo: 1.30,
+                hi: 1.79,
             },
         ],
         ref_hist().max(1000),
@@ -298,15 +303,19 @@ fn srtc_3d_adjoint_electron_deep_pinned_converged_vs_geant4() {
             // Re-banded again the same day (M12): with the two-step
             // photon-carried estimator the 5-seed spread is 1.37–1.69 — between
             // this Geant4-adjoint row (0.066) and Shield2Dose (0.136).
-            lo: 1.10,
-            hi: 2.00,
+            //
+            // Re-banded 2026-12-05 (photon pass ≥ 128 000 histories): base
+            // seeds 1–4 read 1.563 (sd 0.069) — the same as the 1 000-history
+            // pin above, which it no longer exceeds. Band ± 5σ.
+            lo: 1.22,
+            hi: 1.91,
         }],
         ref_hist().max(5000),
     );
 }
 
 #[test]
-#[ignore = "reads 1.37-1.69 since the two-step photon estimator (M12, 2026-11-24), but this Geant4-ADJOINT row is itself 2.06x below Shield2Dose and uncertified in Al; needs a forward Geant4 AE9 point at 10 mm Al before the band means anything"]
+#[ignore = "reads 1.49-1.65 (2026-12-05; 1.37-1.69 since the two-step photon estimator, M12), but this Geant4-ADJOINT row is itself 2.06x below Shield2Dose and uncertified in Al; needs a forward Geant4 AE9 point at 10 mm Al before the band means anything"]
 fn srtc_3d_adjoint_electron_deep_target_vs_geant4() {
     assert_adjoint_bands_with_hist(
         &[AdjBand {
