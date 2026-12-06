@@ -1,0 +1,16 @@
+c 100 MeV neutrons isotropically incident on a 10 cm iron sphere, Si
+c scoring sphere at the centre; the cells of neutron_100mev_iso.inp plus a
+c void sphere at r = 10.5 cm carrying the Lambert-inward source, as PHITS's
+c s-type=9 r1=r2=10.5 does. Both sources sit off the iron surface (PHITS FAQ
+c Q4.2: a source on a cell boundary can be put in the wrong cell).
+1 so 1.0
+2 so 10.0
+3 so 10.5
+99 so 50.0
+c cells
+10 88 -2.33 -1 imp=1.0
+20 271 -7.874 1 -2 imp=1.0
+25 0 2 -3 imp=1.0
+30 0 3 -99 imp=1.0
+100 0 99 imp=0.0
+FC1 NAME si_sphere TYPE VOLUME region_id=0

@@ -1,0 +1,18 @@
+mode = "forward"
+workflow = "pure_forward"
+n_histories = 400000
+seed = 1
+output_path = "results.h5"
+geometry_path = "geom_srtc.mcnp"
+xs_path = "data/processed/jendl-5"
+source_path = "data/processed/jendl-5"
+
+# PHITS s-type=9, r1=r2=10, dir=-all: an isotropic field outside the Fe
+# sphere, i.e. Lambert (cosine) inward emission from its outer surface.
+[forward_source]
+kind = "surface"
+particle = "neutron"
+energy_mev = 100.0
+surface_id = 3
+hemisphere = "cosine"
+along_normal = false
