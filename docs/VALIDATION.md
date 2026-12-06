@@ -254,11 +254,18 @@ to inference.
   5 / 10 mm, Cu 1.06 at 5 mm and W 0.53 / 0.44 / 0.72 / 0.83 at 1–10 mm of
   the Geant4 shell rows: high in light shields, low in tungsten. At 2 000
   photon histories the same rows ran ±13–44% and 10–15% low (a heavy tail
-  under-sampled), which hid the trend. At PE 20 mm the 3D forward reads
-  1.10 ± 0.08 (twelve seeds) and its photon kerma fold 1.20 against the
-  adjoint's 1.62, so the excess is in the adjoint's two-step bremsstrahlung
-  leg; the silicon photon response itself matches NIST μ_en/ρ within 1%
-  from 15 to 150 keV.
+  under-sampled), which hid the trend. The excess is NOT the adjoint
+  estimator: the 3D forward reads the same (adjoint / forward photon-carried
+  dose 0.9–1.1 at PE 20 / 50, Al 5, Fe 5 / 10, Cu 2 / 5, W 2 / 5 mm, eight
+  forward seeds), and against the photon kerma in the ball from fresh Geant4
+  and PHITS runs (16 seeds each, 2026-12-05) the forward photon-carried dose
+  reads 1.2–1.8×, falling with Z — while Geant4 and PHITS agree to ±5–10% on
+  it. The multigroup bremsstrahlung strength matches NIST ESTAR within 1–5%
+  and photon transport behind PE / Al matches the forward, so the suspects
+  are the emitted spectrum, angle and electron penetration (issue #23). The
+  W rows are low for a separate reason, photon kerma missing the electrons
+  photons knock out of the wall (issue #24). (An earlier 12-seed forward at
+  PE 20 mm read 1.10 ± 0.08: a heavy-tailed low draw.)
 - **Very thin shields — against Shield2Dose only.** Below roughly 0.5 mm aluminium,
   the 1D proton dose reads about **0.6× Shield2Dose at 0.1 mm**. Against OLTARIS with a
   matched input, geometry and thin-silicon dose it reads **1.00 at 0.1 g/cm²** (0.37 mm),
