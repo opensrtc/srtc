@@ -303,6 +303,12 @@ pub struct NeutronBlock<'a> {
     /// ZAP=1). `None` keeps the legacy behaviour: exactly one neutron out per
     /// nonelastic reaction, into the next group down.
     pub nn: Option<&'a crate::multigroup::mixing::HadronPhotonProduction>,
+    /// Elastic, non-elastic and n→p secondaries collapsed from the evaluated
+    /// reaction channels (`crate::multigroup::neutron_channels`). For every
+    /// group it covers these REPLACE the ξ elastic split, the one-group-down
+    /// non-elastic shape, the ν ≥ 1 floor and the `np` table; `None` (the
+    /// unit-test fixtures) keeps the legacy shapes.
+    pub channels: Option<&'a crate::multigroup::neutron_channels::NeutronChannelShapes>,
 }
 
 /// One light-ion species' block inputs for [`build_coupled`] (built by
@@ -839,11 +845,33 @@ pub fn build_coupled(
         let n_xs = nb.n_xs;
         for gn in 0..layout.n_n {
             let from = layout.neutron(gn);
+            let channels = nb
+                .channels
+                .filter(|c| c.covered.get(gn).copied().unwrap_or(false));
+            if let Some(ch) = channels {
+                evaluated_neutron_group(
+                    &mut t,
+                    &mut sigma_total,
+                    &mut sigma_scatter,
+                    gs_n,
+                    gs_h,
+                    layout.neutron(0),
+                    layout.hadron(0),
+                    gs_g,
+                    layout.photon(0),
+                    from,
+                    gn,
+                    n_xs,
+                    ch,
+                    nb.nn,
+                    l_max,
+                );
+            }
             // Elastic: a neutron loses ~ξ lethargy units per collision. Split the
             // elastic cross section into within-group angular scatter and an
             // energy-loss downscatter to the next group; the crossing fraction is
             // ≈ ξ / Δu_group (large for light nuclei, small for heavy).
-            if n_xs.elastic[gn] > 0.0 {
+            if channels.is_none() && n_xs.elastic[gn] > 0.0 {
                 let du = {
                     let hi = gs_n.bounds_ev[gn];
                     let lo = gs_n.bounds_ev[gn + 1].max(1e-30);
@@ -896,7 +924,7 @@ pub fn build_coupled(
             // the reaction — keeps the single scattered neutron it always had.
             // With ν pinned at 1 the block lost every extra (n,2n)/(n,3n)
             // neutron, which is a >2× production deficit above ~14 MeV.
-            if downscatter > 0.0 {
+            if channels.is_none() && downscatter > 0.0 {
                 sigma_total[from] += downscatter;
                 let nu = nb
                     .nn
@@ -976,7 +1004,7 @@ pub fn build_coupled(
             // in sigma_total via the (n,n')/(n,xn)+capture split above, and it
             // is NOT part of the same-block scatter budget. The per-moment
             // transpose gives the adjoint p→n importance path.
-            if let Some(np) = nb.np {
+            if let Some(np) = nb.np.filter(|_| channels.is_none()) {
                 let yp = np.yield_by_group.get(gn).copied().unwrap_or(0.0);
                 let production = n_xs.inelastic[gn] * yp;
                 if production > 0.0 && gn < np.emission.len() {
@@ -1010,8 +1038,15 @@ pub fn build_coupled(
             // NOT to the same-block scatter budget) and the capture-γ cascade (total
             // ≈ the neutron separation energy) is emitted into the photon block as a
             // cross-block production. The per-moment transpose gives the adjoint γ→n.
+            // With evaluated photon shapes the capture cascade is deposited by
+            // `evaluated_neutron_group`; the 7 MeV line stays for libraries
+            // (and groups) without them.
+            let evaluated_capture_gamma = channels
+                .is_some_and(|c| c.photon_capture.rows[gn].iter().sum::<f64>() > 0.0);
             if capture > 0.0 {
                 sigma_total[from] += capture;
+            }
+            if capture > 0.0 && !evaluated_capture_gamma {
                 const CAPTURE_GAMMA_MEV: f64 = 7.0;
                 let mut moments = vec![0.0; l_max + 1];
                 moments[0] = 1.0;
@@ -1028,7 +1063,7 @@ pub fn build_coupled(
             // the γ that accompanies a nonelastic scatter (the neutron lives on,
             // already downscattered by the branch above). At MeV energies this
             // is the dominant neutron γ source, and it was entirely absent.
-            if let Some(ng) = nb.ng {
+            if let Some(ng) = nb.ng.filter(|_| channels.is_none()) {
                 deposit_hadron_photon(
                     &mut t,
                     gs_g,
@@ -1234,6 +1269,112 @@ pub fn build_coupled(
 
 /// Deposit kernel emissions whose outgoing groups live in the SAME particle
 /// block as the source, anchoring the l=0 outgoing total to `target_xs`.
+/// One neutron group's elastic, non-elastic (non-capture) and n→p
+/// secondaries from the evaluated channel shapes
+/// ([`crate::multigroup::neutron_channels`]). Magnitudes are the group cross
+/// sections the operator removes with; the shapes say where the secondaries
+/// go. Elastic carries the evaluated MF4 lab mean cosine of the group, MT5
+/// neutrons the LAW=7 cosine grid (`nn.mu_bar`), every other channel is
+/// isotropic (its MF6 spectra are angle-integrated).
+#[allow(clippy::too_many_arguments)]
+fn evaluated_neutron_group(
+    t: &mut TransferMatrix,
+    sigma_total: &mut [f64],
+    sigma_scatter: &mut [f64],
+    gs_n: &GroupStructure,
+    gs_h: &GroupStructure,
+    n_base: usize,
+    h_base: usize,
+    gs_g: &GroupStructure,
+    g_base: usize,
+    from: usize,
+    gn: usize,
+    n_xs: &HadronGroupXS,
+    ch: &crate::multigroup::neutron_channels::NeutronChannelShapes,
+    nn: Option<&crate::multigroup::mixing::HadronPhotonProduction>,
+    l_max: usize,
+) {
+    let emissions = |gs: &GroupStructure, parts: &[(&[f64], &dyn Fn(usize) -> f64)]| {
+        let mut out = Vec::new();
+        for (row, mu_of) in parts {
+            for (go, &w) in row.iter().enumerate() {
+                if w <= 0.0 {
+                    continue;
+                }
+                let mut e = kernels::electron_elastic_emission(gs.midpoint_energy(go), mu_of(go), l_max);
+                let m0 = e.moments[0];
+                if m0 > 0.0 {
+                    for m in e.moments.iter_mut() {
+                        *m *= w / m0;
+                    }
+                    out.push(e);
+                }
+            }
+        }
+        out
+    };
+    let zero = |_: usize| 0.0;
+
+    let elastic = n_xs.elastic[gn];
+    if elastic > 0.0 {
+        sigma_total[from] += elastic;
+        let row = &ch.elastic.rows[gn];
+        let kept: f64 = row.iter().sum();
+        let mu = n_xs.mu_bar.get(gn).copied().unwrap_or(0.0);
+        let mu_el = move |_: usize| mu;
+        let em = emissions(gs_n, &[(row.as_slice(), &mu_el)]);
+        if kept > 0.0 && !em.is_empty() {
+            deposit_block(t, gs_n, n_base, &em, elastic * kept, from);
+            sigma_scatter[from] += elastic * kept;
+        }
+    }
+
+    let capture = n_xs.capture.get(gn).copied().unwrap_or(0.0);
+    let nonelastic = (n_xs.inelastic[gn] - capture).max(0.0);
+    if nonelastic > 0.0 {
+        sigma_total[from] += nonelastic;
+        let mu_misc = |go: usize| {
+            nn.and_then(|t| t.mu_bar.get(gn))
+                .and_then(|r| r.get(go))
+                .copied()
+                .unwrap_or(0.0)
+        };
+        let misc = &ch.misc_neutron.rows[gn];
+        let other = &ch.other_neutron.rows[gn];
+        let nu: f64 = misc.iter().sum::<f64>() + other.iter().sum::<f64>();
+        let em = emissions(gs_n, &[(misc.as_slice(), &mu_misc), (other.as_slice(), &zero)]);
+        if nu > 0.0 && !em.is_empty() {
+            deposit_block_cross(t, gs_n, n_base, &em, nonelastic * nu, from);
+            // Same-block production: the multiplied rate is the scatter budget.
+            sigma_scatter[from] += nonelastic * nu;
+        }
+        let prot = &ch.proton.rows[gn];
+        let yp: f64 = prot.iter().sum();
+        let em_p = emissions(gs_h, &[(prot.as_slice(), &zero)]);
+        if yp > 0.0 && !em_p.is_empty() {
+            // Cross-block production only: the removal is in sigma_total above.
+            deposit_block_cross(t, gs_h, h_base, &em_p, nonelastic * yp, from);
+        }
+        // Prompt photons of the non-elastic channels (isotropic).
+        let gam = &ch.photon_nonelastic.rows[gn];
+        let yg: f64 = gam.iter().sum();
+        let em_g = emissions(gs_g, &[(gam.as_slice(), &zero)]);
+        if yg > 0.0 && !em_g.is_empty() {
+            deposit_block_cross(t, gs_g, g_base, &em_g, nonelastic * yg, from);
+        }
+    }
+    // Capture cascade: the evaluated MT102 photon spectrum per capture. (The
+    // removal is added by the caller with the legacy line it replaces.)
+    if capture > 0.0 {
+        let gam = &ch.photon_capture.rows[gn];
+        let yg: f64 = gam.iter().sum();
+        let em_g = emissions(gs_g, &[(gam.as_slice(), &zero)]);
+        if yg > 0.0 && !em_g.is_empty() {
+            deposit_block_cross(t, gs_g, g_base, &em_g, capture * yg, from);
+        }
+    }
+}
+
 fn deposit_block(
     t: &mut TransferMatrix,
     gs_out: &GroupStructure,
@@ -1558,6 +1699,7 @@ mod tests {
                 pp: None,
                 ng: Some(&hp),
                 nn: None,
+                channels: None,
             }),
             None,
             3,
@@ -1634,6 +1776,7 @@ mod tests {
                 pp: None,
                 ng: None,
                 nn: None,
+                channels: None,
             }),
             Some(HeliumBlocks {
                 alpha: block(&gsa),

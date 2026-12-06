@@ -716,6 +716,40 @@ fn build_one_material(
         Some(&g4_n),
     )
     .with_context(|| format!("(n,xn) multiplicity for material {material_id}"))?;
+    // Elastic / non-elastic / n→p secondaries from the evaluated channels, the
+    // same rows the pointwise library writes (`neutron_channels`).
+    let n_channels = {
+        let material = materials
+            .iter()
+            .find(|m| m.id == material_id)
+            .expect("checked above");
+        let label = crate::synthesize::material_label(material);
+        let r = crate::evaluated::hadronic_projectile_rows(
+            catalog, material, &fractions, &label, "neutron", hadron_he,
+        )
+        .with_context(|| format!("evaluated neutron channels for material {material_id}"))?;
+        let mut reactions = r.evaluated_reactions;
+        reactions.extend(r.high_energy_reactions);
+        let mut products = r.products;
+        products.extend(
+            crate::synthesize::default_products_for_channels(&reactions)
+                .into_iter()
+                .filter(|row| !r.evaluated_channels.contains(&row.channel)),
+        );
+        let photons =
+            crate::multigroup::neutron_channels::photon_channels(catalog, &fractions, &label, gs_g)
+                .with_context(|| format!("neutron photon channels for material {material_id}"))?;
+        crate::multigroup::neutron_channels::collapse(
+            &reactions,
+            &products,
+            &r.yields,
+            &r.spectra,
+            gs_h,
+            gs_h,
+            &photons,
+            gs_g.n_groups(),
+        )
+    };
     if !pg.is_active() {
         eprintln!(
             "srtc-data: material {material_id} has no proton→γ production data \
@@ -797,6 +831,7 @@ fn build_one_material(
             pp: Some(&pp),
             ng: Some(&ng),
             nn: Some(&nn_mult),
+            channels: Some(&n_channels),
         }),
         Some(HeliumBlocks {
             alpha: ion_block(&he_alpha),

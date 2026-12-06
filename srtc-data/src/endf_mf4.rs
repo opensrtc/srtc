@@ -222,31 +222,38 @@ fn tabulated_mean(pts: &[(f64, f64)]) -> f64 {
 }
 
 /// Lab-frame mean cosine for two-body elastic scattering off a nucleus of mass
-/// number `a`, given the centre-of-mass distribution's first moment.
+/// number `a`, given the centre-of-mass distribution's mean cosine `mu_cm`:
+/// `μ_lab(μ_CM) = (A·μ_CM + 1) / √(A² + 2A·μ_CM + 1)` averaged over a CM
+/// distribution with that mean.
 ///
-/// Exact, by quadrature over the CM distribution reconstructed from its first
-/// two Legendre moments (`a_0 = 1`, `a_1 = mu_cm`):
-/// `μ_lab(μ_CM) = (A·μ_CM + 1) / √(A² + 2A·μ_CM + 1)`.
+/// The CM distribution is `f(μ) ∝ exp(κμ)` with `⟨μ⟩ = coth κ − 1/κ =
+/// mu_cm` — positive for every mean, and the shape the pointwise two-body
+/// kinematics already uses (`evaluated::kappa_for_mean_cosine`). Until
+/// 2026-12 it was the two-term Legendre `½ + (3/2)·a₁·μ` clamped at zero,
+/// which for a forward-peaked evaluation keeps the linear shape after
+/// cutting the negative lobe and drags the mean far down: iron at 100 MeV
+/// (μ̄_CM ≈ 0.9) came out μ̄_lab ≈ 0.55, so the multigroup neutron elastic
+/// scattered nearly isotropically and the field behind 10 cm of iron read
+/// half of PHITS.
 ///
-/// The isotropic limit (`mu_cm = 0`) reproduces the textbook `⟨μ⟩_lab ≈ 2/(3A)`,
-/// which is the check in the unit tests.
+/// The isotropic limit (`mu_cm = 0`) reproduces the textbook `⟨μ⟩_lab ≈ 2/(3A)`.
 pub fn mu_lab_from_cm(mu_cm: f64, a: f64) -> f64 {
     let a = a.max(1.0);
-    // 64-node midpoint rule over μ_CM ∈ [-1, 1]: the integrand is smooth and the
-    // reconstructed density is a degree-1 polynomial, so this is exact to
-    // rounding while staying trivially auditable.
-    const N: usize = 64;
+    let m = mu_cm.clamp(-0.999, 0.999);
+    let kappa = kappa_exp_mean(m);
+    // Midpoint rule over μ_CM; the density is resolved at any κ ≤ 1000 by
+    // 8 000 nodes (width 1/κ ≥ 1e-3 against a 2.5e-4 node spacing).
+    const N: usize = 8_000;
     let mut num = 0.0;
     let mut den = 0.0;
     for i in 0..N {
         let mu = -1.0 + (2.0 * (i as f64 + 0.5)) / N as f64;
-        // f(μ) = 1/2 + (3/2)·a_1·μ, clamped at zero: a strongly anisotropic a_1
-        // makes the two-term reconstruction go negative near μ = ∓1, which is an
-        // artefact of the truncation, not of the evaluation.
-        let f = (0.5 + 1.5 * mu_cm * mu).max(0.0);
-        if f <= 0.0 {
-            continue;
-        }
+        // exp(κ(μ − 1)) or exp(κ(μ + 1)): the same density, kept ≤ 1.
+        let f = if kappa >= 0.0 {
+            (kappa * (mu - 1.0)).exp()
+        } else {
+            (kappa * (mu + 1.0)).exp()
+        };
         let denom = (a * a + 2.0 * a * mu + 1.0).max(1e-30).sqrt();
         num += f * (a * mu + 1.0) / denom;
         den += f;
@@ -257,11 +264,49 @@ pub fn mu_lab_from_cm(mu_cm: f64, a: f64) -> f64 {
     (num / den).clamp(-1.0, 1.0)
 }
 
+/// κ with `coth κ − 1/κ = m` (the mean cosine of `exp(κμ)` on [−1, 1]).
+fn kappa_exp_mean(m: f64) -> f64 {
+    if m.abs() < 1e-9 {
+        return 0.0;
+    }
+    let langevin = |k: f64| {
+        if k.abs() < 1e-4 {
+            k / 3.0
+        } else {
+            1.0 / k.tanh() - 1.0 / k
+        }
+    };
+    let (mut lo, mut hi) = if m > 0.0 { (0.0, 1.0e3) } else { (-1.0e3, 0.0) };
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if langevin(mid) < m {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::endf6::read_dat_from_zip;
     use std::path::PathBuf;
+
+    /// A forward-peaked CM distribution stays forward-peaked in the lab: off
+    /// a heavy nucleus μ_lab ≈ μ_CM (+ about 2/(3A)·(1 − μ_CM²)). The clamped
+    /// two-term reconstruction gave 0.54 for μ_CM = 0.9 at A = 56.
+    #[test]
+    fn forward_peaked_cm_stays_forward_in_the_lab() {
+        for (mu_cm, a) in [(0.9, 55.9), (0.95, 55.9), (0.8, 27.0), (0.6, 12.0)] {
+            let got = mu_lab_from_cm(mu_cm, a);
+            assert!(
+                got >= mu_cm - 0.005 && got <= mu_cm + 1.0 / a,
+                "A={a} mu_cm={mu_cm}: lab {got}"
+            );
+        }
+    }
 
     /// Isotropic CM elastic must give the textbook lab mean cosine 2/(3A).
     #[test]

@@ -821,6 +821,18 @@ fn mf6_mt5_production(
                     };
                     base[gg] += area;
                 }
+                // LAW=1 discrete lines (their b0 is on the continuum's own
+                // normalisation); a negative E′ is a primary line, |E′| plus
+                // the incident share — the inverse of the AWR is negligible
+                // at the MT5 energies this reads.
+                for &(e_line, w) in &inc.discrete {
+                    let e_gamma = if e_line < 0.0 { -e_line + inc.incident_ev } else { e_line };
+                    if w > 0.0 {
+                        if let Some(g) = gs_g.group_index(e_gamma) {
+                            base[g] += w;
+                        }
+                    }
+                }
                 let base_sum: f64 = base.iter().sum();
                 if base_sum <= 0.0 {
                     continue;
@@ -1199,9 +1211,22 @@ fn charged_hadron_group_xs(
         });
     }
 
-    let elastic = collapse_macroscopic_weight(gs, &elastic_tab, &weight_fracs, &masses);
-    let inelastic = collapse_macroscopic_weight(gs, &nonelastic_tab, &weight_fracs, &masses);
-    let capture = collapse_macroscopic_weight(gs, &capture_tab, &weight_fracs, &masses);
+    let (elastic, inelastic, capture) = if projectile_folder == "n" {
+        collapse_neutron_self_shielded(
+            gs,
+            &elastic_tab,
+            &nonelastic_tab,
+            &capture_tab,
+            &weight_fracs,
+            &masses,
+        )
+    } else {
+        (
+            collapse_macroscopic_weight(gs, &elastic_tab, &weight_fracs, &masses),
+            collapse_macroscopic_weight(gs, &nonelastic_tab, &weight_fracs, &masses),
+            collapse_macroscopic_weight(gs, &capture_tab, &weight_fracs, &masses),
+        )
+    };
     // `total_tab` is retained only so the elastic/nonelastic split above can be
     // audited; the collapsed total itself is no longer needed, because
     // nonelastic is now derived per nuclide in `nonelastic_from`.
@@ -1392,6 +1417,91 @@ impl NonelasticShares {
 /// which is why it went unnoticed.
 ///
 /// Pinned by `tests/nist_photon_attenuation.rs`.
+/// Neutron elastic / non-elastic / capture collapsed with the material's own
+/// narrow-resonance flux, `φ(E) ∝ 1/(E·Σ_t(E))`, integrated exactly over the
+/// evaluation's own energy points (plus 64 log nodes per group for the smooth
+/// parts).
+///
+/// The generic collapse samples σ at 32 points per group with a 1/E weight.
+/// In a resolved resonance region a group spans dozens of resonances: the
+/// samples alias onto peaks and valleys, and a 1/E weight ignores that the
+/// flux dips where σ_t peaks. Iron's 27 keV group read 27.8 b (a sample on
+/// the 27.7 keV Fe-56 resonance) and the 24 keV window was closed, so
+/// neutrons slowing down in iron were held up in the keV range: behind 10 cm
+/// of iron the 1–100 keV flux read 2.3× PHITS (2026-12-06). The
+/// self-shielded weight is exact for a thick homogeneous zone of the material
+/// (what a multigroup library per material can represent); a thin layer of
+/// a resonant material in a mixed geometry is less shielded than this.
+fn collapse_neutron_self_shielded(
+    gs: &GroupStructure,
+    elastic: &[XsTable],
+    nonelastic: &[XsTable],
+    capture: &[XsTable],
+    weight_fracs: &[f64],
+    masses: &[f64],
+) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    let mix = |tabs: &[XsTable], e_ev: f64| -> f64 {
+        tabs.iter()
+            .zip(weight_fracs)
+            .zip(masses)
+            .filter(|((t, _), _)| !t.is_empty())
+            .map(|((t, &frac), &mass)| frac * barn_to_cm2_g(t.at(e_ev), mass))
+            .sum()
+    };
+    let n = gs.n_groups();
+    let (mut out_el, mut out_ne, mut out_cap) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+    for g in 0..n {
+        let (lo, hi) = gs.group_bounds(g);
+        let mut grid: Vec<f64> = elastic
+            .iter()
+            .chain(nonelastic)
+            .chain(capture)
+            .flat_map(|t| t.points.iter().map(|p| p.0))
+            .filter(|&e| e > lo && e < hi)
+            .collect();
+        let nodes = 64;
+        for i in 0..=nodes {
+            grid.push(lo * (hi / lo).powf(i as f64 / nodes as f64));
+        }
+        grid.sort_by(|a, b| a.total_cmp(b));
+        grid.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * b.abs());
+        let vals: Vec<(f64, f64, f64, f64)> = grid
+            .iter()
+            .map(|&e| {
+                let (el, ne, cap) = (mix(elastic, e), mix(nonelastic, e), mix(capture, e));
+                let st = el + ne;
+                let w = if st > 0.0 { 1.0 / (e * st) } else { 1.0 / e };
+                (e, el * w, ne * w, cap * w)
+            })
+            .collect();
+        let weights: Vec<f64> = grid
+            .iter()
+            .map(|&e| {
+                let st = mix(elastic, e) + mix(nonelastic, e);
+                if st > 0.0 {
+                    1.0 / (e * st)
+                } else {
+                    1.0 / e
+                }
+            })
+            .collect();
+        let (mut a_el, mut a_ne, mut a_cap, mut a_w) = (0.0, 0.0, 0.0, 0.0);
+        for k in 1..vals.len() {
+            let de = vals[k].0 - vals[k - 1].0;
+            a_el += 0.5 * de * (vals[k].1 + vals[k - 1].1);
+            a_ne += 0.5 * de * (vals[k].2 + vals[k - 1].2);
+            a_cap += 0.5 * de * (vals[k].3 + vals[k - 1].3);
+            a_w += 0.5 * de * (weights[k] + weights[k - 1]);
+        }
+        if a_w > 0.0 {
+            out_el[g] = a_el / a_w;
+            out_ne[g] = a_ne / a_w;
+            out_cap[g] = a_cap / a_w;
+        }
+    }
+    (out_el, out_ne, out_cap)
+}
+
 fn collapse_macroscopic_weight(
     gs: &GroupStructure,
     tabs: &[XsTable],
