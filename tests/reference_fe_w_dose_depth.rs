@@ -642,10 +642,16 @@ const BANDS_ELECTRON_FE: [Band; 2] = [
 // Against the shell rows since 2026-11-28: 2.453 (0.041) and 0.515 (0.045) —
 // see the Fe block's table.
 // Thin-detector response since 2026-12-04: 1.399 (0.025) — see the Fe table.
+// Wall electrons in the photon pass since 2026-12-05 (issue #24: the pass
+// scores the electrons photons knock out of the tungsten into the ball, which
+// a photon-kerma response missed): 1.906 / 1.917 / 1.852 / 1.870 over base
+// seeds 1–4, 1.886 (0.030), band ± max(5σ, 6%). The rise is the photon-carried
+// part, now counted in full, carrying the shared photon-carried excess of
+// issue #23. Fe 0.5 / 1 mm do not move (1.005 / 1.008).
 const BANDS_ELECTRON_W: [Band; 1] = [Band {
     shield_mm: 0.5,
-    lo: 1.27,
-    hi: 1.53,
+    lo: 1.73,
+    hi: 2.04,
 }];
 
 #[test]

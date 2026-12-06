@@ -122,6 +122,14 @@ pub struct WorkflowRunner {
     pub track_opts: TrackOptions,
     /// Cap on the number of recorded tracks (debug output stays bounded).
     pub max_recorded_tracks: usize,
+    /// Two-stage (pilot + Neyman) birth allocation for a Population-mode pure
+    /// adjoint run. Off by default; `SRTC_ADJ_ADAPTIVE=1` / `=0` overrides
+    /// either way. A caller turns it on for a pass whose score is carried by a
+    /// small, response-unlikely set of birth groups (the wall-electron photon
+    /// pass: most Si electron-response births are keV electrons that never
+    /// convert). Unbiased: stage 2 draws from 0.9·optimal + 0.1·response, the
+    /// pilot is discarded and each birth carries response/q.
+    pub adaptive_population: bool,
     /// When set, record the first `n` primary histories **in full** — the primary
     /// plus every secondary it spawns — instead of filling a per-species quota.
     /// This is what a forward run wants: "show me the first N primaries and their
@@ -218,6 +226,7 @@ impl WorkflowRunner {
                 ..Default::default()
             },
             max_recorded_tracks: 0,
+            adaptive_population: false,
             trace_full_histories: None,
             traced_histories: 0,
             recorded_tracks: Vec::new(),
@@ -973,7 +982,7 @@ impl WorkflowRunner {
                 let adaptive = parallel_pop
                     && std::env::var("SRTC_ADJ_ADAPTIVE")
                         .map(|v| v == "1")
-                        .unwrap_or(false);
+                        .unwrap_or(self.adaptive_population);
                 if parallel_pop && !adaptive {
                     let r_sum: f64 = response.iter().map(|v| v.max(0.0)).sum();
                     if r_sum > 0.0 {

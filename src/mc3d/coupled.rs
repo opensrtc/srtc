@@ -41,6 +41,21 @@ pub enum CoupledMask {
     /// pass also follows electron→photon→electron (dose from photon-produced
     /// electrons), which is the same dose counted a second way.
     ElectronsOnly,
+    /// Electron + photon groups with every lepton coupling EXCEPT
+    /// bremsstrahlung: forward, an electron never emits a photon; adjoint, an
+    /// adjoint photon never becomes an adjoint electron (that transposed step is
+    /// bremsstrahlung). Photon → electron (photo-electric, Compton recoil, pair)
+    /// stays live in both modes.
+    ///
+    /// The photon pass of an electron environment uses it with a volumetric
+    /// photon source ([`super::source::SkinPhotonSource`]) and an ELECTRON
+    /// response in the detector: adjoint electrons born in the Si convert to
+    /// adjoint photons through the transposed γ→e block, so electrons a photon
+    /// knocks out of the shield wall into the detector are scored, which a
+    /// photon-kerma response (charged-particle equilibrium) cannot see. The
+    /// bremsstrahlung step is the skin source's, so leaving it live would count
+    /// the photons that photon-produced electrons radiate a second time.
+    LeptonsNoBrems,
     /// Full coupled space.
     All,
 }
@@ -74,7 +89,7 @@ impl CoupledMask {
             Self::All => true,
             Self::PhotonsOnly => is_photon,
             Self::ElectronsOnly => g < m.n_e(),
-            Self::Leptons => g < m.n_e() + m.n_g(),
+            Self::Leptons | Self::LeptonsNoBrems => g < m.n_e() + m.n_g(),
             // Proton/hadron block (and, once populated, the neutron block behind it —
             // the p→n cascade lands there): everything at or beyond the hadron base.
             Self::Hadrons => g >= m.n_e() + m.n_g(),
