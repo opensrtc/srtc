@@ -218,7 +218,12 @@ thread_local! {
 
 /// Broad lethargy bands so the per-band MC error is ≲ 1–2% at the default
 /// history count.
-const BANDS: [(f64, f64); 7] = [
+const BANDS: [(f64, f64); 9] = [
+    // Thermal (one group, 1e-5 – 0.1 eV) and epithermal: the neutron mesh
+    // reaches thermal since 2026-12, so slowing-down and capture there are
+    // checked too.
+    (1.0e-11, 1.0e-7),
+    (1.0e-7, 1.0e-3),
     (1.0e-3, 1.0e-2),
     (1.0e-2, 0.1),
     (0.1, 1.0),

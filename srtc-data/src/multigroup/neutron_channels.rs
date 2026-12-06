@@ -709,8 +709,18 @@ mod tests {
         GroupStructure::make_log_structure(1.0e3, 2.0e9, 200)
     }
 
-    /// The production hadron mesh: 100 log groups, 1 keV – 2 GeV.
+    /// The production neutron mesh (thermal – 2 GeV).
     fn mesh() -> GroupStructure {
+        GroupStructure {
+            bounds_ev: crate::multigroup::energy_spec::default_neutron_bounds_mev()
+                .iter()
+                .map(|e| e * 1.0e6)
+                .collect(),
+        }
+    }
+
+    /// The production proton mesh: 100 log groups, 1 keV – 2 GeV.
+    fn proton_mesh() -> GroupStructure {
         GroupStructure::make_log_structure(1.0e3, 2.0e9, 100)
     }
 
@@ -754,8 +764,9 @@ mod tests {
         let gs = mesh();
         let gs_g = photon_mesh();
         let photons = photon_channels(&catalog, &[&fe], "fe", &gs_g).expect("iron photons");
+        let gs_p = proton_mesh();
         let shapes = collapse(
-            &reactions, &products, &r.yields, &r.spectra, &gs, &gs, &photons, gs_g.n_groups(),
+            &reactions, &products, &r.yields, &r.spectra, &gs, &gs_p, &photons, gs_g.n_groups(),
         );
         Some((gs, shapes))
     }
@@ -866,8 +877,11 @@ mod tests {
         let row = &sh.photon_nonelastic.rows[group_at(&gs, 14.0)];
         let n: f64 = row.iter().sum();
         assert!((1.0..=4.0).contains(&n), "photons per non-elastic reaction {n:.3}");
-        let line = row[gs_g.group_index(0.8468e6).expect("on the photon mesh")];
-        assert!(line >= 0.3, "0.847 MeV line {line:.3} photons per reaction");
+        let g_line = gs_g.group_index(0.8468e6).expect("on the photon mesh");
+        let line = row[g_line];
+        let strongest = (0..row.len()).max_by(|&a, &b| row[a].total_cmp(&row[b])).unwrap();
+        assert!(line >= 0.2, "0.847 MeV line {line:.3} photons per reaction");
+        assert_eq!(strongest, g_line, "the 0.847 MeV line is not the strongest photon group");
     }
 
     /// A capture's cascade carries the neutron separation energy plus the
@@ -897,10 +911,10 @@ mod tests {
     /// Iron's resolved resonance range, self-shielded: with the material's
     /// own narrow-resonance flux 1/(E·Σ_t) a group average is close to the
     /// harmonic mean of σ_t over the group, so the deep Fe-56 window at
-    /// 24 keV (σ_t ≈ 0.5 b) makes its group transparent. The broad 27.7 keV
-    /// s-wave resonance (Γ ≈ 1.4 keV) fills much of its own group, which stays
-    /// near 20 b even shielded; the 32-point 1/E collapse it replaces read
-    /// 27.8 b there and the 1–100 keV flux behind 10 cm of iron 2.3× PHITS.
+    /// 24 keV (σ_t ≈ 0.5 b) makes its groups transparent, while on the fine
+    /// neutron mesh the 27.7 keV resonance is resolved by its own groups. The
+    /// 32-point 1/E collapse on the proton mesh read 27.8 b for one group
+    /// spanning both, and the 1–100 keV flux behind 10 cm of iron 2.3× PHITS.
     #[test]
     fn iron_resonance_groups_are_self_shielded() {
         use crate::endf_catalog::{EndfCatalog, LibrarySelection};
@@ -921,14 +935,12 @@ mod tests {
         let xs = crate::multigroup::mixing::neutron_group_xs(&catalog, &[&fe], &gs).expect("iron xs");
         let to_barn = 55.845 / 0.602_214_076;
         let st = |g: usize| (xs.elastic[g] + xs.inelastic[g]) * to_barn;
-        let window = group_at(&gs, 0.024);
-        assert!(st(window) < 3.0, "24 keV window group σ_t {:.2} b", st(window));
-        for g in 0..gs.n_groups() {
-            let e = gs.midpoint_energy(g) / 1.0e6;
-            if (0.002..0.3).contains(&e) {
-                assert!(st(g) < 25.0, "σ_t {:.2} b at {e:.4} MeV", st(g));
-            }
+        // The window's minimum, between the 22.8 and 27.7 keV resonances.
+        for e in [0.0235, 0.0245] {
+            let g = group_at(&gs, e);
+            assert!(st(g) < 3.0, "window group at {e} MeV: σ_t {:.2} b", st(g));
         }
+        let peak = group_at(&gs, 0.0277);
+        assert!(st(peak) > 20.0, "27.7 keV resonance group σ_t {:.2} b (not resolved?)", st(peak));
     }
 }
-

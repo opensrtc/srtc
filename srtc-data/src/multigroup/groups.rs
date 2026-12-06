@@ -134,12 +134,14 @@ impl GroupStructure {
         if e_ev > e_max || e_ev < e_min {
             return None;
         }
-        // Descending log search; group g covers [bounds[g+1], bounds[g]].
-        let log_max = e_max.ln();
-        let log_min = e_min.ln();
-        let frac = (log_max - e_ev.ln()) / (log_max - log_min);
-        let g = (frac * n as f64).floor() as isize;
-        Some((g.max(0) as usize).min(n - 1))
+        // Search the bounds themselves: group g covers (bounds[g+1], bounds[g]]
+        // (its top edge inclusive), so g is the number of lower edges at or
+        // above `e_ev`. Until 2026-12 this was the log-UNIFORM formula
+        // floor(n·ln(E_max/E)/ln(E_max/E_min)), which is wrong on any other
+        // mesh — the piecewise neutron mesh put a 14 MeV neutron in the 9.6 MeV
+        // group.
+        let g = self.bounds_ev[1..=n].partition_point(|&b| b >= e_ev);
+        Some(g.min(n - 1))
     }
 
     /// Within-group quadrature nodes and `1/E` (flat-lethargy) weights for

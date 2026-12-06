@@ -101,7 +101,7 @@ pub fn multigroup_covers_materials(
             || material.n_g() != eg.expected_n_g()
             // Neutron block reuses the hadron mesh; a library without it (legacy
             // n_n() == 0) is stale and must be rebuilt.
-            || material.n_n() != eg.expected_n_h()
+            || material.n_n() != eg.expected_n_n()
             // So do the helium blocks (schema 2); a schema-1 library is stale.
             || material.n_alpha() != eg.expected_n_h()
             || material.n_he3() != eg.expected_n_h()
@@ -145,10 +145,19 @@ pub fn energy_groups_from_library(path: &Path) -> Option<EnergyGroupConfig> {
             n,
         ))
     };
+    // The neutron mesh is not log-uniform; it is read back as given. A
+    // library that predates the separate neutron mesh (neutron bounds equal to
+    // the hadron ones) gets the current default instead, which regrids it.
+    let neutron = (m.group_bounds_neutron.len() >= 2
+        && m.group_bounds_neutron != m.group_bounds_hadron)
+        .then(|| EnergyGroupSpec::Explicit {
+            bounds_mev: m.group_bounds_neutron.iter().map(|e| e / 1.0e6).collect(),
+        });
     Some(EnergyGroupConfig {
         hadron: spec(&m.group_bounds_hadron),
         electron: spec(&m.group_bounds_e),
         photon: spec(&m.group_bounds_g),
+        neutron,
     })
 }
 
@@ -403,7 +412,7 @@ pub fn ensure_multigroup_libraries_for_ids(
                 if m.n_h() == eg.expected_n_h()
                     && m.n_e() == eg.expected_n_e()
                     && m.n_g() == eg.expected_n_g()
-                    && m.n_n() == eg.expected_n_h()
+                    && m.n_n() == eg.expected_n_n()
                     && !union_ids.contains(&m.material_id)
                 {
                     union_ids.push(m.material_id);
@@ -502,6 +511,10 @@ pub fn build_multigroup_incremental(
         ParticleGroupKind::Hadron,
         caps.for_particle_group(ParticleGroupKind::Hadron),
     )?;
+    let gs_n = cfg.energy_groups.neutron.to_group_structure(
+        ParticleGroupKind::Hadron,
+        caps.for_particle_group(ParticleGroupKind::Hadron),
+    )?;
 
     // Each material's coupled matrices are fully independent, so build them in
     // parallel across a fixed Rayon pool. The work items are mapped in input
@@ -524,6 +537,7 @@ pub fn build_multigroup_incremental(
                     &gs_e,
                     &gs_g,
                     &gs_h,
+                    &gs_n,
                     &stopping,
                     &hadron_stopping,
                     &alpha_stopping,
@@ -580,6 +594,7 @@ fn build_one_material(
     gs_e: &GroupStructure,
     gs_g: &GroupStructure,
     gs_h: &GroupStructure,
+    gs_n: &GroupStructure,
     stopping: &ElectronStoppingLookup,
     hadron_stopping: &HadronStoppingLookup,
     alpha_stopping: &HadronStoppingLookup,
@@ -630,12 +645,11 @@ fn build_one_material(
     }
     h_xs.csda = electron_slowdown_groups(gs_h, proton_points);
 
-    // Neutron block: reuse the hadron mesh; neutron nuclear XS with NO stopping
-    // (neutral — slows only by elastic downscatter at rate ξ). Cross-block p→n
-    // production is Phase 2, so nothing feeds this block during a proton run yet.
-    let mut n_xs = neutron_group_xs(catalog, &fractions, gs_h)
+    // Neutron block on its own mesh (`gs_n`, down to thermal): neutron nuclear
+    // XS with NO stopping (neutral).
+    let mut n_xs = neutron_group_xs(catalog, &fractions, gs_n)
         .with_context(|| format!("neutron mixing for material {material_id}"))?;
-    n_xs.csda = vec![0.0; gs_h.n_groups()];
+    n_xs.csda = vec![0.0; gs_n.n_groups()];
     // Above the evaluated 200 MeV top every hadron production table and the
     // non-elastic cross section come from the Geant4 tables
     // (`multigroup::g4_region`), as the light-ion production already did.
@@ -659,6 +673,12 @@ fn build_one_material(
             }
             let e_mev = gs_h.midpoint_energy(g) / 1.0e6;
             h_xs.inelastic[g] = crate::multigroup::g4_region::sigma_barn(&g4_p, e_mev) * to_cm2_g;
+        }
+        for g in 0..gs_n.n_groups() {
+            if !crate::multigroup::g4_region::above_top(gs_n, g) {
+                continue;
+            }
+            let e_mev = gs_n.midpoint_energy(g) / 1.0e6;
             n_xs.inelastic[g] = crate::multigroup::g4_region::sigma_barn(&g4_n, e_mev) * to_cm2_g;
         }
     }
@@ -666,7 +686,7 @@ fn build_one_material(
 
     // Phase 2: proton→neutron (p,xn) production from the proton MF6 MT5 evaluation,
     // feeding the cross-block source into the neutron block.
-    let pn = proton_neutron_production(catalog, &fractions, gs_h, Some(&g4_p))
+    let pn = proton_neutron_production(catalog, &fractions, gs_h, gs_n, Some(&g4_p))
         .with_context(|| format!("p→n production for material {material_id}"))?;
     // (p,xp): the secondary protons a non-elastic reaction leaves, replacing
     // the legacy "primary survives one group down".
@@ -678,6 +698,7 @@ fn build_one_material(
     let np = crate::multigroup::mixing::neutron_proton_production(
         catalog,
         &fractions,
+        gs_n,
         gs_h,
         Some(&g4_n),
     )
@@ -700,7 +721,7 @@ fn build_one_material(
     let ng = crate::multigroup::mixing::hadron_photon_production(
         catalog,
         &fractions,
-        gs_h,
+        gs_n,
         gs_g,
         "n",
         Some(&g4_n),
@@ -712,7 +733,7 @@ fn build_one_material(
     let nn_mult = crate::multigroup::mixing::neutron_multiplicity_production(
         catalog,
         &fractions,
-        gs_h,
+        gs_n,
         Some(&g4_n),
     )
     .with_context(|| format!("(n,xn) multiplicity for material {material_id}"))?;
@@ -744,7 +765,7 @@ fn build_one_material(
             &products,
             &r.yields,
             &r.spectra,
-            gs_h,
+            gs_n,
             gs_h,
             &photons,
             gs_g.n_groups(),
@@ -777,7 +798,7 @@ fn build_one_material(
             material_id,
             &fractions,
             gs_h,
-            gs_h,
+            gs_n,
             gs_g,
             alpha_points,
             proton_points,
@@ -823,7 +844,7 @@ fn build_one_material(
         &h_xs,
         Some(&pg),
         Some(NeutronBlock {
-            gs_n: gs_h,
+            gs_n,
             n_xs: &n_xs,
             xi,
             np: Some(&np),

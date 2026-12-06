@@ -452,9 +452,10 @@ pub fn proton_neutron_production(
     catalog: &EndfCatalog,
     fractions: &[&ElementFraction],
     gs: &GroupStructure,
+    gs_n: &GroupStructure,
     g4: Option<&crate::hadron_he::MaterialRows>,
 ) -> Result<PnProduction> {
-    proton_secondary_production(catalog, fractions, gs, 1, g4)
+    proton_secondary_production(catalog, fractions, gs, gs_n, 1, g4)
 }
 
 /// Proton→proton (p,xp) secondary production, the same way: MF6 MT5 ZAP=1001
@@ -473,7 +474,7 @@ pub fn proton_proton_production(
     gs: &GroupStructure,
     g4: Option<&crate::hadron_he::MaterialRows>,
 ) -> Result<PnProduction> {
-    proton_secondary_production(catalog, fractions, gs, 1001, g4)
+    proton_secondary_production(catalog, fractions, gs, gs, 1001, g4)
 }
 
 /// Shared builder: secondary `zap` (1 = neutron, 1001 = proton) from the proton
@@ -489,21 +490,23 @@ fn proton_secondary_production(
     catalog: &EndfCatalog,
     fractions: &[&ElementFraction],
     gs: &GroupStructure,
+    gs_out: &GroupStructure,
     zap: i64,
     g4: Option<&crate::hadron_he::MaterialRows>,
 ) -> Result<PnProduction> {
     use crate::endf_mf6::{parse_mf6_spectra, parse_mf6_yields};
     use crate::multigroup::g4_region;
     let n = gs.n_groups();
+    let n_out = gs_out.n_groups();
     // Per-reaction weighting; see `NonelasticShares`.
     let rates = NonelasticShares::build(catalog, fractions, gs, "p")?;
     let mut yield_by_group = vec![0.0; n];
-    let mut emis_num = vec![vec![0.0; n]; n];
+    let mut emis_num = vec![vec![0.0; n_out]; n];
     let mut emis_weight = vec![0.0; n];
     // Emission-weighted Σ(w·μ) and Σw per (g_p, g_n), so the mixture's mean
     // cosine is weighted by how much emission each nuclide actually contributes.
-    let mut mu_num = vec![vec![0.0; n]; n];
-    let mut mu_den = vec![vec![0.0; n]; n];
+    let mut mu_num = vec![vec![0.0; n_out]; n];
+    let mut mu_den = vec![vec![0.0; n_out]; n];
 
     for element in fractions {
         if element.atom_fraction <= 0.0 {
@@ -550,7 +553,7 @@ fn proton_secondary_production(
                 }) else {
                     continue;
                 };
-                let mut base = vec![0.0; n];
+                let mut base = vec![0.0; n_out];
                 for seg in inc.secondary.windows(2) {
                     let (e0, d0) = seg[0];
                     let (e1, d1) = seg[1];
@@ -559,10 +562,10 @@ fn proton_secondary_production(
                         continue;
                     }
                     let e_mid = 0.5 * (e0 + e1);
-                    let gn = match gs.group_index(e_mid) {
+                    let gn = match gs_out.group_index(e_mid) {
                         Some(g) => g,
-                        None if e_mid >= gs.bounds_ev[0] => 0,
-                        None => n - 1,
+                        None if e_mid >= gs_out.bounds_ev[0] => 0,
+                        None => n_out - 1,
                     };
                     base[gn] += area;
                 }
@@ -575,27 +578,27 @@ fn proton_secondary_production(
                 }
                 yield_by_group[gp] += w;
                 emis_weight[gp] += w;
-                for gn in 0..n {
+                for gn in 0..n_out {
                     emis_num[gp][gn] += w * base[gn];
                 }
 
                 // Mean emission cosine per emitted group, from the LAW=7 moments.
-                let mut mu_by_group = vec![0.0f64; n];
-                let mut mu_wt = vec![0.0f64; n];
+                let mut mu_by_group = vec![0.0f64; n_out];
+                let mut mu_wt = vec![0.0f64; n_out];
                 for (e_out, moments) in &inc.secondary_moments {
                     if moments.len() < 2 || moments[0] <= 0.0 {
                         continue;
                     }
                     let mu = (moments[1] / moments[0]).clamp(-1.0, 1.0);
-                    let gn = match gs.group_index(*e_out) {
+                    let gn = match gs_out.group_index(*e_out) {
                         Some(g) => g,
-                        None if *e_out >= gs.bounds_ev[0] => 0,
+                        None if *e_out >= gs_out.bounds_ev[0] => 0,
                         None => continue,
                     };
                     mu_by_group[gn] += moments[0] * mu;
                     mu_wt[gn] += moments[0];
                 }
-                for gn in 0..n {
+                for gn in 0..n_out {
                     let dep = w * base[gn];
                     if dep > 0.0 && mu_wt[gn] > 0.0 {
                         mu_num[gp][gn] += dep * mu_by_group[gn] / mu_wt[gn];
@@ -606,17 +609,17 @@ fn proton_secondary_production(
         }
     }
 
-    let mut emission = vec![vec![0.0; n]; n];
+    let mut emission = vec![vec![0.0; n_out]; n];
     for gp in 0..n {
         if emis_weight[gp] > 0.0 {
-            for gn in 0..n {
+            for gn in 0..n_out {
                 emission[gp][gn] = emis_num[gp][gn] / emis_weight[gp];
             }
         }
     }
-    let mut mu_bar = vec![vec![0.0; n]; n];
+    let mut mu_bar = vec![vec![0.0; n_out]; n];
     for gp in 0..n {
-        for gn in 0..n {
+        for gn in 0..n_out {
             if mu_den[gp][gn] > 0.0 {
                 mu_bar[gp][gn] = (mu_num[gp][gn] / mu_den[gp][gn]).clamp(-1.0, 1.0);
             }
@@ -624,7 +627,7 @@ fn proton_secondary_production(
     }
     if let Some(rows) = g4 {
         let tag = if zap == 1 { "neutron" } else { "proton" };
-        for (gp, slot) in g4_region::production(rows, tag, gs, gs)
+        for (gp, slot) in g4_region::production(rows, tag, gs, gs_out)
             .into_iter()
             .enumerate()
         {
@@ -917,16 +920,18 @@ pub fn neutron_proton_production(
     catalog: &EndfCatalog,
     fractions: &[&ElementFraction],
     gs: &GroupStructure,
+    gs_p: &GroupStructure,
     g4: Option<&crate::hadron_he::MaterialRows>,
 ) -> Result<PnProduction> {
     use crate::endf6::parse_mf3_sections;
     use crate::endf_mf6::{parse_mf6_spectra, parse_mf6_yields};
     use crate::multigroup::g4_region;
     let n = gs.n_groups();
+    let n_p = gs_p.n_groups();
     // Per-reaction weighting; see `NonelasticShares`.
     let rates = NonelasticShares::build(catalog, fractions, gs, "n")?;
     let mut yield_by_group = vec![0.0; n];
-    let mut emis_num = vec![vec![0.0; n]; n];
+    let mut emis_num = vec![vec![0.0; n_p]; n];
     let mut emis_weight = vec![0.0; n];
 
     let interp = |pts: &[(f64, f64)], e: f64| -> f64 {
@@ -1021,7 +1026,7 @@ pub fn neutron_proton_production(
 
                 // Emission shape: MT5 spectra when in range; kinematic single-group
                 // first cut for the MT103 regime.
-                let mut shape = vec![0.0; n];
+                let mut shape = vec![0.0; n_p];
                 let mut have_shape = false;
                 if y5 > 0.0 {
                     if let Some(ps) = pspec {
@@ -1039,10 +1044,10 @@ pub fn neutron_proton_production(
                                     continue;
                                 }
                                 let e_mid = 0.5 * (e0 + e1);
-                                let gp = match gs.group_index(e_mid) {
+                                let gp = match gs_p.group_index(e_mid) {
                                     Some(g) => g,
-                                    None if e_mid >= gs.bounds_ev[0] => 0,
-                                    None => n - 1,
+                                    None if e_mid >= gs_p.bounds_ev[0] => 0,
+                                    None => n_p - 1,
                                 };
                                 shape[gp] += area;
                             }
@@ -1059,16 +1064,16 @@ pub fn neutron_proton_production(
                         emis_weight[gn] -= w;
                         continue;
                     }
-                    let gp = match gs.group_index(e_p_ev) {
+                    let gp = match gs_p.group_index(e_p_ev) {
                         Some(g) => g,
-                        None if e_p_ev >= gs.bounds_ev[0] => 0,
-                        None => n - 1,
+                        None if e_p_ev >= gs_p.bounds_ev[0] => 0,
+                        None => n_p - 1,
                     };
                     shape[gp] = 1.0;
                 }
                 let shape_sum: f64 = shape.iter().sum();
                 if shape_sum > 0.0 {
-                    for gp in 0..n {
+                    for gp in 0..n_p {
                         emis_num[gn][gp] += w * shape[gp] / shape_sum;
                     }
                 }
@@ -1076,17 +1081,17 @@ pub fn neutron_proton_production(
         }
     }
 
-    let mut emission = vec![vec![0.0; n]; n];
+    let mut emission = vec![vec![0.0; n_p]; n];
     for gn in 0..n {
         if emis_weight[gn] > 0.0 {
-            for gp in 0..n {
+            for gp in 0..n_p {
                 emission[gn][gp] = emis_num[gn][gp] / emis_weight[gn];
             }
         }
     }
     // Above the evaluated top: the Geant4 tables (`g4_region`).
     if let Some(rows) = g4 {
-        for (gn, slot) in g4_region::production(rows, "proton", gs, gs)
+        for (gn, slot) in g4_region::production(rows, "proton", gs, gs_p)
             .into_iter()
             .enumerate()
         {
@@ -1104,7 +1109,7 @@ pub fn neutron_proton_production(
         // no angular information at all, so a mean cosine would be half real
         // and half invented. Wiring it needs the same LAW=7 treatment applied
         // to the ≥20 MeV part only.
-        mu_bar: vec![vec![0.0; n]; n],
+        mu_bar: vec![vec![0.0; n_p]; n],
     })
 }
 
@@ -1450,8 +1455,23 @@ fn collapse_neutron_self_shielded(
     };
     let n = gs.n_groups();
     let (mut out_el, mut out_ne, mut out_cap) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+    // A group lying entirely below 0.1 eV holds the THERMALISED population,
+    // whose flux is a Maxwellian at room temperature, not the slowing-down
+    // 1/(E·Σ_t): weighting 1/v capture by the latter over 1e-5 – 0.1 eV would
+    // put most of the weight at the bottom of the group and overstate capture.
+    const KT_EV: f64 = 0.0253;
+    let weight_of = |e: f64, st: f64, thermal: bool| -> f64 {
+        if thermal {
+            e * (-e / KT_EV).exp()
+        } else if st > 0.0 {
+            1.0 / (e * st)
+        } else {
+            1.0 / e
+        }
+    };
     for g in 0..n {
         let (lo, hi) = gs.group_bounds(g);
+        let thermal = hi <= 0.1 * 1.000_001;
         let mut grid: Vec<f64> = elastic
             .iter()
             .chain(nonelastic)
@@ -1469,21 +1489,13 @@ fn collapse_neutron_self_shielded(
             .iter()
             .map(|&e| {
                 let (el, ne, cap) = (mix(elastic, e), mix(nonelastic, e), mix(capture, e));
-                let st = el + ne;
-                let w = if st > 0.0 { 1.0 / (e * st) } else { 1.0 / e };
+                let w = weight_of(e, el + ne, thermal);
                 (e, el * w, ne * w, cap * w)
             })
             .collect();
         let weights: Vec<f64> = grid
             .iter()
-            .map(|&e| {
-                let st = mix(elastic, e) + mix(nonelastic, e);
-                if st > 0.0 {
-                    1.0 / (e * st)
-                } else {
-                    1.0 / e
-                }
-            })
+            .map(|&e| weight_of(e, mix(elastic, e) + mix(nonelastic, e), thermal))
             .collect();
         let (mut a_el, mut a_ne, mut a_cap, mut a_w) = (0.0, 0.0, 0.0, 0.0);
         for k in 1..vals.len() {

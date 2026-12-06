@@ -346,6 +346,9 @@ const PROTON_MASS_MEV: f64 = 938.272;
 /// (issue #2). Analogous to the electron cut; protons range out sub-mm here.
 /// Helium stops at the same velocity: A × this per ion (0.4 MeV α, 0.3 MeV ³He).
 const PROTON_E_MIN_MEV: f64 = 0.1;
+
+/// Per-track collision safety cap for neutrons (see `track_particle`).
+const NEUTRON_MAX_COLLISIONS: usize = 100_000;
 /// Proton continuous-CSD step cap: max fractional energy loss per step, so ∫dE/S is
 /// resolved (S rises steeply toward the Bragg peak). The proton MS is weak, so the
 /// CH-MS angular cap alone can be ≫ the range — this energy cap is what limits the step.
@@ -760,8 +763,18 @@ pub fn track_particle_3d(
     }
 
     let mut collisions = 0usize;
+    // A neutron slowing down to thermal takes hundreds to thousands of
+    // collisions (ln(1e8)/ξ ≈ 520 from 1 MeV in iron, before the within-group
+    // ones); the 256 default ended such histories mid-slowing-down and DROPPED
+    // them, so the infinite-iron flux read 0.83 of the operator's own solution
+    // below 1 keV and 0.11 thermal (2026-12-06). The cap stays a safety valve.
+    let max_collisions = if particle.particle_type == ParticleType::Neutron {
+        opts.max_collisions.max(NEUTRON_MAX_COLLISIONS)
+    } else {
+        opts.max_collisions
+    };
     // Hard safety cap on geometric steps independent of collisions.
-    let max_steps = opts.max_collisions.saturating_mul(8).max(128);
+    let max_steps = max_collisions.saturating_mul(8).max(128);
 
     // Top trackable energy of this particle's own block (highest proton group for
     // a proton, highest alpha group for an alpha, ...) — the adjoint continuous-CSD
@@ -808,8 +821,19 @@ pub fn track_particle_3d(
     // the Goudsmit–Saunderson distribution over a large step (read once per track).
     let electron_gs = hot_env().e_msc_gs;
 
-    for _ in 0..max_steps {
-        if particle.is_dead() || collisions >= opts.max_collisions {
+    for step in 0..max_steps {
+        if particle.is_dead() {
+            break;
+        }
+        if collisions >= max_collisions || step + 1 == max_steps {
+            // A live particle ended by the safety cap is lost weight: say so.
+            static CAPPED: std::sync::Once = std::sync::Once::new();
+            CAPPED.call_once(|| {
+                eprintln!(
+                    "[mc3d] warning: a {} history reached the per-track collision/step                      safety cap ({max_collisions} collisions) and was ended alive; its                      weight is lost (reported once)",
+                    particle.particle_type
+                );
+            });
             break;
         }
         if geometry.is_kill_region(region) {
@@ -4034,7 +4058,7 @@ fn enqueue_cross_species_secondary(
     weight: f64,
     max_emitted: usize,
 ) {
-    if weight <= 0.0 || !super::limits::secondary_energy_is_trackable(energy) {
+    if weight <= 0.0 || !super::limits::secondary_species_energy_is_trackable(species, energy) {
         return;
     }
     if super::limits::secondary_cap_reached(secondaries.len(), max_emitted) {
