@@ -242,8 +242,9 @@ fn heavy_ion_vs_oltaris_tungsten_spheres() {
     );
 }
 
-/// Aluminium, from the sibling slab reference, printed in the same shape so the
-/// three materials can be read against each other.
+/// Iron then tungsten, printed in the same shape so the materials can be read
+/// against each other. (Aluminium is not run here: its OLTARIS comparison is
+/// the gated slab suite `heavy_ion_oltaris`.)
 #[test]
 #[ignore = "full GCR boundary transport per depth"]
 fn heavy_ion_vs_oltaris_material_trend() {

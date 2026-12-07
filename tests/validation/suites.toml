@@ -150,3 +150,13 @@ name = "step_csg_chord_equivalence"
 # Committed inputs
 [[suite]]
 name = "examples_smoke"
+[[suite]]
+name = "discrete_brems_toy"
+[[suite]]
+name = "adjoint_csd_toy"
+[[suite]]
+name = "adjoint_point_reconciliation"
+[[suite]]
+name = "raytrace_spectrum_per_material"
+[[suite]]
+name = "spherical_adjoint_debug"

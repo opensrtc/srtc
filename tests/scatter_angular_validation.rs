@@ -81,6 +81,7 @@ fn isotropic_vs_forward_peak_bias(mu_bar: f64) -> f64 {
 }
 
 #[test]
+#[ignore = "diagnostic survey (asserts only μ̄ ≤ 1); the angular gate is forward_3d_angular_distributions::downscatter_cosines_match_the_libraries_own_moments"]
 fn al_proton_transfer_anisotropy_survey() {
     if skip_without_data() {
         return;
@@ -140,6 +141,7 @@ fn adjoint_hadron_mu_defaults_to_legendre_forward_peaking() {
 }
 
 #[test]
+#[ignore = "diagnostic (asserts only μ̄ ≤ 1); the angular gate is forward_3d_angular_distributions::downscatter_cosines_match_the_libraries_own_moments"]
 fn angular_mismatch_does_not_explain_thin_al_gap() {
     if skip_without_data() {
         return;
@@ -217,11 +219,12 @@ fn forward_photon_and_neutron_scatter_are_anisotropic() {
     }
 }
 
-/// The photon isotropic override is still reachable for A/B work, and it really
-/// does produce isotropic scatter — so the test above is measuring the switch
-/// and not something else.
+/// The test above measures the DEFAULT (anisotropic) photon path only if the
+/// `SRTC_PHOTON_ISO_SCATTER` A/B override is unset in the test process. The flag
+/// is read once per process, so this guards the environment rather than
+/// sampling with the override on.
 #[test]
-fn photon_iso_scatter_env_still_forces_isotropic() {
+fn photon_iso_scatter_override_is_unset_for_the_anisotropy_test() {
     if skip_without_data() {
         return;
     }

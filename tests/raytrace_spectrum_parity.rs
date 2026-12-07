@@ -119,9 +119,20 @@ fn proton_spectrum_depth_files_load_and_sphere_parity() {
                 .unwrap();
         let result = runner.run().unwrap();
         let expected = table.spectrum_at(depth);
+        assert_eq!(
+            result.fluence.len(),
+            expected.len(),
+            "depth {depth}: bin count"
+        );
+        // Every bin, not only the peak: a uniform-depth sphere must return the
+        // tabulated spectrum at that depth.
         let peak_exp = expected.iter().cloned().fold(0.0_f64, f64::max);
-        let peak_got = result.fluence.iter().cloned().fold(0.0_f64, f64::max);
-        let rel = (peak_got - peak_exp).abs() / peak_exp.max(1e-30);
-        assert!(rel < 1e-6, "depth {depth} g/cm²: peak rel diff {rel:.2e}");
+        for (i, (&got, &exp)) in result.fluence.iter().zip(&expected).enumerate() {
+            let diff = (got - exp).abs();
+            assert!(
+                diff <= 1e-6 * exp.abs() + 1e-12 * peak_exp,
+                "depth {depth} g/cm², bin {i}: {got:e} vs tabulated {exp:e}"
+            );
+        }
     }
 }

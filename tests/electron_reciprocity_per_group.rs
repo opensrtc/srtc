@@ -21,6 +21,7 @@ use srtc_rs::validation::electron_reciprocity::{
 };
 
 #[test]
+#[ignore = "diagnostic: prints per-group forward/adjoint ratios, asserts only shapes"]
 fn electron_reciprocity_per_group_diagnostic() {
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {

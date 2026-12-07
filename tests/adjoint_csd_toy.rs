@@ -3,8 +3,11 @@
 //! Verifies the channel-structure derivation for the adjoint CSD measure factor:
 //!
 //! - **Channel A (proton-style)**: continuous-energy CSD drift with within-group
-//!   stochastic births. Reciprocal with group-integral contraction at both ends —
-//!   NO factor needed (matches production: any factor hurts protons).
+//!   stochastic births. Phase 2c expected it reciprocal with no factor; Phase 2d
+//!   found the group-integral fold over-counts on a climb by ⟨E_arr/E_birth⟩,
+//!   and the E_birth/E_arr width factor restores it — which is what
+//!   `channel_a_continuous_group_fold_needs_the_width_factor` asserts. (Production
+//!   protons appear insensitive to the factor; see that test's comment.)
 //! - **Channel B (electron-style)**: group-lattice jump chain (the CSDA matrix
 //!   channel). Forward jumps g→g−1 with per-step probability p_g = S(E_g)·h/ΔE_g;
 //!   the production adjoint samples the transposed element as a probability

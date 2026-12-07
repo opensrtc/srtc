@@ -56,6 +56,7 @@ fn mono_line(e0: f64) -> Vec<SpectrumPoint> {
 }
 
 #[test]
+#[ignore = "diagnostic: prints the adjoint/forward slope ratio, asserts only dose > 0"]
 fn proton_mg_forward_vs_adjoint_attenuation_slope() {
     let data = Path::new(DATA);
     if !data.join("multigroup_coupled.h5").is_file() {
@@ -124,6 +125,7 @@ fn proton_mg_forward_vs_adjoint_attenuation_slope() {
 }
 
 #[test]
+#[ignore = "diagnostic: prints the adjoint/forward slope ratio, asserts only forward dose finite"]
 fn electron_mg_forward_vs_adjoint_attenuation_slope() {
     // Deep-electron brems-chain probe (Phase 3): mono 5 MeV e⁻ (CSDA range
     // ≈ 10.4 mm Al). At 2 mm the dose is primary-electron-carried; PAST the range

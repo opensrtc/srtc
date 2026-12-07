@@ -16,6 +16,7 @@ use srtc_rs::validation::electron_reciprocity::{
 };
 
 #[test]
+#[ignore = "diagnostic: prints forward/adjoint ratios, asserts only dose > 0 (gate: adjoint_regression::electron_reciprocity_shape_ratio_is_flat)"]
 fn electron_forward_adjoint_reciprocity_smoke() {
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {

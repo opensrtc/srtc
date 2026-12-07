@@ -476,6 +476,17 @@ run_physics() {
     raytrace_spectrum_parity
     raytrace_curve_deck
     step_csg_chord_equivalence
+    # Gated suites no CI job ran until 2026-12-06. The two adjoint transpose
+    # toys need no data (discrete_brems_toy ~5 s, adjoint_csd_toy ~2 min); the
+    # viewer's `srtc mc3d` point adjoint must match the validated spherical
+    # adjoint (~15 s); raytrace spectrum mode must slow protons through each
+    # material's own table (~5 s); the spherical adjoint's volume σ and pinned
+    # Al attenuation (~15 s).
+    discrete_brems_toy
+    adjoint_csd_toy
+    adjoint_point_reconciliation
+    raytrace_spectrum_per_material
+    spherical_adjoint_debug
   )
 
   # Build every binary first in one cargo call, so cargo compiles and links

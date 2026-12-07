@@ -104,12 +104,13 @@ fn neutron_response_is_the_kerma_factor() {
     eprintln!("checked {checked} neutron response groups against the kerma factor");
 }
 
-/// Informative dump (plan Phase D-7): SRTC 3D adjoint Fe dose-depth vs the
-/// committed Geant4 forward fe_w_curves reference — the Fe deficit is
-/// neutron-driven, so the neutron pass should close part of it.
+/// Informative dump (plan Phase D-7): prints the SRTC 3D adjoint Fe dose-depth
+/// for comparison by hand with the Geant4 forward fe_w_curves reference. It
+/// does not load that reference and asserts nothing; the gated Fe comparison
+/// is `reference_fe_w_dose_depth::srtc_3d_adjoint_proton_fe_vs_geant4`.
 /// Run: cargo test ... dump_fe_adjoint_curve -- --ignored --nocapture
 #[test]
-#[ignore = "comparison dump: Fe adjoint dose-depth vs G4 fe_w_curves"]
+#[ignore = "diagnostic dump: prints Fe adjoint dose-depth, no reference loaded, no assertions"]
 fn dump_fe_adjoint_curve() {
     let export = Path::new(EXPORT_DIR);
     let data = Path::new(DATA_DIR);
@@ -385,10 +386,21 @@ fn proton_source_adjoint_has_nonzero_neutron_dose() {
          transports neutron importance through the transposed (p,xn) block"
     );
     assert!(n.is_finite() && p.is_finite());
-    // The neutron share must be a minor fraction, not dominate (sanity against
-    // double-counting): physically ~1-30% for Fe at these depths.
     assert!(
         n < p,
         "neutron share should not exceed the direct proton dose (n {n:.3e} vs p {p:.3e})"
     );
+    // PINNED, UNVERIFIED: the neutron share n/(p+n) measured 1.0e-5 at 5 mm Fe
+    // (2026-12-06, 2000 histories). An earlier comment here expected 1-30%; no
+    // reference yet says which is right, and the neutron energy deposit itself
+    // is an open question (#32). The band catches an order-of-magnitude move
+    // either way; replace it with a reference gate when a neutron-dose
+    // reference exists.
+    if mat == MaterialKind::Iron && (thick_cm - 0.5).abs() < 1e-9 && hist == 2000 {
+        let share = n / (p + n);
+        assert!(
+            (2.0e-6..=5.0e-5).contains(&share),
+            "Fe 5 mm neutron share {share:.2e} left its pinned band [2e-6, 5e-5]"
+        );
+    }
 }

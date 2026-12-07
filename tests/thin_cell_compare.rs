@@ -16,7 +16,8 @@
 //! (`mc3d::spherical_run::niel_detector_response`) — displacement damage
 //! directly from the adjoint run, the Reverse-MC + NIEL-table method.
 //!
-//! Diagnostic (prints a table; asserts sanity only):
+//! Diagnostic: prints the SRTC side of the table and asserts nothing. The
+//! Geant4 numbers are not loaded here; they are assembled separately.
 //!   cargo test --release --features geometry_3d --test thin_cell_compare -- --ignored --nocapture
 #![cfg(feature = "geometry_3d")]
 
@@ -166,7 +167,7 @@ fn forward_1d(
 }
 
 #[test]
-#[ignore] // diagnostic comparison — run with --ignored --nocapture
+#[ignore = "diagnostic: prints SRTC TID/DDD at thin shields, no reference loaded, no assertions"]
 fn thin_cell_three_way() {
     let data = Path::new(DATA);
     if !data.join("multigroup_coupled.h5").is_file() {

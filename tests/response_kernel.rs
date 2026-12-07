@@ -63,10 +63,14 @@ fn prerequisites_present() -> bool {
 }
 
 fn engine() -> TransportEngine {
+    engine_from(SPECTRUM)
+}
+
+fn engine_from(spectrum_csv: &str) -> TransportEngine {
     let config = SimulationConfig {
         source: SourceConfig {
             particle: ParticleKind::Proton,
-            spectrum_csv: SPECTRUM.to_string(),
+            spectrum_csv: spectrum_csv.to_string(),
             spectrum_unit: "per_day_cm2_mev".to_string(),
             spectrum_form: "differential".to_string(),
             spectrum_interpolation: "log_linear".to_string(),
@@ -211,33 +215,51 @@ fn the_columns_are_a_response_and_not_this_spectrums_answer() {
         return;
     }
     // A column is per unit source flux, so it must not scale with the flux the
-    // matrix happened to be built from. Anything else means the bin integral is
-    // not being divided out and the matrix is only valid for one spectrum.
-    let kernel = response(&engine(), 1.0);
-    for (i, (&dose, &source)) in kernel
-        .dose_si_rad_day
+    // matrix happened to be built from. Build it again from the same spectrum
+    // tripled: every bin integral must triple and every column must stay put.
+    // Sampling is fixed per bin and seeded per history, and tripling leaves the
+    // in-bin shape alone, so the columns must agree to round-off. A column
+    // that tripled too means the bin integral is not being divided out and the
+    // matrix is only valid for one spectrum.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let tripled = dir.path().join("tripled.csv");
+    let text = std::fs::read_to_string(SPECTRUM).expect("source spectrum");
+    let mut out = String::new();
+    for (i, line) in text.lines().enumerate() {
+        let mut cells = line.splitn(2, ',');
+        let (e, f) = (cells.next().unwrap_or(""), cells.next().unwrap_or(""));
+        match f.trim().parse::<f64>() {
+            Ok(v) if i > 0 => out.push_str(&format!("{e},{:e}\n", 3.0 * v)),
+            _ => out.push_str(&format!("{line}\n")),
+        }
+    }
+    std::fs::write(&tripled, out).expect("write tripled spectrum");
+
+    let base = response(&engine(), 1.0);
+    let three = response(&engine_from(tripled.to_str().expect("utf-8 path")), 1.0);
+    assert_eq!(base.dose_si_rad_day.len(), three.dose_si_rad_day.len());
+    let mut compared = 0;
+    for (i, ((&s1, &s3), (&d1, &d3))) in base
+        .source_bin_integral
         .iter()
-        .zip(&kernel.source_bin_integral)
+        .zip(&three.source_bin_integral)
+        .zip(base.dose_si_rad_day.iter().zip(&three.dose_si_rad_day))
         .enumerate()
     {
-        if source <= 0.0 || dose <= 0.0 {
-            continue;
-        }
-        // a per-unit response times the source is the bin's contribution, which
-        // has to be a sensible fraction of the total rather than the total
-        let contribution = dose * source;
         assert!(
-            contribution.is_finite() && contribution >= 0.0,
-            "bin {i}: contribution {contribution:e}"
+            (s3 - 3.0 * s1).abs() <= 1e-9 * s3.abs().max(1e-300),
+            "bin {i}: source integral {s1:e} became {s3:e}, not tripled"
         );
+        assert!(
+            (d3 - d1).abs() <= 1e-9 * d1.abs().max(d3.abs()),
+            "bin {i}: column {d1:e} became {d3:e} when the source tripled — the \
+             column carries the build spectrum's flux"
+        );
+        if d1 > 0.0 {
+            compared += 1;
+        }
     }
-    let total: f64 = kernel
-        .dose_si_rad_day
-        .iter()
-        .zip(&kernel.source_bin_integral)
-        .map(|(d, s)| d * s)
-        .sum();
-    assert!(total > 0.0, "every column folded to nothing");
+    assert!(compared > 4, "only {compared} nonzero columns compared");
 }
 
 #[test]
