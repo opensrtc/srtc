@@ -501,6 +501,57 @@ pub fn proton_proton_production(
 /// yield grew linearly with energy to A/4 with 15% of the extra neutrons
 /// spread log-uniformly as a hard cascade: models standing in for data the
 /// Geant4 tables carry.
+/// Add one linear segment of an emission density, `(e0, d0)`–`(e1, d1)` [eV,
+/// per eV], to `base` (one slot per group of `gs`), integrated EXACTLY over
+/// each group it overlaps. Mass above the mesh goes to the top group; mass
+/// below it to the bottom group when `keep_below`, else it is dropped.
+///
+/// Until 2026-12 every segment's whole area went to the group holding its
+/// midpoint. JENDL-5's high-energy MF6 spectra have widely spaced points (a
+/// 100 MeV proton's (p,xn) spectrum has segments tens of MeV wide), so the
+/// emitted neutrons piled into whichever groups the midpoints hit — on the
+/// proton mesh 1.23× PHITS at 10–30 MeV behind 1 cm of Al, on the neutron
+/// mesh 0.70 at 30–60 MeV.
+fn add_segment_exact(
+    base: &mut [f64],
+    gs: &GroupStructure,
+    (e0, d0): (f64, f64),
+    (e1, d1): (f64, f64),
+    keep_below: bool,
+) {
+    if e1 <= e0 || base.is_empty() {
+        return;
+    }
+    let n = gs.n_groups();
+    let slope = (d1 - d0) / (e1 - e0);
+    let dens = |e: f64| d0 + slope * (e - e0);
+    let area = |a: f64, b: f64| {
+        if b > a {
+            0.5 * (b - a) * (dens(a) + dens(b))
+        } else {
+            0.0
+        }
+    };
+    let top = gs.bounds_ev[0];
+    let bottom = gs.bounds_ev[n];
+    if e1 > top {
+        base[0] += area(e0.max(top), e1).max(0.0);
+    }
+    if e0 < bottom && keep_below {
+        base[n - 1] += area(e0, e1.min(bottom)).max(0.0);
+    }
+    let (lo, hi) = (e0.max(bottom), e1.min(top));
+    if hi <= lo {
+        return;
+    }
+    let g_hi = gs.group_index(hi).unwrap_or(0);
+    let g_lo = gs.group_index(lo).unwrap_or(n - 1);
+    for g in g_hi..=g_lo.min(n - 1) {
+        let (glo, ghi) = gs.group_bounds(g);
+        base[g] += area(lo.max(glo), hi.min(ghi)).max(0.0);
+    }
+}
+
 fn proton_secondary_production(
     catalog: &EndfCatalog,
     fractions: &[&ElementFraction],
@@ -576,13 +627,7 @@ fn proton_secondary_production(
                     if area <= 0.0 {
                         continue;
                     }
-                    let e_mid = 0.5 * (e0 + e1);
-                    let gn = match gs_out.group_index(e_mid) {
-                        Some(g) => g,
-                        None if e_mid >= gs_out.bounds_ev[0] => 0,
-                        None => n_out - 1,
-                    };
-                    base[gn] += area;
+                    add_segment_exact(&mut base, gs_out, (e0, d0), (e1, d1), true);
                 }
                 let base_sum: f64 = base.iter().sum();
                 if base_sum <= 0.0 {
@@ -827,17 +872,13 @@ fn mf6_mt5_production(
                     if area <= 0.0 {
                         continue;
                     }
-                    let e_mid = 0.5 * (e0 + e1);
                     // Photons below the photon mesh floor are dropped, not piled
                     // into the bottom group: they are the soft X-ray tail, they
                     // carry negligible energy, and the transport has no group to
                     // put them in. Above the ceiling they clamp to the top group.
-                    let gg = match gs_g.group_index(e_mid) {
-                        Some(g) => g,
-                        None if e_mid >= gs_g.bounds_ev[0] => 0,
-                        None => continue,
-                    };
-                    base[gg] += area;
+                    // (`gs_g` is the output mesh: photons, or neutrons for (n,xn),
+                    // whose sub-mesh tail is negligible the same way.)
+                    add_segment_exact(&mut base, gs_g, (e0, d0), (e1, d1), false);
                 }
                 // LAW=1 discrete lines (their b0 is on the continuum's own
                 // normalisation); a negative E′ is a primary line, |E′| plus
@@ -1062,13 +1103,7 @@ pub fn neutron_proton_production(
                                 if area <= 0.0 {
                                     continue;
                                 }
-                                let e_mid = 0.5 * (e0 + e1);
-                                let gp = match gs_p.group_index(e_mid) {
-                                    Some(g) => g,
-                                    None if e_mid >= gs_p.bounds_ev[0] => 0,
-                                    None => n_p - 1,
-                                };
-                                shape[gp] += area;
+                                add_segment_exact(&mut shape, gs_p, (e0, d0), (e1, d1), true);
                             }
                             have_shape = shape.iter().any(|&v| v > 0.0);
                         }
@@ -1728,6 +1763,37 @@ pub use crate::evaluated::element_atomic_mass;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One linear segment spread exactly over the groups it overlaps: the
+    /// pieces sum to the segment's area, each piece is that group's share of
+    /// the trapezoid, and the mesh edges follow the stated rules.
+    #[test]
+    fn segment_binning_is_exact() {
+        // Mesh 100 → 10 → 1 → 0.1 eV (descending), 3 groups.
+        let gs = GroupStructure {
+            bounds_ev: vec![100.0, 10.0, 1.0, 0.1],
+        };
+        // Flat density 2 per eV from 0.5 to 50 eV: area 99.
+        let mut b = vec![0.0; 3];
+        add_segment_exact(&mut b, &gs, (0.5, 2.0), (50.0, 2.0), true);
+        assert!((b[0] - 80.0).abs() < 1e-12, "{b:?}"); // 10–50
+        assert!((b[1] - 18.0).abs() < 1e-12, "{b:?}"); // 1–10
+        assert!((b[2] - 1.0).abs() < 1e-12, "{b:?}"); // 0.5–1
+                                                      // Linear ramp 0 → 10 over 0 → 10 eV crossing the 1 eV edge, below
+                                                      // the mesh dropped: groups get 49.5 (1–10) and 0.5 − 0.005 (0.1–1).
+        let mut b = vec![0.0; 3];
+        add_segment_exact(&mut b, &gs, (0.0, 0.0), (10.0, 10.0), false);
+        assert!(
+            (b[1] - 49.5).abs() < 1e-12 && (b[2] - 0.495).abs() < 1e-12,
+            "{b:?}"
+        );
+        // Above the mesh clamps into the top group; below it, kept, into the
+        // bottom one: nothing is lost.
+        let mut b = vec![0.0; 3];
+        add_segment_exact(&mut b, &gs, (0.01, 1.0), (200.0, 1.0), true);
+        let total: f64 = b.iter().sum();
+        assert!((total - (200.0 - 0.01)).abs() < 1e-9, "{b:?}");
+    }
 
     // Gate 2: unit and mixing round-trips.
     #[test]
