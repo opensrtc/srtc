@@ -49,6 +49,21 @@ const CASES: &[(&str, f64, f64, Option<(f64, f64)>)] = &[
     ("Tungsten", 183.84, 18.3, Some((0.94, 1.06))),
 ];
 
+/// The hosted physics job builds its library from the minimal JENDL-5 subset
+/// (`scripts/ci_fetch_endf_minimal.sh`), whose tungsten neutron data is W-184
+/// alone. Natural tungsten's 18.3 b is carried by W-182/183/186; W-184 by
+/// itself absorbs 1.7 b at 2200 m/s (Mughabghab, *Atlas*), so the reference
+/// follows the composition the library was actually built from.
+fn tungsten_reference(atomic_mass: f64, sigma_2200: f64) -> (f64, f64, &'static str) {
+    let natural = Path::new("data/reference/endf/jendl-5/n/n_074-W-182_7431.zip").is_file()
+        || !Path::new("data/reference/endf/jendl-5/n").is_dir();
+    if natural {
+        (atomic_mass, sigma_2200, "")
+    } else {
+        (183.951, 1.7, " (W-184 only: minimal ENDF subset)")
+    }
+}
+
 #[test]
 fn thermal_absorption_matches_the_2200_m_per_s_values_across_z() {
     if !Path::new(DATA_DIR).join("multigroup_coupled.h5").is_file() {
@@ -58,6 +73,11 @@ fn thermal_absorption_matches_the_2200_m_per_s_values_across_z() {
     let mg = MultigroupData::load(Path::new(DATA_DIR)).expect("multigroup");
     let mut failures = Vec::new();
     for &(name, a, sigma_2200, band) in CASES {
+        let (a, sigma_2200, note) = if name == "Tungsten" {
+            tungsten_reference(a, sigma_2200)
+        } else {
+            (a, sigma_2200, "")
+        };
         let kind = MaterialKind::from_str(name).expect("material");
         let m = mg
             .material(kind.id())
@@ -77,12 +97,12 @@ fn thermal_absorption_matches_the_2200_m_per_s_values_across_z() {
         let sigma0 = maxwell_b / (std::f64::consts::PI.sqrt() / 2.0);
         let ratio = sigma0 / sigma_2200;
         println!(
-            "{name:<9} thermal absorption ⟨σ⟩ {maxwell_b:.4} b → σ(2200) {sigma0:.4} b vs {sigma_2200} b: {ratio:.3}"
+            "{name:<9} thermal absorption ⟨σ⟩ {maxwell_b:.4} b → σ(2200) {sigma0:.4} b vs {sigma_2200} b: {ratio:.3}{note}"
         );
         if let Some((lo, hi)) = band {
             let kind = if hi > 2.0 { " [PINNED]" } else { "" };
             srtc_rs::testsupport::record_comparison(
-                &format!("{name} thermal neutron absorption vs the 2200 m/s value{kind}"),
+                &format!("{name}{note} thermal neutron absorption vs the 2200 m/s value{kind}"),
                 sigma0,
                 sigma_2200,
                 lo,

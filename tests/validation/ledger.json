@@ -1584,11 +1584,11 @@
    "results": []
   },
   "neutron_thermal_absorption": {
-   "key": "788830224fa69483",
+   "key": "3bfe71c3ae9c3ae1",
    "components": {
     "engine": "803ec3d538ad325b",
     "data": "3aa187c9f73a6b3a",
-    "suite": "21676068a30c14c1"
+    "suite": "57d07929f23fa625"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -1599,11 +1599,11 @@
    "inputs": [
     "tests/neutron_thermal_absorption.rs"
    ],
-   "recorded_at": "2026-12-07T05:36:46Z",
-   "commit": "ad8e9ba",
+   "recorded_at": "2026-12-07T07:32:23Z",
+   "commit": "62c6df9",
    "cores": 96,
-   "threads": 32,
-   "duration_s": 4.0,
+   "threads": 96,
+   "duration_s": 3.3,
    "passed": 1,
    "ignored": 1,
    "results": [
