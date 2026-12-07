@@ -77,7 +77,13 @@ def main():
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--particles", default="proton,electron")
     ap.add_argument("--materials", default="si,gaas,ge")
-    ap.add_argument("--det-radius-um", default="75,7.5")
+    ap.add_argument("--det-radius-um", default="75,7.5", help="proton cases")
+    # Electrons: no ball under ~25 um. With the Goudsmit-Saunderson multiple
+    # scattering of FTFP_BERT_EMZ (and _LIV) a 7.5 um ball behind 100 um of Al
+    # reads 0.95 of the unshielded fluence above 0.25 MeV, where the energy lost
+    # crossing the shell alone allows 0.76; _EMY, the standard EM list and a
+    # 25 um ball under _EMZ all read 0.76-0.82 (2026-12-07).
+    ap.add_argument("--electron-det-radius-um", default="75,25")
     ap.add_argument("--shell-um", default="1,5,10,50,100,500")
     ap.add_argument("--events-per-chunk", type=int, default=400_000)
     ap.add_argument("--chunks", type=int, default=8)
@@ -89,7 +95,7 @@ def main():
         (p, m, float(r), float(t))
         for p in a.particles.split(",")
         for m in a.materials.split(",")
-        for r in a.det_radius_um.split(",")
+        for r in (a.electron_det_radius_um if p == "electron" else a.det_radius_um).split(",")
         for t in a.shell_um.split(",")
     ]
 

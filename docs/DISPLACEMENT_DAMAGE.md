@@ -69,6 +69,84 @@ suppress the warning.
 See `data/niel/README.md` for the per-file provenance and the material list
 (Si, GaAs, Ge, GaN, SiC, SiO₂).
 
+## Displacement damage at a point detector (3D adjoint)
+
+A point detector in the 3D adjoint is a thin cell: a material and an areal
+thickness `t` [g/cm²]. Its displacement-damage dose comes from the same adjoint
+histories as its ionising dose.
+
+**The cell response.** A charged particle arriving with energy `E` slows through
+the cell along its continuous-slowing-down path, leaving with
+`E_out = R⁻¹(R(E) − t)` (zero if it ranges out), and spends
+
+```
+D(E, t) = ∫ from E_out to E of  NIEL(E′) / S(E′) dE′      [MeV]
+```
+
+of non-ionising energy on the way; `S` and the range `R` are the cell
+material's own. The response per unit fluence is `D(E, t) / t` [MeV·cm²/g]
+(`damage::niel_group_response`). It reduces to NIEL(E) for a particle that
+barely slows and to the whole stopping budget ÷ t for one that stops. For a
+particle that crosses the cell while slowing through the steep low-energy rise
+of NIEL it is *more* than NIEL(E): a 3 MeV proton in a 100 µm silicon cell
+deposits about twice NIEL(E)·t. The `min(NIEL·t, D_stop)` cap used until
+2026-12 missed that (0.60 of Geant4 for that case; 1.13 now, the remainder
+being Geant4's ball against a slab of its mean chord).
+
+**One run, any number of materials.** The adjoint score binned by the detector
+group a history was born in is `R(g)·φ(g)`: the born response times the
+detector fluence. Dividing out `R(g)` leaves the fluence, so any other response
+folds over the same histories (`AdjointPointSpectrum::refold`), with the
+variance of every group carried through. A run born with the ionising response
+therefore also gives the displacement-damage dose for every listed cell
+material, with its own statistical error, at no transport cost.
+
+**Any material.** The cell is any compendium or user material in the pointwise
+library (its stopping power and range are needed). Its NIEL curve is the
+shipped one for `si`, `gaas`, `ge`, `sic`, `sio2`, a user CSV, or the curve
+computed from the material's composition: Coulomb term from
+`src/damage/niel_calc.rs` plus the proton nuclear-inelastic term from the
+shipped per-element table `data/niel/proton_nuclear_elements.csv` (63 elements;
+no raw ENDF store needed). The curve's label names any element the table does
+not cover.
+
+**Not included.** Damage by secondary neutrons and by ions heavier than
+protons; electrons set in motion by bremsstrahlung photons in the last wall;
+angular dependence of the path through the cell (the cell is crossed at its
+stated thickness).
+
+### In a run config
+
+```toml
+[weight]
+detector_response_material = "silicon"
+detector_areal_g_cm2 = 0.0233          # the cell: 100 µm of silicon
+adjoint_full_species = true
+
+[displacement_damage]
+materials = ["si", "gaas", "germanium_high_purity"]
+# detector_areal_g_cm2 = 0.0053        # default: [weight] detector_areal_g_cm2
+# particles = ["proton"]               # default: both
+# niel_proton_csv = "my_niel_p.csv"    # one material only
+```
+
+`srtc mc3d` then prints, and writes to the tally JSON under
+`displacement_damage`, one entry per material: `ddd_mev_per_g` and its
+standard error, the electron and proton parts, the NIEL curve labels and the
+per-group contributions. The unit is MeV/g per unit of the source's time
+normalisation (per day for SRTC's per-day spectra). The viewer's Adjoint tab
+sends its NIEL curves with the dose request and shows the same number;
+`srtc detector-report --niel-material` uses the same response.
+
+### Validation
+
+`tests/reference_thin_cell_ddd.rs` against a Geant4 reference built for it
+(`geant4/sphere_dose/scripts/run_thin_cell_ddd.py`): Si, GaAs and Ge cells
+behind 1–500 µm of aluminium in the AP9 proton and AE9 electron fields.
+Geant4 scores displacement damage directly — track length × NIEL averaged
+over the path of each step, with the same curves SRTC folds — so the
+comparison isolates transport and the cell response from the NIEL evaluation.
+
 ## Usage
 
 ### As part of a transport run

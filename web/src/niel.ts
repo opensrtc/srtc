@@ -1,5 +1,4 @@
 import type { SpectrumPoint } from "./api";
-import { fluxBySpecies, GroupStructure } from "./spectra";
 
 // A displacement-damage (NIEL) function: energy [MeV] → damage [MeV·g⁻¹ per particle].
 // Parsed from a two-column CSV (energy, damage), skipping headers/non-numeric rows.
@@ -30,39 +29,4 @@ export function interpDamage(pts: SpectrumPoint[], e: number): number {
     return Math.exp(Math.log(a.value) + t * (Math.log(b.value) - Math.log(a.value)));
   }
   return a.value + t * (b.value - a.value); // linear fallback across a zero
-}
-
-export interface NielModifiers {
-  enabled: boolean;
-  proton: SpectrumPoint[];
-  electron: SpectrumPoint[];
-}
-
-export interface NielResult {
-  total: number;
-  byParticle: Record<string, number>;
-}
-
-// Fold a detector's transported spectrum (per-group fluence, split by species) with the
-// per-species damage functions → displacement-damage dose Σ_g fluence_g · D(E_g).
-export function nielDose(
-  flux: number[] | undefined,
-  groups: GroupStructure | undefined,
-  mods: NielModifiers,
-): NielResult | null {
-  if (!flux || !groups || !mods.enabled) return null;
-  const dmg: Record<string, SpectrumPoint[]> = { proton: mods.proton, electron: mods.electron };
-  const byParticle: Record<string, number> = {};
-  let total = 0;
-  for (const s of fluxBySpecies(flux, groups)) {
-    const fn = dmg[s.label];
-    if (!fn || fn.length < 2) continue;
-    let d = 0;
-    for (let i = 0; i < s.energy.length; i++) d += s.value[i] * interpDamage(fn, s.energy[i]);
-    if (d > 0) {
-      byParticle[s.label] = d;
-      total += d;
-    }
-  }
-  return Object.keys(byParticle).length > 0 ? { total, byParticle } : null;
 }

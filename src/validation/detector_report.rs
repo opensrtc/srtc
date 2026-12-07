@@ -295,10 +295,19 @@ pub fn run_batch(
     let mut reports = make_reports();
 
     // Optional NIEL (displacement-damage) section: reuse the dose adjoint passes.
-    // The per-group flux is score/si_response, so DDD[g] = flux[g]·NIEL(E_g). NIEL
-    // is defined for proton and electron only (photon/neutron columns stay 0).
-    let niel = match niel_material {
-        Some(m) => Some(crate::damage::MaterialNiel::builtin(m.parse()?)?),
+    // The per-group flux is score/si_response, so DDD[g] = flux[g]·R_niel[g], with
+    // R_niel the cell's displacement-damage response (`damage::niel_group_response`:
+    // the non-ionising energy a particle spends slowing through a cell of this
+    // material and the detector's areal thickness). Any compendium or user
+    // material; proton and electron only (photon/neutron columns stay 0).
+    let niel: Option<Vec<f64>> = match niel_material {
+        Some(m) => {
+            let cell = crate::damage::resolve_damage_cell(m)?;
+            tables.require_material(cell.kind, false)?;
+            Some(crate::damage::niel_group_response(
+                al_m, &tables, cell.kind, &cell.niel, areal,
+            ))
+        }
         None => None,
     };
     let mut niel_reports = if niel.is_some() {
@@ -394,23 +403,21 @@ pub fn run_batch(
                     }
                 }
                 // DDD: flux[g] = score/si_response; DDD[g] = flux[g]·NIEL(E_g).
-                if let Some(mn) = &niel {
-                    if let Some(curve) = mn.curve_for(*sp) {
-                        let mut dsum = 0.0;
-                        for g in lo..hi {
-                            let r = si_full.get(g).copied().unwrap_or(0.0);
-                            if r > 0.0 && per_group[g] != 0.0 {
-                                let e_mev = energies[g] / 1.0e6;
-                                let flux = (per_group[g] / conv) / r;
-                                let contrib = flux * curve.eval(e_mev);
-                                dsum += contrib;
-                                if contrib != 0.0 {
-                                    ddd_spectrum[si].push((e_mev, contrib));
-                                }
+                if let Some(response) = &niel {
+                    let mut dsum = 0.0;
+                    for g in lo..hi {
+                        let r = si_full.get(g).copied().unwrap_or(0.0);
+                        if r > 0.0 && per_group[g] != 0.0 {
+                            let e_mev = energies[g] / 1.0e6;
+                            let flux = (per_group[g] / conv) / r;
+                            let contrib = flux * response.get(g).copied().unwrap_or(0.0);
+                            dsum += contrib;
+                            if contrib != 0.0 {
+                                ddd_spectrum[si].push((e_mev, contrib));
                             }
                         }
-                        set_species(&mut ddd, *sp, dsum);
                     }
+                    set_species(&mut ddd, *sp, dsum);
                 }
             }
             reports[di].total.add(&dose);

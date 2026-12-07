@@ -257,7 +257,8 @@ fn composition_niel(e_mev: f64, particle: ParticleKind, elements: &[ElementFract
 }
 
 /// Log-spaced energy grid resolving the electron displacement threshold.
-fn energy_grid(particle: ParticleKind) -> Vec<f64> {
+/// The energy grid [MeV] computed curves are tabulated on.
+pub fn energy_grid(particle: ParticleKind) -> Vec<f64> {
     let (lo, hi, n) = match particle {
         ParticleKind::Electron => (0.05_f64, 500.0_f64, 120),
         _ => (0.01, 2000.0, 120),

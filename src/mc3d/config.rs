@@ -482,6 +482,8 @@ pub struct DisplacementDamageConfig {
     /// place of the computed curve. Only with exactly one material.
     pub niel_proton_csv: Option<PathBuf>,
     pub niel_electron_csv: Option<PathBuf>,
+    /// Arriving species to fold: any of `"proton"`, `"electron"`. Empty = both.
+    pub particles: Vec<String>,
 }
 
 /// `[workflow_params]` table.

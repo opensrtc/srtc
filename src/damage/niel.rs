@@ -327,15 +327,18 @@ impl MaterialNiel {
         })
     }
 
-    /// First-principles Coulomb NIEL curves for ANY compendium material
-    /// (including runtime user-defined materials), via the analytic calculator
-    /// (`super::niel_calc`). Electron curves are complete physics; proton
-    /// curves are Coulomb-only (quantitative ≲30 MeV — the JENDL-MF6 nuclear
-    /// term is a planned addition, docs/NIEL_EXPLORATION.md §6).
+    /// First-principles NIEL curves for ANY compendium material (including
+    /// runtime user-defined materials): the Coulomb term from the analytic
+    /// calculator (`super::niel_calc`) and, for protons, the nuclear-inelastic
+    /// term from the shipped per-element table ([`add_proton_nuclear_term`]) —
+    /// no raw ENDF store needed. An element the table does not cover
+    /// contributes its Coulomb term only, and the curve's label says which.
     pub fn computed(material: crate::physics::MaterialKind) -> Result<Self> {
+        let coulomb = super::niel_calc::coulomb_niel_curve(material, ParticleKind::Proton)?;
+        let (proton, _) = add_proton_nuclear_term(&coulomb, material.elements())?;
         Ok(Self {
             material_label: material.name().to_string(),
-            proton: super::niel_calc::coulomb_niel_curve(material, ParticleKind::Proton)?,
+            proton,
             electron: super::niel_calc::coulomb_niel_curve(material, ParticleKind::Electron)?,
         })
     }
@@ -388,13 +391,13 @@ pub fn displacement_damage_dose(rows: &[ParticleSpectrumRow], niel: &MaterialNie
     displacement_damage_dose_capped(rows, niel, None)
 }
 
-/// Like [`displacement_damage_dose`], but with the STOP CAP for a finite
-/// detector: when `stop_cap = Some((tables, detector_material, areal_g_cm2))`,
-/// each bin's per-mass damage is `min(NIEL(E), D_stop(E)/areal)` — a particle
-/// whose range ends inside the cell deposits its residual non-ionizing energy,
-/// not `NIEL·areal`. Without the cap, soft spectra behind µm-scale shields
-/// overcount stopping protons ~5× (the thin-solar-cell finding; see
-/// `niel_calc::niel_stop_integral`).
+/// Like [`displacement_damage_dose`], but for a finite cell: when
+/// `stop_cap = Some((tables, detector_material, areal_g_cm2))`, each bin's
+/// per-mass damage is the cell response ([`super::response::cell_niel_response`])
+/// — the non-ionising energy a particle spends slowing through the cell, per
+/// unit areal thickness. A particle that stops in the cell deposits what it has
+/// left, not `NIEL·areal`; without this, soft spectra behind µm-scale shields
+/// overcount stopping protons ~5× (the thin-solar-cell finding).
 pub fn displacement_damage_dose_capped(
     rows: &[ParticleSpectrumRow],
     niel: &MaterialNiel,
@@ -421,14 +424,12 @@ pub fn displacement_damage_dose_capped(
         }
         // Geometric-mean bin energy (log bins).
         let e_mid = (row.bin_low_mev.max(0.0) * row.bin_high_mev.max(0.0)).sqrt();
-        let mut niel_eff = curve.eval(e_mid);
-        if let Some((tables, det_mat, areal)) = stop_cap {
-            if areal > 0.0 {
-                let d_stop =
-                    super::niel_calc::niel_stop_integral(tables, det_mat, particle, curve, e_mid);
-                niel_eff = niel_eff.min(d_stop / areal);
+        let niel_eff = match stop_cap {
+            Some((tables, det_mat, areal)) if areal > 0.0 => {
+                super::response::cell_niel_response(tables, det_mat, particle, curve, areal, e_mid)
             }
-        }
+            _ => curve.eval(e_mid),
+        };
         let contribution = row.weighted_counts * niel_eff;
         match particle {
             ParticleKind::Proton => proton += contribution,
@@ -630,5 +631,137 @@ mod tests {
         // 50/50 mass fraction of flat curves -> flat 3.0.
         let mix = combine_by_mass_fraction(&[(a, 0.5), (b, 0.5)], "mix").unwrap();
         assert!((mix.eval(3.0) - 3.0).abs() < 1e-9);
+    }
+}
+
+/// Per-element proton nuclear-inelastic NIEL [MeV·cm²/g of the element], by
+/// `srtc data build-niel --element-table` from the ENDF MF6 MT5 recoil spectra
+/// of every natural isotope.
+const PROTON_NUCLEAR_ELEMENTS: &str = include_str!("../../data/niel/proton_nuclear_elements.csv");
+
+/// (energy grid [MeV], Z → column) of [`PROTON_NUCLEAR_ELEMENTS`].
+fn proton_nuclear_table() -> &'static (Vec<f64>, std::collections::HashMap<u32, Vec<f64>>) {
+    static TABLE: std::sync::OnceLock<(Vec<f64>, std::collections::HashMap<u32, Vec<f64>>)> =
+        std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut lines = PROTON_NUCLEAR_ELEMENTS
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.trim().is_empty());
+        let zs: Vec<u32> = lines
+            .next()
+            .expect("element table header")
+            .split(',')
+            .skip(1)
+            .map(|c| c.trim_start_matches('Z').parse().expect("Z column"))
+            .collect();
+        let mut grid = Vec::new();
+        let mut cols: Vec<Vec<f64>> = vec![Vec::new(); zs.len()];
+        for line in lines {
+            let mut f = line.split(',');
+            grid.push(f.next().expect("energy").parse().expect("energy"));
+            for (col, v) in cols.iter_mut().zip(f) {
+                col.push(v.parse().expect("NIEL"));
+            }
+        }
+        (grid, zs.into_iter().zip(cols).collect())
+    })
+}
+
+/// Proton nuclear-inelastic NIEL [MeV·cm²/g] of one element at `e_mev`
+/// (linear in ln E between table points; zero outside the table). `None` when
+/// the table has no column for `z`.
+pub fn proton_nuclear_niel_element(z: u32, e_mev: f64) -> Option<f64> {
+    let (grid, cols) = proton_nuclear_table();
+    let col = cols.get(&z)?;
+    if e_mev < grid[0] || e_mev > grid[grid.len() - 1] {
+        return Some(0.0);
+    }
+    let i = grid
+        .partition_point(|&e| e <= e_mev)
+        .clamp(1, grid.len() - 1);
+    let t = (e_mev / grid[i - 1]).ln() / (grid[i] / grid[i - 1]).ln();
+    Some(col[i - 1] + t * (col[i] - col[i - 1]))
+}
+
+/// Add the proton nuclear-inelastic term to a Coulomb curve: the
+/// weight-fraction sum of the elements' columns (Bragg additivity). Returns the
+/// curve and the elements the table does not cover (Coulomb-only there); the
+/// curve's label records both.
+pub fn add_proton_nuclear_term(
+    coulomb: &NielCurve,
+    elements: &[crate::physics::materials::ElementFraction],
+) -> Result<(NielCurve, Vec<String>)> {
+    let mut missing = Vec::new();
+    let mut covered = Vec::new();
+    for el in elements {
+        if proton_nuclear_niel_element(el.z, 1.0).is_some() {
+            covered.push(el);
+        } else if el.z > 2 {
+            // Hydrogen and helium have no target-recoil channel to miss.
+            missing.push(el.element.clone());
+        }
+    }
+    let points: Vec<(f64, f64)> = coulomb
+        .points()
+        .iter()
+        .map(|&(e, v)| {
+            let nuclear: f64 = covered
+                .iter()
+                .map(|el| el.weight_fraction * proton_nuclear_niel_element(el.z, e).unwrap_or(0.0))
+                .sum();
+            (e, v + nuclear)
+        })
+        .collect();
+    let base = coulomb.label().replace(" (Coulomb-only)", "");
+    let label = if missing.is_empty() {
+        format!("{base}(coulomb+nuclear)")
+    } else {
+        format!(
+            "{base}(coulomb+nuclear; coulomb-only for {})",
+            missing.join(",")
+        )
+    };
+    Ok((NielCurve::from_points(points, label)?, missing))
+}
+
+#[cfg(test)]
+mod element_table_tests {
+    use super::*;
+    use std::str::FromStr;
+
+    /// A compendium material's computed proton curve (Coulomb + the shipped
+    /// per-element nuclear table) reproduces the curve `build-niel` wrote for
+    /// the same composition from the raw ENDF store.
+    #[test]
+    fn computed_curve_matches_the_shipped_curve_from_the_endf_store() {
+        for (slug, shipped) in [
+            ("silicon", Material::Si),
+            ("gallium_arsenide", Material::GaAs),
+            ("germanium_high_purity", Material::Ge),
+        ] {
+            let kind = crate::physics::MaterialKind::from_str(slug).expect(slug);
+            let computed = MaterialNiel::computed(kind).expect("computed");
+            let reference = NielCurve::builtin(shipped, ParticleKind::Proton).expect("builtin");
+            for e in [0.1, 1.0, 10.0, 30.0, 100.0, 300.0, 1000.0] {
+                let r = computed.proton.eval(e) / reference.eval(e);
+                assert!(
+                    (0.99..=1.01).contains(&r),
+                    "{slug} proton NIEL at {e} MeV: computed / shipped = {r:.4}"
+                );
+            }
+            assert!(
+                computed.proton.label().contains("coulomb+nuclear")
+                    && !computed.proton.label().contains("coulomb-only"),
+                "{slug}: {}",
+                computed.proton.label()
+            );
+        }
+    }
+
+    /// An element with no column is reported, not silently dropped.
+    #[test]
+    fn uncovered_elements_are_named() {
+        assert!(proton_nuclear_niel_element(14, 100.0).unwrap() > 0.0);
+        assert!(proton_nuclear_niel_element(85, 100.0).is_none());
     }
 }

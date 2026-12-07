@@ -180,6 +180,42 @@ fn srtc_case(
             jobs,
         )
         .expect("adjoint");
+        if std::env::var("SRTC_DDD_BANDS").is_ok() && particle == ParticleType::Electron {
+            // Detector electron fluence per unit incident fluence, by band.
+            let incident: f64 = MultigroupData::group_source(
+                al_m,
+                fluence,
+                srtc_rs::physics::ParticleKind::Electron,
+            )
+            .iter()
+            .sum();
+            let gs = MultigroupData::electron_structure(al_m);
+            let mut bands = [0.0f64; 4];
+            for g in 0..al_m.n_e() {
+                let e = gs.midpoint_energy(g) / 1.0e6;
+                let k = al_m.electron_base() + g;
+                if born[k] <= 0.0 {
+                    continue;
+                }
+                let phi = spectrum.mean[k] / born[k] / incident;
+                let b = if e < 0.04 {
+                    continue;
+                } else if e < 0.251 {
+                    0
+                } else if e < 0.5 {
+                    1
+                } else if e < 1.0 {
+                    2
+                } else {
+                    3
+                };
+                bands[b] += phi;
+            }
+            println!(
+                "BANDS r={det_radius_um} shell={shell_um} point {i}: {:.4} {:.4} {:.4} {:.4}",
+                bands[0], bands[1], bands[2], bands[3]
+            );
+        }
         let (t, t_se) = spectrum.total();
         let (d, d_se, _) = spectrum.refold(&born, &niel).expect("refold");
         tid += t / n;
@@ -320,5 +356,18 @@ fn mono_scan() {
             "MONO E={e} tid_rad={:.4e} ddd={:.4e} ±{:.1e}",
             s.tid, s.ddd, s.ddd_se
         );
+    }
+}
+
+#[test]
+#[ignore = "diagnostic: SRTC detector electron fluence by band (SRTC_DDD_BANDS=1)"]
+fn electron_bands() {
+    let dir = data_dir();
+    let data = Path::new(&dir);
+    let mg = MultigroupData::load(data).expect("multigroup");
+    let tables = PhysicsTables::load(data).expect("tables");
+    let fluence = parse_two_col("geant4/sphere_dose/spectra/ae9_electron.txt");
+    for (r, t) in [(7.5, 1.0), (7.5, 100.0), (75.0, 1.0), (75.0, 100.0)] {
+        srtc_case(&mg, &tables, ParticleType::Electron, &fluence, "si", r, t);
     }
 }

@@ -33,6 +33,19 @@ quantitative work, export the NIEL table for your exact material from SR-NIEL
 and pass it with `--niel-csv <file>` (or `ddd_niel_csv` in the run config).
 User CSVs are used verbatim and suppress the built-in-data warning.
 
+## Per-element proton nuclear term
+
+`proton_nuclear_elements.csv` holds the proton nuclear-inelastic NIEL of each
+element [MeV·cm²/g of that element], one column per Z (63 elements with a
+proton evaluation), written by `srtc data build-niel --element-table`. A
+material's nuclear term is the weight-fraction sum of its elements' columns.
+It is compiled into the binary, so the full proton curve of **any** compendium
+or user material is available without the raw ENDF store
+(`MaterialNiel::computed`, and `build-niel` on a host without the store). An
+element with no column contributes its Coulomb term only, and the curve label
+says so. A unit test holds the table to within 1% of the shipped Si, GaAs and
+Ge curves.
+
 ## How NIEL for a compound is built (the FASTRAD/composite question)
 
 Commercial tools compute a material's NIEL from the elastic/inelastic

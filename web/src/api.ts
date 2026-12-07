@@ -884,6 +884,11 @@ export interface AdjointPointJobRequest {
   n_histories?: number;
   point_detector_id?: number; // batch: birth at this detector
   full_species?: boolean; // batch: per-species dose (coupled)
+  /** Displacement-damage (NIEL) curves [MeV·cm²/g]. Sent ⇒ `srtc` folds the
+   *  adjoint histories with them (the cell is the response material at the
+   *  detector thickness) and the result carries `displacement_damage`. */
+  niel_proton?: SpectrumPoint[];
+  niel_electron?: SpectrumPoint[];
   record_tracks?: boolean;
   tracks_per_type?: number;
   /// Transport engine for the pure-adjoint dose: "srtc" (default multigroup MC) or
