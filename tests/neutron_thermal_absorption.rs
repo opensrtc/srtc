@@ -28,7 +28,7 @@ const AVOGADRO_BARN: f64 = 0.602_214_076; // N_A × 1e-24
 /// Bands: ±6% where the element is close to 1/v at thermal energies (Al, Si,
 /// Fe, Cu, W read 0.98–1.05, 2026-12-06).
 ///
-/// KNOWN GAP, hydrogen PINNED: its thermal group absorbs 8.6× the 2200 m/s
+/// KNOWN GAP (#41), hydrogen PINNED: its thermal group absorbs 8.6× the 2200 m/s
 /// value. The excess is elastic scatter lost below the mesh floor, not
 /// capture: 12% of the thermal group's collisions vanish there against
 /// 0.3–0.8% (real 1/v capture) in every group above it. It is what an elastic

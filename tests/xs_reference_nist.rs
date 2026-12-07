@@ -308,7 +308,7 @@ fn band(what: &str, label: &str, window: usize) -> Option<(f64, f64, &'static st
         "electron radiative frac" => gate(0.97, 1.04),
         // Graphite: SRTC's carbon proton stopping departs from PSTAR's
         // graphite (0.74 at 10 keV, 0.92 at 100 keV, 1.037 at 2 MeV). Every
-        // other material agrees within 2%. PINNED until the carbon table's
+        // other material agrees within 2%. PINNED (#43) until the carbon table's
         // source (Geant4 ICRU 49/90 carbon vs PSTAR graphite I = 78 eV,
         // ρ = 1.7) is reconciled.
         "proton stopping" if label == "C" => match window {

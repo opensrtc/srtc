@@ -1141,11 +1141,11 @@
    "results": []
   },
   "hadron_xs_collapse": {
-   "key": "e3659feddc79570e",
+   "key": "ca8b98cd4fb7e4b2",
    "components": {
     "engine": "803ec3d538ad325b",
     "data": "3aa187c9f73a6b3a",
-    "suite": "e888c13f27201b60"
+    "suite": "35ad76ca4fc1a5e8"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -1156,11 +1156,11 @@
    "inputs": [
     "tests/hadron_xs_collapse.rs"
    ],
-   "recorded_at": "2026-12-07T05:33:01Z",
-   "commit": "3ec53e7",
+   "recorded_at": "2026-12-07T05:36:49Z",
+   "commit": "ad8e9ba",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 6.8,
+   "threads": 32,
+   "duration_s": 6.5,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -1584,11 +1584,11 @@
    "results": []
   },
   "neutron_thermal_absorption": {
-   "key": "b395a8ddc51ab4f1",
+   "key": "788830224fa69483",
    "components": {
     "engine": "803ec3d538ad325b",
     "data": "3aa187c9f73a6b3a",
-    "suite": "848659ffa7f3dec4"
+    "suite": "21676068a30c14c1"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -1599,11 +1599,11 @@
    "inputs": [
     "tests/neutron_thermal_absorption.rs"
    ],
-   "recorded_at": "2026-12-07T05:32:56Z",
-   "commit": "3ec53e7",
+   "recorded_at": "2026-12-07T05:36:46Z",
+   "commit": "ad8e9ba",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 4.1,
+   "threads": 32,
+   "duration_s": 4.0,
    "passed": 1,
    "ignored": 1,
    "results": [
@@ -5862,11 +5862,11 @@
    "results": []
   },
   "xs_reference_nist": {
-   "key": "e5562a2be044d377",
+   "key": "7109759830ba8ee0",
    "components": {
     "engine": "803ec3d538ad325b",
     "data": "3aa187c9f73a6b3a",
-    "suite": "d879ca1d9fbfc73d"
+    "suite": "edb062c4835c5a9d"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -5878,10 +5878,10 @@
     "data/fixtures/nist",
     "tests/xs_reference_nist.rs"
    ],
-   "recorded_at": "2026-12-07T05:32:54Z",
-   "commit": "3ec53e7",
+   "recorded_at": "2026-12-07T05:36:49Z",
+   "commit": "ad8e9ba",
    "cores": 96,
-   "threads": 24,
+   "threads": 32,
    "duration_s": 6.2,
    "passed": 1,
    "ignored": 0,

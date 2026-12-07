@@ -99,7 +99,7 @@ fn compare(
 /// The 20 MeV seam: the group just below 20 MeV reads 1.09–1.32 of the
 /// pointwise collapse in every element (2026-12-06) while its neighbours
 /// agree to the per mil — a discontinuity where the evaluations change
-/// tabulation, at the same group in every material. Pinned on its own.
+/// tabulation, at the same group in every material. Pinned on its own (#42).
 const SEAM_MEV: f64 = 19.9;
 
 /// Resonance region 1 keV–2 MeV, PINNED (mean MG/pointwise, 2026-12-06).
