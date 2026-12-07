@@ -166,3 +166,14 @@ inputs = ["geant4/sphere_dose/reference/mono_e1", "geant4/sphere_dose/reference/
 [[suite]]
 name = "reference_slab_species_shape"
 inputs = ["geant4/sphere_dose/reference/slab_e5", "geant4/sphere_dose/reference/slab_e5_fe", "geant4/sphere_dose/reference/slab_e5_w", "geant4/sphere_dose/reference/slab_p100"]
+[[suite]]
+name = "xs_reference_nist"
+inputs = ["data/fixtures/nist"]
+[[suite]]
+name = "tracker_rates_all_species"
+[[suite]]
+name = "neutron_thermal_absorption"
+[[suite]]
+name = "hadron_xs_collapse"
+[[suite]]
+name = "photon_transport_consistency"
