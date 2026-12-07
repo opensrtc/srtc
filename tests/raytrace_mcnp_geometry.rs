@@ -160,4 +160,41 @@ fn mcnp_layered_al_cu_two_segments() {
         path.segments[1].material,
         MaterialKind::from_str("copper").unwrap()
     );
+    // Hand calculation along +z from z = −0.01: 0.01 cm of Al to the PZ 0
+    // plane, then 0.5 cm of Cu to the RPP face, each at the density the engine
+    // resolves for the material (the compendium's — see
+    // `mcnp_cell_density_overrides_the_compendium` for the cell card's).
+    let rho = |m: MaterialKind| cfg.geometry.density_g_cm3(&m.to_string(), m);
+    let copper = MaterialKind::from_str("copper").unwrap();
+    let (al, cu) = (0.01 * rho(MaterialKind::Al), 0.5 * rho(copper));
+    assert!(
+        (path.segments[0].thickness_g_cm2 / al - 1.0).abs() < 1e-6,
+        "Al segment {} g/cm², expected {al}",
+        path.segments[0].thickness_g_cm2
+    );
+    assert!(
+        (path.segments[1].thickness_g_cm2 / cu - 1.0).abs() < 1e-6,
+        "Cu segment {} g/cm², expected {cu}",
+        path.segments[1].thickness_g_cm2
+    );
+    assert!((path.total_g_cm2 / (al + cu) - 1.0).abs() < 1e-6);
+}
+
+/// An MCNP cell's own density card must set that cell's areal density. Today
+/// the raytrace resolves density per MATERIAL (compendium, or a `MATERIAL …
+/// DENSITY_G_CM3=` card) and silently drops the cell's: a 1.0 g/cm³ aluminium
+/// foam cell is traced at 2.70 g/cm³.
+#[test]
+#[ignore = "known bug: the MCNP raytrace ignores cell density cards and uses the material's compendium density"]
+fn mcnp_cell_density_overrides_the_compendium() {
+    let deck = LAYERED_DECK.replace("1  182 -2.699  -1 -2", "1  182 -1.0  -1 -2");
+    let cfg = parse_novice_deck(&deck).unwrap();
+    let model = McnpRaytraceModel::from_config(cfg.mcnp_geometry.as_ref().unwrap(), None).unwrap();
+    let path = model.path_depth(DVec3::new(0.0, 0.0, -0.01), DVec3::Z, &cfg.geometry);
+    let al = path.segments[0].thickness_g_cm2;
+    assert!(
+        (al / 0.01 - 1.0).abs() < 1e-6,
+        "0.01 cm of a 1.0 g/cm³ cell traced as {al} g/cm² ({:.4} g/cm³)",
+        al / 0.01
+    );
 }

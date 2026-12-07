@@ -105,7 +105,7 @@ const BANDS: &[Band] = &[
 ];
 
 #[test]
-fn srtc_3d_forward_ae9_electron_fe_w_vs_geant4() {
+fn srtc_3d_forward_ae9_electron_fe_vs_geant4() {
     let data = Path::new(DATA_DIR);
     if !data.join("multigroup_coupled.h5").is_file()
         || !Path::new(AE9_FLUENCE).is_file()

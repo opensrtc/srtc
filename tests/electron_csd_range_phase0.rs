@@ -19,6 +19,7 @@ use srtc_rs::validation::electron_range_diag::{
 };
 
 #[test]
+#[ignore = "diagnostic: matrix-CSD (non-production) path vs ESTAR CSDA, printed only"]
 fn electron_matrix_csd_range_vs_operator_split() {
     let dir_s = std::env::var("SRTC_MG_DIR").unwrap_or_else(|_| "data/processed/jendl-5".into());
     let dir = Path::new(&dir_s);

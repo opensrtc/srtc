@@ -75,6 +75,7 @@ fn production_electron_backscatter_is_physical() {
 }
 
 #[test]
+#[ignore = "diagnostic: prints η, no assertions (gate: production_electron_backscatter_is_physical)"]
 fn electron_backscatter_coefficient() {
     let _env_guard = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let dir_s = std::env::var("SRTC_MG_DIR").unwrap_or_else(|_| "data/processed/jendl-5".into());
@@ -128,6 +129,7 @@ fn electron_backscatter_coefficient() {
 /// Isolate which CH-MS channel over-produces backscatter: sweep the hard-tail rate
 /// and the soft-angle transport XS independently (1 MeV e⁻).
 #[test]
+#[ignore = "diagnostic: prints η per MSC channel, no assertions"]
 fn electron_msc_channel_isolation() {
     let _env_guard = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let dir_s = std::env::var("SRTC_MG_DIR").unwrap_or_else(|_| "data/processed/jendl-5".into());
@@ -173,6 +175,7 @@ fn electron_msc_channel_isolation() {
 /// where η matches the physical Al backscatter (~0.10–0.15), then check that the
 /// forward dose-depth is still reasonable at that setting.
 #[test]
+#[ignore = "diagnostic: prints η and dose vs MSC scale, no assertions"]
 fn electron_msc_overall_scale_calibration() {
     let _env_guard = ENV_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     use srtc_rs::validation::electron_range_diag::slab_depth_dose_per_electron;

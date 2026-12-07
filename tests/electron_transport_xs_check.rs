@@ -17,6 +17,7 @@ use srtc_rs::mc3d::ParticleType;
 use srtc_rs::physics::MaterialKind;
 
 #[test]
+#[ignore = "diagnostic: prints σ_tr vs Highland, no assertions"]
 fn electron_sigma_transport_vs_highland() {
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {

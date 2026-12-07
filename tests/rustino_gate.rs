@@ -44,7 +44,7 @@ fn rustino_forward_preflight_passes_slab_geometry() {
 
 #[cfg(feature = "geometry_3d")]
 #[test]
-fn rustino_adjoint_preflight_slab_smoke() {
+fn rustino_adjoint_preflight_passes_slab_geometry() {
     use std::path::Path;
 
     let data = Path::new("data/processed/jendl-5");
@@ -83,8 +83,18 @@ fn rustino_adjoint_preflight_slab_smoke() {
             .any(|d| d.adj_3d_rad.is_finite() && d.adj_3d_rad > 0.0),
         "expected positive 3D adjoint score"
     );
+    // The harness's own criterion: 3D adjoint within its tolerance of the 1D
+    // reference at every depth. It was computed and printed but never enforced.
+    assert!(
+        report.passed,
+        "rustino adjoint preflight failed: {:?}",
+        report.failures
+    );
 }
 
+/// Sequencing check: `enforce_rustino_preflight` returns Ok on this geometry and
+/// the mono comparison then runs to completion. It asserts nothing about the
+/// comparison's numbers — `mono_forward_1d_3d` gates 1D against 3D.
 #[cfg(feature = "geometry_3d")]
 #[test]
 fn mono_forward_runs_after_rustino_preflight() {

@@ -13,9 +13,12 @@
 //!
 //! Ungated is not the same as unknown: `docs/REFERENCE_CURVES.md` row 5 already
 //! records "W e⁻ ~0.05 @2 mm (high-Z brems buildup gap)" from a hand
-//! measurement in 2026-07. Nothing enforced it. This suite measures **0.07–0.09
-//! at 0.97 and 3.86 g/cm²**, consistent with that note, and pins it — with an
-//! `#[ignore]`d tight target that flips green when the gap closes. Tungsten is
+//! measurement in 2026-07. Nothing enforced it. This suite first measured
+//! 0.07–0.09 at 0.97 and 3.86 g/cm² — against a reference later found to be
+//! under-sampled; against the regenerated shell rows the 1D now reads 0.73 at
+//! 0.5 mm and 0.85 at 2 mm (2026-12-01, `forward_electron_tungsten_deficit_is_pinned`)
+//! and is pinned there, with an `#[ignore]`d target that flips green when the
+//! gap closes. Tungsten is
 //! where the dose behind the shield stops being surviving primaries and becomes
 //! bremsstrahlung made inside the shield, so it indicts the radiative chain
 //! rather than the electron transport aluminium validates.
@@ -661,8 +664,10 @@ fn forward_electron_tungsten_target() {
             &format!("tungsten electron at {:.1} mm [TARGET]", mm as f64 / 10.0),
             srtc,
             g4,
-            0.6,
-            1.6,
+            // Was 0.6–1.6, which contained the whole pinned 0.5 mm band and so
+            // could never flip; now the 0.80–1.25 the other targets use.
+            0.80,
+            1.25,
         );
     }
 }
@@ -1155,9 +1160,12 @@ fn adjoint_3d_proton_matches_geant4_in_polyethylene_and_copper() {
 /// / 1.007 (0.063) at 0.3 / 0.5 mm (point: 1.065 / 1.161, 1.374 / 1.315).
 /// Bands mean ± max(5σ, 6%); the ball's electron spread at 2 000 histories
 /// is 4–6× the point's.
+///
+/// Every band now contains 1, so this is a gate, not a pinned deficit
+/// (renamed 2026-12-06 from `adjoint_3d_electron_deficit_is_pinned_…`).
 #[cfg(feature = "geometry_3d")]
 #[test]
-fn adjoint_3d_electron_deficit_is_pinned_in_polyethylene_and_copper() {
+fn adjoint_3d_electron_matches_geant4_in_polyethylene_and_copper() {
     if !prerequisites_present() {
         return;
     }
@@ -1181,7 +1189,7 @@ fn adjoint_3d_electron_deficit_is_pinned_in_polyethylene_and_copper() {
                 shell_e_ball_mm(mm),
             );
             assert_band(
-                &format!("{} adjoint electron at {mm:.1} mm [PINNED]", shield.slug),
+                &format!("{} adjoint electron at {mm:.1} mm", shield.slug),
                 srtc,
                 g4,
                 lo,
@@ -1193,7 +1201,7 @@ fn adjoint_3d_electron_deficit_is_pinned_in_polyethylene_and_copper() {
 
 #[cfg(feature = "geometry_3d")]
 #[test]
-#[ignore = "target for the deep-electron adjoint deficit; flips green when it closes"]
+#[ignore = "target: PE/Cu adjoint electron within ±10% of Geant4 (the gate above holds ±25–35%)"]
 fn adjoint_3d_electron_target_in_polyethylene_and_copper() {
     if !prerequisites_present() {
         return;
@@ -1217,8 +1225,10 @@ fn adjoint_3d_electron_target_in_polyethylene_and_copper() {
                 &format!("{} adjoint electron at {mm:.1} mm [TARGET]", shield.slug),
                 srtc,
                 g4,
-                0.75,
-                1.35,
+                // Was 0.75–1.35, no tighter than the gate above; the target is
+                // the gate's statistics shrinking to ±10%.
+                0.90,
+                1.10,
             );
         }
     }

@@ -1118,70 +1118,77 @@ fn run_geant4_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTables
 //   n100_W He3: 0.000 (0.000, 18.8%)
 //   n100_W deuteron: 0.000 (0.000, 2.2%)
 //   n100_W triton: 0.000 (0.000, 8.9%)
+// Floors: a mean ± 5σ band that ran below zero was clamped at 0, which let a
+// species SRTC stopped producing altogether pass. Where the measured mean is at
+// least 2.5σ above zero the floor is now min(mean/4, mean − 2.5σ) (2026-12-06);
+// rows still floored at 0 are statistically consistent with zero. `ABSENT` rows
+// pin a species SRTC does not score in this harness at all (electrons, and
+// light ions from 100 MeV neutrons) — they flip red the day it starts, which is
+// the point: re-measure then.
 const G4_BANDS: &[(&str, f64, f64)] = &[
     ("g4 p100_Al si_edep", 0.950, 1.071),
-    ("g4 p100_Al e-", 0.000, 0.000),
+    ("g4 p100_Al e-", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 p100_Al gamma", 0.580, 0.862),
     ("g4 p100_Al proton", 0.936, 1.055),
     ("g4 p100_Al neutron", 1.389, 1.871),
-    ("g4 p100_Al alpha", 0.000, 28.455),
+    ("g4 p100_Al alpha", 1.145, 28.455), // floor raised from 0
     ("g4 p100_Al He3", 0.000, 36.457),
     ("g4 p100_Al deuteron", 1.586, 4.398),
-    ("g4 p100_Al triton", 0.000, 29.448),
+    ("g4 p100_Al triton", 2.949, 29.448), // floor raised from 0
     ("g4 p400_Al si_edep", 0.927, 1.045),
-    ("g4 p400_Al e-", 0.000, 0.000),
+    ("g4 p400_Al e-", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 p400_Al gamma", 0.656, 0.943),
     ("g4 p400_Al proton", 0.934, 1.053),
     ("g4 p400_Al neutron", 0.654, 1.091),
     ("g4 p400_Al alpha", 0.211, 1.258),
     ("g4 p400_Al He3", 0.000, 5.633),
-    ("g4 p400_Al deuteron", 0.000, 2.091),
+    ("g4 p400_Al deuteron", 0.240, 2.091), // floor raised from 0
     ("g4 p400_Al triton", 0.000, 8.127),
     ("g4 p100_Fe si_edep", 0.950, 1.071),
-    ("g4 p100_Fe e-", 0.000, 0.000),
+    ("g4 p100_Fe e-", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 p100_Fe gamma", 0.597, 1.244),
     ("g4 p100_Fe proton", 0.937, 1.056),
     ("g4 p100_Fe neutron", 0.565, 1.568),
     ("g4 p100_Fe alpha", 2.537, 17.622),
     ("g4 p100_Fe He3", 0.000, 17.726),
     ("g4 p100_Fe deuteron", 0.829, 5.533),
-    ("g4 p100_Fe triton", 0.000, 71.449),
+    ("g4 p100_Fe triton", 7.784, 71.449), // floor raised from 0
     ("g4 p100_W si_edep", 0.947, 1.068),
-    ("g4 p100_W e-", 0.000, 0.000),
+    ("g4 p100_W e-", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 p100_W gamma", 0.848, 2.340),
     ("g4 p100_W proton", 0.938, 1.057),
     ("g4 p100_W neutron", 0.499, 1.192),
-    ("g4 p100_W alpha", 0.000, 22.466),
+    ("g4 p100_W alpha", 2.734, 22.466), // floor raised from 0
     ("g4 p100_W He3", 0.000, 34.344),
     ("g4 p100_W deuteron", 0.551, 4.271),
-    ("g4 p100_W triton", 0.000, 67.514),
+    ("g4 p100_W triton", 6.054, 67.514), // floor raised from 0
     ("g4 n100_Al si_edep", 8.310, 13.133),
-    ("g4 n100_Al e-", 0.000, 0.000),
+    ("g4 n100_Al e-", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_Al gamma", 0.462, 1.095),
     ("g4 n100_Al proton", 0.781, 2.062),
     ("g4 n100_Al neutron", 0.934, 1.054),
-    ("g4 n100_Al alpha", 0.000, 0.000),
-    ("g4 n100_Al He3", 0.000, 0.000),
-    ("g4 n100_Al deuteron", 0.000, 0.000),
+    ("g4 n100_Al alpha", 0.000, 0.000), // ABSENT: SRTC scores none
+    ("g4 n100_Al He3", 0.000, 0.000),   // ABSENT: SRTC scores none
+    ("g4 n100_Al deuteron", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_Al triton", 0.000, 0.737),
     ("g4 n100_Fe si_edep", 8.495, 14.095),
-    ("g4 n100_Fe e-", 0.000, 0.000),
+    ("g4 n100_Fe e-", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_Fe gamma", 0.466, 1.291),
     ("g4 n100_Fe proton", 0.349, 2.004),
     ("g4 n100_Fe neutron", 0.922, 1.040),
-    ("g4 n100_Fe alpha", 0.000, 0.000),
-    ("g4 n100_Fe He3", 0.000, 0.000),
-    ("g4 n100_Fe deuteron", 0.000, 0.000),
-    ("g4 n100_Fe triton", 0.000, 0.000),
+    ("g4 n100_Fe alpha", 0.000, 0.000), // ABSENT: SRTC scores none
+    ("g4 n100_Fe He3", 0.000, 0.000),   // ABSENT: SRTC scores none
+    ("g4 n100_Fe deuteron", 0.000, 0.000), // ABSENT: SRTC scores none
+    ("g4 n100_Fe triton", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_W si_edep", 12.306, 16.234),
-    ("g4 n100_W e-", 0.000, 0.000),
+    ("g4 n100_W e-", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_W gamma", 1.180, 2.156),
     ("g4 n100_W proton", 0.948, 2.155),
     ("g4 n100_W neutron", 0.891, 1.005),
-    ("g4 n100_W alpha", 0.000, 0.000),
-    ("g4 n100_W He3", 0.000, 0.000),
-    ("g4 n100_W deuteron", 0.000, 0.000),
-    ("g4 n100_W triton", 0.000, 0.000),
+    ("g4 n100_W alpha", 0.000, 0.000), // ABSENT: SRTC scores none
+    ("g4 n100_W He3", 0.000, 0.000),   // ABSENT: SRTC scores none
+    ("g4 n100_W deuteron", 0.000, 0.000), // ABSENT: SRTC scores none
+    ("g4 n100_W triton", 0.000, 0.000), // ABSENT: SRTC scores none
 ];
 
 /// Per-species Si track length and Si deposit against Geant4, PINNED at the

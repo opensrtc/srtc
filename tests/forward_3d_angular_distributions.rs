@@ -226,59 +226,286 @@ fn photon_scatter_distribution_is_shaped_not_just_shifted() {
     );
 }
 
-/// Neutron scatter must be anisotropic, and the sampler must reproduce the sign
-/// and rough size of the library's own stored moments.
+/// Stored and sampler-model mean cosines of the out-of-group transfers from
+/// `group` inside the species block `[base, base + n)`:
 ///
-/// The reference here is `T[1,g→g']/T[0,g→g']` read straight out of the library
-/// — so this gate fails if EITHER the build stops writing real angular moments
-/// (the μ = 0 elastic-downscatter deposit) or the runtime stops sampling them.
+/// - `stored` = Σ T1 / Σ T0, the first moment the library carries;
+/// - `model` = the same mean through what the sampler actually draws — each
+///   transfer's P_l polynomial with its negative lobes clipped, weighted by
+///   max(T0, 0).
+fn downscatter_mean_cosines(
+    m: &srtc_data::MultigroupMatrices,
+    group: usize,
+    base: usize,
+    n: usize,
+) -> (f64, f64) {
+    let (mut sum_t0, mut sum_t1) = (0.0, 0.0);
+    let (mut w_sum, mut mu_sum) = (0.0, 0.0);
+    for to in base..base + n {
+        if to == group {
+            continue;
+        }
+        sum_t0 += m.forward(0, group, to);
+        sum_t1 += m.forward(1, group, to);
+        let t0 = m.forward(0, group, to).max(0.0);
+        if t0 <= 0.0 {
+            continue;
+        }
+        let c: Vec<f64> = (0..=m.l_max)
+            .map(|l| m.forward(l, group, to).max(0.0) / t0)
+            .collect();
+        let (mut num, mut den) = (0.0, 0.0);
+        let nodes = 4000;
+        for k in 0..nodes {
+            let mu = -1.0 + 2.0 * (k as f64 + 0.5) / nodes as f64;
+            let (mut p_prev, mut p) = (1.0, mu);
+            let mut f = 0.5 * c[0];
+            for (l, cl) in c.iter().enumerate().skip(1) {
+                if l > 1 {
+                    let pn = ((2 * l - 1) as f64 * mu * p - (l - 1) as f64 * p_prev) / l as f64;
+                    p_prev = p;
+                    p = pn;
+                }
+                f += (2.0 * l as f64 + 1.0) * 0.5 * cl * p;
+            }
+            let f = f.max(0.0);
+            num += mu * f;
+            den += f;
+        }
+        w_sum += t0;
+        mu_sum += t0 * num / den;
+    }
+    (sum_t1 / sum_t0, mu_sum / w_sum)
+}
+
+/// One species × material × energy cell of the downscatter-angle check.
+/// Returns sampled ⟨μ⟩ / stored ⟨μ⟩ after asserting that the sampler draws
+/// exactly its own model and is not isotropic.
+fn check_downscatter_cell(
+    data: &MultigroupData,
+    xs: &MultigroupXs,
+    species: ParticleKind,
+    material: MaterialKind,
+    e_mev: f64,
+    forward_peaked: bool,
+) -> f64 {
+    let id = material.id() as usize;
+    // The material's own matrices: `matrices_ref()` is the library's first
+    // material, which need not be the one sampled.
+    let m = data
+        .materials
+        .iter()
+        .find(|mm| mm.material_id as usize == id)
+        .unwrap_or_else(|| panic!("{material:?} in the multigroup library"));
+    let (base, n) = match species {
+        ParticleKind::Neutron => (m.neutron_base(), m.n_n()),
+        ParticleKind::Proton => (m.hadron_base(), m.n_h()),
+        ParticleKind::Photon => (m.photon_base(), m.n_g()),
+        other => panic!("no downscatter block for {other:?}"),
+    };
+    let group = xs.group_of_energy_for(e_mev, species);
+    let (stored, model) = downscatter_mean_cosines(m, group, base, n);
+    let mus = sample_mus(xs, group, id, 60_000, true, 77 + e_mev as u64 + id as u64);
+    assert!(
+        mus.len() > 500,
+        "{species:?} {material:?} {e_mev} MeV: too few downscatter samples"
+    );
+    let (sampled, err) = (mean(&mus), sem(&mus));
+    let ratio = sampled / stored;
+    println!(
+        "{species:?} {material:?} {e_mev:>6} MeV: sampled ⟨μ⟩ {sampled:.4} ± {err:.4}, \
+         sampler model {model:.4}, library Σ T1/Σ T0 {stored:.4}, sampled/stored {ratio:.3}"
+    );
+    // Where the downscatter is elastic-dominated it must be forward-peaked.
+    // (Heavy targets at ~14 MeV are not: elastic stays within the group and the
+    // out-of-group transfers are near-isotropic evaporation.)
+    if forward_peaked {
+        assert!(
+            stored > 0.01,
+            "{species:?} {material:?} {e_mev} MeV: the library stores ⟨μ⟩ = {stored:.4} — \
+             the downscatter is being deposited with isotropic moments"
+        );
+    }
+    assert!(
+        !forward_peaked || sampled > 6.0 * err,
+        "{species:?} {material:?} {e_mev} MeV: sampled ⟨μ⟩ = {sampled:.4} ± {err:.4} is \
+         consistent with isotropic while the library stores {stored:.4}"
+    );
+    // The sampler must draw exactly its own model.
+    assert!(
+        (sampled - model).abs() < 5.0 * err,
+        "{species:?} {material:?} {e_mev} MeV: sampled ⟨μ⟩ = {sampled:.4} ± {err:.4} but \
+         the clipped P_l model it samples from has {model:.4}"
+    );
+    ratio
+}
+
+/// Downscatter must be anisotropic, and the sampled mean cosine must follow the
+/// library's own stored first moment, for neutrons and protons across Z.
+///
+/// The reference is `Σ T1 / Σ T0` read straight out of each material's library
+/// — so this fails if EITHER the build stops writing real angular moments or
+/// the runtime stops sampling them.
+///
+/// KNOWN GAP, pinned: the sampler draws from the truncated P_l polynomial with
+/// its negative lobes clipped, which loses part of a forward peak. The sampler
+/// reproduces that model exactly (asserted per cell); the loss against the
+/// stored moment is pinned in `PINNED_MU_RATIO` and should tighten toward 1
+/// when the sampler preserves the first moment.
 #[test]
-fn neutron_downscatter_matches_the_libraries_own_moments() {
+fn downscatter_cosines_match_the_libraries_own_moments() {
     if skip_without_data() {
         return;
     }
     let data = library();
-    let xs = MultigroupXs::for_species(&data, ParticleKind::Neutron).expect("neutron operator");
-    let m = xs.matrices_ref();
-    let material = MaterialKind::Al.id() as usize;
-
-    for e_mev in [5.0_f64, 20.0, 50.0] {
-        let group = xs.group_of_energy_for(e_mev, ParticleKind::Neutron);
-        // Library moments for the dominant downscatter transfer out of `group`.
-        let (mut best_to, mut best_p0) = (group, 0.0);
-        for to in 0..m.n_total {
-            if to == group {
-                continue;
-            }
-            let p0 = m.forward(0, group, to);
-            if p0 > best_p0 {
-                best_p0 = p0;
-                best_to = to;
-            }
-        }
+    for &(species, material, e_mev, forward_peaked, lo, hi) in PINNED_MU_RATIO {
+        let xs = MultigroupXs::for_species(&data, species).expect("operator");
+        let ratio = check_downscatter_cell(&data, &xs, species, material, e_mev, forward_peaked);
         assert!(
-            best_p0 > 0.0,
-            "{e_mev} MeV: neutron group has no downscatter"
-        );
-        let stored_mu = m.forward(1, group, best_to) / best_p0;
-        assert!(
-            stored_mu > 0.01,
-            "{e_mev} MeV: the library stores ⟨μ⟩ = {stored_mu:.4} for the dominant \
-             neutron downscatter — the elastic transfer is being deposited with \
-             isotropic moments again"
-        );
-
-        let mus = sample_mus(&xs, group, material, 60_000, true, 77 + e_mev as u64);
-        assert!(mus.len() > 500, "{e_mev} MeV: too few downscatter samples");
-        let sampled_mu = mean(&mus);
-        assert!(
-            sampled_mu > 6.0 * sem(&mus),
-            "{e_mev} MeV: sampled ⟨μ⟩ = {sampled_mu:.4} ± {:.4} is consistent with \
-             isotropic while the library stores {stored_mu:.4}",
-            sem(&mus)
+            (lo..=hi).contains(&ratio),
+            "{species:?} {material:?} {e_mev} MeV: sampled/stored ⟨μ⟩ = {ratio:.3} left \
+             its pinned band [{lo}, {hi}] — tighten it if this moved toward 1"
         );
     }
 }
+
+/// (species, material, energy MeV, forward-peaked, lo, hi) for sampled/stored ⟨μ⟩.
+/// Measured 2026-12-06; bands are the measurement ± max(4 standard errors, 0.02).
+/// Protons lose a third of the forward peak (stored ⟨μ⟩ 0.80–0.95 cannot be
+/// held by a clipped P3 polynomial); photons, whose Klein–Nishina downscatter
+/// is gentle, lose none.
+const PINNED_MU_RATIO: &[(ParticleKind, MaterialKind, f64, bool, f64, f64)] = &[
+    (
+        ParticleKind::Neutron,
+        MaterialKind::Al,
+        5.0,
+        true,
+        0.76,
+        0.86,
+    ),
+    (
+        ParticleKind::Neutron,
+        MaterialKind::Al,
+        20.0,
+        true,
+        0.79,
+        0.97,
+    ),
+    (
+        ParticleKind::Neutron,
+        MaterialKind::Al,
+        50.0,
+        true,
+        0.83,
+        0.96,
+    ),
+    (
+        ParticleKind::Neutron,
+        MaterialKind::Iron,
+        1.0,
+        true,
+        0.92,
+        1.05,
+    ),
+    (
+        ParticleKind::Neutron,
+        MaterialKind::Iron,
+        14.0,
+        true,
+        0.60,
+        1.28,
+    ),
+    (
+        ParticleKind::Neutron,
+        MaterialKind::Iron,
+        100.0,
+        true,
+        0.81,
+        0.98,
+    ),
+    (
+        ParticleKind::Neutron,
+        MaterialKind::Tungsten,
+        1.0,
+        true,
+        0.75,
+        1.04,
+    ),
+    // Stored ⟨μ⟩ 0.008: the ratio of two near-zero means is noise, so only the
+    // sampler-reproduces-its-model assertion bites here.
+    (
+        ParticleKind::Neutron,
+        MaterialKind::Tungsten,
+        14.0,
+        false,
+        -1.0,
+        3.0,
+    ),
+    (
+        ParticleKind::Neutron,
+        MaterialKind::Tungsten,
+        100.0,
+        true,
+        0.76,
+        1.07,
+    ),
+    (
+        ParticleKind::Proton,
+        MaterialKind::Al,
+        20.0,
+        true,
+        0.63,
+        0.67,
+    ),
+    (
+        ParticleKind::Proton,
+        MaterialKind::Al,
+        100.0,
+        true,
+        0.63,
+        0.68,
+    ),
+    (
+        ParticleKind::Proton,
+        MaterialKind::Al,
+        400.0,
+        true,
+        0.65,
+        0.70,
+    ),
+    (
+        ParticleKind::Proton,
+        MaterialKind::Iron,
+        100.0,
+        true,
+        0.64,
+        0.69,
+    ),
+    (
+        ParticleKind::Proton,
+        MaterialKind::Tungsten,
+        100.0,
+        true,
+        0.63,
+        0.68,
+    ),
+    (
+        ParticleKind::Photon,
+        MaterialKind::Al,
+        2.0,
+        true,
+        0.95,
+        1.03,
+    ),
+    (
+        ParticleKind::Photon,
+        MaterialKind::Tungsten,
+        2.0,
+        true,
+        0.95,
+        1.03,
+    ),
+];
 
 /// Within-group scatter must STAY isotropic. This pins a deliberate choice, not
 /// an accident: `sigma_transport` already removes the within-group l=1 forward

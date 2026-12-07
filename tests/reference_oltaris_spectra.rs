@@ -292,6 +292,10 @@ fn srtc_1d_fast_neutron_production_matches_oltaris_tungsten() {
     };
     for (i, (radius_mm, lo, hi)) in bands.iter().enumerate() {
         let Some(dir) = w_case_dir(*radius_mm) else {
+            // A missing radius would otherwise drop its band without a word.
+            srtc_rs::testsupport::note_skip(&format!(
+                "{radius_mm} mm tungsten OLTARIS case missing under {OLTARIS_W}"
+            ));
             continue;
         };
         let depth_g_cm2 = (*radius_mm as f64 / 10.0) * density;

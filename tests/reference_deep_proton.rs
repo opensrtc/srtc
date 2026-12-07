@@ -158,6 +158,6 @@ fn deep_proton_adjoint_matches_geant4_at_100_and_200_mm() {
 /// the thin detector against a 30 mm-radius ball, not the lineage (module
 /// docs). Now a gate like the shallower depths: mean ± max(5σ, 6%).
 #[test]
-fn deep_proton_adjoint_at_300_mm_is_pinned() {
+fn deep_proton_adjoint_matches_geant4_at_300_mm() {
     check(300.0, 256_000, 0.74, 1.345, "");
 }

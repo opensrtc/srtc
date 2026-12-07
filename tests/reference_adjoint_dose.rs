@@ -273,8 +273,11 @@ fn srtc_3d_adjoint_electron_pinned_vs_geant4() {
 /// Re-banded 2026-11-28 at the default 200 histories (seeds 1–5): 0.773 ±
 /// 0.026 (sd). The old floor (0.70) was 2.8σ below the mean and the ceiling
 /// (1.05) 10σ above it; now mean ± 4σ.
+///
+/// PINNED, not a target: the band is centred on the measured 0.77 deficit and
+/// excludes 1. (Renamed 2026-12-06 from `…_shallow_target_vs_geant4`.)
 #[test]
-fn srtc_3d_adjoint_electron_shallow_target_vs_geant4() {
+fn srtc_3d_adjoint_electron_shallow_pinned_vs_geant4() {
     assert_adjoint_bands(&[AdjBand {
         species: "electron",
         depth_mm: 1.0,

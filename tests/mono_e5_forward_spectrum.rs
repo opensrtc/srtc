@@ -85,6 +85,7 @@ fn rebin_normalized(spec: &[(f64, f64)], emin: f64, emax: f64, nb: usize) -> Vec
 /// transport bug (electrons not ranging out); if the slab cuts off but the sphere does
 /// not, the halo is a point-detector artifact only.
 #[test]
+#[ignore = "diagnostic: prints end-of-range penetration, no assertions"]
 fn electron_end_of_range_penetration() {
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {
@@ -154,6 +155,7 @@ fn electron_end_of_range_penetration() {
 /// comparison shows ≈ Geant4), then matrix CSD is the whole transpose fix. Compare the
 /// two CSD modes' forward slab dose-depth (5 MeV e⁻).
 #[test]
+#[ignore = "diagnostic: prints matrix vs operator-split dose, no assertions"]
 fn matrix_vs_opsplit_slab_dose_depth() {
     use srtc_rs::validation::electron_range_diag::slab_depth_dose_per_electron;
     let dir = Path::new("data/processed/jendl-5");
@@ -195,6 +197,7 @@ fn matrix_vs_opsplit_slab_dose_depth() {
 /// direct source-electron / estimator path? Compare the 8 mm sphere spectrum with
 /// electron→photon brems ON vs zeroed.
 #[test]
+#[ignore = "diagnostic: prints sphere brems localization, no assertions"]
 fn sphere_estimator_brems_localization() {
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {
@@ -277,6 +280,7 @@ fn sphere_estimator_brems_localization() {
 /// no chord explains it → it is a flux-estimator artifact, NOT correctable by chord
 /// reweighting.
 #[test]
+#[ignore = "diagnostic: prints <E> vs E_csda, no assertions"]
 fn chord_length_correction_feasibility() {
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {
@@ -369,6 +373,7 @@ fn chord_length_correction_feasibility() {
 /// A tiny detector that pins ⟨E⟩ high and converges toward the slab ⟨E⟩ as it grows
 /// isolates the estimator artifact (single variable). `convention = ⟨E⟩(tiny)/⟨E⟩(slab)`.
 #[test]
+#[ignore = "diagnostic: prints sphere/slab convention factor, no assertions"]
 fn sphere_convention_factor_vs_slab() {
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {
@@ -425,6 +430,7 @@ fn sphere_convention_factor_vs_slab() {
 }
 
 #[test]
+#[ignore = "diagnostic: prints the Geant4 comparison without gating it"]
 fn mono_e5_forward_spectrum_vs_geant4() {
     let dir = Path::new("data/processed/jendl-5");
     let ref_dir = Path::new("geant4/sphere_dose/reference/mono_e5");
