@@ -1431,14 +1431,23 @@ impl CrossSections for MultigroupXs {
         if self.primary.is_scoring_only() || material_id == VOID_MATERIAL {
             return 0.0;
         }
+        // The flight rate is σ_t less the SAME within-group correction the
+        // scatter side subtracts (`within_group_transport_delta`, clamped at
+        // zero), so never above σ_t. Where the within-group P1 moment is
+        // negative (backward elastic at an iron resonance) the stored σ_tr
+        // exceeds σ_t; flying on it while the scatter side took no correction
+        // made extra collisions with no extra scatter — the infinite-iron
+        // neutron flux read 0.95–0.97 of the operator below 100 keV.
         let mass = self
             .matrices(material_id)
             .and_then(|m| {
+                let st = m.sigma_total.get(group).copied();
                 m.sigma_transport
                     .get(group)
                     .copied()
                     .filter(|&v| v > 0.0)
-                    .or_else(|| m.sigma_total.get(group).copied())
+                    .map(|tr| st.map_or(tr, |t| tr.min(t)))
+                    .or(st)
             })
             .unwrap_or(0.0);
         self.volume_macroscopic(mass, material_id)

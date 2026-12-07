@@ -356,7 +356,7 @@ fn scan_source_energies() {
         let mp = LAST_MC_PROTONS.with(|c| c.get());
         if std::env::var("SRTC_NEUTRON_SCAN_GROUPS").is_ok() {
             for g in 0..op.nn {
-                if det[g] > 1e-3 * d && op.bounds_mev[g + 1] > 5.0 {
+                if det[g] > 1e-3 * d && op.bounds_mev[g + 1] > scan_floor() {
                     eprintln!(
                         "  g{g:3} {:7.2}-{:7.2} MeV operator {:.4e} MC {:.4e} ratio {:.3}",
                         op.bounds_mev[g + 1],
@@ -370,4 +370,63 @@ fn scan_source_energies() {
         }
         eprintln!("SCAN {e:>6} MeV: operator {d:.4e} MC {m:.4e} ratio {:.3}  MC proton track length {mp:.4e} cm", m / d);
     }
+}
+
+/// Lowest group edge [MeV] the diagnostic scan prints (`SRTC_NEUTRON_SCAN_FLOOR`).
+fn scan_floor() -> f64 {
+    std::env::var("SRTC_NEUTRON_SCAN_FLOOR")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(5.0)
+}
+
+/// The tracker's per-group collision rates against the operator's own arrays,
+/// exactly (no Monte Carlo): in every neutron group of iron the flight
+/// cross section is σ_t less the within-group correction the scatter side
+/// subtracts, and the fraction of collisions that leave the group as a
+/// neutron equals the operator's `(Σ_to T₀ − T₀[g,g]) / (σ_t − T₀[g,g])`.
+///
+/// Where the within-group P1 moment is negative (backward elastic at an
+/// iron resonance) the stored σ_tr exceeds σ_t; until 2026-12-06 the tracker
+/// flew on it while the scatter side took no correction, and in those groups
+/// lost 3% of the neutrons per collision (infinite iron below 100 keV:
+/// 0.95–0.97 of the operator, worse on CI's library).
+#[test]
+fn tracker_neutron_rates_equal_the_operator() {
+    use srtc_rs::mc3d::mgxs::{CrossSections, MultigroupXs};
+    use srtc_rs::mc3d::TransportMode;
+    if !Path::new(DATA_DIR).join("multigroup_coupled.h5").is_file() {
+        srtc_rs::testsupport::note_skip(&format!("multigroup library ({DATA_DIR}) unavailable"));
+        return;
+    }
+    let op = Operator::load().expect("iron");
+    let mg = srtc_rs::adjoint::MultigroupData::load(Path::new(DATA_DIR)).unwrap();
+    let xs = MultigroupXs::for_coupled_all(&mg).unwrap();
+    let m = mg.material(IRON).unwrap();
+    let mut bad = Vec::new();
+    for g in 0..op.nn {
+        let from = op.n0 + g;
+        let st = m.sigma_total[from];
+        let self_el = op.t0(from, from);
+        if st <= 0.0 || st - self_el <= 0.0 {
+            continue;
+        }
+        let delta = (st - m.sigma_transport[from]).max(0.0);
+        let flight = xs.sigma_total(from, IRON as usize) / RHO_FE;
+        let scatter = xs.sigma_scatter(from, IRON as usize, TransportMode::Forward) / RHO_FE;
+        let self_mc = (self_el - delta).max(0.0);
+        let row: f64 = (0..op.nn).map(|t| op.t0(from, op.n0 + t)).sum();
+        let op_leave = (row - self_el) / (st - self_el);
+        let mc_leave = (scatter - self_mc) / (flight - self_mc);
+        if flight > st * (1.0 + 1e-12) || (mc_leave - op_leave).abs() > 1e-9 * op_leave.max(1.0) {
+            bad.push(format!(
+                "g{g}: flight {flight:.5e} vs σ_t {st:.5e}, leave {mc_leave:.6} vs {op_leave:.6}"
+            ));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "tracker rates depart from the operator: {}",
+        bad.join("; ")
+    );
 }
