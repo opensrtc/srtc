@@ -17,9 +17,13 @@ ENDF_ROOT="${SRTC_REFERENCE_DIR:-$ROOT/data/reference}/endf/jendl-5"
 BASE="https://www-nds.iaea.org/public/download-endf/JENDL-5"
 
 # Al + Si natural composition: proton, neutron, electron, and photo sublibraries.
-# Fe: dominant isotope (Fe-56, the rounded-mass hint the pointwise build resolves)
-# for p/n plus the natural-element e/photo evaluations, so
-# tests/reference_oltaris_spectra.rs can synthesize the Fe run library in CI.
+# Fe: natural iron's four stable isotopes (Fe-54 5.8%, Fe-56 91.8%, Fe-57 2.1%,
+# Fe-58 0.3%) for p/n plus the natural-element e/photo evaluations, so
+# tests/reference_oltaris_spectra.rs can synthesize the Fe run library in CI and
+# tests/reference_phits_neutron_iron.rs compares NATURAL iron with PHITS: with
+# Fe-56 alone (until 2026-12) the iron's resonance windows and (n,p) channels
+# differed enough to move its 10-20 MeV band and secondary protons off the
+# full library's values.
 FILES=(
   p/p_013-AL-27_1325.zip
   p/p_014-Si-28_1425.zip
@@ -35,8 +39,14 @@ FILES=(
   e/e_014-Si-0_1400.zip
   photo/photo_013-Al-0_1300.zip
   photo/photo_014-Si-0_1400.zip
+  p/p_026-Fe-54_2625.zip
   p/p_026-Fe-56_2631.zip
+  p/p_026-Fe-57_2634.zip
+  p/p_026-Fe-58_2637.zip
+  n/n_026-Fe-54_2625.zip
   n/n_026-Fe-56_2631.zip
+  n/n_026-Fe-57_2634.zip
+  n/n_026-Fe-58_2637.zip
   e/e_026-Fe-0_2600.zip
   photo/photo_026-Fe-0_2600.zip
   # Tungsten: deterministic_raytrace's Al/Fe/W multilayer, and the pinned W
