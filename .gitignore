@@ -173,3 +173,10 @@ geant4/stopping_tables/build/
 # Local build of the high-energy hadron table generator (see data/reference/hadron_he/README.md).
 geant4/hadron_tables/build/
 geant4/ion_tables/build/
+# PHITS run scratch in the angular emission comparison (the decks, geometry,
+# SRTC configs and trk_*.out tallies are the reference data).
+tests/comparisons/angular_phits/*/pegs5*
+tests/comparisons/angular_phits/*/fort*
+tests/comparisons/angular_phits/*/batch.out
+tests/comparisons/angular_phits/*/phits.out
+tests/comparisons/angular_phits/*/*.log

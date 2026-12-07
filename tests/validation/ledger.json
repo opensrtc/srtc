@@ -4175,6 +4175,313 @@
     }
    ]
   },
+  "reference_phits_angular": {
+   "key": "e30a96c5efaf1b1f",
+   "components": {
+    "engine": "803ec3d538ad325b",
+    "data": "3aa187c9f73a6b3a",
+    "suite": "4b78dfd79fcf866a"
+   },
+   "engine_parts": {
+    "transport_1d": "b5e030a140b04765",
+    "mc3d": "ba4043776e72fc05",
+    "geometry": "a28697dc2d3fa1c3",
+    "physics": "b68936f71cebf48e"
+   },
+   "inputs": [
+    "tests/comparisons/angular_phits",
+    "tests/reference_phits_angular.rs"
+   ],
+   "recorded_at": "2026-12-07T14:43:48Z",
+   "commit": "f766e40",
+   "cores": 96,
+   "threads": 96,
+   "duration_s": 56.8,
+   "passed": 1,
+   "ignored": 1,
+   "results": [
+    {
+     "case": "al_e50 electron band from 0.1 MeV at 0\u00b0: SRTC / PHITS [PINNED #46]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.2841760786989333,
+     "lo": 0.1,
+     "hi": 0.55
+    },
+    {
+     "case": "al_e50 electron band from 0.1 MeV at 15\u00b0: SRTC / PHITS [PINNED #46]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.322592035949975,
+     "lo": 0.12,
+     "hi": 0.62
+    },
+    {
+     "case": "al_e50 electron band from 0.1 MeV at 30\u00b0: SRTC / PHITS [PINNED #46]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.19897647333583357,
+     "lo": 0.07,
+     "hi": 0.39
+    },
+    {
+     "case": "al_e50 electron band from 1 MeV at 0\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0561545357676003,
+     "lo": 0.96,
+     "hi": 1.15
+    },
+    {
+     "case": "al_e50 electron band from 1 MeV at 15\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.083472954529627,
+     "lo": 0.97,
+     "hi": 1.2
+    },
+    {
+     "case": "al_e50 electron band from 1 MeV at 30\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9528705153484364,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "al_e50 photon band from 0.1 MeV at 0\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0576288958128364,
+     "lo": 0.95,
+     "hi": 1.16
+    },
+    {
+     "case": "al_e50 photon band from 0.1 MeV at 15\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.133308284700817,
+     "lo": 0.98,
+     "hi": 1.28
+    },
+    {
+     "case": "al_e50 photon band from 0.1 MeV at 30\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0153011979935576,
+     "lo": 0.85,
+     "hi": 1.2
+    },
+    {
+     "case": "al_e50 photon band from 0.1 MeV at 60\u00b0: SRTC / PHITS [PINNED #46]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.7771352685081072,
+     "lo": 0.6,
+     "hi": 0.95
+    },
+    {
+     "case": "al_e50 photon band from 0.1 MeV at 90\u00b0: SRTC / PHITS [PINNED #46]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.7551094873752676,
+     "lo": 0.55,
+     "hi": 0.99
+    },
+    {
+     "case": "al_e50 photon band from 1 MeV at 0\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9915274674477014,
+     "lo": 0.93,
+     "hi": 1.07
+    },
+    {
+     "case": "al_e50 photon band from 1 MeV at 15\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0178710503626522,
+     "lo": 0.93,
+     "hi": 1.11
+    },
+    {
+     "case": "al_e50 photon band from 1 MeV at 30\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9241911546395277,
+     "lo": 0.75,
+     "hi": 1.1
+    },
+    {
+     "case": "al_e50 photon band from 10 MeV at 0\u00b0: SRTC / PHITS [PINNED #46]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.7749588498979374,
+     "lo": 0.73,
+     "hi": 0.82
+    },
+    {
+     "case": "al_p1000 neutron band from 100 MeV at 0\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.8369808962581516,
+     "lo": 0.3,
+     "hi": 1.5
+    },
+    {
+     "case": "al_p1000 proton band from 10 MeV at 0\u00b0: SRTC / PHITS [PINNED #44]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 295.0367837892141,
+     "lo": 120.0,
+     "hi": 480.0
+    },
+    {
+     "case": "al_p1000 proton band from 100 MeV at 0\u00b0: SRTC / PHITS [PINNED #44]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.1549372683890602,
+     "lo": 1.11,
+     "hi": 1.2
+    },
+    {
+     "case": "al_p1000 proton band from 100 MeV at 15\u00b0: SRTC / PHITS [PINNED #44]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.05
+    },
+    {
+     "case": "w_e50 photon band from 0.1 MeV at 0\u00b0: SRTC / PHITS [PINNED #45]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.4774437418066218,
+     "lo": 0.2,
+     "hi": 0.78
+    },
+    {
+     "case": "w_e50 photon band from 0.1 MeV at 135\u00b0: SRTC / PHITS [PINNED #45]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.152545289625282,
+     "lo": 0.93,
+     "hi": 1.38
+    },
+    {
+     "case": "w_e50 photon band from 0.1 MeV at 15\u00b0: SRTC / PHITS [PINNED #45]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.49464344725933485,
+     "lo": 0.22,
+     "hi": 0.77
+    },
+    {
+     "case": "w_e50 photon band from 0.1 MeV at 60\u00b0: SRTC / PHITS [PINNED #45]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.4325362785093264,
+     "lo": 0.18,
+     "hi": 0.69
+    },
+    {
+     "case": "w_e50 photon band from 1 MeV at 0\u00b0: SRTC / PHITS [PINNED #45]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.7296266451256561,
+     "lo": 0.62,
+     "hi": 0.84
+    },
+    {
+     "case": "w_e50 photon band from 1 MeV at 135\u00b0: SRTC / PHITS [PINNED #45]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.7704137998325287,
+     "lo": 1.07,
+     "hi": 2.47
+    },
+    {
+     "case": "w_e50 photon band from 1 MeV at 15\u00b0: SRTC / PHITS [PINNED #45]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.5823099744425085,
+     "lo": 0.44,
+     "hi": 0.72
+    },
+    {
+     "case": "w_p1000 neutron band from 1 MeV at 0\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9186746513119876,
+     "lo": 0.45,
+     "hi": 1.7
+    },
+    {
+     "case": "w_p1000 neutron band from 1 MeV at 135\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.2515753948103627,
+     "lo": 0.5,
+     "hi": 2.1
+    },
+    {
+     "case": "w_p1000 neutron band from 1 MeV at 15\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.4643107870850536,
+     "lo": 0.55,
+     "hi": 2.4
+    },
+    {
+     "case": "w_p1000 neutron band from 1 MeV at 30\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.4634411043867963,
+     "lo": 0.6,
+     "hi": 2.3
+    },
+    {
+     "case": "w_p1000 neutron band from 1 MeV at 60\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.1908840590781833,
+     "lo": 0.4,
+     "hi": 2.1
+    },
+    {
+     "case": "w_p1000 neutron band from 1 MeV at 90\u00b0: SRTC / PHITS",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0217541300117516,
+     "lo": 0.35,
+     "hi": 1.8
+    },
+    {
+     "case": "w_p1000 proton band from 10 MeV at 0\u00b0: SRTC / PHITS [PINNED #44]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 103.19197320502904,
+     "lo": 55.0,
+     "hi": 150.0
+    },
+    {
+     "case": "w_p1000 proton band from 100 MeV at 0\u00b0: SRTC / PHITS [PINNED #44]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.244486908365032,
+     "lo": 1.18,
+     "hi": 1.31
+    },
+    {
+     "case": "w_p1000 proton band from 100 MeV at 15\u00b0: SRTC / PHITS [PINNED #44]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.00690313131666776,
+     "lo": 0.0,
+     "hi": 0.05
+    }
+   ]
+  },
   "reference_phits_neutron_iron": {
    "key": "cb645016ad26da85",
    "components": {
