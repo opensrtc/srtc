@@ -39,6 +39,15 @@ pub fn cell_niel_response(
     e_mev: f64,
 ) -> f64 {
     let t = areal_g_cm2.max(1.0e-30);
+    // A cell that takes under 2% of the particle's energy is the thin limit,
+    // NIEL(E): there the path integral runs over a rounding-level interval,
+    // and for a point detector (t → 0) it is noise over zero.
+    let dedx = tables
+        .stopping_power(particle, detector, e_mev)
+        .unwrap_or(0.0);
+    if dedx * t < 0.02 * e_mev {
+        return niel.eval(e_mev);
+    }
     match tables.energy_after_g_cm2(particle, detector, e_mev, t) {
         Some(e_out) => niel_path_integral(tables, detector, particle, niel, e_out, e_mev) / t,
         // No range table for this particle in this material: the two limits.

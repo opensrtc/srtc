@@ -147,6 +147,35 @@ Geant4 scores displacement damage directly — track length × NIEL averaged
 over the path of each step, with the same curves SRTC folds — so the
 comparison isolates transport and the cell response from the NIEL evaluation.
 
+SRTC ÷ Geant4 (2026-12-07; ranges over Si, GaAs and Ge, which agree with each
+other to 2%):
+
+| | cell | 1–10 µm Al | 50–100 µm Al | 500 µm Al |
+|---|---|---|---|---|
+| proton displacement damage | 100 µm | 1.04–1.06 | 1.03–1.05 | 0.97–0.99 |
+| proton displacement damage | 10 µm | 1.00–1.03 | 0.96–1.01 | 0.98–1.09 (±0.24) |
+| electron displacement damage | 100 µm | 1.02–1.05 | 0.99–1.05 | 0.93–0.94 (±0.04) |
+| electron displacement damage | 33 µm | 1.01–1.03 | 0.94–1.05 | 0.86–0.91 (±0.07) |
+| proton ionising dose | both | 1.02–1.07 | 0.99–1.05 | 0.98–1.00 |
+
+"Cell" is the mean chord of the Geant4 ball (radius 75, 25 or 7.5 µm). SRTC
+samples the ball with five point detectors, because a point at the centre of
+the shell would see every particle cross the cover head-on where the ball
+mostly sees it at a slant. Electron ionising dose in these µm-scale cells reads
+0.94–1.37 and is not gated: it is carried by sub-100 keV electrons, a separate
+known gap that displacement damage (electrons above ~0.25 MeV) does not share.
+
+Two things the reference taught:
+
+- The July 2026 "proton DDD 1.4–2.1× Geant4" (`docs/THIN_CELL_DDD_COMPARISON.md`)
+  was the reference: a coarse spectrum fold with the NIEL curve of the time.
+- Geant4's `FTFP_BERT_EMZ` (and `_LIV`) over-read the electron fluence in a
+  7.5 µm ball behind ≥ 50 µm of aluminium: 0.95 of the unshielded fluence above
+  0.25 MeV behind 100 µm, where the energy lost crossing the shell alone allows
+  0.76. `_EMY`, the standard EM list and a 25 µm ball under `_EMZ` read
+  0.76–0.82, and SRTC 0.74. The electron reference therefore uses no ball
+  under 25 µm.
+
 ## Usage
 
 ### As part of a transport run

@@ -100,12 +100,18 @@ fn irene_proton_dose_decreases_with_spherical_shield() {
         thick.dose_rad_day < thin.dose_rad_day,
         "10 g/cm2 should attenuate vs 0.1 g/cm2"
     );
-    // Pinned 2026-11-28: 10/0.1 g/cm² = 0.0324 ± 0.0007 (4 seeds, sd). The old
-    // `< 0.95` could not have caught a 15× loss of attenuation.
+    // Pinned 2026-11-28 at 0.0324 ± 0.0007 (4 seeds, sd); the old `< 0.95`
+    // could not have caught a 15× loss of attenuation. Re-pinned 2026-12-07 at
+    // 0.0290: the proton detector response became the energy lost slowing
+    // through the 43 µm cell (it was min(dE/dx·t, E)), which raises the dose
+    // behind 0.1 g/cm² by ~10% — the soft protons that cross the cell near the
+    // end of their range — and leaves 10 g/cm² alone. Against Geant4 the thin-
+    // shield proton dose went from 0.90–0.97 to 0.98–1.06
+    // (tests/reference_thin_cell_ddd.rs).
     let att = thick.dose_rad_day / thin.dose_rad_day;
     assert!(
-        (0.029..=0.036).contains(&att),
-        "10 g/cm2 / 0.1 g/cm2 dose = {att:.4}, pinned at 0.0324 ± 0.0007"
+        (0.026..=0.032).contains(&att),
+        "10 g/cm2 / 0.1 g/cm2 dose = {att:.4}, pinned at 0.0290 ± 0.0007"
     );
 }
 

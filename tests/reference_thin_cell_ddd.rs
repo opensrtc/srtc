@@ -240,6 +240,123 @@ fn areal(material: &str, det_radius_um: f64) -> f64 {
     4.0 / 3.0 * det_radius_um * 1.0e-4 * rho
 }
 
+fn source(particle: &str) -> (ParticleType, Vec<SpectrumPoint>) {
+    match particle {
+        "proton" => (
+            ParticleType::Proton,
+            parse_two_col("geant4/sphere_dose/spectra/ap9_proton.txt"),
+        ),
+        _ => (
+            ParticleType::Electron,
+            parse_two_col("geant4/sphere_dose/spectra/ae9_electron.txt"),
+        ),
+    }
+}
+
+/// Band on SRTC ÷ Geant4 (measured 2026-12-07, 60 histories per group, five
+/// points per ball; see the table in docs/DISPLACEMENT_DAMAGE.md).
+///
+/// Displacement damage: protons read 0.96–1.06 and electrons 0.93–1.05 behind
+/// 1–100 µm; behind 500 µm the statistics of both codes allow 0.86–1.09
+/// (±3–24%), hence the wider band there.
+///
+/// Ionising dose, protons: 0.98–1.07. Electrons are not gated here: the thin-
+/// cell electron ionising dose reads 0.94–1.37 (sub-100 keV electrons in a
+/// µm-scale cell), a separate, known gap that displacement damage — which only
+/// electrons above ~0.25 MeV cause — does not share.
+fn ddd_band(shell_um: f64) -> (f64, f64) {
+    if shell_um > 100.0 {
+        (0.75, 1.30)
+    } else {
+        (0.90, 1.10)
+    }
+}
+
+fn proton_tid_band(shell_um: f64) -> (f64, f64) {
+    if shell_um > 100.0 {
+        (0.80, 1.25)
+    } else {
+        (0.93, 1.11)
+    }
+}
+
+/// Every reference case whose cell material the library carries: displacement-
+/// damage dose (and, for protons, ionising dose) inside its band.
+///
+/// The hosted CI library holds silicon only; gallium arsenide and germanium
+/// run where the library has them (`srtc data process-run --materials
+/// gallium_arsenide,germanium_high_purity`). Silicon must be there.
+#[test]
+fn thin_cell_displacement_damage_matches_geant4() {
+    let dir = data_dir();
+    let data = Path::new(&dir);
+    if !data.join("multigroup_coupled.h5").is_file() {
+        srtc_rs::testsupport::note_skip("multigroup data unavailable");
+        return;
+    }
+    let mg = MultigroupData::load(data).expect("multigroup");
+    let tables = PhysicsTables::load(data).expect("tables");
+    let mut failures = Vec::new();
+    let mut materials_run = std::collections::BTreeSet::new();
+    for row in reference() {
+        let cell = resolve_damage_cell(&row.material).expect("material");
+        if tables.require_material(cell.kind, false).is_err() {
+            continue;
+        }
+        materials_run.insert(row.material.clone());
+        let (ptype, fluence) = source(&row.particle);
+        let s = srtc_case(
+            &mg,
+            &tables,
+            ptype,
+            &fluence,
+            &row.material,
+            row.det_radius_um,
+            row.shell_um,
+        );
+        let label = format!(
+            "{} cell r={} um, {} um Al, {}",
+            row.material, row.det_radius_um, row.shell_um, row.particle
+        );
+        let (lo, hi) = ddd_band(row.shell_um);
+        srtc_rs::testsupport::record_comparison(
+            &format!("{label}: displacement damage, adjoint / Geant4"),
+            s.ddd,
+            row.ddd,
+            lo,
+            hi,
+        );
+        let r = s.ddd / row.ddd;
+        if !(lo..=hi).contains(&r) {
+            failures.push(format!("{label}: DDD {r:.3} outside [{lo}, {hi}]"));
+        }
+        if row.particle == "proton" {
+            let (lo, hi) = proton_tid_band(row.shell_um);
+            srtc_rs::testsupport::record_comparison(
+                &format!("{label}: ionising dose, adjoint / Geant4"),
+                s.tid,
+                row.tid,
+                lo,
+                hi,
+            );
+            let r = s.tid / row.tid;
+            if !(lo..=hi).contains(&r) {
+                failures.push(format!("{label}: TID {r:.3} outside [{lo}, {hi}]"));
+            }
+        }
+    }
+    assert!(
+        materials_run.contains("si"),
+        "silicon is not in the library at {dir}"
+    );
+    println!("cell materials checked: {materials_run:?}");
+    assert!(
+        failures.is_empty(),
+        "thin-cell displacement damage vs Geant4:\n  {}",
+        failures.join("\n  ")
+    );
+}
+
 #[test]
 #[ignore = "diagnostic: full SRTC ÷ Geant4 thin-cell TID and DDD table"]
 fn measure_thin_cell_ddd() {
@@ -256,17 +373,12 @@ fn measure_thin_cell_ddd() {
         if tables.require_material(cell.kind, false).is_err() {
             continue;
         }
-        let (ptype, spec) = match row.particle.as_str() {
-            "proton" => (
-                ParticleType::Proton,
-                "geant4/sphere_dose/spectra/ap9_proton.txt",
-            ),
-            _ => (
-                ParticleType::Electron,
-                "geant4/sphere_dose/spectra/ae9_electron.txt",
-            ),
-        };
-        let fluence = parse_two_col(spec);
+        if let Ok(only) = std::env::var("SRTC_DDD_ONLY") {
+            if !only.contains(&format!("{},{}", row.particle, row.material)) {
+                continue;
+            }
+        }
+        let (ptype, fluence) = source(&row.particle);
         let s = srtc_case(
             &mg,
             &tables,

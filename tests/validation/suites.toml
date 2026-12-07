@@ -180,3 +180,6 @@ name = "photon_transport_consistency"
 [[suite]]
 name = "reference_phits_angular"
 inputs = ["tests/comparisons/angular_phits"]
+[[suite]]
+name = "reference_thin_cell_ddd"
+inputs = ["geant4/sphere_dose/reference/thin_cell_ddd", "geant4/sphere_dose/spectra", "data/niel"]
