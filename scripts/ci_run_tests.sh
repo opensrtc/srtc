@@ -449,6 +449,26 @@ run_physics() {
     # that silently disagrees with the engine it was exported from is the one
     # failure mode that cannot be caught downstream.
     response_kernel
+    # Mono-energetic Geant4 spheres: dose-depth and per-species spectra (flux
+    # and shape) for 1/2/5 MeV electrons, 0.1/1 MeV photons and 30 MeV
+    # protons, absolute per unit incident fluence. ~2 min.
+    reference_mono_spectra
+    # Per-species flux and spectral shape behind the Geant4 slabs: 5 MeV e⁻
+    # through Al / Fe / W, 100 MeV p through Al (n, γ secondaries). ~1 min.
+    reference_slab_species_shape
+    # Cross sections and stopping across Z (H–W, water, polyethylene), no
+    # transport: photon partials and the multigroup photon block vs XCOM,
+    # electron / proton / alpha stopping and ranges vs ESTAR / PSTAR / ASTAR
+    # (~10 s); every species block's tracker rates equal the operator, exactly
+    # (~5 s); thermal neutron absorption vs the 2200 m/s values and the
+    # neutron group totals vs the collapsed pointwise evaluation (~10 s).
+    xs_reference_nist
+    tracker_rates_all_species
+    neutron_thermal_absorption
+    hadron_xs_collapse
+    # Photon-only transport in infinite Fe / water / W reproduces the photon
+    # block's own P0 balance, annihilation included (~20 s).
+    photon_transport_consistency
     # Same seed twice is bit-identical, and the parallel path's answer does not
     # depend on the job count. A schedule-dependent RNG stream passes every
     # physics band in this list while making results unreproducible, so nothing

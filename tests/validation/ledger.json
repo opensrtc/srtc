@@ -1140,6 +1140,96 @@
    "ignored": 0,
    "results": []
   },
+  "hadron_xs_collapse": {
+   "key": "ca8b98cd4fb7e4b2",
+   "components": {
+    "engine": "803ec3d538ad325b",
+    "data": "3aa187c9f73a6b3a",
+    "suite": "35ad76ca4fc1a5e8"
+   },
+   "engine_parts": {
+    "transport_1d": "b5e030a140b04765",
+    "mc3d": "ba4043776e72fc05",
+    "geometry": "a28697dc2d3fa1c3",
+    "physics": "b68936f71cebf48e"
+   },
+   "inputs": [
+    "tests/hadron_xs_collapse.rs"
+   ],
+   "recorded_at": "2026-12-07T05:36:49Z",
+   "commit": "ad8e9ba",
+   "cores": 96,
+   "threads": 32,
+   "duration_s": 6.5,
+   "passed": 1,
+   "ignored": 0,
+   "results": [
+    {
+     "case": "Al neutron group \u03c3_t vs collapsed pointwise total, 2-150 MeV mean",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9985395722736424,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "Hydrogen neutron group \u03c3_t vs collapsed pointwise total, 2-150 MeV mean",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0000113062592084,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "Iron neutron group \u03c3_t vs collapsed pointwise total, 2-150 MeV mean",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.992960878371521,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "Oxygen neutron group \u03c3_t vs collapsed pointwise total, 2-150 MeV mean",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9947290855438036,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "Si neutron group \u03c3_t vs collapsed pointwise total, 2-150 MeV mean",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9947286960715683,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "Tungsten neutron group \u03c3_t vs collapsed pointwise total, 2-150 MeV mean",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9998798185860962,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "copper neutron group \u03c3_t vs collapsed pointwise total, 2-150 MeV mean",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9990750080893946,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "graphite neutron group \u03c3_t vs collapsed pointwise total, 2-150 MeV mean",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9997893841219829,
+     "lo": 0.98,
+     "hi": 1.02
+    }
+   ]
+  },
   "heavy_ion_oltaris": {
    "key": "b28c386714948be2",
    "components": {
@@ -1493,6 +1583,80 @@
    "ignored": 1,
    "results": []
   },
+  "neutron_thermal_absorption": {
+   "key": "3bfe71c3ae9c3ae1",
+   "components": {
+    "engine": "803ec3d538ad325b",
+    "data": "3aa187c9f73a6b3a",
+    "suite": "57d07929f23fa625"
+   },
+   "engine_parts": {
+    "transport_1d": "b5e030a140b04765",
+    "mc3d": "ba4043776e72fc05",
+    "geometry": "a28697dc2d3fa1c3",
+    "physics": "b68936f71cebf48e"
+   },
+   "inputs": [
+    "tests/neutron_thermal_absorption.rs"
+   ],
+   "recorded_at": "2026-12-07T07:32:23Z",
+   "commit": "62c6df9",
+   "cores": 96,
+   "threads": 96,
+   "duration_s": 3.3,
+   "passed": 1,
+   "ignored": 1,
+   "results": [
+    {
+     "case": "Al thermal neutron absorption vs the 2200 m/s value",
+     "srtc": 0.24098393701353613,
+     "reference": 0.231,
+     "ratio": 1.0432205065521043,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "Hydrogen thermal neutron absorption vs the 2200 m/s value [PINNED]",
+     "srtc": 2.869575347260696,
+     "reference": 0.3326,
+     "ratio": 8.627706997175874,
+     "lo": 8.0,
+     "hi": 9.3
+    },
+    {
+     "case": "Iron thermal neutron absorption vs the 2200 m/s value",
+     "srtc": 2.5083424029172363,
+     "reference": 2.56,
+     "ratio": 0.9798212511395454,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "Si thermal neutron absorption vs the 2200 m/s value",
+     "srtc": 0.1735275212332224,
+     "reference": 0.171,
+     "ratio": 1.014780825925277,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "Tungsten thermal neutron absorption vs the 2200 m/s value",
+     "srtc": 19.11504070197954,
+     "reference": 18.3,
+     "ratio": 1.0445377432775707,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "copper thermal neutron absorption vs the 2200 m/s value",
+     "srtc": 3.9665211680637777,
+     "reference": 3.78,
+     "ratio": 1.049344224355497,
+     "lo": 0.94,
+     "hi": 1.06
+    }
+   ]
+  },
   "neutron_transport_consistency": {
    "key": "49088c548ebd67f5",
    "components": {
@@ -1790,6 +1954,112 @@
      "srtc": null,
      "reference": null,
      "ratio": 0.9999999999999873,
+     "lo": 0.97,
+     "hi": 1.03
+    }
+   ]
+  },
+  "photon_transport_consistency": {
+   "key": "501dabba7fbc29eb",
+   "components": {
+    "engine": "803ec3d538ad325b",
+    "data": "3aa187c9f73a6b3a",
+    "suite": "4ad064bae425284a"
+   },
+   "engine_parts": {
+    "transport_1d": "b5e030a140b04765",
+    "mc3d": "ba4043776e72fc05",
+    "geometry": "a28697dc2d3fa1c3",
+    "physics": "b68936f71cebf48e"
+   },
+   "inputs": [
+    "tests/photon_transport_consistency.rs"
+   ],
+   "recorded_at": "2026-12-07T05:33:04Z",
+   "commit": "3ec53e7",
+   "cores": 96,
+   "threads": 24,
+   "duration_s": 7.2,
+   "passed": 3,
+   "ignored": 0,
+   "results": [
+    {
+     "case": "infinite Iron, 0.97 MeV photons, 0.1-0.3 MeV flux: MC / own operator",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.998646286668654,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "infinite Iron, 0.97 MeV photons, 0.3-0.6 MeV flux: MC / own operator",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0026541868960883,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "infinite Iron, 0.97 MeV photons, 0.6-1 MeV flux: MC / own operator",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9962566508386841,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "infinite Tungsten, 5.5 MeV photons, 0.1-0.3 MeV flux: MC / own operator",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0112665693227023,
+     "lo": 0.96,
+     "hi": 1.04
+    },
+    {
+     "case": "infinite Tungsten, 5.5 MeV photons, 0.3-0.6 MeV flux: MC / own operator",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.999139215298469,
+     "lo": 0.96,
+     "hi": 1.04
+    },
+    {
+     "case": "infinite Tungsten, 5.5 MeV photons, 0.6-2 MeV flux: MC / own operator",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0223903150023195,
+     "lo": 0.96,
+     "hi": 1.04
+    },
+    {
+     "case": "infinite Tungsten, 5.5 MeV photons, 2-5.5 MeV flux: MC / own operator",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.004471286408879,
+     "lo": 0.96,
+     "hi": 1.04
+    },
+    {
+     "case": "infinite water, 0.97 MeV photons, 0.1-0.3 MeV flux: MC / own operator",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9946150269270356,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "infinite water, 0.97 MeV photons, 0.3-0.6 MeV flux: MC / own operator",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.997331007403209,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "infinite water, 0.97 MeV photons, 0.6-1 MeV flux: MC / own operator",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0119641602473173,
      "lo": 0.97,
      "hi": 1.03
     }
@@ -2635,6 +2905,1207 @@
    "ignored": 0,
    "results": []
   },
+  "reference_mono_spectra": {
+   "key": "52d042093cb41f92",
+   "components": {
+    "engine": "803ec3d538ad325b",
+    "data": "3aa187c9f73a6b3a",
+    "suite": "95d7e74b2ddb71fd"
+   },
+   "engine_parts": {
+    "transport_1d": "b5e030a140b04765",
+    "mc3d": "ba4043776e72fc05",
+    "geometry": "a28697dc2d3fa1c3",
+    "physics": "b68936f71cebf48e"
+   },
+   "inputs": [
+    "geant4/sphere_dose/reference",
+    "geant4/sphere_dose/reference/mono_e1",
+    "geant4/sphere_dose/reference/mono_e2",
+    "geant4/sphere_dose/reference/mono_e5",
+    "geant4/sphere_dose/reference/mono_g0p1",
+    "geant4/sphere_dose/reference/mono_g1",
+    "geant4/sphere_dose/reference/mono_p30",
+    "tests/reference_mono_spectra.rs"
+   ],
+   "recorded_at": "2026-12-07T05:34:06Z",
+   "commit": "3ec53e7",
+   "cores": 96,
+   "threads": 24,
+   "duration_s": 77.6,
+   "passed": 6,
+   "ignored": 0,
+   "results": [
+    {
+     "case": "Geant4 mono sphere mono_e1 0.3 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9997079324668947,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 0.3 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9926587639983704,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 0.3 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.003982071364311435,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 0.3 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0033383318457294,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 0.3 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.999687733402308,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 0.3 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.024047686598044127,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 0.6 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9669714407319013,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 0.6 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.967811864046626,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 0.6 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.03286239389369261,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 0.6 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9661357887455195,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 0.6 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.1873264200527311,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 0.6 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.13299049220540926,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9469308574663817,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9751791510938629,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.030326529769548305,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9729056003176129,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.8787381177171523,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.17593830710055636,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.4 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9917754983052987,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.4 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0075899475563448,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.4 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.03817065577829115,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.4 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9463098487371583,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.4 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0530706340370837,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.4 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.07592692053173744,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.8 mm: dose [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.7720761762955239,
+     "lo": 0.55,
+     "hi": 0.95
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.8 mm: e- flux [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.787861514212423,
+     "lo": 0.55,
+     "hi": 0.95
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.8 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.11040660499370314,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.8 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.8420333120059074,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.8 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.8592099292998086,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e1 1.8 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.10249143533768823,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 0.5 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0072198517786488,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 0.5 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9412398356768588,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 0.5 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.016281654990162653,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 0.5 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0082691891131692,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 0.5 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0208062481942255,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 0.5 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.068317987696075,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 1 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.8556865060501591,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 1 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.8381162346885143,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 1 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.02700599634504936,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 1 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9883697163155121,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 1 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9520221553324103,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 1 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.0856849303046916,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 2 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9542607082794157,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 2 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9459014239341914,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 2 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.05280766398231196,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 2 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9699744436370175,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 2 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9911308617576552,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 2 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.06328221863243422,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 3 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0518324605105085,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 3 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.052515595424245,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 3 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.056992153337687035,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 3 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9392822864610967,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 3 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.7999308958462671,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 3 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.02576541544702747,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 4 mm: dose [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.7159741575894788,
+     "lo": 0.55,
+     "hi": 0.95
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 4 mm: e- flux [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.70865345420497,
+     "lo": 0.55,
+     "hi": 0.95
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 4 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.06793008714164123,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 4 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9194394480329559,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 4 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.8873880066003573,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e2 4 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.06537093512317577,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 0.5 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.03149885572332,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 0.5 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.934678721755798,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 0.5 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.025081540384312283,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 0.5 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0087254532586818,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 0.5 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9362822061548806,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 0.5 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.11353482463849085,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 1 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9427925660550802,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 1 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.8371033990386207,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 1 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.04057533884555977,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 1 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.028408439999931,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 1 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9827898164152566,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 1 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.11750790332279115,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 10 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.933576913846121,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 10 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9507051203206741,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 10 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.05265833816363119,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 10 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9349132058876779,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 10 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9074902950603465,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 10 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.03730219780338728,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 2 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.893245077866525,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 2 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.7886692697915182,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 2 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.05146617726557438,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 2 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0274539621157182,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 2 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0882646554908417,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 2 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.17938785280525094,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 3 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9612073440755878,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 3 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9149179520252751,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 3 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.04275058423488144,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 3 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0036892137093325,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 3 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.039410028363273,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 3 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.16493567123485198,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 5 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9280578077159798,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 5 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.8970500771827411,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 5 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.04076760975829108,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 5 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.99426664043965,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 5 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0764301796745712,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 5 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.06606669943587606,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 8 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9773548788463762,
+     "lo": 0.8,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 8 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9718391139912625,
+     "lo": 0.75,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 8 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.06315275210048199,
+     "lo": 0.0,
+     "hi": 0.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 8 mm: e- mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9317616111332121,
+     "lo": 0.8,
+     "hi": 1.1
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 8 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9221439676110104,
+     "lo": 0.75,
+     "hi": 1.3
+    },
+    {
+     "case": "Geant4 mono sphere mono_e5 8 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.05552121826359446,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 10 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0217322978929628,
+     "lo": 0.65,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 10 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.2882688091080807,
+     "lo": 0.8,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 10 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.014092122098604,
+     "lo": 0.95,
+     "hi": 1.06
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 10 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.014712606148465049,
+     "lo": 0.0,
+     "hi": 0.05
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 10 mm: gamma mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9942846460843323,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 2 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.8242972307143713,
+     "lo": 0.65,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 2 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.1336382097239206,
+     "lo": 0.8,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 2 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0152675245269218,
+     "lo": 0.95,
+     "hi": 1.06
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 2 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.0026509108970959733,
+     "lo": 0.0,
+     "hi": 0.05
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 2 mm: gamma mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9993904042821629,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 30 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0155693965388404,
+     "lo": 0.65,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 30 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.3275817170168929,
+     "lo": 0.8,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 30 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0038940222993555,
+     "lo": 0.95,
+     "hi": 1.06
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 30 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.03090421834005666,
+     "lo": 0.0,
+     "hi": 0.05
+    },
+    {
+     "case": "Geant4 mono sphere mono_g0p1 30 mm: gamma mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.987641967880438,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 10 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0562632935851108,
+     "lo": 0.65,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 10 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0771566124672396,
+     "lo": 0.8,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 10 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0120672719274915,
+     "lo": 0.95,
+     "hi": 1.06
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 10 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.005534332933537965,
+     "lo": 0.0,
+     "hi": 0.05
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 10 mm: gamma mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.99611082471521,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 2 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.215261703697737,
+     "lo": 0.65,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 2 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.2457412101204952,
+     "lo": 0.8,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 2 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0187985106368755,
+     "lo": 0.95,
+     "hi": 1.06
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 2 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.0005302636758925533,
+     "lo": 0.0,
+     "hi": 0.05
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 2 mm: gamma mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9998369353222675,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 30 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0258340732888747,
+     "lo": 0.65,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 30 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0511138593944511,
+     "lo": 0.8,
+     "hi": 1.45
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 30 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0252386338985235,
+     "lo": 0.95,
+     "hi": 1.06
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 30 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.011618000748817914,
+     "lo": 0.0,
+     "hi": 0.05
+    },
+    {
+     "case": "Geant4 mono sphere mono_g1 30 mm: gamma mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.009246001611826,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 1 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9179671980169436,
+     "lo": 0.85,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 1 mm: proton flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.915228763716965,
+     "lo": 0.88,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 1 mm: proton mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9767649420674472,
+     "lo": 0.92,
+     "hi": 1.04
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 2 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9455919657899955,
+     "lo": 0.85,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 2 mm: proton flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9516655956157356,
+     "lo": 0.88,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 2 mm: proton mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9708186733260683,
+     "lo": 0.92,
+     "hi": 1.04
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 3 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9642053781533737,
+     "lo": 0.85,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 3 mm: proton flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9729667027595544,
+     "lo": 0.88,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 3 mm: proton mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.938217546908212,
+     "lo": 0.92,
+     "hi": 1.04
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 4 mm: dose [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.027034508030674,
+     "lo": 0.85,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 4 mm: proton flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0815122277377651,
+     "lo": 0.88,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 4 mm: proton mean_e [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9628818971762252,
+     "lo": 0.92,
+     "hi": 1.04
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 5 mm: dose [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    {
+     "case": "Geant4 mono sphere mono_p30 5 mm: proton flux [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    }
+   ]
+  },
   "reference_oltaris_spectra": {
    "key": "9534f32d40e577c5",
    "components": {
@@ -2730,6 +4201,405 @@
    "passed": 2,
    "ignored": 0,
    "results": []
+  },
+  "reference_slab_species_shape": {
+   "key": "eee55a8bc9767cd8",
+   "components": {
+    "engine": "803ec3d538ad325b",
+    "data": "3aa187c9f73a6b3a",
+    "suite": "0033483aabbe831c"
+   },
+   "engine_parts": {
+    "transport_1d": "b5e030a140b04765",
+    "mc3d": "ba4043776e72fc05",
+    "geometry": "a28697dc2d3fa1c3",
+    "physics": "b68936f71cebf48e"
+   },
+   "inputs": [
+    "geant4/sphere_dose/reference",
+    "geant4/sphere_dose/reference/slab_e5",
+    "geant4/sphere_dose/reference/slab_e5_fe",
+    "geant4/sphere_dose/reference/slab_e5_w",
+    "geant4/sphere_dose/reference/slab_p100",
+    "tests/reference_slab_species_shape.rs"
+   ],
+   "recorded_at": "2026-12-07T05:33:11Z",
+   "commit": "3ec53e7",
+   "cores": 96,
+   "threads": 24,
+   "duration_s": 22.8,
+   "passed": 4,
+   "ignored": 0,
+   "results": [
+    {
+     "case": "Geant4 slab slab_e5 0.5 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9601741602414464,
+     "lo": 0.85,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 slab slab_e5 0.5 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.03284431593636713,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_e5 0.5 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0093905152251617,
+     "lo": 0.88,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 slab slab_e5 0.5 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.019252675060478563,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_e5 1 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9413196101513159,
+     "lo": 0.85,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 slab slab_e5 1 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.04392446795302853,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_e5 1 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9614582372024134,
+     "lo": 0.88,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 slab slab_e5 1 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.042558392357146424,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_e5 2 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9198136429158001,
+     "lo": 0.85,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 slab slab_e5 2 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.054606792140352876,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_e5 2 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0233691967432519,
+     "lo": 0.88,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 slab slab_e5 2 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.03885659839142802,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_e5 5 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9970562050092182,
+     "lo": 0.85,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 slab slab_e5 5 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.03789715748519318,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_e5 5 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.002131857841045,
+     "lo": 0.88,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 slab slab_e5 5 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.04154528596832707,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_e5_fe 1 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9877892294565552,
+     "lo": 0.85,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 slab slab_e5_fe 1 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.03620114933280509,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_e5_fe 1 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0471868070681825,
+     "lo": 0.88,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 slab slab_e5_fe 1 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.021533521268706557,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_e5_w 0.5 mm: e- flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0376732246731115,
+     "lo": 0.85,
+     "hi": 1.12
+    },
+    {
+     "case": "Geant4 slab slab_e5_w 0.5 mm: e- ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.05473545625847498,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_e5_w 0.5 mm: gamma flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0778190034362125,
+     "lo": 0.88,
+     "hi": 1.15
+    },
+    {
+     "case": "Geant4 slab slab_e5_w 0.5 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.03504778321771204,
+     "lo": 0.0,
+     "hi": 0.08
+    },
+    {
+     "case": "Geant4 slab slab_p100 1 mm: neutron ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.1594251533119312,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 slab slab_p100 1 mm: proton flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.99893596247336,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "Geant4 slab slab_p100 10 mm: gamma flux [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.752419925493603,
+     "lo": 0.5,
+     "hi": 0.9
+    },
+    {
+     "case": "Geant4 slab slab_p100 10 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.1934708962836944,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 slab slab_p100 10 mm: neutron flux [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.5576631063623685,
+     "lo": 1.3,
+     "hi": 2.4
+    },
+    {
+     "case": "Geant4 slab slab_p100 10 mm: neutron ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.17247694714173123,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 slab slab_p100 10 mm: proton flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9921548969518986,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "Geant4 slab slab_p100 20 mm: gamma flux [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.6129853764619329,
+     "lo": 0.5,
+     "hi": 0.9
+    },
+    {
+     "case": "Geant4 slab slab_p100 20 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.06644466097194246,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 slab slab_p100 20 mm: neutron flux [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.8710823729715136,
+     "lo": 1.3,
+     "hi": 2.4
+    },
+    {
+     "case": "Geant4 slab slab_p100 20 mm: neutron ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.1418512215101293,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 slab slab_p100 20 mm: proton flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9872357440023387,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "Geant4 slab slab_p100 30 mm: gamma flux [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.7209114536089426,
+     "lo": 0.5,
+     "hi": 0.9
+    },
+    {
+     "case": "Geant4 slab slab_p100 30 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.13419352055363576,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 slab slab_p100 30 mm: neutron flux [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 2.0518239355793666,
+     "lo": 1.3,
+     "hi": 2.4
+    },
+    {
+     "case": "Geant4 slab slab_p100 30 mm: neutron ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.08188307462992461,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 slab slab_p100 30 mm: proton flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9861068756476997,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "Geant4 slab slab_p100 5 mm: gamma flux [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.7280265539393477,
+     "lo": 0.5,
+     "hi": 0.9
+    },
+    {
+     "case": "Geant4 slab slab_p100 5 mm: gamma ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.11878008688078959,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 slab slab_p100 5 mm: neutron flux [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.8425536844598063,
+     "lo": 1.3,
+     "hi": 2.4
+    },
+    {
+     "case": "Geant4 slab slab_p100 5 mm: neutron ks [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.17766505083108342,
+     "lo": 0.0,
+     "hi": 0.25
+    },
+    {
+     "case": "Geant4 slab slab_p100 5 mm: proton flux [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9958720471271999,
+     "lo": 0.95,
+     "hi": 1.03
+    }
+   ]
   },
   "reference_slab_spectra": {
    "key": "6974905d94a1a222",
@@ -3941,6 +5811,31 @@
    "ignored": 0,
    "results": []
   },
+  "tracker_rates_all_species": {
+   "key": "f25ba2178c5fb6e1",
+   "components": {
+    "engine": "803ec3d538ad325b",
+    "data": "3aa187c9f73a6b3a",
+    "suite": "3a4177d4d34859b5"
+   },
+   "engine_parts": {
+    "transport_1d": "b5e030a140b04765",
+    "mc3d": "ba4043776e72fc05",
+    "geometry": "a28697dc2d3fa1c3",
+    "physics": "b68936f71cebf48e"
+   },
+   "inputs": [
+    "tests/tracker_rates_all_species.rs"
+   ],
+   "recorded_at": "2026-12-07T05:32:52Z",
+   "commit": "3ec53e7",
+   "cores": 96,
+   "threads": 24,
+   "duration_s": 4.4,
+   "passed": 1,
+   "ignored": 0,
+   "results": []
+  },
   "xs_provenance": {
    "key": "d152b52787a9dcb7",
    "components": {
@@ -3965,6 +5860,3737 @@
    "passed": 5,
    "ignored": 0,
    "results": []
+  },
+  "xs_reference_nist": {
+   "key": "7109759830ba8ee0",
+   "components": {
+    "engine": "803ec3d538ad325b",
+    "data": "3aa187c9f73a6b3a",
+    "suite": "edb062c4835c5a9d"
+   },
+   "engine_parts": {
+    "transport_1d": "b5e030a140b04765",
+    "mc3d": "ba4043776e72fc05",
+    "geometry": "a28697dc2d3fa1c3",
+    "physics": "b68936f71cebf48e"
+   },
+   "inputs": [
+    "data/fixtures/nist",
+    "tests/xs_reference_nist.rs"
+   ],
+   "recorded_at": "2026-12-07T05:36:49Z",
+   "commit": "ad8e9ba",
+   "cores": 96,
+   "threads": 32,
+   "duration_s": 6.2,
+   "passed": 1,
+   "ignored": 0,
+   "results": [
+    {
+     "case": "NIST alpha CSDA range Al 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.986609652941654,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range Al 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0090865795447912,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range Al 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.008415975838813,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range C 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9917285335036856,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range C 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0096380699214742,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range C 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0078722326605334,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range Cu 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9839264096515655,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range Cu 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0122438668022813,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range Cu 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0125796594590146,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range Fe 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9852204774614965,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range Fe 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0119536300517058,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range Fe 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.010302229742974,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range H 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9962888198826854,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range H 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9981131846668444,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range H 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0013745649005736,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range O 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9914084892676641,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range O 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0072542853869317,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range O 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0024352740590654,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range Si 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9848656975567588,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range Si 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.007674746934802,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range Si 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0077545298777766,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9774330132425469,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range W 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9872980721732861,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range W 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.988354266234646,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range polyethylene 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9942047527183013,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range polyethylene 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.997242798650231,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range polyethylene 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9989073456695218,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range water 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0104748660048897,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range water 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.010333841827356,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha CSDA range water 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0075626705968441,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Al 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0012955116883533,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Al 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9991054167165367,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Al 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0026142577958297,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Al 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9840538258975723,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Al 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9947067477769129,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping C 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0021657099549786,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping C 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9990669594997584,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping C 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9756220617229014,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping C 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9860998841627304,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping C 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.993526209830163,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Cu 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0029118063955305,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Cu 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0009964893157537,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Cu 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0029713178358008,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Cu 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9798934119159801,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Cu 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9884610813407615,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Fe 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.001803359509244,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Fe 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9990371538824906,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Fe 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0015715504891978,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Fe 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.977942463365536,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Fe 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9938714499252616,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping H 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0091196438410281,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping H 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9986125963288988,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping H 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0030399948658628,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping H 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0038418698870062,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping H 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0018526658184943,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping O 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0021879324092238,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping O 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9987730310082454,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping O 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0026904101789376,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping O 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9857918391769369,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping O 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0025800449833664,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Si 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.001427811895837,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Si 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9993686773477346,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Si 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0052876571004392,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Si 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9861935426977796,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping Si 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9931305982179627,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping W 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.00474747957712,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping W 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9989036148717648,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.009639167863104,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping W 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0192397613737723,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping W 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0115126105423187,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping polyethylene 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0026607318667111,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping polyethylene 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9988454989060117,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping polyethylene 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0044180121828037,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping polyethylene 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0051027406116446,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping polyethylene 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0024067150641545,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping water 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9977222194837823,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping water 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9987540615113929,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping water 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9849994912184791,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping water 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9891692695877488,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST alpha stopping water 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9915074905089705,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Al 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9977050714358048,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Al 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0010016095179002,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Al 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0010965900053455,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range C 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0044903932996505,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range C 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0030684774358334,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range C 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9978157091069593,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Cu 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0005224283038758,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Cu 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.003330572847099,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Cu 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0029827511250988,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Fe 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9993606711185324,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Fe 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0031207488982974,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Fe 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0030706943690315,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range H 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9994000344765216,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range H 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9975905604785998,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range H 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9870302314259014,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range O 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9994952128481649,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range O 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.001396741687937,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range O 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9978218341052937,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Si 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9973041242113668,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Si 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0011796908573798,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range Si 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.001040791146261,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9985074745151226,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range W 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0006982903316621,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range W 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9992867782720221,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range polyethylene 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0016558028220506,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range polyethylene 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9987021063477425,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range polyethylene 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.99489063709866,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range water 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0035303347199254,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range water 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9984067549491711,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron CSDA range water 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9964638329878991,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST electron radiative frac Al 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9934029513272632,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Al 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9943880972718576,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Al 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9920895162255884,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Al 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9987523339588478,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac C 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0058978017767346,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac C 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0052254179303854,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac C 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0025543279121292,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Cu 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9948806235314811,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Cu 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9940199877147854,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Cu 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9934824911289598,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Cu 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.998825340836029,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Fe 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.995930966178375,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Fe 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9944562667018128,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Fe 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9941833685375062,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Fe 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.998836148879882,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac H 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.016124432926238,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac H 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0287977451372878,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac H 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0262944138434893,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac O 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0034943179271858,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac O 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9967677254742435,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac O 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9986570914329629,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Si 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.994380961954721,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Si 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.994125677120873,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Si 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9923763879011486,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac Si 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9986674498097697,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac W 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9842321428811294,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac W 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.988969143501919,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9952138794514789,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac W 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9979271171161828,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac W 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.999196958500085,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac polyethylene 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.003241469852878,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac polyethylene 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0030060126806732,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac polyethylene 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0032718087195451,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac water 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.006147510465593,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac water 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9972452901694747,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron radiative frac water 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0015983583377577,
+     "lo": 0.97,
+     "hi": 1.04
+    },
+    {
+     "case": "NIST electron stopping Al 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.002274222399598,
+     "lo": 0.97,
+     "hi": 1.07
+    },
+    {
+     "case": "NIST electron stopping Al 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0036522127263545,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Al 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0029811574697174,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Al 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.997640758532434,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Al 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0038896240352844,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping C 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9934397960155154,
+     "lo": 0.97,
+     "hi": 1.07
+    },
+    {
+     "case": "NIST electron stopping C 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.994779478280333,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping C 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9962692071296865,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping C 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9961477876453074,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping C 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.005991387147164,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Cu 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0176194086429113,
+     "lo": 0.97,
+     "hi": 1.07
+    },
+    {
+     "case": "NIST electron stopping Cu 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9977826887661142,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Cu 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9988797378813691,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Cu 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.994526296326298,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Cu 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9967231121281466,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Fe 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0132086330935253,
+     "lo": 0.97,
+     "hi": 1.07
+    },
+    {
+     "case": "NIST electron stopping Fe 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0012025646571843,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Fe 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9987514920222795,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Fe 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9946994931410897,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Fe 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9970213536011582,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping H 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.00155066075068,
+     "lo": 0.97,
+     "hi": 1.07
+    },
+    {
+     "case": "NIST electron stopping H 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0009061986551224,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping H 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0003409697179633,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping H 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0063323043738817,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping H 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0192792569483813,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping O 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0018814562985814,
+     "lo": 0.97,
+     "hi": 1.07
+    },
+    {
+     "case": "NIST electron stopping O 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0009922866075103,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping O 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.000549482333213,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping O 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9965901768599413,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping O 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0053605134955539,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Si 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.002621301775148,
+     "lo": 0.97,
+     "hi": 1.07
+    },
+    {
+     "case": "NIST electron stopping Si 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0035016213503563,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Si 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.003307276681862,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Si 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9975673767552866,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping Si 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.00387859858634,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping W 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0563849660847324,
+     "lo": 0.97,
+     "hi": 1.07
+    },
+    {
+     "case": "NIST electron stopping W 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0027921455938698,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9983585299727731,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping W 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9979785867237688,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping W 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0022252427944915,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping polyethylene 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.004323409386188,
+     "lo": 0.97,
+     "hi": 1.07
+    },
+    {
+     "case": "NIST electron stopping polyethylene 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9975894666875236,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping polyethylene 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0024911391768694,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping polyethylene 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0019770853243313,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping polyethylene 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0080059295336226,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping water 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.017872340425532,
+     "lo": 0.97,
+     "hi": 1.07
+    },
+    {
+     "case": "NIST electron stopping water 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0117018693857733,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping water 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9942445950449234,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping water 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0033364355514192,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST electron stopping water 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0065576375922534,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "NIST multigroup photon Al 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9817727990328212,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Al 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9911102823944937,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Al 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9958783323284526,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Al 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9954321232876471,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon C 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9504603991529472,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon C 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0021029009996272,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon C 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9963857596074035,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon C 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9937147893640069,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Cu 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9918130156317755,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Cu 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.962943035776788,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Cu 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9932056517322331,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Cu 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9971340170980064,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Fe 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9888151739031794,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Fe 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9624311707993352,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Fe 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9941842029858746,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Fe 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9970501227117732,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon H 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.991314328985075,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon H 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0020608515741742,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon H 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9960332816865018,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon H 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9918466263030183,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon O 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9547953757446136,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon O 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0020953160112565,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon O 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9964049327732327,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon O 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9944860749273915,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Si 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9799203593971494,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Si 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9885053123129659,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Si 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9953122088430847,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon Si 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9955674322719564,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon W 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0046152538379178,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon W 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9818151044554612,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9890030375382826,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon W 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9984073199700495,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon polyethylene 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9592208636928597,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon polyethylene 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0021036180215879,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon polyethylene 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.996460391700352,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon polyethylene 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9934594988347647,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon water 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9586467888058234,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon water 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0020449915243732,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon water 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9964986134938869,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST multigroup photon water 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9942269999424928,
+     "lo": 0.95,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Al 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.003367625853491,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Al 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9990253115342153,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Al 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9964767830959654,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Al 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9912686055734155,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Al 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9903289555432487,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent C 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0044018837920283,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent C 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0064496238358698,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent C 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9918637558049167,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent C 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9893350098705322,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent C 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9922805016602334,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Cu 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0057703415142765,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Cu 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.002500492748605,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Cu 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9960614945943137,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Cu 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9907877029465149,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Cu 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9906070291866214,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Fe 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0051770346273898,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Fe 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0038132735205136,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Fe 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9966390732269388,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Fe 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9910714972220982,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Fe 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9902763975197705,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent H 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9900630788970003,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent H 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9985977770468096,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent H 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9961168550456869,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent H 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9906420604497573,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent H 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9900258489780442,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent O 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.008429972063089,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent O 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.006720776668152,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent O 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.98263534323524,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent O 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0128452165923072,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent O 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.992641203789117,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Si 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0036686733858653,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Si 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.998845498222637,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Si 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9962537565912534,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Si 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.990970269879086,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent Si 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9899814903589956,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent W 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.011119493240972,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent W 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0097984389488301,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9965237166143667,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent W 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9912955017295259,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent W 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.990726905199328,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent polyethylene 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0027715341074421,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent polyethylene 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0046603484499756,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent polyethylene 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9929383081907668,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent polyethylene 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9904997036099816,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent polyethylene 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9917279113241421,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent water 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0064043133372376,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent water 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0052311606932096,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent water 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9850138779710924,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent water 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9905050320467745,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon incoherent water 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9921249376236739,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon pair Al 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9625841621477607,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair Al 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0231689998790319,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair Al 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9988845333186037,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair C 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0440353734595205,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair C 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9754422687029755,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair C 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0079143248500442,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair Cu 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0132264481200022,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair Cu 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.013128181684261,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair Cu 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9989818608352572,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair Fe 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.031308479798166,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair Fe 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0240994440247237,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair Fe 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9989660623659758,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair H 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0529059265626692,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair H 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0414604930005242,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair H 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.998815705566234,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair O 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0138517996648437,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair O 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0224436546190112,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair O 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9905418394727912,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair Si 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0422033613963113,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair Si 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9765460681700749,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair Si 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9991141821483532,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.023656706644989,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair W 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0230290461688962,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair W 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9993758662259723,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair polyethylene 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0446665832340276,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair polyethylene 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9751238925341602,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair polyethylene 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0071021399522964,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair water 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0155138519690572,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair water 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0213170473349842,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon pair water 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9909838156945504,
+     "lo": 0.94,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST photon photoelectric Al 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0091838465891927,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric Al 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0063542493696163,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric C 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9950645218712719,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric Cu 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9928634670363168,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric Cu 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9903297788514657,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric Fe 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9929032475388158,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric Fe 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0058786613431372,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric O 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0159519026241774,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric O 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0056596891057497,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric Si 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9965756559386113,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric Si 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9939665151243359,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric W 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0060832735411953,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric W 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0067834972657386,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0173557744036237,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric polyethylene 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9951356885523118,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric water 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0157436339732635,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon photoelectric water 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.005650184352956,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Al 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0091222837820697,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Al 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9990821964584277,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Al 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.996706112541954,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Al 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.989293503700715,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Al 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9981905838361826,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total C 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9973805745506322,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total C 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0064128444440463,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total C 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9941361743332078,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total C 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9864593416004904,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total C 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0046894125073826,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Cu 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9923477354271135,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Cu 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9954782762656958,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Cu 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0050620223622042,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Cu 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0073704200113591,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Cu 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9984981980234687,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Fe 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9928242836987684,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Fe 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.001320002228267,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Fe 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9894331643490627,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Fe 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0145789549849857,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Fe 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9985243392530846,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total H 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.990327990660604,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total H 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.998597790437204,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total H 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9966530776283251,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total H 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9922633737015486,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total H 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9952590036826796,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total O 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0084661903191345,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total O 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.006734995113652,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total O 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9901875718308033,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total O 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0093200580931876,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total O 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.991165528046531,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Si 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9972953192426792,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Si 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9988253135287376,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Si 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0120747805359749,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Si 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9879151442864841,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total Si 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.998152763621686,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total W 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.994103861578259,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total W 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0039999407193922,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0073027820110168,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total W 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0183993914433263,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total W 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9992234117166213,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total polyethylene 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.997896627101296,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total polyethylene 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0046329440844604,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total polyethylene 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9947252809788905,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total polyethylene 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9880241897736869,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total polyethylene 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0035468832284378,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total water 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0079517924081358,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total water 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0052427437520688,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total water 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9913860857973601,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total water 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0072702866266248,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST photon total water 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9914795629224543,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Al 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9962969132342615,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Al 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0074119499614036,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Al 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9987521382812307,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range C 1-10 MeV (worst) [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0282655488040593,
+     "lo": 1.0,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST proton CSDA range C 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9866107971010483,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range C 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0034641593492026,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Cu 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.993666938126364,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Cu 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0106615708618727,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Cu 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0047729480220753,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Fe 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9931317756376973,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Fe 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.010505879394769,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Fe 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0046443936094314,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range H 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9981209894365992,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range H 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0004841436292622,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range H 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9990567287739779,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range O 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.008923344545649,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range O 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0045568827606817,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range O 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9985544594703022,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Si 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9964054954742924,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Si 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0061314714199172,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range Si 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9988001585566907,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9891695021717459,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range W 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.986733878494272,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range W 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0030807687013916,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range polyethylene 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9972632299074201,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range polyethylene 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9986898457601178,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range polyethylene 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9987003670101963,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range water 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0114090246881466,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range water 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.008576587689875,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton CSDA range water 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0062660795806064,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Al 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9993560319143832,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Al 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.000564568897186,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Al 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9979365275249347,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Al 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.986999792628425,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Al 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0030495314900734,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping C 0.01-0.1 MeV (worst) [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.7438554496862654,
+     "lo": 0.7,
+     "hi": 0.8
+    },
+    {
+     "case": "NIST proton stopping C 0.1-1 MeV (worst) [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9195510934902161,
+     "lo": 0.88,
+     "hi": 0.96
+    },
+    {
+     "case": "NIST proton stopping C 1-10 MeV (worst) [PINNED]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0369123451877664,
+     "lo": 1.01,
+     "hi": 1.06
+    },
+    {
+     "case": "NIST proton stopping C 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0061312438785504,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping C 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.99627831590892,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Cu 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0004609929078014,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Cu 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9994414930397115,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Cu 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9963149968108805,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Cu 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9818762664779778,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Cu 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9942343330727845,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Fe 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0005635638705908,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Fe 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9989835213677905,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Fe 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.98926318271073,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Fe 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9829753603546527,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Fe 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9932203053737855,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping H 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9989614954900337,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping H 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0011176855993715,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping H 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.999094807828876,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping H 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0013211454674762,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping H 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0016089798135677,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping O 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0010020727180327,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping O 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0007705041859698,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping O 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9802315785875928,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping O 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0015616107793999,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping O 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0016415081256762,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Si 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.999054348523433,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Si 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0009290978969354,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Si 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0022628790683394,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Si 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9872894339162024,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping Si 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0025817333004858,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping W 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9993777012984155,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping W 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9986403278057298,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping W 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0160530097045628,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping W 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0151258546502264,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping W 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9958809945722302,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping polyethylene 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9992436015129171,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping polyethylene 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0008632498487842,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping polyethylene 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0020189607271406,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping polyethylene 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0014416136674211,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping polyethylene 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0015893120466854,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping water 0.01-0.1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0036315414405172,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping water 0.1-1 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9845412764524063,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping water 1-10 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9869619836211596,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping water 10-100 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9904156082777232,
+     "lo": 0.97,
+     "hi": 1.03
+    },
+    {
+     "case": "NIST proton stopping water 100-1000 MeV (worst) [gate]",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9927429236649409,
+     "lo": 0.97,
+     "hi": 1.03
+    }
+   ]
   }
  }
 }
