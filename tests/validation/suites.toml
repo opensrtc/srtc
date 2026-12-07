@@ -177,3 +177,6 @@ name = "neutron_thermal_absorption"
 name = "hadron_xs_collapse"
 [[suite]]
 name = "photon_transport_consistency"
+[[suite]]
+name = "reference_phits_angular"
+inputs = ["tests/comparisons/angular_phits"]

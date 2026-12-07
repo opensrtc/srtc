@@ -469,6 +469,9 @@ run_physics() {
     # Photon-only transport in infinite Fe / water / W reproduces the photon
     # block's own P0 balance, annihilation included (~20 s).
     photon_transport_consistency
+    # Secondary emission angle vs PHITS: 1 GeV protons and 50 MeV electrons on
+    # Al and W, 6 angles; known gaps pinned (#44, #45, #46) (~60 s).
+    reference_phits_angular
     # Same seed twice is bit-identical, and the parallel path's answer does not
     # depend on the job count. A schedule-dependent RNG stream passes every
     # physics band in this list while making results unreproducible, so nothing
