@@ -449,6 +449,13 @@ run_physics() {
     # that silently disagrees with the engine it was exported from is the one
     # failure mode that cannot be caught downstream.
     response_kernel
+    # Mono-energetic Geant4 spheres: dose-depth and per-species spectra (flux
+    # and shape) for 1/2/5 MeV electrons, 0.1/1 MeV photons and 30 MeV
+    # protons, absolute per unit incident fluence. ~2 min.
+    reference_mono_spectra
+    # Per-species flux and spectral shape behind the Geant4 slabs: 5 MeV e⁻
+    # through Al / Fe / W, 100 MeV p through Al (n, γ secondaries). ~1 min.
+    reference_slab_species_shape
     # Same seed twice is bit-identical, and the parallel path's answer does not
     # depend on the job count. A schedule-dependent RNG stream passes every
     # physics band in this list while making results unreproducible, so nothing
