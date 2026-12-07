@@ -351,7 +351,7 @@ fn check_downscatter_cell(
 /// its negative lobes clipped, which loses part of a forward peak. The sampler
 /// reproduces that model exactly (asserted per cell); the loss against the
 /// stored moment is pinned in `PINNED_MU_RATIO` and should tighten toward 1
-/// when the sampler preserves the first moment.
+/// when the sampler preserves the first moment (#38).
 #[test]
 fn downscatter_cosines_match_the_libraries_own_moments() {
     if skip_without_data() {

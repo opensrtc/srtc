@@ -185,7 +185,7 @@ fn mcnp_layered_al_cu_two_segments() {
 /// DENSITY_G_CM3=` card) and silently drops the cell's: a 1.0 g/cm³ aluminium
 /// foam cell is traced at 2.70 g/cm³.
 #[test]
-#[ignore = "known bug: the MCNP raytrace ignores cell density cards and uses the material's compendium density"]
+#[ignore = "known bug #39: the MCNP raytrace ignores cell density cards and uses the material's compendium density"]
 fn mcnp_cell_density_overrides_the_compendium() {
     let deck = LAYERED_DECK.replace("1  182 -2.699  -1 -2", "1  182 -1.0  -1 -2");
     let cfg = parse_novice_deck(&deck).unwrap();
