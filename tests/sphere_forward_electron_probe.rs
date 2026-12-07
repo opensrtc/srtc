@@ -1133,6 +1133,7 @@ fn production_adjoint_emission_mesh_vs_harness() {
         let config = TransportConfig {
             mesh_tallies: Vec::new(),
             charging: Default::default(),
+            displacement_damage: Default::default(),
             seed: None,
             mode: TransportMode::Adjoint,
             workflow: WorkflowMode::PureAdjoint,
@@ -1282,6 +1283,7 @@ fn forward_fold_on_deck() {
         let config = TransportConfig {
             mesh_tallies: Vec::new(),
             charging: Default::default(),
+            displacement_damage: Default::default(),
             seed: None,
             mode: TransportMode::Forward,
             workflow: WorkflowMode::PureForward,

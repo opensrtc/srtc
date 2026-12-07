@@ -104,7 +104,101 @@ pub fn adjoint_point_species_spectrum(
     seed_base: u64,
     n_jobs: usize,
 ) -> Result<Vec<f64>> {
+    adjoint_point_species_moments(
+        base_config,
+        geometry,
+        mg,
+        tables,
+        al_m,
+        fluence,
+        source_particle,
+        source_region,
+        si_full,
+        detector_id,
+        seed_base,
+        n_jobs,
+    )
+    .map(|s| s.mean)
+}
+
+/// The per-birth-group adjoint score of a point detector and its variance.
+///
+/// `mean[g]` is the contribution of detector group `g` (species × energy at
+/// the detector) to the response the run was born with: `R(g) · φ(g)`, φ the
+/// detector fluence in that group per unit source normalisation. Dividing out
+/// `R(g)` therefore leaves the detector fluence itself, and ANY other response
+/// folds over the same histories ([`AdjointPointSpectrum::refold`]) — ionising
+/// dose and displacement-damage dose for several materials from one run, the
+/// way reverse Monte Carlo codes report them.
+#[derive(Debug, Clone)]
+pub struct AdjointPointSpectrum {
+    /// Mean score per birth group (what `adjoint_point_species_spectrum` returns).
+    pub mean: Vec<f64>,
+    /// Variance of `mean[g]`; groups are independent.
+    pub var: Vec<f64>,
+}
+
+impl AdjointPointSpectrum {
+    /// Total of the born response and its standard error.
+    pub fn total(&self) -> (f64, f64) {
+        (
+            self.mean.iter().sum(),
+            self.var.iter().sum::<f64>().max(0.0).sqrt(),
+        )
+    }
+
+    /// Fold a different detector response over the same histories: the run was
+    /// born with `born` (per group), the answer is wanted for `wanted`. Returns
+    /// (value, standard error, per-group contributions).
+    ///
+    /// Errors when `wanted` is non-zero in a group the run never birthed
+    /// (`born[g] == 0`): that group's fluence was not sampled, so the fold
+    /// would silently drop it.
+    pub fn refold(&self, born: &[f64], wanted: &[f64]) -> Result<(f64, f64, Vec<f64>)> {
+        anyhow::ensure!(
+            born.len() == self.mean.len() && wanted.len() == self.mean.len(),
+            "response length {} / {} does not match the {}-group spectrum",
+            born.len(),
+            wanted.len(),
+            self.mean.len()
+        );
+        let mut per_group = vec![0.0; self.mean.len()];
+        let (mut value, mut var) = (0.0, 0.0);
+        for g in 0..self.mean.len() {
+            if wanted[g] <= 0.0 {
+                continue;
+            }
+            anyhow::ensure!(
+                born[g] > 0.0,
+                "group {g} carries the wanted response but was not born in the adjoint run"
+            );
+            let c = wanted[g] / born[g];
+            per_group[g] = c * self.mean[g];
+            value += per_group[g];
+            var += c * c * self.var[g];
+        }
+        Ok((value, var.max(0.0).sqrt(), per_group))
+    }
+}
+
+/// [`adjoint_point_species_spectrum`] with the variance of every group.
+#[allow(clippy::too_many_arguments)]
+pub fn adjoint_point_species_moments(
+    base_config: &TransportConfig,
+    geometry: &geometry::Geometry,
+    mg: &crate::adjoint::MultigroupData,
+    tables: Option<&PhysicsTables>,
+    al_m: &srtc_data::MultigroupMatrices,
+    fluence: &[SpectrumPoint],
+    source_particle: ParticleType,
+    source_region: usize,
+    si_full: &[f64],
+    detector_id: Option<usize>,
+    seed_base: u64,
+    n_jobs: usize,
+) -> Result<AdjointPointSpectrum> {
     let mut combined = vec![0.0; si_full.len()];
+    let mut combined_var = vec![0.0; si_full.len()];
     // Two-step photon-carried dose (opt-in while it is being validated outside
     // the sphere harness): `SRTC_ADJ_BREMS_MESH=1`. On any failure to set it
     // up the analog chain runs instead, and says so.
@@ -239,8 +333,17 @@ pub fn adjoint_point_species_spectrum(
                 *slot += s / n;
             }
         }
+        // Passes are independent runs: their variances add.
+        for (g, v) in result.adjoint_spectrum_var.iter().enumerate() {
+            if let Some(slot) = combined_var.get_mut(g) {
+                *slot += v;
+            }
+        }
     }
-    Ok(combined)
+    Ok(AdjointPointSpectrum {
+        mean: combined,
+        var: combined_var,
+    })
 }
 
 /// The sphere just enclosing every material region: centre of their combined

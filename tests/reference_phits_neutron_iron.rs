@@ -188,6 +188,7 @@ fn run_srtc(case: Case) -> Option<Srtc> {
         source_sampling: srtc_rs::io::HistorySamplingMode::Population,
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
     };
     let surface = match case {
         // Deck surface 3: the 10.5 cm void sphere, firing inward (Lambert).

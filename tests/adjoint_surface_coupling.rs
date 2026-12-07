@@ -543,6 +543,7 @@ fn coupling_config(workflow: WorkflowMode, n_histories: usize) -> TransportConfi
         source_sampling: srtc_rs::io::HistorySamplingMode::Population,
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
     }
 }
 

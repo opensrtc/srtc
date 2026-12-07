@@ -44,31 +44,12 @@ pub fn niel_detector_response(
     electron_niel: &crate::damage::NielCurve,
     detector_areal_g_cm2: f64,
 ) -> Vec<f64> {
-    use crate::adjoint::data::MultigroupData as Data;
-    use crate::damage::niel_calc::niel_stop_integral;
-    use crate::physics::ParticleKind;
-    let si = MaterialKind::Si;
-    let areal = detector_areal_g_cm2.max(1.0e-30);
-    // Stop cap (mirrors si_detector_response's `(dedx·areal).min(E)`): a
-    // particle stopping inside the cell deposits its residual non-ionizing
-    // energy D_stop(E), not NIEL·areal — first-order for soft spectra behind
-    // µm shields (the thin-solar-cell finding).
-    let capped = |kind: ParticleKind, curve: &crate::damage::NielCurve, e_mev: f64| -> f64 {
-        let d_stop = niel_stop_integral(tables, si, kind, curve, e_mev);
-        curve.eval(e_mev).min(d_stop / areal)
+    let niel = crate::damage::MaterialNiel {
+        material_label: "silicon".into(),
+        proton: proton_niel.clone(),
+        electron: electron_niel.clone(),
     };
-    let mut r = vec![0.0; m.n_total];
-    let gse = Data::electron_structure(m);
-    for g in 0..m.n_e() {
-        let e_mev = gse.midpoint_energy(g) / 1.0e6;
-        r[m.electron_base() + g] = capped(ParticleKind::Electron, electron_niel, e_mev);
-    }
-    let gsh = Data::hadron_structure(m);
-    for g in 0..m.n_h() {
-        let e_mev = gsh.midpoint_energy(g) / 1.0e6;
-        r[m.hadron_base() + g] = capped(ParticleKind::Proton, proton_niel, e_mev);
-    }
-    r
+    crate::damage::niel_group_response(m, tables, MaterialKind::Si, &niel, detector_areal_g_cm2)
 }
 
 /// Mask a full-space response to the coupled blocks a given primary's cascade
@@ -482,6 +463,7 @@ pub fn run_adjoint_multilayer(
     let config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         seed: None,
         mode: TransportMode::Adjoint,
         workflow: WorkflowMode::PureAdjoint,
@@ -682,6 +664,7 @@ fn run_adjoint_species_pass_with(
     let config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         seed: None,
         mode: TransportMode::Adjoint,
         workflow: WorkflowMode::PureAdjoint,

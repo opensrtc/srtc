@@ -67,7 +67,11 @@
 #include "G4EmParameters.hh"
 #include "G4EmCalculator.hh"
 #include "G4ParticleDefinition.hh"
+#include "G4Proton.hh"
+#include "G4Electron.hh"
+#include "G4Material.hh"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -115,6 +119,90 @@ struct FluxAccum {
   }
 };
 FluxAccum gFlux;
+
+// ---- displacement-damage (NIEL) track-length fold ---------------------------
+// With NIEL_PROTON_CSV / NIEL_ELECTRON_CSV set ("energy_MeV,NIEL_MeV_cm2_per_g",
+// `#` comments), every proton / electron step in the detector adds
+//   len [cm] x <NIEL> over the step's energy interval [E_post, E_pre],
+// the average weighted by the PATH spent at each energy (dx = dE / S, Geant4's
+// own stopping power). Geant4 stops a soft proton in one step, so this is what
+// credits a particle stopping in the detector the non-ionising energy it
+// actually spends there, not NIEL(E_pre) x len. Divided by the detector volume this
+// is the displacement-damage dose [MeV/g per source] for the SAME curve SRTC
+// folds, so the comparison isolates transport from the NIEL evaluation.
+// Interpolation is log-log, zero below the first point and clamped above the
+// last, as SRTC's `NielCurve`.
+struct NielCurve {
+  std::vector<double> e, v; // energy [MeV], NIEL [MeV cm2/g]
+  bool on = false;
+  void load(const char* env) {
+    const char* path = std::getenv(env);
+    if (!path) return;
+    std::ifstream in(path);
+    std::string line;
+    while (std::getline(in, line)) {
+      if (line.empty() || line[0] == '#') continue;
+      for (auto& c : line) if (c == ',') c = ' ';
+      std::istringstream is(line);
+      double x, y;
+      if (is >> x >> y && x > 0.0 && y > 0.0) { e.push_back(x); v.push_back(y); }
+    }
+    if (e.size() < 2) { std::cerr << "NIEL curve " << path << " unreadable\n"; std::exit(2); }
+    on = true;
+  }
+  double eval(double E) const {
+    if (E < e.front()) return 0.0;
+    if (E >= e.back()) return v.back();
+    size_t i = std::upper_bound(e.begin(), e.end(), E) - e.begin() - 1;
+    return v[i] * std::pow(E / e[i], std::log(v[i + 1] / v[i]) / std::log(e[i + 1] / e[i]));
+  }
+  // Path-weighted tables on a log grid, from Geant4's own unrestricted total
+  // stopping power S in the detector material:
+  //   gR(E) = integral dE'/S        (CSDA path length, cm)
+  //   gD(E) = integral NIEL dE'/S   (non-ionising energy spent stopping from E)
+  std::vector<double> gE, gR, gD;
+  std::once_flag built;
+  void build(const G4ParticleDefinition* pd, const G4Material* mat) {
+    G4EmCalculator calc;
+    const int n = 1200;
+    const double lo = 1e-4, hi = 1e4; // MeV
+    gE.resize(n + 1); gR.assign(n + 1, 0.0); gD.assign(n + 1, 0.0);
+    auto inv_s = [&](double E) { // cm / MeV
+      const double sdx = calc.ComputeTotalDEDX(E * MeV, pd, mat) / (MeV / cm);
+      return sdx > 0.0 ? 1.0 / sdx : 0.0;
+    };
+    for (int i = 0; i <= n; ++i) gE[i] = lo * std::pow(hi / lo, double(i) / n);
+    // Below the grid floor: constant stopping power down to zero.
+    gR[0] = lo * inv_s(lo); gD[0] = eval(lo) * gR[0];
+    for (int i = 1; i <= n; ++i) {
+      const double a = gE[i - 1], b = gE[i], m = std::sqrt(a * b);
+      // Simpson in E over one (narrow) log interval.
+      const double w = (b - a) / 6.0;
+      gR[i] = gR[i - 1] + w * (inv_s(a) + 4.0 * inv_s(m) + inv_s(b));
+      gD[i] = gD[i - 1]
+            + w * (eval(a) * inv_s(a) + 4.0 * eval(m) * inv_s(m) + eval(b) * inv_s(b));
+    }
+    if (std::getenv("NIEL_DUMP"))
+      for (double E : {0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0})
+        std::cout << "NIELDUMP " << pd->GetParticleName() << " E=" << E
+                  << " R_cm=" << interp(gE, gR, E) << " D_stop=" << interp(gE, gD, E)
+                  << " S_MeV_cm=" << 1.0 / inv_s(E) << std::endl;
+  }
+  static double interp(const std::vector<double>& x, const std::vector<double>& y, double E) {
+    if (E <= x.front()) return y.front() * E / x.front();
+    if (E >= x.back()) return y.back();
+    size_t i = std::upper_bound(x.begin(), x.end(), E) - x.begin() - 1;
+    return y[i] + (y[i + 1] - y[i]) * (E - x[i]) / (x[i + 1] - x[i]);
+  }
+  // NIEL averaged over the path a particle travels slowing from hi to lo.
+  double mean(const G4ParticleDefinition* pd, const G4Material* mat, double lo, double hi) {
+    std::call_once(built, [&] { build(pd, mat); });
+    const double dr = interp(gE, gR, hi) - interp(gE, gR, lo);
+    if (dr <= 0.0 || hi - lo < 1e-9 * hi) return eval(hi);
+    return (interp(gE, gD, hi) - interp(gE, gD, lo)) / dr;
+  }
+};
+NielCurve gNielP, gNielE;
 
 // ---- single-primary track dump (Phase-0 range/Bragg diagnostic) -------------
 // When TRACK_DUMP is set, dump every step of the primary proton (track 1) to a CSV:
@@ -230,7 +318,10 @@ public:
     // Shield material selectable via SHIELD_MATERIAL (NIST name, e.g. G4_Al,
     // G4_Fe, G4_W) for the Fe/W shielding-curve references.
     auto* al  = nist->FindOrBuildMaterial(envs("SHIELD_MATERIAL", "G4_Al"));
-    auto* si  = nist->FindOrBuildMaterial("G4_Si");
+    // Detector material (NIST name): G4_Si by default; G4_GALLIUM_ARSENIDE,
+    // G4_Ge, ... for the displacement-damage references.
+    auto* si  = nist->FindOrBuildMaterial(envs("DET_MATERIAL", "G4_Si"));
+    if (!si) { std::cerr << "unknown DET_MATERIAL\n"; std::exit(2); }
 
     if (fGeom == "box") {
       // Slab: Al [0, T] then Si [T, T+d] in +z; source plane at z = -gap.
@@ -333,10 +424,15 @@ public:
   // kinetic energy). Scores on every crossing, so a tiny detector -- a point --
   // is affordable where the edep tally is not (see POINT REFERENCE in README).
   G4Accumulable<G4double> fEdepTl{"EdepTl", 0.0};
+  // Sum of len [cm] x NIEL [MeV cm2/g] in the detector, protons / electrons.
+  G4Accumulable<G4double> fNielP{"NielP", 0.0};
+  G4Accumulable<G4double> fNielE{"NielE", 0.0};
   const Detector* fDet;
   RunAct(const Detector* det) : fDet(det) {
     G4AccumulableManager::Instance()->RegisterAccumulable(fEdep);
     G4AccumulableManager::Instance()->RegisterAccumulable(fEdepTl);
+    G4AccumulableManager::Instance()->RegisterAccumulable(fNielP);
+    G4AccumulableManager::Instance()->RegisterAccumulable(fNielE);
   }
   void BeginOfRunAction(const G4Run*) override {
     G4AccumulableManager::Instance()->Reset();
@@ -357,6 +453,9 @@ public:
               << " edep_MeV=" << edepMeV
               << " edep_tl_MeV=" << fEdepTl.GetValue() / MeV
               << " si_mass_g=" << massG
+              << " det_volume_cm3=" << fDet->fSi->GetSolid()->GetCubicVolume() / cm3
+              << " niel_p_MeV_cm3_per_g=" << fNielP.GetValue()
+              << " niel_e_MeV_cm3_per_g=" << fNielE.GetValue()
               << std::endl;
     // Differential flux spectrum CSV (track-length per source, per species).
     std::string specOut = envs("SPECTRUM_OUT", "");
@@ -406,6 +505,11 @@ void Stepping::UserSteppingAction(const G4Step* step) {
     double len = step->GetStepLength() / mm;
     if (len > 0.0) {
       double e = step->GetPreStepPoint()->GetKineticEnergy() / MeV;
+      const double ePost = step->GetPostStepPoint()->GetKineticEnergy() / MeV;
+      if (gNielP.on && pd == G4Proton::Definition())
+        fRun->fNielP += len * 0.1 * gNielP.mean(pd, step->GetPreStepPoint()->GetMaterial(), ePost, e) * wt;
+      if (gNielE.on && pd == G4Electron::Definition())
+        fRun->fNielE += len * 0.1 * gNielE.mean(pd, step->GetPreStepPoint()->GetMaterial(), ePost, e) * wt;
       gFlux.add(step->GetTrack()->GetParticleDefinition()->GetParticleName(), e, len * wt);
     }
   }
@@ -432,6 +536,8 @@ int main() {
   { std::string td = envs("TRACK_DUMP", ""); if (!td.empty()) gDump.open(td); }
   static Spectrum spec;
   spec.load(envs("SPECTRUM_FILE", ""));
+  gNielP.load("NIEL_PROTON_CSV");
+  gNielE.load("NIEL_ELECTRON_CSV");
 
   auto* rm = G4RunManagerFactory::CreateRunManager();
   auto* det = new Detector();

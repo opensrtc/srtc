@@ -207,6 +207,7 @@ mod inner {
         let config = Mc3dConfig {
             mesh_tallies: Vec::new(),
             charging: Default::default(),
+            displacement_damage: Default::default(),
             seed: None,
             mode: TransportMode::Adjoint,
             workflow: WorkflowMode::PureAdjoint,
@@ -296,6 +297,7 @@ mod inner {
         let config = Mc3dConfig {
             mesh_tallies: Vec::new(),
             charging: Default::default(),
+            displacement_damage: Default::default(),
             seed: None,
             mode: TransportMode::Forward,
             workflow: WorkflowMode::PureForward,

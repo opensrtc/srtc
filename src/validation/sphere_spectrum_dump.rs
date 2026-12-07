@@ -368,6 +368,7 @@ pub fn slab_species_run(
     let config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         seed: None,
         mode: TransportMode::Forward,
         workflow: WorkflowMode::PureForward,

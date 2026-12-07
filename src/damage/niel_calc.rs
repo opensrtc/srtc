@@ -471,3 +471,34 @@ pub fn niel_stop_integral(
     }
     sum
 }
+
+/// Non-ionising energy [MeV] a charged particle spends slowing from `e_hi` to
+/// `e_lo` in `detector`: `∫ NIEL(E′)/S(E′) dE′` over `[e_lo, e_hi]`, by
+/// 48-point midpoint quadrature in ln E. [`niel_stop_integral`] is the
+/// `e_lo → 0` case.
+pub fn niel_path_integral(
+    tables: &crate::physics::PhysicsTables,
+    detector: MaterialKind,
+    particle: ParticleKind,
+    niel: &NielCurve,
+    e_lo_mev: f64,
+    e_hi_mev: f64,
+) -> f64 {
+    let lo = e_lo_mev.max(1.0e-3_f64.min(e_hi_mev * 0.5));
+    if e_hi_mev <= lo {
+        return 0.0;
+    }
+    let n = 48;
+    let (u_lo, u_hi) = (lo.ln(), e_hi_mev.ln());
+    let du = (u_hi - u_lo) / n as f64;
+    (0..n)
+        .map(|i| {
+            let e = (u_lo + (i as f64 + 0.5) * du).exp();
+            let s = tables
+                .stopping_power(particle, detector, e)
+                .unwrap_or(0.0)
+                .max(1.0e-6);
+            niel.eval(e) / s * e * du
+        })
+        .sum()
+}

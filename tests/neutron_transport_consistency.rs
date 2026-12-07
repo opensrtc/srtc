@@ -192,6 +192,7 @@ fn run_mc_both(op: &Operator, e_mev: f64, n: usize) -> Option<(Vec<f64>, Vec<f64
         source_sampling: srtc_rs::io::HistorySamplingMode::Population,
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
     };
     let mut runner = WorkflowRunner::new(config, geometry, Box::new(xs), stopping, bank);
     runner.forward_isotropic_point = Some(IsotropicPointSource::new(

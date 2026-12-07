@@ -134,6 +134,7 @@ fn run_srtc() -> Option<(f64, f64, f64)> {
         source_sampling: srtc_rs::io::HistorySamplingMode::Population,
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
     };
     let mut runner = WorkflowRunner::new(config, geometry, Box::new(xs), stopping, bank);
     runner.forward_pencil_beam = Some(PencilBeamSource::new(

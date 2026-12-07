@@ -604,6 +604,7 @@ fn recorded_forward_tracks_show_anisotropic_deflection() {
     let config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         mode: TransportMode::Forward,
         workflow: WorkflowMode::PureForward,
         weight: WeightConfig::default(),

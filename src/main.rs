@@ -5218,6 +5218,7 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             cpu_time_s: 0.0,
             fom: 0.0,
             adjoint_spectrum: Vec::new(),
+            adjoint_spectrum_var: Vec::new(),
         }
     } else {
         runner.run(&mut rng)
@@ -5227,6 +5228,11 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     // Full-species adjoint: the single coupled run scores ~zero for the proton/electron
     // blocks (issue #23). Recompute the per-group dose (rad) at the point detector via the
     // validated single-species passes. `None` for single-species or track-recording runs.
+    // Variance of each group of `species_per_group` [rad²], and the
+    // displacement-damage dose per `[displacement_damage]` material, folded
+    // over the same histories.
+    let mut species_per_group_var: Option<Vec<f64>> = None;
+    let mut displacement_damage: Vec<serde_json::Value> = Vec::new();
     let species_per_group: Option<Vec<f64>> = match (
         species_adjoint.then_some(()),
         &geometry_for_species,
@@ -5239,7 +5245,7 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                 .material(srtc_rs::physics::MaterialKind::Al.id())
                 .ok_or_else(|| anyhow::anyhow!("Al multigroup data missing"))?;
             let fluence = parse_irene_fluence(fwd.fluence_file.as_ref().unwrap())?;
-            let combined = srtc_rs::mc3d::adjoint_species::adjoint_point_species_spectrum(
+            let spectrum = srtc_rs::mc3d::adjoint_species::adjoint_point_species_moments(
                 &config,
                 geom,
                 &mg,
@@ -5253,7 +5259,61 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                 seed,
                 opts.jobs.max(1),
             )?;
-            Some(combined.iter().map(|s| s * conv).collect())
+            species_per_group_var = Some(spectrum.var.iter().map(|v| v * conv * conv).collect());
+            let dd = &config.displacement_damage;
+            if !dd.materials.is_empty() {
+                anyhow::ensure!(
+                    dd.materials.len() == 1
+                        || (dd.niel_proton_csv.is_none() && dd.niel_electron_csv.is_none()),
+                    "[displacement_damage] niel_*_csv applies to exactly one material"
+                );
+                let tables = stopping_for_species.as_ref().ok_or_else(|| {
+                    anyhow::anyhow!("[displacement_damage] needs the stopping tables")
+                })?;
+                let areal = dd
+                    .detector_areal_g_cm2
+                    .or(config.weight.detector_areal_g_cm2)
+                    .unwrap_or(1.0e-3);
+                for name in &dd.materials {
+                    let mut cell = srtc_rs::damage::resolve_damage_cell(name)?;
+                    if let Some(p) = &dd.niel_proton_csv {
+                        cell.niel.proton = srtc_rs::damage::NielCurve::from_csv(p)?;
+                    }
+                    if let Some(p) = &dd.niel_electron_csv {
+                        cell.niel.electron = srtc_rs::damage::NielCurve::from_csv(p)?;
+                    }
+                    tables.require_material(cell.kind, false)?;
+                    let response = srtc_rs::damage::niel_group_response(
+                        al_m, tables, cell.kind, &cell.niel, areal,
+                    );
+                    let (value, unc, per_group) = spectrum.refold(si_full, &response)?;
+                    let block = |base: usize, n: usize| -> f64 {
+                        per_group
+                            .get(base..base + n)
+                            .map(|s| s.iter().sum())
+                            .unwrap_or(0.0)
+                    };
+                    println!(
+                        "[mc3d] displacement damage in {}: {value:.4e} ± {unc:.2e} MeV/g \
+                         (cell {areal:.3e} g/cm²)",
+                        cell.name
+                    );
+                    displacement_damage.push(serde_json::json!({
+                        "material": cell.name,
+                        "detector_areal_g_cm2": areal,
+                        "ddd_mev_per_g": value,
+                        "ddd_unc_mev_per_g": unc,
+                        "by_species": {
+                            "electron": block(al_m.electron_base(), al_m.n_e()),
+                            "proton": block(al_m.hadron_base(), al_m.n_h()),
+                        },
+                        "niel_proton": cell.niel.proton.label(),
+                        "niel_electron": cell.niel.electron.label(),
+                        "per_group": per_group,
+                    }));
+                }
+            }
+            Some(spectrum.mean.iter().map(|s| s * conv).collect())
         }
         _ => None,
     };
@@ -5300,7 +5360,11 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     }
     if config.mode == srtc_rs::mc3d::TransportMode::Adjoint {
         let (dose, unc) = if let Some(pg) = &species_per_group {
-            (pg.iter().sum::<f64>(), 0.0)
+            let var: f64 = species_per_group_var
+                .as_ref()
+                .map(|v| v.iter().sum())
+                .unwrap_or(0.0);
+            (pg.iter().sum::<f64>(), var.max(0.0).sqrt())
         } else {
             let n = config.n_histories.max(1) as f64;
             let mean = result.weight_diag.adjoint_score_sum / n;
@@ -5538,6 +5602,9 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                         v["dose_by_species"] = by;
                     }
                     v["adjoint_spectrum"] = serde_json::json!(per_group);
+                }
+                if !displacement_damage.is_empty() {
+                    v["displacement_damage"] = serde_json::json!(displacement_damage);
                 }
                 // Light-ion dose by the 1D-curve sector path, flagged everywhere it
                 // lands so it is never read as transported dose.
