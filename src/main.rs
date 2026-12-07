@@ -4436,7 +4436,7 @@ fn multigroup_library_covers(
             m.n_h() == first.n_h()
                 && m.n_e() == first.n_e()
                 && m.n_g() == first.n_g()
-                && m.n_n() == first.n_h()
+                && m.n_n() == first.n_n()
                 // Light-ion blocks (helium: schema 2, d / t: schema 3) on the
                 // proton mesh, like neutrons.
                 && m.n_alpha() == first.n_h()
@@ -5905,6 +5905,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     Some(e_max_g),
                     n_groups_g,
                 )),
+                neutron: None,
             };
             let mut cfg = srtc_data::MultigroupBuildConfig::from_energy_groups(
                 out.clone(),
@@ -5948,7 +5949,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                             let compatible = m.n_h() == eg.expected_n_h()
                                 && m.n_e() == eg.expected_n_e()
                                 && m.n_g() == eg.expected_n_g()
-                                && m.n_n() == eg.expected_n_h();
+                                && m.n_n() == eg.expected_n_n();
                             if !compatible || build_ids.contains(&m.material_id) {
                                 continue;
                             }

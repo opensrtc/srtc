@@ -81,6 +81,43 @@ pub enum EnergyGroupSpec {
         e_max_mev: Option<f64>,
         n_groups: usize,
     },
+    /// Explicit boundaries [MeV], descending (high energy first). The neutron
+    /// mesh, and any mesh read back from a library, is given this way.
+    Explicit { bounds_mev: Vec<f64> },
+}
+
+/// The default neutron mesh [MeV boundaries, descending], 1e-5 eV – 2 GeV:
+///
+/// | range | groups/decade |
+/// |---|---|
+/// | 1e-5 – 0.1 eV | one thermal group |
+/// | 0.1 eV – 1 keV | 10 |
+/// | 1 keV – 1 MeV | 50 (the resolved resonances and their windows) |
+/// | 1 – 20 MeV | 30 |
+/// | 20 MeV – 2 GeV | 15 |
+///
+/// Until 2026-12 neutrons shared the 100-group proton mesh, 1 keV – 2 GeV:
+/// iron's resonance region had six groups a decade (the 24 keV window shared
+/// a group with the 27.7 keV resonance), and a neutron slowing past 1 keV
+/// left the mesh before it could thermalise and be captured. Behind 10 cm of
+/// iron the 1–100 keV flux read 1.75–2.1× PHITS.
+pub fn default_neutron_bounds_mev() -> Vec<f64> {
+    let segments: [(f64, f64, usize); 4] = [
+        (2000.0, 20.0, 15),
+        (20.0, 1.0, 30),
+        (1.0, 1.0e-3, 50),
+        (1.0e-3, 1.0e-7, 10),
+    ];
+    let mut b = vec![segments[0].0];
+    for (hi, lo, per_decade) in segments {
+        let n = ((hi / lo).log10() * per_decade as f64).round().max(1.0) as usize;
+        for i in 1..=n {
+            b.push(hi * (lo / hi).powf(i as f64 / n as f64));
+        }
+    }
+    // The thermal group.
+    b.push(1.0e-11);
+    b
 }
 
 impl EnergyGroupSpec {
@@ -103,6 +140,7 @@ impl EnergyGroupSpec {
     pub fn n_groups(&self) -> usize {
         match self {
             Self::LogUniform { n_groups, .. } | Self::Linear { n_groups, .. } => *n_groups,
+            Self::Explicit { bounds_mev } => bounds_mev.len().saturating_sub(1),
         }
     }
 
@@ -139,6 +177,17 @@ impl EnergyGroupSpec {
                     *n_groups,
                 ))
             }
+            Self::Explicit { bounds_mev } => {
+                if bounds_mev.len() < 2
+                    || bounds_mev.windows(2).any(|w| !(w[0] > w[1]))
+                    || bounds_mev[bounds_mev.len() - 1] <= 0.0
+                {
+                    bail!("explicit group bounds must be positive and strictly descending");
+                }
+                Ok(GroupStructure {
+                    bounds_ev: bounds_mev.iter().map(|e| e * 1.0e6).collect(),
+                })
+            }
         }
     }
 }
@@ -156,6 +205,7 @@ fn fill_spec_e_max_from_caps(
                 *e_max_mev = cap;
             }
         }
+        EnergyGroupSpec::Explicit { .. } => {}
     }
 }
 
@@ -183,11 +233,16 @@ pub struct EnergyGroupConfig {
     pub hadron: Option<EnergyGroupSpec>,
     pub electron: Option<EnergyGroupSpec>,
     pub photon: Option<EnergyGroupSpec>,
+    /// The neutron mesh; `None` takes [`default_neutron_bounds_mev`].
+    pub neutron: Option<EnergyGroupSpec>,
 }
 
 impl EnergyGroupConfig {
     pub fn is_empty(&self) -> bool {
-        self.hadron.is_none() && self.electron.is_none() && self.photon.is_none()
+        self.hadron.is_none()
+            && self.electron.is_none()
+            && self.photon.is_none()
+            && self.neutron.is_none()
     }
 
     /// Default multigroup meshes for space-radiation runs (log-spaced all blocks).
@@ -196,6 +251,7 @@ impl EnergyGroupConfig {
             hadron: Some(EnergyGroupSpec::log_uniform(1.0e-3, Some(2000.0), 100)),
             electron: Some(EnergyGroupSpec::log_uniform(1.0e-3, Some(100.0), 200)),
             photon: Some(EnergyGroupSpec::log_uniform(1.0e-3, Some(100.0), 200)),
+            neutron: None,
         }
     }
 
@@ -205,6 +261,7 @@ impl EnergyGroupConfig {
             hadron: Some(EnergyGroupSpec::log_uniform(1.0e-3, None, 100)),
             electron: Some(EnergyGroupSpec::log_uniform(1.0e-3, None, 200)),
             photon: Some(EnergyGroupSpec::log_uniform(1.0e-3, None, 200)),
+            neutron: None,
         }
         .with_spectrum_caps(caps)
     }
@@ -242,8 +299,17 @@ impl EnergyGroupConfig {
             .unwrap_or_else(|| EnergyGroupSpec::log_uniform(1.0e-3, None, 200))
     }
 
+    pub fn resolved_neutron(&self) -> EnergyGroupSpec {
+        self.neutron
+            .clone()
+            .unwrap_or_else(|| EnergyGroupSpec::Explicit {
+                bounds_mev: default_neutron_bounds_mev(),
+            })
+    }
+
     pub fn to_build_config(&self, caps: SpectrumEnergyCaps) -> ResolvedEnergyGroupConfig {
         ResolvedEnergyGroupConfig {
+            neutron: self.resolved_neutron(),
             hadron: self.resolved_hadron(),
             electron: self.resolved_electron(),
             photon: self.resolved_photon(),
@@ -255,6 +321,7 @@ impl EnergyGroupConfig {
 /// Fully resolved specs ready for multigroup matrix generation.
 #[derive(Debug, Clone)]
 pub struct ResolvedEnergyGroupConfig {
+    pub neutron: EnergyGroupSpec,
     pub hadron: EnergyGroupSpec,
     pub electron: EnergyGroupSpec,
     pub photon: EnergyGroupSpec,
@@ -268,6 +335,10 @@ impl ResolvedEnergyGroupConfig {
 
     pub fn expected_n_h(&self) -> usize {
         self.hadron.n_groups()
+    }
+
+    pub fn expected_n_n(&self) -> usize {
+        self.neutron.n_groups()
     }
 
     pub fn expected_n_e(&self) -> usize {

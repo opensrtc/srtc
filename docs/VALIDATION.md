@@ -60,6 +60,8 @@ spectrum is too hard. See [`DEFERRED_ADJOINT_ELECTRON.md`](DEFERRED_ADJOINT_ELEC
 | Shield2Dose | Electron dose vs aluminium depth, 1 / 2 / 4 mm (2026-11-28, after the `Spherical4Pi` shell recalibration) | **0.87 / 0.79 / 0.90** — was 1.01 / 0.92 / 1.07; Shield2Dose reads 18 / 26% above the shell Geant4 rows at 1 / 2 mm | `reference_dose_depth` |
 | Geant4 forward slab | 100 MeV proton pencil beam, silicon energy deposition, 1–30 mm Al | **0.99 – 1.05** | `reference_slab_spectra` |
 | PHITS 3.33 forward cell tallies | 100 MeV proton pencil, Si sphere behind 1 cm Al — F4 cell flux / F6 cell dose | **1.014 / 1.017** | `reference_forward_3d` |
+| PHITS 3.33 forward cell tallies (2026-12-06) | **3D forward**, 100 MeV neutrons on a 10 cm iron sphere, cell flux in a 1 cm Si sphere at its centre, pencil / isotropic incidence, by energy band | neutrons above 200 keV **0.94–1.12 / 0.87–1.16**, secondary protons **0.95–1.05 / 0.75–0.89**, photons **1.01–1.02 / 0.92–0.94**; 10–200 keV **1.27–1.41 / 1.58–1.59** (pinned, issue #31). Was 0.34–0.72 / ≈0.17 for the scattered neutrons, photons 0.16 / 0.07 | `reference_phits_neutron_iron` |
+| Its own operator (no external code) | **3D forward**, infinite iron, the tracker's group fluxes against the deterministic P0 solution of the multigroup operator it reads; 1 / 14 / 100 MeV neutron sources, and the photons a 14 MeV source makes | **0.990 / 0.989 / 0.979**; photons 0.99–1.07 (was 0.81 at 14 MeV, 1.28 at 100 MeV, photons 0.63–0.72) | `neutron_transport_consistency` |
 | Geant4 adjoint sphere | AE9 electron dose in central Si, solid Al sphere, 0.54 / 1.35 g/cm² | **1.01 / 0.69** — but see the caveat below | `reference_adjoint_dose` |
 | Geant4 adjoint sphere | Same, shield material at matched areal depth: Fe / Cu / W at 0.54 g/cm² | **0.77 / 0.56 / 0.38** | `reference_fe_w_dose_depth`, `dose_depth_materials` |
 | Geant4 forward sphere, **point** rows (AE9, GEOMETRY=shell, detector radius 0.1 / 0.05 / 0.025 mm extrapolated to r = 0; new 2026-11-29 – 12-01, ±2.9–4.9%) | **1D forward**, AE9 electron dose (`Spherical4Pi`, material-aware ramp fitted to these rows 2026-12-01; seeds 1–4): PE 3 / 5, Al 0.5 / 1 / 2 / 3, Fe 0.3 / 0.5 / 1, Cu 0.3 / 0.5 / 1, W 0.2 / 0.3 mm | **1.12 / 1.00, 1.00 / 0.98 / 0.92 / 1.06, 1.05 / 0.99 / 0.91, 1.01 / 0.91 / 1.02, 1.15 / 0.97** — gated 0.85–1.22. The X-only ramp read Al 0.76–0.88, Fe/Cu 0.98–1.24, PE 0.60–0.77, W 1.65–2.03 of them. PE 7 mm (1.51) is left out: its extrapolation runs the wrong way | `dose_depth_materials` |
@@ -528,9 +530,35 @@ to inference.
   high-density metal, where the dose is already below 10⁻⁵ of the unshielded value.
   Known data items left open: the proton MT2 nuclear + interference term can go
   negative, TENDL proton MT50–91 labels, MF6 LAW 2 level
-  angles, (n,2n) below the MT5 range in the multigroup operator, d / t / ³He /
+  angles, d / t / ³He /
   α from MT5 dropped in 1D, and resonance aliasing from index decimation.
-- **Thermal neutrons are not resolved** — there is no thermal group mesh.
+- **3D neutron transport (fixed 2026-12-06).** Against PHITS (100 MeV
+  neutrons through 10 cm of iron) the scattered neutron field read 0.17–0.72,
+  photons 0.07–0.16 and protons 0.25–0.45. Causes, each fixed and gated:
+  - the forward tracker clamped σ_s/σ_t to 1, deleting every (n,xn) neutron;
+    applying the multiplicity before the weight window then cloned neutrons
+    that never scattered;
+  - a neutron's photon and proton products carried the neutron's own weight
+    (same/(same+cross) of the operator);
+  - below 20 MeV every non-elastic reaction moved the neutron one group down,
+    (n,2n) emitted one neutron, n→γ was essentially absent and capture was one
+    7 MeV line: the neutron block now collapses the same evaluated channel rows
+    the pointwise library writes (two-body elastic and levels, MF6 per MT, MF6
+    ZAP=0 photons with discrete and primary lines);
+  - the lab mean cosine of forward-peaked elastic scattering was cut to about
+    half (a clamped two-term CM reconstruction);
+  - neutrons shared the 100-group proton mesh down to 1 keV; they now have
+    260 groups to a Maxwellian thermal group, self-shielded (1/(E·Σ_t)) over
+    the evaluation's own points instead of 32 aliased samples per group;
+  - histories slowing down to thermal hit a 256-collision cap and a 1 keV
+    secondary floor and were dropped;
+  - a surface source lost about half its births to the point-on-surface test.
+  Open: **10–200 keV reads 1.3–1.6× PHITS** behind iron — group-averaged
+  cross sections are too opaque for streaming through resonance windows; the
+  fix is probability tables (issue #31). **Neutron collisions deposit the
+  energy their transported products carry** (Si deposit 10–14× Geant4 in
+  `species_production`, issue #32). The thermal group has no upscatter or
+  S(α,β); capture there uses a 293 K Maxwellian.
 - **A run's answer depends on the job count.** Same seed and same job count is
   bit-identical, and the parallel path is schedule-independent — both pinned by
   `tests/reproducibility.rs`. But `TransportEngine::run` dispatches between a

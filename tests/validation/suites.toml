@@ -36,6 +36,11 @@ inputs = ["test_spectrums/350x350x53_export"]
 name = "reference_fe_w_forward_3d"
 inputs = ["test_spectrums/350x350x53_export"]
 [[suite]]
+name = "neutron_transport_consistency"
+[[suite]]
+name = "reference_phits_neutron_iron"
+inputs = ["tests/comparisons/forward3d_phits_neutron", "tests/comparisons/forward3d_phits_neutron_iso"]
+[[suite]]
 name = "adjoint_escape_fold"
 [[suite]]
 name = "forward_environment_source"

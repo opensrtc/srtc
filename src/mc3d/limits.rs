@@ -19,8 +19,22 @@ pub const DEFAULT_MAX_SECONDARIES_PER_TRACK: usize = UNLIMITED_COUPLED_SECONDARI
 pub const UNLIMITED_COUPLED_SECONDARIES: usize = 1 << 20;
 
 /// Whether a secondary history should be tracked (energy at or above 1 keV cut).
+/// Neutrons are exempt: their mesh reaches thermal (1e-5 eV) since 2026-12,
+/// and a neutron below 1 keV is still slowing down toward capture. Under the
+/// 1 keV floor the weight-window daughters and the (n,xn) products of a
+/// slowing-down field were dropped: the infinite-iron neutron flux read 0.83
+/// of the operator's own solution between 0.1 eV and 1 keV, 0.11 thermal.
 pub fn secondary_is_trackable(p: &Particle) -> bool {
-    p.energy >= MIN_TRACKABLE_SECONDARY_ENERGY_MEV
+    p.particle_type == crate::mc3d::ParticleType::Neutron
+        || p.energy >= MIN_TRACKABLE_SECONDARY_ENERGY_MEV
+}
+
+/// [`secondary_energy_is_trackable`] for a known species (neutrons exempt).
+pub fn secondary_species_energy_is_trackable(
+    species: crate::mc3d::ParticleType,
+    energy_mev: f64,
+) -> bool {
+    species == crate::mc3d::ParticleType::Neutron || secondary_energy_is_trackable(energy_mev)
 }
 
 /// Whether a secondary at the given energy should be enqueued for tracking.

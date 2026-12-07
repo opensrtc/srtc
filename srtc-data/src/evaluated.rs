@@ -118,63 +118,23 @@ pub fn process_run_libraries_with_selection(
                 merge_photons(&mut photons, rows);
                 continue;
             }
-            let rows = build_hadronic_rows(&catalog, material, &fractions, &label, projectile)?;
-            merge_reactions(&mut reactions, rows);
+            let r = hadronic_projectile_rows(
+                &catalog,
+                material,
+                &fractions,
+                &label,
+                projectile,
+                &high_energy,
+            )?;
+            merge_reactions(&mut reactions, r.evaluated_reactions);
             // Appended, not merged: merge_reactions replaces every row of this
             // (material, projectile) pair, which would drop the evaluated channels.
-            // The `_g4he` channel is zero up to 200 MeV, so it cannot overlap an
-            // evaluation that stops at or below 200 MeV (JENDL-5's cap). An
-            // evaluation that stops lower leaves a gap; one that ran higher
-            // would be double-counted — nothing here checks either.
-            let he = high_energy.material_rows(projectile, material.id, &label, &fractions);
-            reactions.extend(he.reactions);
-            products.extend(he.products);
-            mf6.extend(he.yields);
-            mf6_spectra.extend(he.spectra);
-
-            // Secondary yields and emission spectra from MF6 for the
-            // transported light ejectiles (neutron, proton) of every reaction
-            // channel that is one MT — MT5's (p,xn) / (n,xn) cascade, (n,2n),
-            // (n,np), MT91's continuum inelastic, … — mixed over every nuclide
-            // of the material. Such a channel's products are exactly these
-            // rows (`evaluated_channels` keeps the nominal ones off it), and a
-            // product row exists only where evaluated data does. Until 2026-12
-            // this ran for MT5 of protons only: a neutron's non-elastic
-            // reaction (all of n+Fe between 20 and 200 MeV) re-emitted one
-            // neutron at 0.55·E and no proton, where JENDL-5 Fe-56 has 2.5
-            // neutrons and 1.2 protons at 100 MeV, and (n,2n) emitted one
-            // neutron.
-            let zaps = [ZAP_NEUTRON, ZAP_PROTON];
-            let by_mt = load_channel_nuclides(&catalog, projectile, &fractions, &zaps)?;
-            for (&mt, nuclides) in &by_mt {
-                let channel = mt_to_channel(projectile, &label, mt);
-                for &(zap, product) in &[(ZAP_NEUTRON, "neutron"), (ZAP_PROTON, "proton")] {
-                    let yields = mixed_yield_rows(nuclides, projectile, &label, mt, zap, product);
-                    if yields.is_empty() {
-                        continue;
-                    }
-                    let Some(spectra) =
-                        mixed_spectrum_rows(nuclides, projectile, &label, mt, zap, product)?
-                    else {
-                        continue;
-                    };
-                    products.push(ProductRow {
-                        channel: channel.clone(),
-                        product: product.to_string(),
-                        multiplicity: 1.0,
-                        // Never read: the channel carries this product's
-                        // emission spectrum, which `spawn_products` samples.
-                        energy_fraction: 0.0,
-                    });
-                    evaluated_channels.insert(channel.clone());
-                    mf6.extend(yields);
-                    mf6_spectra.extend(spectra);
-                }
-            }
+            reactions.extend(r.high_energy_reactions);
+            products.extend(r.products);
+            mf6.extend(r.yields);
+            mf6_spectra.extend(r.spectra);
+            evaluated_channels.extend(r.evaluated_channels);
         }
-        // Neutron elastic / discrete-inelastic outgoing energies from two-body
-        // kinematics (ratio spectra; see `neutron_two_body_spectra`).
-        mf6_spectra.extend(neutron_two_body_spectra(&catalog, &fractions, &label)?);
         stopping.extend(build_neutron_kerma_rows(
             &catalog,
             material,
@@ -1190,6 +1150,95 @@ fn neutron_two_body_spectra(
         }
     }
     Ok(rows)
+}
+
+/// One projectile's hadronic rows for one material, exactly as the pointwise
+/// library stores them: the evaluated MF3 channels, the Geant4-table channels
+/// above the evaluated top, the MF6 products / yields / spectra of every
+/// single-MT channel, and (neutrons) the two-body elastic and discrete-level
+/// ratio spectra. The multigroup neutron block collapses these same rows
+/// (`crate::multigroup::neutron_channels`), so the 1D and 3D engines share one
+/// definition of what a neutron reaction emits.
+///
+/// Nominal products (`synthesize::default_products_for_channels`) for the
+/// channels NOT in `evaluated_channels` are left to the caller.
+pub struct HadronicProjectileRows {
+    pub evaluated_reactions: Vec<ReactionRow>,
+    pub high_energy_reactions: Vec<ReactionRow>,
+    pub products: Vec<ProductRow>,
+    pub yields: Vec<Mf6LawRow>,
+    pub spectra: Vec<Mf6SpectrumRow>,
+    pub evaluated_channels: BTreeSet<String>,
+}
+
+pub fn hadronic_projectile_rows(
+    catalog: &EndfCatalog,
+    material: &CompendiumMaterial,
+    fractions: &[&ElementFraction],
+    label: &str,
+    projectile: &str,
+    high_energy: &crate::hadron_he::HadronHe,
+) -> Result<HadronicProjectileRows> {
+    let evaluated_reactions = build_hadronic_rows(catalog, material, fractions, label, projectile)?;
+    // The `_g4he` channel is zero up to 200 MeV, so it cannot overlap an
+    // evaluation that stops at or below 200 MeV (JENDL-5's cap). An
+    // evaluation that stops lower leaves a gap; one that ran higher would be
+    // double-counted — nothing here checks either.
+    let he = high_energy.material_rows(projectile, material.id, label, fractions);
+    let mut products = he.products;
+    let mut yields_out = he.yields;
+    let mut spectra_out = he.spectra;
+    let mut evaluated_channels = BTreeSet::new();
+
+    // Secondary yields and emission spectra from MF6 for the transported light
+    // ejectiles (neutron, proton) of every reaction channel that is one MT —
+    // MT5's (p,xn) / (n,xn) cascade, (n,2n), (n,np), MT91's continuum
+    // inelastic, … — mixed over every nuclide of the material. Such a
+    // channel's products are exactly these rows (`evaluated_channels` keeps
+    // the nominal ones off it), and a product row exists only where evaluated
+    // data does. Until 2026-12 this ran for MT5 of protons only: a neutron's
+    // non-elastic reaction (all of n+Fe between 20 and 200 MeV) re-emitted one
+    // neutron at 0.55·E and no proton, where JENDL-5 Fe-56 has 2.5 neutrons
+    // and 1.2 protons at 100 MeV, and (n,2n) emitted one neutron.
+    let zaps = [ZAP_NEUTRON, ZAP_PROTON];
+    let by_mt = load_channel_nuclides(catalog, projectile, fractions, &zaps)?;
+    for (&mt, nuclides) in &by_mt {
+        let channel = mt_to_channel(projectile, label, mt);
+        for &(zap, product) in &[(ZAP_NEUTRON, "neutron"), (ZAP_PROTON, "proton")] {
+            let yields = mixed_yield_rows(nuclides, projectile, label, mt, zap, product);
+            if yields.is_empty() {
+                continue;
+            }
+            let Some(spectra) = mixed_spectrum_rows(nuclides, projectile, label, mt, zap, product)?
+            else {
+                continue;
+            };
+            products.push(ProductRow {
+                channel: channel.clone(),
+                product: product.to_string(),
+                multiplicity: 1.0,
+                // Never read: the channel carries this product's emission
+                // spectrum, which `spawn_products` samples.
+                energy_fraction: 0.0,
+            });
+            evaluated_channels.insert(channel.clone());
+            yields_out.extend(yields);
+            spectra_out.extend(spectra);
+        }
+    }
+    if projectile == "neutron" {
+        // Neutron elastic / discrete-inelastic outgoing energies from two-body
+        // kinematics (ratio spectra; see `neutron_two_body_spectra`).
+        spectra_out.extend(neutron_two_body_spectra(catalog, fractions, label)?);
+    }
+    Ok(HadronicProjectileRows {
+        evaluated_reactions,
+        high_energy_reactions: he.reactions,
+        products,
+        yields: yields_out,
+        spectra: spectra_out,
+        evaluated_channels,
+    })
 }
 
 /// Evaluated MF3 reaction channels for one material and projectile, σ in barn

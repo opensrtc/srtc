@@ -94,6 +94,7 @@ impl EnergyGroupsConfig {
             hadron: self.hadron.clone(),
             electron: self.electron.clone(),
             photon: self.photon.clone(),
+            neutron: None,
         }
     }
 

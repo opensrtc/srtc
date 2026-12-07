@@ -410,7 +410,22 @@ pub fn neutron_group_xs(
     fractions: &[&ElementFraction],
     gs: &GroupStructure,
 ) -> Result<HadronGroupXS> {
-    charged_hadron_group_xs(catalog, fractions, gs, "n")
+    hadron_group_xs_inner(catalog, fractions, gs, "n", None)
+}
+
+/// [`neutron_group_xs`] self-shielded by ANOTHER mixture's total cross section:
+/// the group weight is `1/(E·Σ_t)` of `shield_by` instead of `fractions`.
+/// Collapsing every part of a compound with the compound's own weight makes
+/// the parts add up to the compound exactly (weight fractions), which is how
+/// `tests/hadron_mixing_additivity.rs` pins the mixing convention now that
+/// each material is shielded by itself.
+pub fn neutron_group_xs_shielded_by(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    shield_by: &[&ElementFraction],
+    gs: &GroupStructure,
+) -> Result<HadronGroupXS> {
+    hadron_group_xs_inner(catalog, fractions, gs, "n", Some(shield_by))
 }
 
 /// Group-collapsed proton cross sections on an arbitrary group mesh.
@@ -452,9 +467,10 @@ pub fn proton_neutron_production(
     catalog: &EndfCatalog,
     fractions: &[&ElementFraction],
     gs: &GroupStructure,
+    gs_n: &GroupStructure,
     g4: Option<&crate::hadron_he::MaterialRows>,
 ) -> Result<PnProduction> {
-    proton_secondary_production(catalog, fractions, gs, 1, g4)
+    proton_secondary_production(catalog, fractions, gs, gs_n, 1, g4)
 }
 
 /// Proton→proton (p,xp) secondary production, the same way: MF6 MT5 ZAP=1001
@@ -473,7 +489,7 @@ pub fn proton_proton_production(
     gs: &GroupStructure,
     g4: Option<&crate::hadron_he::MaterialRows>,
 ) -> Result<PnProduction> {
-    proton_secondary_production(catalog, fractions, gs, 1001, g4)
+    proton_secondary_production(catalog, fractions, gs, gs, 1001, g4)
 }
 
 /// Shared builder: secondary `zap` (1 = neutron, 1001 = proton) from the proton
@@ -485,25 +501,78 @@ pub fn proton_proton_production(
 /// yield grew linearly with energy to A/4 with 15% of the extra neutrons
 /// spread log-uniformly as a hard cascade: models standing in for data the
 /// Geant4 tables carry.
+/// Add one linear segment of an emission density, `(e0, d0)`–`(e1, d1)` [eV,
+/// per eV], to `base` (one slot per group of `gs`), integrated EXACTLY over
+/// each group it overlaps. Mass above the mesh goes to the top group; mass
+/// below it to the bottom group when `keep_below`, else it is dropped.
+///
+/// Until 2026-12 every segment's whole area went to the group holding its
+/// midpoint. JENDL-5's high-energy MF6 spectra have widely spaced points (a
+/// 100 MeV proton's (p,xn) spectrum has segments tens of MeV wide), so the
+/// emitted neutrons piled into whichever groups the midpoints hit — on the
+/// proton mesh 1.23× PHITS at 10–30 MeV behind 1 cm of Al, on the neutron
+/// mesh 0.70 at 30–60 MeV.
+fn add_segment_exact(
+    base: &mut [f64],
+    gs: &GroupStructure,
+    (e0, d0): (f64, f64),
+    (e1, d1): (f64, f64),
+    keep_below: bool,
+) {
+    if e1 <= e0 || base.is_empty() {
+        return;
+    }
+    let n = gs.n_groups();
+    let slope = (d1 - d0) / (e1 - e0);
+    let dens = |e: f64| d0 + slope * (e - e0);
+    let area = |a: f64, b: f64| {
+        if b > a {
+            0.5 * (b - a) * (dens(a) + dens(b))
+        } else {
+            0.0
+        }
+    };
+    let top = gs.bounds_ev[0];
+    let bottom = gs.bounds_ev[n];
+    if e1 > top {
+        base[0] += area(e0.max(top), e1).max(0.0);
+    }
+    if e0 < bottom && keep_below {
+        base[n - 1] += area(e0, e1.min(bottom)).max(0.0);
+    }
+    let (lo, hi) = (e0.max(bottom), e1.min(top));
+    if hi <= lo {
+        return;
+    }
+    let g_hi = gs.group_index(hi).unwrap_or(0);
+    let g_lo = gs.group_index(lo).unwrap_or(n - 1);
+    for g in g_hi..=g_lo.min(n - 1) {
+        let (glo, ghi) = gs.group_bounds(g);
+        base[g] += area(lo.max(glo), hi.min(ghi)).max(0.0);
+    }
+}
+
 fn proton_secondary_production(
     catalog: &EndfCatalog,
     fractions: &[&ElementFraction],
     gs: &GroupStructure,
+    gs_out: &GroupStructure,
     zap: i64,
     g4: Option<&crate::hadron_he::MaterialRows>,
 ) -> Result<PnProduction> {
     use crate::endf_mf6::{parse_mf6_spectra, parse_mf6_yields};
     use crate::multigroup::g4_region;
     let n = gs.n_groups();
+    let n_out = gs_out.n_groups();
     // Per-reaction weighting; see `NonelasticShares`.
     let rates = NonelasticShares::build(catalog, fractions, gs, "p")?;
     let mut yield_by_group = vec![0.0; n];
-    let mut emis_num = vec![vec![0.0; n]; n];
+    let mut emis_num = vec![vec![0.0; n_out]; n];
     let mut emis_weight = vec![0.0; n];
     // Emission-weighted Σ(w·μ) and Σw per (g_p, g_n), so the mixture's mean
     // cosine is weighted by how much emission each nuclide actually contributes.
-    let mut mu_num = vec![vec![0.0; n]; n];
-    let mut mu_den = vec![vec![0.0; n]; n];
+    let mut mu_num = vec![vec![0.0; n_out]; n];
+    let mut mu_den = vec![vec![0.0; n_out]; n];
 
     for element in fractions {
         if element.atom_fraction <= 0.0 {
@@ -550,7 +619,7 @@ fn proton_secondary_production(
                 }) else {
                     continue;
                 };
-                let mut base = vec![0.0; n];
+                let mut base = vec![0.0; n_out];
                 for seg in inc.secondary.windows(2) {
                     let (e0, d0) = seg[0];
                     let (e1, d1) = seg[1];
@@ -558,13 +627,7 @@ fn proton_secondary_production(
                     if area <= 0.0 {
                         continue;
                     }
-                    let e_mid = 0.5 * (e0 + e1);
-                    let gn = match gs.group_index(e_mid) {
-                        Some(g) => g,
-                        None if e_mid >= gs.bounds_ev[0] => 0,
-                        None => n - 1,
-                    };
-                    base[gn] += area;
+                    add_segment_exact(&mut base, gs_out, (e0, d0), (e1, d1), true);
                 }
                 let base_sum: f64 = base.iter().sum();
                 if base_sum <= 0.0 {
@@ -575,27 +638,27 @@ fn proton_secondary_production(
                 }
                 yield_by_group[gp] += w;
                 emis_weight[gp] += w;
-                for gn in 0..n {
+                for gn in 0..n_out {
                     emis_num[gp][gn] += w * base[gn];
                 }
 
                 // Mean emission cosine per emitted group, from the LAW=7 moments.
-                let mut mu_by_group = vec![0.0f64; n];
-                let mut mu_wt = vec![0.0f64; n];
+                let mut mu_by_group = vec![0.0f64; n_out];
+                let mut mu_wt = vec![0.0f64; n_out];
                 for (e_out, moments) in &inc.secondary_moments {
                     if moments.len() < 2 || moments[0] <= 0.0 {
                         continue;
                     }
                     let mu = (moments[1] / moments[0]).clamp(-1.0, 1.0);
-                    let gn = match gs.group_index(*e_out) {
+                    let gn = match gs_out.group_index(*e_out) {
                         Some(g) => g,
-                        None if *e_out >= gs.bounds_ev[0] => 0,
+                        None if *e_out >= gs_out.bounds_ev[0] => 0,
                         None => continue,
                     };
                     mu_by_group[gn] += moments[0] * mu;
                     mu_wt[gn] += moments[0];
                 }
-                for gn in 0..n {
+                for gn in 0..n_out {
                     let dep = w * base[gn];
                     if dep > 0.0 && mu_wt[gn] > 0.0 {
                         mu_num[gp][gn] += dep * mu_by_group[gn] / mu_wt[gn];
@@ -606,17 +669,17 @@ fn proton_secondary_production(
         }
     }
 
-    let mut emission = vec![vec![0.0; n]; n];
+    let mut emission = vec![vec![0.0; n_out]; n];
     for gp in 0..n {
         if emis_weight[gp] > 0.0 {
-            for gn in 0..n {
+            for gn in 0..n_out {
                 emission[gp][gn] = emis_num[gp][gn] / emis_weight[gp];
             }
         }
     }
-    let mut mu_bar = vec![vec![0.0; n]; n];
+    let mut mu_bar = vec![vec![0.0; n_out]; n];
     for gp in 0..n {
-        for gn in 0..n {
+        for gn in 0..n_out {
             if mu_den[gp][gn] > 0.0 {
                 mu_bar[gp][gn] = (mu_num[gp][gn] / mu_den[gp][gn]).clamp(-1.0, 1.0);
             }
@@ -624,7 +687,7 @@ fn proton_secondary_production(
     }
     if let Some(rows) = g4 {
         let tag = if zap == 1 { "neutron" } else { "proton" };
-        for (gp, slot) in g4_region::production(rows, tag, gs, gs)
+        for (gp, slot) in g4_region::production(rows, tag, gs, gs_out)
             .into_iter()
             .enumerate()
         {
@@ -809,17 +872,29 @@ fn mf6_mt5_production(
                     if area <= 0.0 {
                         continue;
                     }
-                    let e_mid = 0.5 * (e0 + e1);
                     // Photons below the photon mesh floor are dropped, not piled
                     // into the bottom group: they are the soft X-ray tail, they
                     // carry negligible energy, and the transport has no group to
                     // put them in. Above the ceiling they clamp to the top group.
-                    let gg = match gs_g.group_index(e_mid) {
-                        Some(g) => g,
-                        None if e_mid >= gs_g.bounds_ev[0] => 0,
-                        None => continue,
+                    // (`gs_g` is the output mesh: photons, or neutrons for (n,xn),
+                    // whose sub-mesh tail is negligible the same way.)
+                    add_segment_exact(&mut base, gs_g, (e0, d0), (e1, d1), false);
+                }
+                // LAW=1 discrete lines (their b0 is on the continuum's own
+                // normalisation); a negative E′ is a primary line, |E′| plus
+                // the incident share — the inverse of the AWR is negligible
+                // at the MT5 energies this reads.
+                for &(e_line, w) in &inc.discrete {
+                    let e_gamma = if e_line < 0.0 {
+                        -e_line + inc.incident_ev
+                    } else {
+                        e_line
                     };
-                    base[gg] += area;
+                    if w > 0.0 {
+                        if let Some(g) = gs_g.group_index(e_gamma) {
+                            base[g] += w;
+                        }
+                    }
                 }
                 let base_sum: f64 = base.iter().sum();
                 if base_sum <= 0.0 {
@@ -905,16 +980,18 @@ pub fn neutron_proton_production(
     catalog: &EndfCatalog,
     fractions: &[&ElementFraction],
     gs: &GroupStructure,
+    gs_p: &GroupStructure,
     g4: Option<&crate::hadron_he::MaterialRows>,
 ) -> Result<PnProduction> {
     use crate::endf6::parse_mf3_sections;
     use crate::endf_mf6::{parse_mf6_spectra, parse_mf6_yields};
     use crate::multigroup::g4_region;
     let n = gs.n_groups();
+    let n_p = gs_p.n_groups();
     // Per-reaction weighting; see `NonelasticShares`.
     let rates = NonelasticShares::build(catalog, fractions, gs, "n")?;
     let mut yield_by_group = vec![0.0; n];
-    let mut emis_num = vec![vec![0.0; n]; n];
+    let mut emis_num = vec![vec![0.0; n_p]; n];
     let mut emis_weight = vec![0.0; n];
 
     let interp = |pts: &[(f64, f64)], e: f64| -> f64 {
@@ -1009,7 +1086,7 @@ pub fn neutron_proton_production(
 
                 // Emission shape: MT5 spectra when in range; kinematic single-group
                 // first cut for the MT103 regime.
-                let mut shape = vec![0.0; n];
+                let mut shape = vec![0.0; n_p];
                 let mut have_shape = false;
                 if y5 > 0.0 {
                     if let Some(ps) = pspec {
@@ -1026,13 +1103,7 @@ pub fn neutron_proton_production(
                                 if area <= 0.0 {
                                     continue;
                                 }
-                                let e_mid = 0.5 * (e0 + e1);
-                                let gp = match gs.group_index(e_mid) {
-                                    Some(g) => g,
-                                    None if e_mid >= gs.bounds_ev[0] => 0,
-                                    None => n - 1,
-                                };
-                                shape[gp] += area;
+                                add_segment_exact(&mut shape, gs_p, (e0, d0), (e1, d1), true);
                             }
                             have_shape = shape.iter().any(|&v| v > 0.0);
                         }
@@ -1047,16 +1118,16 @@ pub fn neutron_proton_production(
                         emis_weight[gn] -= w;
                         continue;
                     }
-                    let gp = match gs.group_index(e_p_ev) {
+                    let gp = match gs_p.group_index(e_p_ev) {
                         Some(g) => g,
-                        None if e_p_ev >= gs.bounds_ev[0] => 0,
-                        None => n - 1,
+                        None if e_p_ev >= gs_p.bounds_ev[0] => 0,
+                        None => n_p - 1,
                     };
                     shape[gp] = 1.0;
                 }
                 let shape_sum: f64 = shape.iter().sum();
                 if shape_sum > 0.0 {
-                    for gp in 0..n {
+                    for gp in 0..n_p {
                         emis_num[gn][gp] += w * shape[gp] / shape_sum;
                     }
                 }
@@ -1064,17 +1135,17 @@ pub fn neutron_proton_production(
         }
     }
 
-    let mut emission = vec![vec![0.0; n]; n];
+    let mut emission = vec![vec![0.0; n_p]; n];
     for gn in 0..n {
         if emis_weight[gn] > 0.0 {
-            for gp in 0..n {
+            for gp in 0..n_p {
                 emission[gn][gp] = emis_num[gn][gp] / emis_weight[gn];
             }
         }
     }
     // Above the evaluated top: the Geant4 tables (`g4_region`).
     if let Some(rows) = g4 {
-        for (gn, slot) in g4_region::production(rows, "proton", gs, gs)
+        for (gn, slot) in g4_region::production(rows, "proton", gs, gs_p)
             .into_iter()
             .enumerate()
         {
@@ -1092,7 +1163,7 @@ pub fn neutron_proton_production(
         // no angular information at all, so a mean cosine would be half real
         // and half invented. Wiring it needs the same LAW=7 treatment applied
         // to the ≥20 MeV part only.
-        mu_bar: vec![vec![0.0; n]; n],
+        mu_bar: vec![vec![0.0; n_p]; n],
     })
 }
 
@@ -1138,6 +1209,24 @@ fn charged_hadron_group_xs(
     gs: &GroupStructure,
     projectile_folder: &str,
 ) -> Result<HadronGroupXS> {
+    hadron_group_xs_inner(catalog, fractions, gs, projectile_folder, None)
+}
+
+/// A mixture's per-nuclide hadron tables: elastic, non-elastic, capture, the
+/// elastic MF4 moments, and each nuclide's weight fraction and mass.
+#[allow(clippy::type_complexity)]
+fn hadron_tables(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    projectile_folder: &str,
+) -> Result<(
+    Vec<XsTable>,
+    Vec<XsTable>,
+    Vec<XsTable>,
+    Vec<crate::endf_mf4::AngularMoments>,
+    Vec<f64>,
+    Vec<f64>,
+)> {
     let mut elastic_tab: Vec<XsTable> = Vec::new();
     let mut total_tab: Vec<XsTable> = Vec::new();
     let mut nonelastic_tab: Vec<XsTable> = Vec::new();
@@ -1188,6 +1277,26 @@ fn charged_hadron_group_xs(
         }
     }
 
+    let _ = &total_tab;
+    Ok((
+        elastic_tab,
+        nonelastic_tab,
+        capture_tab,
+        angular,
+        weight_fracs,
+        masses,
+    ))
+}
+
+fn hadron_group_xs_inner(
+    catalog: &EndfCatalog,
+    fractions: &[&ElementFraction],
+    gs: &GroupStructure,
+    projectile_folder: &str,
+    shield_by: Option<&[&ElementFraction]>,
+) -> Result<HadronGroupXS> {
+    let (elastic_tab, nonelastic_tab, capture_tab, angular, weight_fracs, masses) =
+        hadron_tables(catalog, fractions, projectile_folder)?;
     let n = gs.n_groups();
     if elastic_tab.is_empty() {
         return Ok(HadronGroupXS {
@@ -1199,14 +1308,32 @@ fn charged_hadron_group_xs(
         });
     }
 
-    let elastic = collapse_macroscopic_weight(gs, &elastic_tab, &weight_fracs, &masses);
-    let inelastic = collapse_macroscopic_weight(gs, &nonelastic_tab, &weight_fracs, &masses);
-    let capture = collapse_macroscopic_weight(gs, &capture_tab, &weight_fracs, &masses);
-    // `total_tab` is retained only so the elastic/nonelastic split above can be
-    // audited; the collapsed total itself is no longer needed, because
-    // nonelastic is now derived per nuclide in `nonelastic_from`.
-    let _ = &total_tab;
-
+    let (elastic, inelastic, capture) = if projectile_folder == "n" {
+        let shield = match shield_by {
+            Some(f) => {
+                let (e, ne, _, _, w, m) = hadron_tables(catalog, f, projectile_folder)?;
+                Some((e, ne, w, m))
+            }
+            None => None,
+        };
+        collapse_neutron_self_shielded(
+            gs,
+            &elastic_tab,
+            &nonelastic_tab,
+            &capture_tab,
+            &weight_fracs,
+            &masses,
+            shield
+                .as_ref()
+                .map(|(e, ne, w, m)| (e.as_slice(), ne.as_slice(), w.as_slice(), m.as_slice())),
+        )
+    } else {
+        (
+            collapse_macroscopic_weight(gs, &elastic_tab, &weight_fracs, &masses),
+            collapse_macroscopic_weight(gs, &nonelastic_tab, &weight_fracs, &masses),
+            collapse_macroscopic_weight(gs, &capture_tab, &weight_fracs, &masses),
+        )
+    };
     let mu_bar = collapse_elastic_mu_lab(gs, &elastic_tab, &angular, &weight_fracs, &masses);
 
     Ok(HadronGroupXS {
@@ -1392,6 +1519,112 @@ impl NonelasticShares {
 /// which is why it went unnoticed.
 ///
 /// Pinned by `tests/nist_photon_attenuation.rs`.
+/// Neutron elastic / non-elastic / capture collapsed with the material's own
+/// narrow-resonance flux, `φ(E) ∝ 1/(E·Σ_t(E))`, integrated exactly over the
+/// evaluation's own energy points (plus 64 log nodes per group for the smooth
+/// parts).
+///
+/// The generic collapse samples σ at 32 points per group with a 1/E weight.
+/// In a resolved resonance region a group spans dozens of resonances: the
+/// samples alias onto peaks and valleys, and a 1/E weight ignores that the
+/// flux dips where σ_t peaks. Iron's 27 keV group read 27.8 b (a sample on
+/// the 27.7 keV Fe-56 resonance) and the 24 keV window was closed, so
+/// neutrons slowing down in iron were held up in the keV range: behind 10 cm
+/// of iron the 1–100 keV flux read 2.3× PHITS (2026-12-06). The
+/// self-shielded weight is exact for a thick homogeneous zone of the material
+/// (what a multigroup library per material can represent); a thin layer of
+/// a resonant material in a mixed geometry is less shielded than this.
+fn collapse_neutron_self_shielded(
+    gs: &GroupStructure,
+    elastic: &[XsTable],
+    nonelastic: &[XsTable],
+    capture: &[XsTable],
+    weight_fracs: &[f64],
+    masses: &[f64],
+    shield: Option<(&[XsTable], &[XsTable], &[f64], &[f64])>,
+) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    let mix_with = |tabs: &[XsTable], wf: &[f64], ms: &[f64], e_ev: f64| -> f64 {
+        tabs.iter()
+            .zip(wf)
+            .zip(ms)
+            .filter(|((t, _), _)| !t.is_empty())
+            .map(|((t, &frac), &mass)| frac * barn_to_cm2_g(t.at(e_ev), mass))
+            .sum()
+    };
+    let mix = |tabs: &[XsTable], e_ev: f64| -> f64 { mix_with(tabs, weight_fracs, masses, e_ev) };
+    // Σ_t of the mixture that sets the weight: this material, or `shield`.
+    let sigma_t_weight = |e_ev: f64| -> f64 {
+        match shield {
+            Some((el, ne, wf, ms)) => mix_with(el, wf, ms, e_ev) + mix_with(ne, wf, ms, e_ev),
+            None => mix(elastic, e_ev) + mix(nonelastic, e_ev),
+        }
+    };
+    let n = gs.n_groups();
+    let (mut out_el, mut out_ne, mut out_cap) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+    // A group lying entirely below 0.1 eV holds the THERMALISED population,
+    // whose flux is a Maxwellian at room temperature, not the slowing-down
+    // 1/(E·Σ_t): weighting 1/v capture by the latter over 1e-5 – 0.1 eV would
+    // put most of the weight at the bottom of the group and overstate capture.
+    const KT_EV: f64 = 0.0253;
+    let weight_of = |e: f64, st: f64, thermal: bool| -> f64 {
+        if thermal {
+            e * (-e / KT_EV).exp()
+        } else if st > 0.0 {
+            1.0 / (e * st)
+        } else {
+            1.0 / e
+        }
+    };
+    for g in 0..n {
+        let (lo, hi) = gs.group_bounds(g);
+        let thermal = hi <= 0.1 * 1.000_001;
+        let mut grid: Vec<f64> = elastic
+            .iter()
+            .chain(nonelastic)
+            .chain(capture)
+            .chain(
+                shield
+                    .iter()
+                    .flat_map(|(el, ne, _, _)| el.iter().chain(ne.iter())),
+            )
+            .flat_map(|t| t.points.iter().map(|p| p.0))
+            .filter(|&e| e > lo && e < hi)
+            .collect();
+        let nodes = 64;
+        for i in 0..=nodes {
+            grid.push(lo * (hi / lo).powf(i as f64 / nodes as f64));
+        }
+        grid.sort_by(|a, b| a.total_cmp(b));
+        grid.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * b.abs());
+        let vals: Vec<(f64, f64, f64, f64)> = grid
+            .iter()
+            .map(|&e| {
+                let (el, ne, cap) = (mix(elastic, e), mix(nonelastic, e), mix(capture, e));
+                let w = weight_of(e, sigma_t_weight(e), thermal);
+                (e, el * w, ne * w, cap * w)
+            })
+            .collect();
+        let weights: Vec<f64> = grid
+            .iter()
+            .map(|&e| weight_of(e, sigma_t_weight(e), thermal))
+            .collect();
+        let (mut a_el, mut a_ne, mut a_cap, mut a_w) = (0.0, 0.0, 0.0, 0.0);
+        for k in 1..vals.len() {
+            let de = vals[k].0 - vals[k - 1].0;
+            a_el += 0.5 * de * (vals[k].1 + vals[k - 1].1);
+            a_ne += 0.5 * de * (vals[k].2 + vals[k - 1].2);
+            a_cap += 0.5 * de * (vals[k].3 + vals[k - 1].3);
+            a_w += 0.5 * de * (weights[k] + weights[k - 1]);
+        }
+        if a_w > 0.0 {
+            out_el[g] = a_el / a_w;
+            out_ne[g] = a_ne / a_w;
+            out_cap[g] = a_cap / a_w;
+        }
+    }
+    (out_el, out_ne, out_cap)
+}
+
 fn collapse_macroscopic_weight(
     gs: &GroupStructure,
     tabs: &[XsTable],
@@ -1530,6 +1763,37 @@ pub use crate::evaluated::element_atomic_mass;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One linear segment spread exactly over the groups it overlaps: the
+    /// pieces sum to the segment's area, each piece is that group's share of
+    /// the trapezoid, and the mesh edges follow the stated rules.
+    #[test]
+    fn segment_binning_is_exact() {
+        // Mesh 100 → 10 → 1 → 0.1 eV (descending), 3 groups.
+        let gs = GroupStructure {
+            bounds_ev: vec![100.0, 10.0, 1.0, 0.1],
+        };
+        // Flat density 2 per eV from 0.5 to 50 eV: area 99.
+        let mut b = vec![0.0; 3];
+        add_segment_exact(&mut b, &gs, (0.5, 2.0), (50.0, 2.0), true);
+        assert!((b[0] - 80.0).abs() < 1e-12, "{b:?}"); // 10–50
+        assert!((b[1] - 18.0).abs() < 1e-12, "{b:?}"); // 1–10
+        assert!((b[2] - 1.0).abs() < 1e-12, "{b:?}"); // 0.5–1
+                                                      // Linear ramp 0 → 10 over 0 → 10 eV crossing the 1 eV edge, below
+                                                      // the mesh dropped: groups get 49.5 (1–10) and 0.5 − 0.005 (0.1–1).
+        let mut b = vec![0.0; 3];
+        add_segment_exact(&mut b, &gs, (0.0, 0.0), (10.0, 10.0), false);
+        assert!(
+            (b[1] - 49.5).abs() < 1e-12 && (b[2] - 0.495).abs() < 1e-12,
+            "{b:?}"
+        );
+        // Above the mesh clamps into the top group; below it, kept, into the
+        // bottom one: nothing is lost.
+        let mut b = vec![0.0; 3];
+        add_segment_exact(&mut b, &gs, (0.01, 1.0), (200.0, 1.0), true);
+        let total: f64 = b.iter().sum();
+        assert!((total - (200.0 - 0.01)).abs() < 1e-9, "{b:?}");
+    }
 
     // Gate 2: unit and mixing round-trips.
     #[test]

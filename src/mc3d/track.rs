@@ -346,6 +346,9 @@ const PROTON_MASS_MEV: f64 = 938.272;
 /// (issue #2). Analogous to the electron cut; protons range out sub-mm here.
 /// Helium stops at the same velocity: A × this per ion (0.4 MeV α, 0.3 MeV ³He).
 const PROTON_E_MIN_MEV: f64 = 0.1;
+
+/// Per-track collision safety cap for neutrons (see `track_particle`).
+const NEUTRON_MAX_COLLISIONS: usize = 100_000;
 /// Proton continuous-CSD step cap: max fractional energy loss per step, so ∫dE/S is
 /// resolved (S rises steeply toward the Bragg peak). The proton MS is weak, so the
 /// CH-MS angular cap alone can be ≫ the range — this energy cap is what limits the step.
@@ -760,8 +763,18 @@ pub fn track_particle_3d(
     }
 
     let mut collisions = 0usize;
+    // A neutron slowing down to thermal takes hundreds to thousands of
+    // collisions (ln(1e8)/ξ ≈ 520 from 1 MeV in iron, before the within-group
+    // ones); the 256 default ended such histories mid-slowing-down and DROPPED
+    // them, so the infinite-iron flux read 0.83 of the operator's own solution
+    // below 1 keV and 0.11 thermal (2026-12-06). The cap stays a safety valve.
+    let max_collisions = if particle.particle_type == ParticleType::Neutron {
+        opts.max_collisions.max(NEUTRON_MAX_COLLISIONS)
+    } else {
+        opts.max_collisions
+    };
     // Hard safety cap on geometric steps independent of collisions.
-    let max_steps = opts.max_collisions.saturating_mul(8).max(128);
+    let max_steps = max_collisions.saturating_mul(8).max(128);
 
     // Top trackable energy of this particle's own block (highest proton group for
     // a proton, highest alpha group for an alpha, ...) — the adjoint continuous-CSD
@@ -808,8 +821,19 @@ pub fn track_particle_3d(
     // the Goudsmit–Saunderson distribution over a large step (read once per track).
     let electron_gs = hot_env().e_msc_gs;
 
-    for _ in 0..max_steps {
-        if particle.is_dead() || collisions >= opts.max_collisions {
+    for step in 0..max_steps {
+        if particle.is_dead() {
+            break;
+        }
+        if collisions >= max_collisions || step + 1 == max_steps {
+            // A live particle ended by the safety cap is lost weight: say so.
+            static CAPPED: std::sync::Once = std::sync::Once::new();
+            CAPPED.call_once(|| {
+                eprintln!(
+                    "[mc3d] warning: a {} history reached the per-track collision/step                      safety cap ({max_collisions} collisions) and was ended alive; its                      weight is lost (reported once)",
+                    particle.particle_type
+                );
+            });
             break;
         }
         if geometry.is_kill_region(region) {
@@ -2008,6 +2032,12 @@ pub fn track_particle_3d(
                 && material_id != super::mgxs::VOID_MATERIAL;
             let mut forward_nuclear_event = false;
             let mut nuclear_weight_factor = 1.0f64;
+            // Forward neutrons: the (n,xn) multiplicity, applied to the
+            // SCATTERED neutron after the outcome is drawn (see below).
+            let fwd_neutron = particle.mode == TransportMode::Forward
+                && particle.particle_type == ParticleType::Neutron
+                && xs.as_multigroup().is_some();
+            let mut fwd_neutron_factor = 1.0f64;
             // Helium takes the same split: its block has no within-group
             // element, so every non-CSDA collision is an ion-table reaction.
             let forward_proton_nuclear = opts.proton_csd
@@ -2070,6 +2100,22 @@ pub fn track_particle_3d(
                 // channel was banked above; the same-block numerator is exact
                 // and not clamped at 1 ((n,xn) multiplicity can exceed it).
                 Ok(particle.weight * (sigma_s / sigma_collision.max(1.0e-30)).max(0.0))
+            } else if fwd_neutron {
+                // Forward neutrons: the same-block row carries the (n,xn)
+                // MULTIPLICITY — ν ≈ 1.2 per collision at 14 MeV in iron, ≈ 2.5
+                // per MT5 reaction at 100 MeV — so σ_s/σ_t exceeds 1 and is the
+                // expected number of neutrons out. `implicit_capture` clamps it
+                // at 1, which deleted every extra neutron: until 2026-12-06 the
+                // infinite-iron flux read 0.81 of the operator's own solution
+                // below 5 MeV (tests/neutron_transport_consistency.rs) and the
+                // scattered field behind 10 cm of iron 0.17–0.5 of PHITS.
+                //
+                // The factor waits for the outcome: the weight window runs in
+                // between, and splitting a ×ν weight at the incident state
+                // cloned neutrons that never scattered (100 MeV in infinite
+                // iron: MC/operator 1.28, the source group itself 1.07).
+                fwd_neutron_factor = (sigma_s / sigma_collision.max(1.0e-30)).max(0.0);
+                Ok(particle.weight)
             } else {
                 weight::implicit_capture(particle.weight, sigma_s, sigma_collision, particle.mode)
             };
@@ -2081,15 +2127,20 @@ pub fn track_particle_3d(
                     break;
                 }
             }
-            if !apply_weight_window(
-                particle,
-                weight_config,
-                &mut secondaries,
-                opts.max_secondaries_emitted,
-                rng,
-                &mut n_vr_splits,
-                &mut n_vr_roulette_kills,
-            ) {
+            // Forward neutrons take the window AFTER the scatter (below): a
+            // clone made here would carry on with the pre-collision energy and
+            // direction, i.e. skip the collision it was weighted for.
+            if !fwd_neutron
+                && !apply_weight_window(
+                    particle,
+                    weight_config,
+                    &mut secondaries,
+                    opts.max_secondaries_emitted,
+                    rng,
+                    &mut n_vr_splits,
+                    &mut n_vr_roulette_kills,
+                )
+            {
                 record!(region, TrackEvent::Death);
                 break;
             }
@@ -2403,6 +2454,9 @@ pub fn track_particle_3d(
             } else {
                 sample
             };
+            if fwd_neutron {
+                particle.weight *= fwd_neutron_factor;
+            }
 
             match sample.kind {
                 CollisionKind::SameBlockScatter => {
@@ -2577,6 +2631,18 @@ pub fn track_particle_3d(
                                 match (particle.particle_type, sec_kind) {
                                     (ParticleType::Photon, ParticleType::Electron) => {
                                         particle.weight * (same + cross) / cross
+                                    }
+                                    // A forward neutron forks: it scatters on
+                                    // every collision (weight w₀·same/σ_c, set
+                                    // above) and the cross channel fires with
+                                    // probability cross/(same+cross), so its
+                                    // product needs w₀·(same+cross)/σ_c for an
+                                    // expectation of w₀·cross/σ_c. It carried
+                                    // the neutron's own weight: n→γ and n→p
+                                    // read same/(same+cross) of the operator
+                                    // (0.63–0.72 for photons in iron).
+                                    (ParticleType::Neutron, _) if fwd_neutron && same > 0.0 => {
+                                        particle.weight * (same + cross) / same
                                     }
                                     _ => particle.weight,
                                 }
@@ -2765,6 +2831,21 @@ pub fn track_particle_3d(
             }
 
             record!(region, TrackEvent::Collision);
+            if fwd_neutron
+                && particle.weight > 0.0
+                && !apply_weight_window(
+                    particle,
+                    weight_config,
+                    &mut secondaries,
+                    opts.max_secondaries_emitted,
+                    rng,
+                    &mut n_vr_splits,
+                    &mut n_vr_roulette_kills,
+                )
+            {
+                record!(region, TrackEvent::Death);
+                break;
+            }
         }
     }
 
@@ -3977,7 +4058,7 @@ fn enqueue_cross_species_secondary(
     weight: f64,
     max_emitted: usize,
 ) {
-    if weight <= 0.0 || !super::limits::secondary_energy_is_trackable(energy) {
+    if weight <= 0.0 || !super::limits::secondary_species_energy_is_trackable(species, energy) {
         return;
     }
     if super::limits::secondary_cap_reached(secondaries.len(), max_emitted) {

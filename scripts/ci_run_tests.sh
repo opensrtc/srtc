@@ -375,6 +375,14 @@ run_physics() {
     # processing bug in seconds; pins the 20 MeV proton and neutron-beam deficits
     # with #[ignore]d targets. ~70 s on 24 threads.
     species_production
+    # The 3D Monte Carlo against its OWN neutron operator: infinite-iron flux at
+    # 1 / 14 / 100 MeV and the photons it makes, band by band (catches a
+    # tracker that samples collision rates, multiplicities or secondary
+    # weights differently from the cross sections). ~6 min.
+    neutron_transport_consistency
+    # 100 MeV neutrons through 10 cm of iron vs committed PHITS tallies, pencil
+    # and isotropic, by energy band and species. ~2 min.
+    reference_phits_neutron_iron
     # SRTC 1D secondary fast-neutron (>1 MeV) production vs the committed OLTARIS
     # Fe solid-sphere centre flux. ~4 s; SRTC_REF_OLT_HIST overrides.
     reference_oltaris_spectra

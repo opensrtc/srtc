@@ -80,6 +80,12 @@ pub struct IncidentSpectrum {
     /// Empty when the LAW carries no usable angular detail, in which case the
     /// caller should fall back to isotropic (`m_0` only).
     pub secondary_moments: Vec<(f64, Vec<f64>)>,
+    /// LAW=1 discrete lines `(E'_eV, b0)`: the first ND rows of the LIST,
+    /// where `b0` is the line's share of the emission (not a density). Empty
+    /// for LAW=7 and for continuum-only LAW=1. Until 2026-12 these rows were
+    /// read as points of the continuum density: a γ line given alone (Fe-56
+    /// MT51's 0.847 MeV) has zero trapezoid area and vanished.
+    pub discrete: Vec<(f64, f64)>,
 }
 
 /// Per-product LAW=7 emission spectra across incident energies.
@@ -326,6 +332,7 @@ fn capture_law7_spectra(cur: &mut Cursor) -> Option<Vec<IncidentSpectrum>> {
             incident_ev: e_in,
             secondary: angle_integrate(&mus, &dists),
             secondary_moments: legendre_moments_over_mu(&mus, &dists),
+            discrete: Vec::new(),
         });
     }
     Some(incident)
@@ -401,16 +408,22 @@ fn capture_law1_spectra(cur: &mut Cursor) -> Option<Vec<IncidentSpectrum>> {
     let (_, ne) = cur.tab2()?;
     let mut incident = Vec::with_capacity(ne.max(0) as usize);
     for _ in 0..ne.max(0) {
-        let (_c1, e_in, _nd, na, nw, nep) = cur.cont()?;
+        let (_c1, e_in, nd, na, nw, nep) = cur.cont()?;
         let vals = cur.read_values(nw);
         let stride = (na.max(0) as usize) + 2;
+        let nd = nd.max(0) as usize;
         let mut secondary = Vec::with_capacity(nep.max(0) as usize);
+        let mut discrete = Vec::with_capacity(nd);
         for row in 0..nep.max(0) as usize {
             let base = row * stride;
             if base + 1 >= vals.len() {
                 break;
             }
-            secondary.push((vals[base], vals[base + 1]));
+            if row < nd {
+                discrete.push((vals[base], vals[base + 1]));
+            } else {
+                secondary.push((vals[base], vals[base + 1]));
+            }
         }
         incident.push(IncidentSpectrum {
             incident_ev: e_in,
@@ -420,6 +433,7 @@ fn capture_law1_spectra(cur: &mut Cursor) -> Option<Vec<IncidentSpectrum>> {
             // b array. Not yet extracted — those channels stay isotropic, which
             // is what they were before. See the audit doc.
             secondary_moments: Vec::new(),
+            discrete,
         });
     }
     Some(incident)

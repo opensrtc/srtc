@@ -688,6 +688,10 @@ impl PlanarSurfaceSource {
 /// spheres (uniform over the whole sphere). Anything else is rejected at
 /// construction with a message naming the surface, rather than silently emitting
 /// from the wrong place.
+/// How far past the emitting surface a surface-source birth is placed, along
+/// its direction: 100× the geometry's 1e-10 cm surface tolerance.
+const SURFACE_BIRTH_STEP_CM: f64 = 1.0e-8;
+
 #[derive(Debug, Clone)]
 pub struct GeometrySurfaceSource {
     pub surface_id: usize,
@@ -826,10 +830,21 @@ impl GeometrySurfaceSource {
             }
         };
         let axis = if self.along_normal { normal } else { -normal };
-        let direction = sample_direction_on_hemisphere(axis, self.distribution, rng);
+        let direction = self.spread.direction(
+            sample_direction_on_hemisphere(axis, self.distribution, rng),
+            rng,
+        );
+        // A birth exactly ON the emitting surface belongs to neither cell it
+        // separates (each is strict on its side), and rounding put about half
+        // of them outside every region, where they were killed at birth while
+        // still counting as source particles: a sphere source delivered ~0.54
+        // of its nominal current (2026-12-06). Step the birth just past the
+        // surface, along its own direction, into the cell it is heading for.
+        let position =
+            self.spread.position(position, Some(axis), rng) + direction * SURFACE_BIRTH_STEP_CM;
         Some(Particle::new(
-            self.spread.position(position, Some(axis), rng),
-            self.spread.direction(direction, rng),
+            position,
+            direction,
             self.spread.energy(self.energy_mev, rng),
             self.particle_type,
             TransportMode::Forward,
@@ -1166,7 +1181,13 @@ mod tests {
         let mut centroid = DVec3::ZERO;
         for _ in 0..5_000 {
             let p = src.sample_particle(&mut rng).expect("sample");
-            assert!((p.position.length() - 4.0).abs() < 1e-9, "off the sphere");
+            // On the sphere, stepped SURFACE_BIRTH_STEP_CM inward along the
+            // direction (into the cell it heads for), never outward.
+            let r = p.position.length();
+            assert!(
+                r <= 4.0 && r > 4.0 - 2.0 * SURFACE_BIRTH_STEP_CM,
+                "off the sphere: {r}"
+            );
             // along_normal = false ⇒ heading inward.
             assert!(p.direction.dot(p.position.normalize()) <= 1e-12);
             centroid += p.position;
@@ -1197,7 +1218,12 @@ mod tests {
         let n = 20_000;
         for _ in 0..n {
             let p = src.sample_particle(&mut rng).expect("sample");
-            assert!((p.position.z - 2.0).abs() < 1e-12, "left the plane");
+            // Stepped SURFACE_BIRTH_STEP_CM past the plane along +normal.
+            let dz = p.position.z - 2.0;
+            assert!(
+                (0.0..=2.0 * SURFACE_BIRTH_STEP_CM).contains(&dz),
+                "left the plane: {dz}"
+            );
             assert!(p.position.length() <= (3.0f64.powi(2) + 4.0).sqrt() + 1e-9);
             assert!(p.direction.z > -1e-12, "should fire along +normal");
             // Uniform in AREA ⇒ half the samples inside r/√2.
