@@ -5,14 +5,12 @@ Monte Carlo radiation transport for spacecraft shielding analysis, in Rust.
 Give it a spacecraft — a layer stack, a CSG model, or imported STEP CAD — and a
 space radiation environment (AE9/AP9 trapped particles, GCR heavy ions, a plasma
 spectrum, your own CSV), and it reports dose, particle spectra, displacement
-damage and internal charging where you ask for them, with the agreement against
-established codes stated up front.
+damage and internal charging where you ask for them.
 
-**[What SRTC reproduces, and what it gets wrong →](docs/VALIDATION.md)**
-Every figure there is measured against a reference curve committed to this
-repository, with a regression test holding a band around it on every commit.
-The known gaps are listed in the same place, pinned at their current values. Read
-it before you quote a number.
+SRTC is compared with OLTARIS, Geant4, PHITS and Shield2Dose, and the regression
+tests fail if any of those comparisons moves outside its band. The measured
+agreement is in [docs/VALIDATION.md](docs/VALIDATION.md), and the
+[known limitations](#known-limitations) are listed at the end of this page.
 
 ---
 
@@ -41,7 +39,35 @@ place detectors, launch runs, inspect tracks and LET spectra.
 
 ## Install
 
-### With Docker only — the web GUI in one command
+### From a release bundle — nothing to build
+
+Each [release](https://github.com/opensrtc/srtc/releases) has a bundle with the
+solvers, the web GUI and the physics data as prebuilt Docker images. Docker is the
+only thing you need.
+
+1. Install Docker and start it:
+   [Docker Desktop](https://docs.docker.com/desktop/install/mac-install/) on macOS,
+   or Docker Engine with the Compose plugin on Linux
+   (`curl -fsSL https://get.docker.com | sh`).
+2. Download the bundle for your CPU from the release page: `arm64` for Apple Silicon
+   Macs and ARM64 Linux, `amd64` for Intel and AMD. The wrong one still runs, but
+   several times slower.
+3. Unpack it and run the installer:
+
+   ```bash
+   tar xzf srtc-<version>-arm64.tar.gz
+   ./srtc-<version>-arm64/install.sh
+   ```
+
+4. Open http://localhost:8080.
+
+Keep the unpacked folder: `./install.sh --stop`, `--start`, `--status`,
+`--port 9000` and `--uninstall` manage the install from there, and
+`./install.sh --multi-user` turns on accounts for a shared machine. To check a
+download, compare `shasum -a 256 <file>` with `SHA256SUMS.txt` on the release page.
+If your browser has already unpacked the download to a `.tar` file, use `tar xf`.
+
+### From source with Docker — the web GUI in one command
 
 If you have Docker (Docker Desktop on macOS), you need nothing else:
 
@@ -226,6 +252,51 @@ request — see [docs/CI.md](docs/CI.md).
 | [Reference curves](docs/REFERENCE_CURVES.md) | provenance and band rationale, per curve |
 | [Contributing](CONTRIBUTING.md) | the one rule: a physics change needs a reference band |
 | [Full index](docs/README.md) | everything else |
+
+## Known limitations
+
+Every item here is an open gap with a regression test holding it at its current
+value. Many are limits on a flux or a spectrum and matter less for dose. Numbers
+like (#31) are [issues](https://github.com/opensrtc/srtc/issues). The measurement
+history behind each figure is in [docs/VALIDATION.md](docs/VALIDATION.md).
+
+**Electrons and photons**
+
+- **Production 3D adjoint runs under-read electron dose behind thick shields.** Past the electron range the dose arrives as bremsstrahlung photons. `srtc mc3d`, the viewer and surface coupling return about half of that photon-carried dose compared with a forward run, and do not score the electrons that photons knock out of the shield wall. An opt-in estimator (`SRTC_ADJ_BREMS_MESH=1`) recovers it, but needs voxels of about 1 mm and tens of GB of memory. For electron dose behind thick shields use the 3D forward engine.
+- **Electron dose behind tungsten reads high in the 3D adjoint:** 1.8× Geant4 at 0.5–1 mm and 1.2–1.4× at 2–5 mm (0.8 at 10 mm, ±0.2 between seeds). Behind 5–10 mm of iron and 5 mm of copper it reads 9–16% low.
+- **The 1D electron dose is a point value.** It reads 0.89–1.17 of Geant4's point-detector rows for polyethylene, aluminium, iron, copper and tungsten at 0.2–3 mm, which puts it 1.1–1.9× above a finite silicon ball at the same depth. Behind tungsten, and past the primary electron range in polyethylene, it runs low for a reason not yet found.
+- **The raytrace and the default 1D geometry are straight-ahead.** With no scattering, their electron dose reads 1.4–3× the 1D spherical geometry behind 0.5–5 mm of aluminium. Protons agree within 5%.
+- **Bremsstrahlung angles in tungsten are too wide** in the 3D engines: 50 MeV electrons on tungsten give 0.4–0.7× PHITS's photon flux forward and up to 1.8× backward (#45). The same beam on aluminium gives low-energy electrons at 0.2–0.3× and 10–100 MeV forward photons at 0.78× PHITS (#46).
+- **Adjoint photon transport** reads 15–25% low near 300 keV behind aluminium, iron and copper (#25).
+- **Electrons leaving thin geometry** are under-predicted: about 7× below PHITS for a 1 MeV photon source in a 0.1–2 cm aluminium sphere. Dose versus depth in bulk shielding is unaffected.
+- **Secondary electrons behind thick shields** are produced, but their accuracy has not been tested against a reference.
+- **No fluorescence** photons are produced after photoabsorption (#28).
+
+**Protons and ions**
+
+- **Deep proton dose in the 3D adjoint** reads 0.87–0.90 of Geant4 behind 100–300 mm of aluminium. The 1D reads 0.96–1.09 there.
+- **Secondary protons in the 3D forward engine** leave nuclear reactions along the direction of the proton that made them, so behind thick shields the 10–100 MeV secondary protons are concentrated on the beam axis (#44). Scattering in the multigroup engines is also less forward-peaked than the data it was built from (#38).
+- **Proton stopping in graphite** reads 20–30% below NIST PSTAR at 10–100 keV and 4–12% below at 0.1–1 MeV (#43). Other materials agree to 3%.
+- **Light fragments from galactic cosmic rays** read 0.4–0.7 of OLTARIS behind 20 g/cm² of aluminium (²H 0.68, ³H 0.41, ³He 0.43), and ²⁸Si reads 0.84. The raytrace discards ion reaction products altogether.
+- **No ions heavier than helium in the 3D engines;** use the 1D engine for those. The 3D adjoint does not transport light ions either: their dose comes from a 1D curve read at each ray's total areal density as if the shield were aluminium, and the dose of light ions made by protons is left out (about 1% in a 100 MeV proton test).
+- **Very thin shields against Shield2Dose.** The 1D proton dose reads about 0.6× Shield2Dose at 0.1 mm of aluminium but 1.00 of OLTARIS at 0.1 g/cm², so this is most likely a difference in detector convention. Shield2Dose itself reads 9–11% above Geant4 for protons.
+
+**Neutrons**
+
+- **Neutrons of 10–200 keV** stream through iron's resonance windows too easily in the 3D engines: 1.3–1.6× PHITS behind 10 cm of iron (#31).
+- **Thermal neutrons in hydrogenous materials** (water, polyethylene) are absorbed about 9× too fast (#41), and the thermal group has no upscatter or bound-atom scattering. Fast-neutron dose is unaffected.
+- **Energy deposited by neutrons is over-counted** in the 3D engines: a collision deposits locally the energy its transported products also carry, and the silicon energy deposit from neutrons reads 10–14× Geant4 (#32).
+- **Secondary-neutron production is uncertain to a factor of a few.** Against OLTARIS the 1D fast-neutron flux reads 0.76–0.87 in iron to 100 mm, but in tungsten it falls to 0.55 at 10 mm and 0.26 at 100 mm. Against Geant4 the 3D forward engine reads 1.5× behind 30 mm of aluminium.
+- **The neutron group just below 20 MeV** reads 9–32% above the pointwise total cross section in every element (#42).
+- **Very deep iron in 1D** (beyond about 150 g/cm²) over-produces 1–10 MeV neutrons, 1.8× OLTARIS, because straight-ahead transport keeps every secondary on the axis.
+- **The adjoint neutron pass** has no external benchmark; it is checked for self-consistency only.
+
+**General**
+
+- **The built-in NIEL curves** are reference data and have not been validated against SR-NIEL or OMERE.
+- **A run's answer depends on the job count:** the same seed on a different number of cores samples differently (0.8% apart in dose at 4000 histories). Neither answer is biased.
+- **The raytrace ignores cell density cards** in MCNP-style decks and uses the material's own density (#39).
+For a flight-hardware decision, use SRTC alongside an established code.
 
 ## Contributing
 
