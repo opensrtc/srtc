@@ -2120,6 +2120,7 @@ fn parse_depth_list(s: &str) -> Result<Vec<f64>> {
 /// small one there from whatever inputs it found and transport on it, with one
 /// warning that dose tallies would be zero: a `srtc mc3d` started from the
 /// wrong directory read electrons at 14.7× PHITS (issue #34).
+#[cfg(feature = "geometry_3d")]
 fn require_physics_library(xs_path: &Path, config_path: &Path) -> Result<()> {
     let missing: Vec<&str> = ["multigroup_coupled.h5", "em_stopping.h5"]
         .into_iter()
