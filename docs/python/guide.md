@@ -1,0 +1,370 @@
+# Guide
+
+How the pieces of the `srtc` package fit together. For installation see the
+[overview](README.md); for complete scripts see the [cookbook](cookbook.md).
+
+Units throughout: lengths in **cm**, energies in **MeV**, densities in g/cm³.
+
+- [The engine](#the-engine)
+- [Materials](#materials)
+- [Geometry](#geometry)
+- [Detectors](#detectors)
+- [Spectra](#spectra)
+- [Running](#running)
+- [Results](#results)
+- [Custom responses](#custom-responses)
+- [Sweeps and error bars](#sweeps-and-error-bars)
+- [Keeping the files of a run](#keeping-the-files-of-a-run)
+- [Anything else the engine can do](#anything-else-the-engine-can-do)
+
+## The engine
+
+An `Engine` is one `srtc` binary plus one physics library. Functions use the
+default engine unless given `engine=`:
+
+```python
+engine = srtc.default_engine()              # found automatically (see the overview)
+engine = srtc.Engine(binary, data_dir=...)  # or explicit
+engine = srtc.Engine(jobs=8)                # limit worker threads per run
+```
+
+`engine.info()` is the engine's own description of itself (`srtc info`):
+version, commit, output formats, the material catalogue, and which materials
+the library holds.
+
+## Materials
+
+Materials are the engine's 411-material compendium. Refer to one by name,
+alias, slug or id, exactly as in a deck:
+
+```python
+m = engine.materials
+m.resolve("Aluminium")           # Material(id=182, slug='aluminum', density 2.6989)
+m.resolve("al"); m.resolve(182)  # the same material
+m.search("steel")                # every material with "steel" in its name
+m.in_library("copper")           # can the 3D engines transport it today?
+```
+
+A 3D run needs each material to be in the physics library. If one is missing,
+the run stops before it starts with a `MissingLibraryMaterial` error naming it.
+`engine.build_materials(["gold"])` adds materials to the library; it changes
+the library on disk and needs the raw nuclear-data store, so it is never done
+for you.
+
+## Geometry
+
+A `Geometry` is an ordered list of solid shapes, each filled with one material
+or left void. One rule covers overlaps:
+
+> **A shape added later takes the space it overlaps from shapes added earlier.**
+
+So you build outside-in, like painting:
+
+```python
+geo = srtc.Geometry("spacecraft box")
+walls   = geo.add(srtc.Box.centered((30, 20, 10)), "aluminum", name="walls")
+inside  = geo.add(srtc.Box.centered((29.6, 19.6, 9.6)), None, name="inside")   # None = void
+board   = geo.add(srtc.Box((-10, -8, 0), (10, 8, 0.16)), "silicon", name="board")
+```
+
+Shapes:
+
+| Shape | Arguments |
+|---|---|
+| `Sphere(radius, center=(0,0,0))` | |
+| `Box(lower, upper)` | two opposite corners; `Box.centered(size, center)` |
+| `Cylinder(base, axis, radius)` | `axis` is a vector; its length is the height |
+| `OrientedBox(corner, edge1, edge2, edge3)` | a rotated box; edges mutually perpendicular |
+
+`geo.add_shell(inner_radius, thickness, material)` is shorthand for a solid
+sphere followed by a void one, and returns `(shell, interior)`.
+
+You never define the surrounding space or the outer boundary: when the deck is
+written, a void "space" region is put around everything (this is where the
+environment comes from) and a kill region outside that. Set `geo.world =
+(center, radius)` only if you need a specific outer sphere.
+
+Useful queries:
+
+```python
+geo.locate([(0, 0, 0), (50, 0, 0)])   # which body each point is in (None = space)
+geo.inside(inside, points, margin=0.01)   # mask: in this body, >= 0.1 mm from its surfaces
+geo.bounds()                          # bounding box of all bodies
+print(geo.to_deck())                  # the deck text that will be run
+```
+
+### Geometry that already exists
+
+A deck written by hand, saved from the viewer, or imported from CAD with
+`srtc-cad` is used as it is:
+
+```python
+geo = srtc.DeckGeometry.from_file("spacecraft.mcnp")
+geo.add_detectors(points)            # appended as FC cards
+run = srtc.adjoint(geo, spectra)     # a path works too: srtc.adjoint("spacecraft.mcnp", ...)
+```
+
+A `DeckGeometry` can have detectors added but its bodies are not known to
+Python, so `locate`, `inside` and automatic space-region handling are not
+available for it. See [mcnp-geometry.md](../mcnp-geometry.md) for the deck
+format.
+
+## Detectors
+
+**Point detectors** score dose at a point; the adjoint solver reads them.
+
+```python
+geo.add_detector((0, 0, 0), name="cpu")
+geo.add_detectors(points, prefix="board", inside=board)   # many at once
+```
+
+`points` is any `(N, 3)` array. The `srtc.points` module generates common
+layouts:
+
+| Function | Layout |
+|---|---|
+| `points.grid(lower, upper, spacing=… \| shape=…)` | a lattice filling a box |
+| `points.line(start, end, n)` | evenly spaced along a segment |
+| `points.depths_below(surface_point, inward, depths_cm)` | a depth-dose line under a face |
+| `points.circle(center, radius, n, normal)` | a ring |
+| `points.sphere_surface(center, radius, n)` | spread over a sphere |
+
+With `inside=body`, only points that lie in that body are kept, at least
+`margin` (default 1 µm) from its surfaces. Use it: a detector exactly on a
+material boundary can read zero.
+
+**Volume detectors** score the average flux and dose in a body; the forward
+solver reads them: `geo.add_volume_detector(body)`.
+
+## Spectra
+
+A `Spectrum` is differential flux against energy for one particle.
+
+```python
+s = srtc.Spectrum.from_file("ap9.csv", "proton")        # 2-column table or IRENE export
+s = srtc.Spectrum(energy_mev, flux, "electron")         # from arrays
+s = srtc.Spectrum.from_function(lambda e: 1e6 * e**-2, 1.0, 500.0, particle="proton")
+
+s.integral(10.0, None)      # integral flux above 10 MeV
+s * 365.25                  # scaled copy (per day -> per year)
+s.clipped(e_min_mev=1.0)    # drop points below 1 MeV
+s(25.0)                     # interpolated value
+```
+
+Flux is per cm² per MeV per *time unit of your data*. The bundled AP9/AE9
+files are per day, so doses come back per day. Give a mission-integrated
+fluence instead and the result is a mission total.
+
+Wherever a function takes sources, these forms all work:
+
+```python
+{"proton": protons, "electron": "ae9.csv"}     # by particle; a path is read for you
+[protons, electrons]                           # spectra that carry their particle
+{"solar flare": flare, "trapped": trapped}     # labelled; several of one particle
+```
+
+## Running
+
+| Function | Solver | Scores | Use it for |
+|---|---|---|---|
+| `srtc.adjoint(geometry, sources)` | 3D adjoint Monte Carlo | dose at point detectors | dose at many points inside a real geometry |
+| `srtc.forward(geometry, source)` | 3D forward Monte Carlo | flux and dose in volumes, mesh maps | beams, test fixtures, volume averages |
+| `srtc.raytrace(geometry, sources, detector)` | sector analysis | dose at one point, shielding distribution | fast estimates, shielding thickness statistics |
+| `srtc.dose_depth_curve(spectrum, …)` | 1D forward Monte Carlo | dose against shield depth | depth-dose curves, material comparisons |
+
+### `adjoint`
+
+```python
+run = srtc.adjoint(geo, [protons, electrons], histories=20000, seed=1)
+```
+
+One adjoint pass is run per detector and source. `histories` is the number of
+adjoint histories for each pass. Dose is scored in silicon;
+`detector_areal_g_cm2` sets the silicon thickness (default 1e-3 g/cm², a thin
+die). For dose in another material, or any other quantity, fold a
+[custom response](#custom-responses) over the result.
+
+The environment is isotropic and enters from the space around the geometry.
+
+### `forward`
+
+```python
+geo.add_volume_detector(device)
+beam = srtc.Beam("proton", energy_mev=100, position=(0, 0, -10), direction=(0, 0, 1))
+run = srtc.forward(geo, beam, histories=50000,
+                   mesh_tallies=[srtc.MeshTally("map", origin, size, bins, score=("flux", "dose"))],
+                   workdir="out/beam")
+```
+
+Sources: `Beam` (pencil), `PointSource` (isotropic point), `Environment`
+(isotropic, arriving from all around the geometry, with a spectrum).
+
+Detector results are **per source particle** for a beam or point source, and
+**per time unit of the spectrum** for an environment — the same units as an
+adjoint run, so the two can be compared directly. `detector.units` says which.
+Mesh tallies are written as VTK `.vti` files in the run directory (pass
+`workdir=` to keep them) and are always per source particle.
+
+### `raytrace`
+
+```python
+rt = srtc.raytrace(geo, [protons], detector=(0, 0, 0), n_azimuth=180, n_polar=90)
+rt["dose_rad_day"][0], rt["min_al_equiv_mm"][0]
+rt.sections["thickness"]        # the shielding distribution over 4π
+```
+
+### `dose_depth_curve`
+
+```python
+curve = srtc.dose_depth_curve(protons, material="al", depths_mm=[0.5, 1, 2, 5, 10],
+                              transport_geometry="spherical_4pi")
+curve["depth (mm Aluminum)"], curve["dose (rad/day)"]
+```
+
+Every run function also takes `engine=`, `workdir=` and `echo=True` (show the
+engine's progress). `adjoint` and `forward` take `config={...}`: extra engine
+settings laid over the config file the function writes, for anything it has no
+argument for.
+
+## Results
+
+`srtc.adjoint` returns an `AdjointResult`. Its values are arrays with one
+entry per detector, in the order the detectors were added.
+
+```python
+run.dose("rad")                       # total; units: rad, krad, Gy, MeV/g
+run.dose("krad", source="AP9")        # one source (by label or particle)
+run.dose_by_source()                  # {label: array}
+run.dose_by_species()                 # {arriving particle: array}
+run.detector_names, run.detector_positions
+```
+
+"Species" is the particle *arriving at the detector*, not the source: the
+photon part of an electron run is the bremsstrahlung dose.
+
+Results behave like numbers where that makes sense:
+
+```python
+mission = run * (365.25 * 5)          # per day -> five years
+design  = mission * 2.0               # radiation design margin
+total   = trapped + flare             # two runs over the same detectors and sources
+subset  = run.select(["cpu", "fpga"]) # some of the detectors
+```
+
+Spectra at the detector:
+
+```python
+energy, flux = run.flux("proton")     # flux[detector, group], 1/cm²/MeV per time unit
+fluence = run.fluence("electron")     # per group, not divided by the group width
+```
+
+Tables:
+
+```python
+run.rows()                 # list of dicts, one per detector
+run.to_csv("dose.csv")     # the same as CSV
+run.to_dataframe()         # pandas, if installed
+```
+
+`srtc.forward` returns a `ForwardResult` (`.detector(name)`, `.flux(detector,
+species)`, `.species_flux(detector)`, `.fold(response)`), with the engine's
+statistical errors. `raytrace` and `dose_depth_curve` return a `TableResult`:
+the engine's CSV as named columns.
+
+## Custom responses
+
+A transport run gives the particle fluence at each detector as a function of
+energy. A *response* turns fluence into a number — dose in some material,
+displacement damage, an upset rate, a counting rate. The result keeps the
+fluence per energy group, so **any response can be folded over a finished
+run**; there is no new transport.
+
+```python
+# from a function of energy and particle
+r = srtc.Response.from_function(lambda e, particle: (e > 10) * 1.0, particles=("proton",))
+
+# from tables
+r = srtc.Response.from_table({"proton": (energy, value), "electron": (energy2, value2)})
+
+# from two-column CSV files, e.g. the NIEL curves under data/niel/
+niel = srtc.Response.from_csv({"proton": "data/niel/si_proton.csv",
+                               "electron": "data/niel/si_electron.csv"})
+
+run.fold(niel)                        # one value per detector
+run.fold(niel, by_species=True)       # split by arriving particle
+run.fold(niel, source="AP9")          # one source only
+```
+
+The unit of the fold is the unit of your response times 1/cm² per time unit:
+a NIEL curve in MeV·cm²/g gives MeV/g; a cross section in cm² gives events per
+target.
+
+Two things to know:
+
+- **Statistics.** An adjoint run samples its histories where the *dose*
+  response is large. A response that weights very different energies (a hard
+  threshold, say) is estimated from fewer histories and is noisier than the
+  dose from the same run. `run.fold_se(response)` tells you how much.
+- **Group averaging.** A response is averaged over each energy group before
+  folding, so features narrower than a group are smoothed.
+
+`srtc.spectrum_weighted(response, spectrum)` folds a response over an
+unshielded spectrum — the zero-shield limit, useful for checking a response
+against a hand calculation.
+
+## Sweeps and error bars
+
+```python
+table = srtc.sweep(case, {"material": ["aluminum", "copper"], "thickness_cm": [0.1, 0.2, 0.5]})
+for params, value in table: ...
+```
+
+`sweep` calls your function for every combination and returns `(parameters,
+result)` pairs. Each engine run already uses every core; `parallel=N` runs
+several cases at once and is worth it only for small cases.
+
+Every adjoint result carries the engine's statistical error, estimated from
+the spread between histories:
+
+```python
+run.dose(), run.dose_se()             # value and standard error, per detector
+run.fold(niel), run.fold_se(niel)     # and for any custom response
+```
+
+For an error bar that assumes nothing about the estimator — or simply a
+smaller one — repeat the run with different seeds. The result is the mean,
+with the standard error taken from the spread between the runs:
+
+```python
+run = srtc.replicate(lambda seed: srtc.adjoint(geo, spectra, seed=seed), seeds=8)
+```
+
+## Keeping the files of a run
+
+By default a run's files are written to a temporary directory and deleted.
+With `workdir="some/dir"` they are kept:
+
+| File | |
+|---|---|
+| `geometry.mcnp` | the deck |
+| `config.toml` | the engine configuration |
+| `source_*.csv` | the spectra |
+| `command.txt` | the exact command line that was run |
+| `engine.log` | what the engine printed |
+| `report.json`, `report.txt`, `tally.json`, … | the engine's outputs |
+
+Running `command.txt` in that directory repeats the run without Python.
+
+## Anything else the engine can do
+
+The run functions cover the common calculations. For everything else —
+heavy-ion sweeps, kernels, data management — `srtc.cli` runs any command:
+
+```python
+out = srtc.cli("data", "status", "--data-dir", engine.data_dir)
+print(out.stdout)
+
+srtc.run_deck("examples/fwd_transport/spacecraft_stack.deck", "out/stack/results.out")
+```
+
+A non-zero exit raises `EngineError` carrying the engine's own message.

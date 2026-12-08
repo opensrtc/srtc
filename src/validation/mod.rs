@@ -5,6 +5,7 @@ pub mod adjoint_electron_track;
 pub mod convergence_tests;
 #[cfg(feature = "geometry_3d")]
 pub mod detector_report;
+pub mod detector_report_json;
 #[cfg(feature = "geometry_3d")]
 pub mod electron_forward_3d;
 #[cfg(feature = "geometry_3d")]

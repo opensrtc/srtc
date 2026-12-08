@@ -12,7 +12,7 @@ to compare.
 | [`mc3d_forward/`](mc3d_forward/) | 3D multigroup MC forward (isotropic environment) | `cargo run --features geometry_3d -- mc3d --config examples/mc3d_forward/slab_space.toml` |
 | [`mc3d_forward/`](mc3d_forward/) beam sources | point / pencil / surface / Gaussian / mesh | `cargo run --features geometry_3d -- mc3d --config examples/mc3d_forward/pencil.toml` |
 | [`raytrace/`](raytrace/) | Solid-angle ray-trace dose from tabulated depth curves (named curves, CSV units headers) | `cargo run --features geometry_3d -- raytrace -i examples/raytrace/spherical_al.deck` — see [docs/raytrace.md](../docs/raytrace.md) |
-
+| [`python/`](python/) | Any, scripted | `pip install -e ./python && python examples/python/01_detector_grid.py` — see [docs/python](../docs/python/README.md) |
 PHITS cross-check decks live under [`tests/phits_fwd/`](../tests/phits_fwd/) — see [`docs/phits-opus-handoff.md`](../docs/phits-opus-handoff.md), `srtc compare-phits`, and `srtc compare-electron-phits-forward`.
 
 Deck files use `../../data/` and `../../test_spectrums/` relative paths.

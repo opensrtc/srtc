@@ -159,6 +159,28 @@ jobs:
       - name: Build
         run: npm run build
 
+  # The Python scripting package (python/), without an engine: deck writing,
+  # spectrum and result parsing, response folding, and the check that
+  # docs/python/reference.md matches the docstrings. The tests that run real
+  # transport are marked `engine` and run in the `physics` job, which has the
+  # binary and the library.
+  python:
+    name: Python package (unit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install "./python[test]"
+      - name: Unit tests
+        run: python -m pytest python/tests -m "not engine"
+
   # Seconds, no build, no data: recompute the digest of everything each
   # reference suite depends on and compare it with the one its recorded result
   # in tests/validation/ledger.json was measured under. Red means a change
@@ -281,6 +303,23 @@ jobs:
           grep -E '^[[:space:]]*pointwise_(provider|source)' \
             "${SRTC_DATA_DIR}/pointwise_provider.toml" || true
           ./target/release/srtc data status --data-dir "${SRTC_DATA_DIR}"
+
+      # The Python package against the real engine and library: every run
+      # function, the docs' example scripts, and the checks that a scripted run
+      # reproduces the engine's own report. SRTC_REQUIRE_ENGINE turns "no engine
+      # found" from a skip into a failure, as SRTC_REQUIRE_DATA does for the
+      # Rust tier. Minutes; it runs first so a broken interface fails early.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Python package against the engine
+        env:
+          SRTC_BIN: ${{ github.workspace }}/target/release/srtc
+          SRTC_DATA_DIR: ${{ github.workspace }}/data/processed/jendl-5
+          SRTC_REQUIRE_ENGINE: "1"
+        run: |
+          python -m pip install "./python[test]"
+          python -m pytest python/tests
 
       - name: Reference-curve regressions
         run: ./scripts/ci_run_tests.sh physics

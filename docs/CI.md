@@ -51,6 +51,27 @@ The authoritative list of physics targets is the `tests` array in
 `scripts/ci_run_tests.sh`, where each entry carries a comment saying what it
 guards and, for several of them, the specific regression it was written after.
 
+## The Python package
+
+`python/` (the `srtc` scripting package, [docs/python](python/README.md)) is
+tested in two places:
+
+- **Python package (unit)** — no engine. Deck writing, spectrum and result
+  parsing, response folding, and a check that `docs/python/reference.md`
+  matches the docstrings (`python/tools/make_reference.py --check`).
+- A step of **Physics validation** — with the release binary and the CI
+  library: every run function, each script under `examples/python/`, and
+  checks that a scripted run reproduces the engine's own report.
+  `SRTC_REQUIRE_ENGINE=1` makes a missing engine a failure rather than a skip.
+
+Locally:
+
+```bash
+pip install -e "./python[test]"
+python -m pytest python/tests                    # engine tests run if target/release/srtc exists
+python -m pytest python/tests -m "not engine"    # unit tests only
+```
+
 ## Three things that make the gate mean something
 
 These matter more than the number of tests.

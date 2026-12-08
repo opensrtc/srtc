@@ -564,6 +564,12 @@ enum Command {
         niel: Option<String>,
         #[arg(long, default_value = "detector_report.txt")]
         output: PathBuf,
+        /// Also write the run as JSON (schema `srtc.detector_report/1`): the raw
+        /// adjoint score per birth group for every detector and source, with the
+        /// group mesh and the response it was born with. This is what the `srtc`
+        /// Python package reads.
+        #[arg(long)]
+        json: Option<PathBuf>,
     },
     #[command(name = "compare-shield2dose")]
     CompareShield2Dose {
@@ -1016,6 +1022,19 @@ enum Command {
     Data {
         #[command(subcommand)]
         command: DataCommand,
+    },
+    /// Describe this build as JSON: version, commit, compiled features, output
+    /// schemas, and the material catalogue with every name it resolves. With
+    /// `--data-dir`, also which materials that physics library holds. Scripts
+    /// (the `srtc` Python package) read this instead of guessing.
+    #[command(name = "info")]
+    Info {
+        /// Physics library to report on (e.g. `data/processed/jendl-5`).
+        #[arg(long)]
+        data_dir: Option<PathBuf>,
+        /// Leave out the material catalogue (version check only).
+        #[arg(long)]
+        no_materials: bool,
     },
     /// Solid-angle ray-trace dose estimate from a tabulated dose-depth curve.
     #[command(name = "raytrace")]
@@ -2840,6 +2859,7 @@ fn main() -> Result<()> {
             sources,
             niel,
             output,
+            json,
         }) => {
             use srtc_rs::mc3d::ParticleType;
             use srtc_rs::validation::detector_report::{run_batch, SourceInput};
@@ -2877,6 +2897,7 @@ fn main() -> Result<()> {
                 &source_inputs,
                 niel.as_deref(),
                 &output,
+                json.as_deref(),
                 cli.seed.unwrap_or(DEFAULT_SEED),
                 cli.jobs,
             )?;
@@ -3356,6 +3377,54 @@ fn main() -> Result<()> {
         }
         Some(Command::Data { command }) => {
             run_data_command(command, cli.jobs.unwrap_or_else(default_jobs))?
+        }
+        Some(Command::Info {
+            data_dir,
+            no_materials,
+        }) => {
+            let mut info = serde_json::json!({
+                "schema": "srtc.info/1",
+                "srtc_version": env!("CARGO_PKG_VERSION"),
+                "srtc_commit": srtc_rs::provenance::git_commit(),
+                "features": { "geometry_3d": cfg!(feature = "geometry_3d") },
+                "schemas": {
+                    "info": "srtc.info/1",
+                    "detector_report": "srtc.detector_report/1",
+                },
+            });
+            if !no_materials {
+                let materials: Vec<serde_json::Value> = srtc_rs::physics::materials::materials()
+                    .iter()
+                    .map(|m| {
+                        serde_json::json!({
+                            "id": m.id,
+                            "name": m.name,
+                            "slug": m.slug,
+                            "density_g_cm3": m.density_g_cm3,
+                        })
+                    })
+                    .collect();
+                let aliases: serde_json::Map<String, serde_json::Value> =
+                    srtc_rs::physics::materials::material_aliases()
+                        .into_iter()
+                        .map(|(key, id)| (key, serde_json::json!(id)))
+                        .collect();
+                info["materials"] = serde_json::json!(materials);
+                info["material_aliases"] = serde_json::Value::Object(aliases);
+            }
+            if let Some(dir) = data_dir {
+                // Which materials each layer of the library holds. A layer that
+                // cannot be read is reported as null, not as an error: "is this
+                // library usable" is exactly what the caller is asking.
+                let multigroup: Option<Vec<u16>> = srtc_rs::adjoint::MultigroupData::load(&dir)
+                    .ok()
+                    .map(|mg| mg.material_ids());
+                info["library"] = serde_json::json!({
+                    "data_dir": dir.display().to_string(),
+                    "multigroup_material_ids": multigroup,
+                });
+            }
+            println!("{}", serde_json::to_string_pretty(&info)?);
         }
         Some(Command::Raytrace { input, output }) => {
             run_raytrace_command(&input, output.as_deref())?;
