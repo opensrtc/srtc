@@ -50,7 +50,7 @@ doc_lazy_continuation = "allow"
 
 [package]
 name = "srtc-rs"
-version = "0.1.4"
+version = "0.1.6"
 edition = "2021"
 rust-version = "1.96"
 description = "Monte Carlo space radiation transport: 1D forward, 3D forward, and 3D adjoint"

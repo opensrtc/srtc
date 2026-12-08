@@ -2647,7 +2647,7 @@ dependencies = [
 
 [[package]]
 name = "srtc-rs"
-version = "0.1.4"
+version = "0.1.6"
 dependencies = [
  "anyhow",
  "clap",
@@ -3250,7 +3250,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "viewer-server"
-version = "0.1.4"
+version = "0.1.6"
 dependencies = [
  "anyhow",
  "argon2",

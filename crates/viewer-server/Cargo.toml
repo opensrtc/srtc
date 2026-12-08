@@ -1,6 +1,6 @@
 [package]
 name = "viewer-server"
-version = "0.1.4"
+version = "0.1.6"
 edition = "2021"
 description = "Web backend for the SRTC 3D CSG geometry viewer"
 license = "MIT"
