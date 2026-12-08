@@ -18,7 +18,7 @@ c surfaces
 3 SO 2.0
 c cells
 10 0 -1 imp=1.0              $ vacuum cavity (holds the point detector) -> region 0
-20 182 2.6989 1 -2 imp=1.0   $ 1 mm aluminium shell (Al, id 182)        -> region 1
+20 182 -2.6989 1 -2 imp=1.0   $ 1 mm aluminium shell (Al, id 182)        -> region 1
 25 0 2 -3 imp=1.0            $ surrounding space (adjoint source region) -> region 2
 30 0 3 imp=0.0               $ outside world (kill)                      -> region 3
 c detectors

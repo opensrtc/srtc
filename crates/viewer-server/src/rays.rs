@@ -2,8 +2,6 @@
 //! density, so the viewer can show where radiation reaches the detector through the
 //! least material (i.e. where most dose comes from).
 
-use std::collections::HashMap;
-
 use anyhow::Result;
 use geometry::raytrace::fibonacci_sphere;
 use geometry::{Aabb, DetectorKind, Geometry};
@@ -158,19 +156,9 @@ pub fn trace_rays(
         metas = reordered;
     }
 
-    // Density [g/cm³] per material id (first region wins; consistent for our decks).
-    let mut density_by_material: HashMap<usize, f64> = HashMap::new();
-    for (region, meta) in geometry.regions.iter().zip(metas.iter()) {
-        density_by_material
-            .entry(region.material_id)
-            .or_insert(meta.density);
-    }
-    let density = |material_id: usize| {
-        density_by_material
-            .get(&material_id)
-            .copied()
-            .unwrap_or(0.0)
-    };
+    // Each region at its own density [g/cm³]: two cells of one material may
+    // differ (a solid part and a foam).
+    let density = |region: &geometry::Region| metas.get(region.id).map_or(0.0, |m| m.density);
 
     let bounds = scene_bounds(&geometry);
     let origin = origin
@@ -180,7 +168,7 @@ pub fn trace_rays(
 
     let n = n_rays.clamp(16, 20_000);
     let dirs = fibonacci_sphere(n);
-    let paths = geometry.slant_depths_from_point(origin, &dirs, &density, 256);
+    let paths = geometry.slant_depths_from_point_by_region(origin, &dirs, &density, 256);
 
     // Same 4π fan, r²-weighted, gives the model mass for free — reuse the
     // traced paths instead of casting a second full fan.
@@ -287,8 +275,8 @@ mod tests {
     const DECK: &str = "\
 1 SO 5
 2 SO 10
-10 1 2.0 -1 imp=1.0
-20 3 1.0 1 -2 imp=1.0
+10 1 -2.0 -1 imp=1.0
+20 3 -1.0 1 -2 imp=1.0
 30 0 2 imp=0.0
 ";
 
@@ -303,6 +291,18 @@ mod tests {
             assert!(r.length_cm > 9.9); // reaches the r=10 boundary
         }
         assert!((model.p10_g_cm2 - 15.0).abs() < 1e-6);
+    }
+
+    /// Two cells of ONE material at different densities (a solid core inside a
+    /// foam of the same material) are each traced at their own density.
+    #[test]
+    fn cells_of_one_material_keep_their_own_densities() {
+        let deck =
+            "1 SO 5\n2 SO 10\n10 1 -2.0 -1 imp=1.0\n20 1 -0.5 1 -2 imp=1.0\n30 0 2 imp=0.0\n";
+        let model = trace_rays(Some(deck), None, &[], Some([0.0, 0.0, 0.0]), 50, None).unwrap();
+        for r in &model.rays {
+            assert!((r.total_g_cm2 - 12.5).abs() < 1e-6, "got {}", r.total_g_cm2);
+        }
     }
 
     #[test]
@@ -348,7 +348,7 @@ mod detached_part_rays_tests {
     const DECK: &str = "\
 1 SO 5
 2 SO 100
-10 1 1.0 -1 imp=1.0
+10 1 -1.0 -1 imp=1.0
 20 0 1 -2 imp=1.0
 30 0 2 imp=0.0
 ";

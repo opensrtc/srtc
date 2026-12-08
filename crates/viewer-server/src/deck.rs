@@ -166,7 +166,7 @@ pub fn emit_deck_with_all_detectors_and_surfaces(
             format!("{next_cell} 0 {expr} imp=1.0 $ {}\n", region.name)
         } else {
             format!(
-                "{next_cell} {} {} {expr} imp=1.0 $ {}\n",
+                "{next_cell} {} -{} {expr} imp=1.0 $ {}\n",
                 meta.material_id,
                 fmt_num(meta.density),
                 region.name,
@@ -697,8 +697,9 @@ pub fn set_cell_material(deck_text: &str, cell: usize, material_id: usize, densi
             s.push(' ');
             s.push_str(&material_id.to_string());
             if material_id != 0 {
-                s.push(' ');
-                s.push_str(&fmt_num(density));
+                // Negative: a mass density in g/cm³ (positive would be atoms/b-cm).
+                s.push_str(" -");
+                s.push_str(&fmt_num(density.abs()));
             }
             for g in &toks[geom_start.min(toks.len())..] {
                 s.push(' ');
@@ -818,7 +819,7 @@ mod tests {
     #[test]
     fn space_region_appended_for_worldless_gui_deck() {
         // Same shape a GUI-only scene emits: one shell cell, no void, no world.
-        let deck = "c gui deck\n1 SPH 0 0 0 3\n2 SPH 0 0 0 2.8\n1 182 2.7 -1 2 imp=1.0 $ shell\n";
+        let deck = "c gui deck\n1 SPH 0 0 0 3\n2 SPH 0 0 0 2.8\n1 182 -2.7 -1 2 imp=1.0 $ shell\n";
         let (out, idx) = ensure_space_region(deck).unwrap();
         assert_eq!(idx, Some(2), "space follows shell + interior void");
         let g = parse_geometry(&out).unwrap();
@@ -849,7 +850,7 @@ mod tests {
     fn space_region_reuses_existing_void() {
         // Cavity (void) + shell + world: the outermost void is the source region.
         let deck = "1 SPH 0 0 0 2.8\n2 SPH 0 0 0 3\n3 SPH 0 0 0 10\n\
-             1 0 -1 imp=1\n2 182 2.7 -2 1 imp=1\n3 0 -3 2 imp=1\n4 0 3 imp=0\n";
+             1 0 -1 imp=1\n2 182 -2.7 -2 1 imp=1\n3 0 -3 2 imp=1\n4 0 3 imp=0\n";
         let (out, idx) = ensure_space_region(deck).unwrap();
         assert_eq!(out, deck, "deck untouched");
         assert_eq!(idx, Some(2), "outermost void (cell 3) is region index 2");
@@ -859,7 +860,7 @@ mod tests {
 c base concentric spheres
 1 SO 5
 2 SO 10
-10 1 2.7 -1 imp=1.0
+10 1 -2.7 -1 imp=1.0
 20 0 1 -2 imp=1.0
 30 0 2 imp=0.0
 ";
@@ -868,7 +869,7 @@ c base concentric spheres
 c base concentric spheres with a point detector
 1 SO 5
 2 SO 10
-10 1 2.7 -1 imp=1.0
+10 1 -2.7 -1 imp=1.0
 20 0 1 -2 imp=1.0
 30 0 2 imp=0.0
 FC1 TYPE POINT 0 0 0
@@ -879,13 +880,13 @@ FC1 TYPE POINT 0 0 0
         // void cell 20 → material 182 @ 2.699; surfaces & comment preserved; card 10 & the
         // `2 SO 10` surface (shares no cell id) untouched.
         let deck =
-            "1 SO 5\n2 SO 10\n10 1 2.7 -1 imp=1.0\n20 0 1 -2 imp=1.0 $ shell\n30 0 2 imp=0.0\n";
+            "1 SO 5\n2 SO 10\n10 1 -2.7 -1 imp=1.0\n20 0 1 -2 imp=1.0 $ shell\n30 0 2 imp=0.0\n";
         let out = set_cell_material(deck, 20, 182, 2.699);
         assert!(
-            out.contains("20 182 2.699 1 -2 imp=1.0 $ shell"),
+            out.contains("20 182 -2.699 1 -2 imp=1.0 $ shell"),
             "got:\n{out}"
         );
-        assert!(out.contains("10 1 2.7 -1 imp=1.0"));
+        assert!(out.contains("10 1 -2.7 -1 imp=1.0"));
         assert!(out.contains("2 SO 10"));
         // Reassign a material cell to void drops the density token.
         let void = set_cell_material(&out, 10, 0, 0.0);
@@ -921,9 +922,9 @@ FC1 TYPE POINT 0 0 0
         assert!(deck.contains("RPP -5 5 -5 5 -5 5")); // outer box
         assert!(deck.contains("RPP -4 4 -4 4 -4 4")); // inner (hollow) box
                                                       // New cell numbers start above 30.
-        assert!(deck.contains("31 3 1 -3 imp=1.0"));
+        assert!(deck.contains("31 3 -1 -3 imp=1.0"));
         // Hollow box cell = inside outer AND outside inner: "-outer inner".
-        assert!(deck.contains("32 5 2.7 -4 5 imp=1.0") || deck.contains("32 5 2.7 -4 5 "));
+        assert!(deck.contains("32 5 -2.7 -4 5 imp=1.0") || deck.contains("32 5 -2.7 -4 5 "));
     }
 
     #[test]

@@ -5,6 +5,6 @@ c ---------------------------------------------------------------
 c new surfaces
 1 RPP -2.5 2.5 -2.5 2.5 -0.001 0
 c new cells
-1 88 2.33 -1 imp=1.0 $ TopLayer
+1 88 -2.33 -1 imp=1.0 $ TopLayer
 c new detectors
 FC1 TYPE POINT 0 0 0

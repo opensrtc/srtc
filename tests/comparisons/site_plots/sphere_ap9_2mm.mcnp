@@ -6,7 +6,7 @@ c surfaces
 3 SO 50.200100
 c cells
 10 0 -1 imp=1.0
-20 182 2.698900 1 -2 imp=1.0
+20 182 -2.698900 1 -2 imp=1.0
 25 0 2 -3 imp=1.0
 30 0 3 imp=0.0
 c detectors

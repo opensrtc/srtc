@@ -4549,6 +4549,8 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     let geometry = geometry::parse_geometry_file(&config.geometry_path).map_err(|e| {
         anyhow::anyhow!("parsing geometry {}: {e:?}", config.geometry_path.display())
     })?;
+    srtc_rs::cell_density::require_material_densities(&geometry)
+        .with_context(|| format!("geometry {}", config.geometry_path.display()))?;
 
     // Build multigroup data for any material the geometry uses that the library
     // doesn't have yet (~1.4 s per material). Without this the engine silently

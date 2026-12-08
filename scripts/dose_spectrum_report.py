@@ -218,7 +218,7 @@ c surfaces
 3 SO {r_kill:.6f}
 c cells
 10 0 -1 imp=1.0
-20 {material_id} {density:.6f} 1 -2 imp=1.0
+20 {material_id} -{density:.6f} 1 -2 imp=1.0
 25 0 2 -3 imp=1.0
 30 0 3 imp=0.0
 c detectors

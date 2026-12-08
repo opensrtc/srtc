@@ -6,6 +6,7 @@
 use anyhow::{Context, Result};
 use glam::DVec3;
 
+use crate::cell_density::cell_density_g_cm3;
 use crate::io::{GeometryConfig, McnpGeometryConfig};
 use crate::physics::MaterialKind;
 
@@ -33,10 +34,19 @@ impl McnpRaytraceModel {
         let base_dir = deck_dir.unwrap_or_else(|| std::path::Path::new("."));
         geometry::resolve_mesh_refs(&mut geometry, base_dir)
             .map_err(|e| anyhow::anyhow!("MCNP geometry mesh load error: {e}"))?;
-        Ok(Self {
+        let model = Self {
             geometry,
             material_map: config.material_map.clone(),
-        })
+        };
+        // An atom density needs its material's composition: find out now, not
+        // on the first ray.
+        for region in &model.geometry.regions {
+            if let Some(material) = model.resolve_material(region.material_id) {
+                cell_density_g_cm3(region.density, material, material.density_g_cm3())
+                    .with_context(|| region.name.replace('_', " "))?;
+            }
+        }
+        Ok(model)
     }
 
     /// True if point `p` lies inside the 0-based region index `region_id`.
@@ -54,23 +64,26 @@ impl McnpRaytraceModel {
         dir: DVec3,
         geometry_config: &GeometryConfig,
     ) -> RayPathDepth {
-        let density = |material_id: usize| -> f64 {
-            if material_id == 0 {
+        // The cell card's density, else the material's (compendium, or a
+        // `MATERIAL … DENSITY_G_CM3=` card).
+        let density = |region: &geometry::Region| -> f64 {
+            let Some(material) = self.resolve_material(region.material_id) else {
                 return 0.0;
-            }
-            self.resolve_material(material_id, geometry_config)
-                .map(|m| geometry_config.density_g_cm3(&m.to_string(), m))
-                .unwrap_or(0.0)
+            };
+            let material_rho = geometry_config.density_g_cm3(&material.to_string(), material);
+            cell_density_g_cm3(region.density, material, material_rho).unwrap_or(material_rho)
         };
 
-        let path = self.geometry.trace_ray(origin, dir, &density, 256);
+        let path = self
+            .geometry
+            .trace_ray_by_region(origin, dir, &density, 256);
 
         let mut segments = Vec::new();
         for seg in &path.segments {
             if seg.areal_density_g_cm2 <= 0.0 {
                 continue;
             }
-            let Some(material) = self.resolve_material(seg.material_id, geometry_config) else {
+            let Some(material) = self.resolve_material(seg.material_id) else {
                 continue;
             };
             segments.push(MaterialSegment {
@@ -81,11 +94,7 @@ impl McnpRaytraceModel {
         RayPathDepth::from_segments(segments)
     }
 
-    fn resolve_material(
-        &self,
-        material_id: usize,
-        _geometry_config: &GeometryConfig,
-    ) -> Option<MaterialKind> {
+    fn resolve_material(&self, material_id: usize) -> Option<MaterialKind> {
         if material_id == 0 {
             return None;
         }
@@ -106,14 +115,14 @@ mod tests {
     use std::str::FromStr;
 
     const CUBE_DECK: &str = r#"
-1  182 -2.699  -1           imp:n=1   $ Al cube (material id = Al)
+1  182 -2.6989  -1           imp:n=1   $ Al cube (material id = Al)
 2  0          1           imp:n=0   $ outside world
 c
 1  RPP -0.5 0.5 -0.5 0.5 -0.5 0.5
 "#;
 
     const LAYERED_DECK: &str = r#"
-1  182 -2.699  -1 -2        imp:n=1   $ Al z < 0
+1  182 -2.6989  -1 -2        imp:n=1   $ Al z < 0
 2  27  -8.96   -1  2        imp:n=1   $ Cu z > 0
 3  0          1           imp:n=0   $ outside
 c
