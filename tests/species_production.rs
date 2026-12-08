@@ -88,11 +88,16 @@
 //! * **Geant4, electrons:** SRTC hadron runs transport no electrons
 //!   (`CoupledMask::HadronsWithPhotons`): e⁻ fluence 0 against Geant4's δ-rays
 //!   above its 0.7 mm production cut.
-//! * **Geant4, 100 MeV neutrons:** Si deposit 10–14× Geant4's: a neutron
-//!   collision deposits the neutron's own energy loss locally, including what
-//!   its transported products carry away (issue #32). Photons 0.78 (Al) / 0.88
-//!   (Fe) / 1.67 (W), protons 1.18–1.55 (were 0.24–0.26 and 0.32–0.44 before
-//!   the neutron-beam fix above).
+//! * **Geant4, 100 MeV neutrons:** Si deposit 1.7–2.0× Geant4's. A neutron
+//!   collision deposits the material's kerma less the energy of the protons it
+//!   banks (issue #32; until 2026-12-08 it deposited the neutron's whole energy
+//!   loss, which the banked products carried away as well: 10–14×). What is
+//!   left is the recoil plus the d / t / ³He / α the neutron makes, which the
+//!   neutron row does not transport and which therefore stop where they are
+//!   born instead of leaving a 0.2 mm layer. With that local term off the
+//!   proton tracks alone read 0.68–0.92 of Geant4's total. Photons 0.78 (Al) /
+//!   0.88 (Fe) / 1.67 (W), protons 1.18–1.55 (were 0.24–0.26 and 0.32–0.44
+//!   before the neutron-beam fix above).
 //!
 //! Every comparison prints `SPM <key> srtc ref ratio` (eprintln), so a branch
 //! can be compared against another (`--nocapture | grep SPM`). The p+Al 100 and
@@ -1092,7 +1097,7 @@ fn run_geant4_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTables
 //   p100_W He3: 8.599 (5.033, 12.6%)
 //   p100_W deuteron: 2.411 (0.367, 2.5%)
 //   p100_W triton: 24.217 (6.861, 21.8%)
-//   n100_Al si_edep: 10.721 (0.482; re-measured 2026-12-06, issue #32)
+//   n100_Al si_edep: 1.830 (0.080; re-measured 2026-12-08, issue #32)
 //   n100_Al e-: 0.000 (0.000, 1.7%)
 //   n100_Al gamma: 0.779 (0.063; re-measured 2026-12-06)
 //   n100_Al proton: 1.421 (0.128; re-measured 2026-12-06)
@@ -1101,7 +1106,7 @@ fn run_geant4_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTables
 //   n100_Al He3: 0.000 (0.000, 15.7%)
 //   n100_Al deuteron: 0.000 (0.000, 3.1%)
 //   n100_Al triton: 0.067 (0.134, 9.4%)
-//   n100_Fe si_edep: 11.295 (0.560; re-measured 2026-12-06, issue #32)
+//   n100_Fe si_edep: 1.739 (0.078; re-measured 2026-12-08, issue #32)
 //   n100_Fe e-: 0.000 (0.000, 3.1%)
 //   n100_Fe gamma: 0.879 (0.082; re-measured 2026-12-06)
 //   n100_Fe proton: 1.177 (0.165; re-measured 2026-12-06)
@@ -1110,7 +1115,7 @@ fn run_geant4_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTables
 //   n100_Fe He3: 0.000 (0.000, 25.2%)
 //   n100_Fe deuteron: 0.000 (0.000, 2.3%)
 //   n100_Fe triton: 0.000 (0.000, 9.8%)
-//   n100_W si_edep: 14.270 (0.393; re-measured 2026-12-06, issue #32)
+//   n100_W si_edep: 2.022 (0.068; re-measured 2026-12-08, issue #32)
 //   n100_W e-: 0.000 (0.000, 4.0%)
 //   n100_W gamma: 1.668 (0.098; re-measured 2026-12-06)
 //   n100_W proton: 1.551 (0.121; re-measured 2026-12-06)
@@ -1163,7 +1168,7 @@ const G4_BANDS: &[(&str, f64, f64)] = &[
     ("g4 p100_W He3", 0.000, 34.344),
     ("g4 p100_W deuteron", 0.551, 4.271),
     ("g4 p100_W triton", 6.054, 67.514), // floor raised from 0
-    ("g4 n100_Al si_edep", 8.310, 13.133),
+    ("g4 n100_Al si_edep", 1.430, 2.231),
     ("g4 n100_Al e-", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_Al gamma", 0.462, 1.095),
     ("g4 n100_Al proton", 0.781, 2.062),
@@ -1172,7 +1177,7 @@ const G4_BANDS: &[(&str, f64, f64)] = &[
     ("g4 n100_Al He3", 0.000, 0.000),   // ABSENT: SRTC scores none
     ("g4 n100_Al deuteron", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_Al triton", 0.000, 0.737),
-    ("g4 n100_Fe si_edep", 8.495, 14.095),
+    ("g4 n100_Fe si_edep", 1.348, 2.129),
     ("g4 n100_Fe e-", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_Fe gamma", 0.466, 1.291),
     ("g4 n100_Fe proton", 0.349, 2.004),
@@ -1181,7 +1186,7 @@ const G4_BANDS: &[(&str, f64, f64)] = &[
     ("g4 n100_Fe He3", 0.000, 0.000),   // ABSENT: SRTC scores none
     ("g4 n100_Fe deuteron", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_Fe triton", 0.000, 0.000), // ABSENT: SRTC scores none
-    ("g4 n100_W si_edep", 12.306, 16.234),
+    ("g4 n100_W si_edep", 1.682, 2.362),
     ("g4 n100_W e-", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_W gamma", 1.180, 2.156),
     ("g4 n100_W proton", 0.948, 2.155),

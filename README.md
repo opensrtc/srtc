@@ -285,7 +285,7 @@ history behind each figure is in [docs/VALIDATION.md](docs/VALIDATION.md).
 
 - **Neutrons of 10–200 keV** stream through iron's resonance windows too easily in the 3D engines: 1.3–1.6× PHITS behind 10 cm of iron (#31).
 - **Thermal neutrons in hydrogenous materials** (water, polyethylene) are absorbed about 9× too fast (#41), and the thermal group has no upscatter or bound-atom scattering. Fast-neutron dose is unaffected.
-- **Energy deposited by neutrons is over-counted** in the 3D engines: a collision deposits locally the energy its transported products also carry, and the silicon energy deposit from neutrons reads 10–14× Geant4 (#32).
+- **Neutron dose in a thin layer reads high** in the 3D forward engine: the deuterons, alphas and recoil nuclei a neutron makes are deposited where they are born instead of being transported, so a 0.2 mm silicon layer reads 1.7–2.0× Geant4 for 100 MeV neutrons (#32).
 - **Secondary-neutron production is uncertain to a factor of a few.** Against OLTARIS the 1D fast-neutron flux reads 0.76–0.87 in iron to 100 mm, but in tungsten it falls to 0.55 at 10 mm and 0.26 at 100 mm. Against Geant4 the 3D forward engine reads 1.5× behind 30 mm of aluminium.
 - **The neutron group just below 20 MeV** reads 9–32% above the pointwise total cross section in every element (#42).
 - **Very deep iron in 1D** (beyond about 150 g/cm²) over-produces 1–10 MeV neutrons, 1.8× OLTARIS, because straight-ahead transport keeps every secondary on the axis.

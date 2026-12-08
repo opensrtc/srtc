@@ -555,9 +555,12 @@ to inference.
   - a surface source lost about half its births to the point-on-surface test.
   Open: **10–200 keV reads 1.3–1.6× PHITS** behind iron — group-averaged
   cross sections are too opaque for streaming through resonance windows; the
-  fix is probability tables (issue #31). **Neutron collisions deposit the
-  energy their transported products carry** (Si deposit 10–14× Geant4 in
-  `species_production`, issue #32). The thermal group has no upscatter or
+  fix is probability tables (issue #31). **Light ions made by neutrons are not
+  transported**: a neutron collision deposits the material's kerma less the
+  energy of the protons it banks, so deuterons, alphas and recoils stop where
+  they are born, and a 0.2 mm Si layer reads 1.7–2.0× Geant4 for 100 MeV
+  neutrons in `species_production` (it read 10–14× while the collision also
+  deposited what its banked products carried, issue #32). The thermal group has no upscatter or
   S(α,β); capture there uses a 293 K Maxwellian.
 - **A run's answer depends on the job count.** Same seed and same job count is
   bit-identical, and the parallel path is schedule-independent — both pinned by
