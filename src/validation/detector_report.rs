@@ -233,6 +233,7 @@ pub fn run_batch(
     sources: &[SourceInput],
     niel_material: Option<&str>,
     output: &Path,
+    json_output: Option<&Path>,
     seed: u64,
     jobs: Option<usize>,
 ) -> anyhow::Result<()> {
@@ -293,6 +294,9 @@ pub fn run_batch(
             .collect()
     };
     let mut reports = make_reports();
+    // Raw per-group scores for the machine-readable report (`--json`).
+    let mut json_sources = Vec::new();
+    let mut json_scores = Vec::new();
 
     // Optional NIEL (displacement-damage) section: reuse the dose adjoint passes.
     // The per-group flux is score/si_response, so DDD[g] = flux[g]·R_niel[g], with
@@ -344,6 +348,12 @@ pub fn run_batch(
         let fluence = parse_irene_fluence(&src.fluence_file)
             .with_context(|| format!("parsing fluence {}", src.fluence_file.display()))?;
         let source_region = src.region_id.unwrap_or(default_source_region);
+        let json_source_index = json_sources.len();
+        json_sources.push(super::detector_report_json::JsonSource {
+            label: src.label.clone(),
+            particle: src.particle.to_string(),
+            region_id: source_region,
+        });
         for (di, (det_id, _)) in point_ids.iter().enumerate() {
             // Per-species adjoint dose at this detector (validated single-species passes).
             let combined = adjoint_point_species_spectrum(
@@ -367,6 +377,14 @@ pub fn run_batch(
                         .unwrap_or(1)
                 }),
             )?;
+            if json_output.is_some() {
+                json_scores.push(super::detector_report_json::JsonScore {
+                    detector: di,
+                    source: json_source_index,
+                    seed: seed.wrapping_add(di as u64 * 16),
+                    score_mev_per_g: combined.clone(),
+                });
+            }
             let per_group: Vec<f64> = combined.iter().map(|s| s * conv).collect();
             let energies = al_m.group_energies();
 
@@ -462,6 +480,41 @@ pub fn run_batch(
     };
     write_report(&report, output)?;
     println!("[detector-report] wrote {}", output.display());
+    if let Some(json_path) = json_output {
+        use super::detector_report_json as j;
+        let detectors = geometry
+            .detectors
+            .iter()
+            .filter_map(|d| match d.kind {
+                geometry::DetectorKind::Point { position } => Some(j::JsonDetector {
+                    id: d.id,
+                    name: d.name.clone(),
+                    position_cm: [position.x, position.y, position.z],
+                }),
+                _ => None,
+            })
+            .collect();
+        j::JsonReport {
+            schema: j::SCHEMA,
+            srtc_version: env!("CARGO_PKG_VERSION").to_string(),
+            srtc_commit: crate::provenance::git_commit().to_string(),
+            config: config_path.display().to_string(),
+            seed,
+            n_histories: base_config.n_histories,
+            rad_per_mev_per_g: conv,
+            groups: j::groups_of(al_m),
+            response: j::JsonResponse {
+                material: "silicon".to_string(),
+                areal_g_cm2: areal,
+                mev_cm2_per_g: si_full.clone(),
+            },
+            detectors,
+            sources: json_sources,
+            scores: json_scores,
+        }
+        .write(json_path)?;
+        println!("[detector-report] wrote {}", json_path.display());
+    }
     // Geometry query accounting (SRTC_GEOM_STATS=1), as `srtc mc3d` prints it.
     #[cfg(feature = "geometry_3d")]
     if geometry::walk_stats_enabled() {

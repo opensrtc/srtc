@@ -23,6 +23,7 @@ works, which physics models are used, and where the limits are.
 | [Architecture and program flow](architecture-and-flow.md) | Module map, end-to-end execution, transport algorithm |
 | [Physics and data references](physics-references.md) | Stopping power, reactions, analytic models, data pipeline |
 | [Input, output, and CLI](input-and-output.md) | TOML/deck field reference, spectrum formats, output columns |
+| [Scripting from Python](python/README.md) | the `srtc` Python package: geometry, detectors, runs and custom responses from scripts |
 | [Capabilities by command](capabilities.md) | Step-by-step flow for `run`, `compare-oltaris`, and `data` |
 | **[Ray-trace sectoring transport](raytrace.md)** | **Deterministic 4π dose from tabulated depth curves, CSV units, named curves** |
 | **[Response kernels](RESPONSE_KERNEL.md)** | **`srtc export-kernel`: the transport operator as HDF5, so a spectrum is folded instead of transported — 100 000 trajectory points in 15 ms instead of days** |

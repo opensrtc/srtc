@@ -51,6 +51,13 @@ impl MultigroupData {
         })
     }
 
+    /// Ids of every material this library holds, ascending.
+    pub fn material_ids(&self) -> Vec<u16> {
+        let mut ids: Vec<u16> = self.materials.iter().map(|m| m.material_id).collect();
+        ids.sort_unstable();
+        ids
+    }
+
     pub fn material(&self, id: u16) -> Option<&MultigroupMatrices> {
         self.materials
             .iter()

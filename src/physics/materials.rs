@@ -258,6 +258,22 @@ pub fn material_count() -> usize {
     registry().materials.len()
 }
 
+/// Every name the registry resolves, as `(normalised key, material id)`, sorted.
+///
+/// These are the keys [`MaterialKind::from_str`] looks up — names, slugs and the
+/// compendium's aliases after normalisation — so a caller outside the engine
+/// (`srtc info`, the Python package) resolves a material name exactly as a deck
+/// does instead of re-implementing the rules.
+pub fn material_aliases() -> Vec<(String, u16)> {
+    let mut out: Vec<(String, u16)> = registry()
+        .aliases
+        .iter()
+        .map(|(key, kind)| (key.clone(), kind.id()))
+        .collect();
+    out.sort();
+    out
+}
+
 pub fn materials() -> &'static [MaterialDefinition] {
     &registry().materials
 }
@@ -444,6 +460,25 @@ fn normalize_material_key(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The exported alias table is what `from_str` looks up: every key in it
+    /// must resolve, to the id it is listed with, and the short aliases decks
+    /// rely on must be there.
+    #[test]
+    fn material_aliases_resolve_as_from_str_does() {
+        let aliases = material_aliases();
+        assert!(aliases.len() >= material_count());
+        assert!(aliases.windows(2).all(|w| w[0] <= w[1]), "sorted");
+        for (key, id) in &aliases {
+            let resolved: MaterialKind = key.parse().unwrap_or_else(|_| panic!("{key}"));
+            assert_eq!(resolved.id(), *id, "{key}");
+        }
+        let id_of = |key: &str| aliases.iter().find(|(k, _)| k == key).map(|(_, id)| *id);
+        assert_eq!(id_of("al"), Some(MaterialKind::Al.id()));
+        assert_eq!(id_of("aluminium"), Some(MaterialKind::Al.id()));
+        assert_eq!(id_of("si"), Some(MaterialKind::Si.id()));
+        assert_eq!(id_of("w"), Some(MaterialKind::Tungsten.id()));
+    }
 
     /// X₀ from the element composition against the PDG table (water 36.08,
     /// polyethylene 44.77, Al 24.01, W 6.76 g/cm²; Dahl's fit is good to

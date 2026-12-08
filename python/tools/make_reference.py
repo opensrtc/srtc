@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Generate docs/python/reference.md from the package's docstrings.
+
+    python python/tools/make_reference.py           # rewrite the file
+    python python/tools/make_reference.py --check   # exit 1 if it is out of date
+
+The reference is generated so it cannot drift from the code; the test suite
+runs the check.
+"""
+
+from __future__ import annotations
+
+import inspect
+import re
+import sys
+import textwrap
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "python" / "src"))
+
+import srtc  # noqa: E402
+
+TARGET = ROOT / "docs" / "python" / "reference.md"
+
+SECTIONS = [
+    ("Engine", ["Engine", "default_engine", "set_default_engine", "CompletedRun", "Materials", "Material"]),
+    ("Geometry", ["Geometry", "DeckGeometry", "Sphere", "Box", "Cylinder", "OrientedBox", "Body",
+                  "PointDetector", "VolumeDetector"]),
+    ("Detector positions (`srtc.points`)", ["points.grid", "points.line", "points.depths_below",
+                                            "points.circle", "points.sphere_surface"]),
+    ("Spectra", ["Spectrum"]),
+    ("Running", ["adjoint", "forward", "Beam", "PointSource", "Environment", "MeshTally", "raytrace",
+                 "dose_depth_curve", "run_deck", "cli"]),
+    ("Results", ["AdjointResult", "ForwardResult", "ForwardDetector", "TableResult", "Groups"]),
+    ("Responses", ["Response", "spectrum_weighted"]),
+    ("Sweeps", ["sweep", "replicate"]),
+    ("Errors", ["SrtcError", "EngineNotFound", "EngineTooOld", "EngineError", "GeometryError",
+                "UnknownMaterial", "MissingLibraryMaterial"]),
+]
+
+
+def resolve(name: str):
+    obj = srtc
+    for part in name.split("."):
+        obj = getattr(obj, part)
+    return obj
+
+
+def signature(obj, method: bool = False) -> str:
+    try:
+        sig = inspect.signature(obj)
+    except (TypeError, ValueError):
+        return "(...)"
+    params = list(sig.parameters.values())
+    if method and params and params[0].name in ("self", "cls"):
+        params = params[1:]
+    text = str(sig.replace(parameters=params))
+    # Annotations are strings (postponed evaluation): drop the quotes.
+    for _ in range(2):  # an annotation written as a string is quoted twice
+        text = re.sub(
+            r"""(['"])((?:(?!\1).)*)\1""",
+            lambda m: m.group(2) if _is_annotation(m.group(2)) else m.group(0),
+            text,
+        )
+    return text.replace("np.ndarray", "ndarray")
+
+
+def _is_annotation(text: str) -> bool:
+    """A quoted annotation, as opposed to a quoted default like 'rad'."""
+    return bool(re.search(r"[A-Z|\[.]|^(int|str|bool|float|dict|list|tuple)$", text))
+
+
+def prose(text: str) -> str:
+    """Docstring markup -> Markdown."""
+    text = re.sub(r":(?:class|meth|func|mod):`~?(?:srtc\.)?([^`]+)`", r"`\1`", text)
+    return text.replace("``", "`")
+
+
+def doc(obj, indent: str = "") -> str:
+    text = prose(inspect.getdoc(obj) or "")
+    return textwrap.indent(text, indent) if text else ""
+
+
+def render_callable(name: str, obj, level: str) -> list[str]:
+    out = [f"{level} `{name}`", "", "```python", f"{name}{signature(obj)}", "```", ""]
+    if doc(obj):
+        out += [doc(obj), ""]
+    return out
+
+
+def render_class(name: str, cls) -> list[str]:
+    out = [f"### `{name}`", ""]
+    if cls.__init__ is not object.__init__ and not issubclass(cls, Exception):
+        out += ["```python", f"{name}{signature(cls)}", "```", ""]
+    if doc(cls):
+        out += [doc(cls), ""]
+    members = []
+    for attr, value in cls.__dict__.items():
+        if attr.startswith("_"):
+            continue
+        if isinstance(value, (staticmethod, classmethod)):
+            members.append((attr, value.__func__, "method"))
+        elif isinstance(value, property):
+            members.append((attr, value.fget, "property"))
+        elif inspect.isfunction(value):
+            members.append((attr, value, "method"))
+    for attr, fn, kind in members:
+        text = doc(fn)
+        if not text:
+            continue
+        if kind == "property":
+            out += [f"**`{attr}`** (property)", ""]
+        else:
+            out += [f"**`{attr}{signature(fn, method=True)}`**", ""]
+        out += ["\n".join(("> " + ln) if ln else ">" for ln in text.splitlines()), ""]
+    return out
+
+
+def build() -> str:
+    lines = [
+        "# Reference",
+        "",
+        "Every public class and function of the `srtc` package, generated from its",
+        "docstrings by `python/tools/make_reference.py` — edit the docstrings, not this file.",
+        "For how the pieces fit together, read the [guide](guide.md).",
+        "",
+    ]
+    for title, names in SECTIONS:
+        lines += [f"- [{title}](#{anchor(title)})"]
+    lines.append("")
+    documented = set()
+    for title, names in SECTIONS:
+        lines += [f"## {title}", ""]
+        for name in names:
+            obj = resolve(name)
+            documented.add(name.split(".")[-1] if name.startswith("points.") else name)
+            if inspect.isclass(obj):
+                lines += render_class(name, obj)
+            else:
+                lines += render_callable(f"srtc.{name}" if not name.startswith("points.") else f"srtc.{name}", obj, "###")
+    missing = [n for n in srtc.__all__ if n not in documented and n not in ("points", "Shape")]
+    if missing:
+        raise SystemExit(f"public names missing from the reference: {missing}")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def anchor(title: str) -> str:
+    keep = "".join(ch for ch in title.lower() if ch.isalnum() or ch in " -")
+    return keep.replace(" ", "-")
+
+
+def main() -> int:
+    text = build()
+    if "--check" in sys.argv:
+        if not TARGET.is_file() or TARGET.read_text() != text:
+            print(f"{TARGET} is out of date; run python/tools/make_reference.py", file=sys.stderr)
+            return 1
+        return 0
+    TARGET.write_text(text)
+    print("wrote", TARGET)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

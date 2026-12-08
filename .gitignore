@@ -180,3 +180,8 @@ tests/comparisons/angular_phits/*/fort*
 tests/comparisons/angular_phits/*/batch.out
 tests/comparisons/angular_phits/*/phits.out
 tests/comparisons/angular_phits/*/*.log
+
+# Python scripting package (python/)
+*.egg-info/
+.pytest_cache/
+python/build/

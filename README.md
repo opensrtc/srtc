@@ -220,6 +220,7 @@ request — see [docs/CI.md](docs/CI.md).
 | [Architecture and program flow](docs/architecture-and-flow.md) | module map, transport algorithm |
 | [Physics and data references](docs/physics-references.md) | stopping power, reactions, models, data pipeline |
 | [Input, output, and CLI](docs/input-and-output.md) | TOML/deck field reference, spectrum formats, output columns |
+| [Scripting from Python](docs/python/README.md) | automate geometry, detectors, runs and post-processing with the `srtc` package |
 | [3D Monte Carlo transport](docs/mc3d-3d-transport.md) | the `geometry_3d` solvers |
 | [Adjoint multigroup transport](docs/adjoint-multigroup.md) | why adjoint, the transfer matrix and its transpose, dose normalization |
 | [Reference curves](docs/REFERENCE_CURVES.md) | provenance and band rationale, per curve |

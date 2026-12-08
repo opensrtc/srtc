@@ -282,6 +282,46 @@ Written to `tests/comparisons/oltaris/1d/` (default):
 
 ---
 
+## Machine-readable outputs
+
+Two outputs exist for programs rather than people. Both carry a `schema`
+field; a field is only ever added to a schema, and the number changes if an
+existing field changes meaning. The [Python package](python/README.md) reads
+both.
+
+### `srtc info`
+
+```bash
+srtc info [--data-dir data/processed/jendl-5] [--no-materials]
+```
+
+Prints one JSON object (schema `srtc.info/1`): `srtc_version`, `srtc_commit`,
+compiled `features`, the `schemas` this build writes, the material catalogue
+(`materials`: id, name, slug, density) and `material_aliases` — every name the
+engine resolves, after normalisation, mapped to its material id. With
+`--data-dir`, `library.multigroup_material_ids` lists the materials that
+library holds for 3D transport (`null` if it cannot be read).
+
+### `srtc detector-report --json <file>`
+
+Alongside the text report, writes the same run as JSON (schema
+`srtc.detector_report/1`):
+
+| Field | Content |
+|---|---|
+| `groups` | the coupled energy mesh: `energy_mev` (centres), `lower_mev`, `upper_mev`, and `blocks` — the half-open group range of each species |
+| `response` | the silicon response the run was scored with: `mev_cm2_per_g` per group, and `areal_g_cm2` |
+| `detectors` | `id`, `name`, `position_cm` of every point detector |
+| `sources` | `label`, `particle`, `region_id` of every source |
+| `scores` | one entry per (detector, source): `score_mev_per_g`, the adjoint score per birth group |
+| `rad_per_mev_per_g` | conversion from the score's unit to rad |
+
+`score[g]` is the dose contribution of the particles arriving at the detector
+in group `g`: `response[g] × fluence[g]`. Its sum times `rad_per_mev_per_g` is
+the dose in the text report. Dividing by `response[g]` gives the fluence in
+group `g` (per cm², integrated over the group), over which any other response
+can be folded without a new run.
+
 ## External spectrum CSV format
 
 Used by OLTARIS test files and optional `SPECTRUM=path.csv`:

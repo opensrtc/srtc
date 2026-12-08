@@ -1,0 +1,312 @@
+"""Locate and run the ``srtc`` binary.
+
+Everything this package computes is computed by the engine: a scripted run
+writes the same input files a person would and calls the same command, so its
+numbers are the command line's numbers.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Sequence
+
+from .errors import EngineError, EngineNotFound, EngineTooOld
+from .materials import Materials
+
+# Output schemas this version of the package reads.
+INFO_SCHEMA = "srtc.info/1"
+DETECTOR_REPORT_SCHEMA = "srtc.detector_report/1"
+
+
+@dataclass
+class CompletedRun:
+    """What one engine invocation printed."""
+
+    args: list[str]
+    returncode: int
+    stdout: str
+    stderr: str
+
+    @property
+    def log(self) -> str:
+        """Standard error followed by standard output."""
+        return (self.stderr or "") + (self.stdout or "")
+
+
+def _repo_root() -> Path | None:
+    """The source checkout this file sits in, if it is in one."""
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "Cargo.toml").is_file() and (parent / "srtc-data").is_dir():
+            return parent
+    return None
+
+
+def _find_binary() -> Path:
+    tried = []
+    env = os.environ.get("SRTC_BIN")
+    if env:
+        if Path(env).is_file():
+            return Path(env)
+        tried.append(f"SRTC_BIN={env} (not a file)")
+    on_path = shutil.which("srtc")
+    if on_path:
+        return Path(on_path)
+    tried.append("`srtc` on PATH")
+    root = _repo_root()
+    if root is not None:
+        built = root / "target" / "release" / "srtc"
+        if built.is_file():
+            return built
+        tried.append(f"{built} (build it with `cargo build --release --features geometry_3d`)")
+    raise EngineNotFound(
+        "could not find the srtc binary. Looked for: " + "; ".join(tried) + ". "
+        "Pass Engine(binary=...) or set SRTC_BIN."
+    )
+
+
+def _find_data_dir(binary: Path) -> Path | None:
+    env = os.environ.get("SRTC_DATA_DIR")
+    if env:
+        return Path(env)
+    candidates = []
+    root = _repo_root()
+    if root is not None:
+        candidates.append(root / "data" / "processed" / "jendl-5")
+    # A binary inside a checkout: <root>/target/release/srtc.
+    candidates.append(binary.resolve().parents[2] / "data" / "processed" / "jendl-5")
+    for c in candidates:
+        if (c / "multigroup_coupled.h5").exists():
+            return c
+    return None
+
+
+class Engine:
+    """A handle on one ``srtc`` binary and one physics library.
+
+    Parameters
+    ----------
+    binary:
+        Path to the ``srtc`` executable. Default: ``$SRTC_BIN``, then ``srtc``
+        on ``PATH``, then ``target/release/srtc`` of the checkout this package
+        is installed from.
+    data_dir:
+        The physics library (the directory holding ``multigroup_coupled.h5``,
+        normally ``data/processed/jendl-5``). Default: ``$SRTC_DATA_DIR``, then
+        the checkout's library.
+    jobs:
+        Worker threads for each run (default: the engine's own default, every
+        core).
+    allow_stale_data:
+        Pass ``--allow-stale-data``: run against a library built by different
+        cross-section code than this binary. Off by default, as in the engine.
+    """
+
+    def __init__(
+        self,
+        binary: str | os.PathLike | None = None,
+        data_dir: str | os.PathLike | None = None,
+        *,
+        jobs: int | None = None,
+        allow_stale_data: bool = False,
+    ):
+        self._docker: list[str] | None = None
+        self.binary = Path(binary) if binary is not None else _find_binary()
+        if not self.binary.is_file():
+            raise EngineNotFound(f"{self.binary} is not a file")
+        found = Path(data_dir) if data_dir is not None else _find_data_dir(self.binary)
+        self.data_dir = found.resolve() if found is not None else None
+        self.jobs = jobs
+        self.allow_stale_data = allow_stale_data
+        self._info: dict | None = None
+        self._materials: Materials | None = None
+
+    @classmethod
+    def docker(
+        cls,
+        image: str = "srtc-backend",
+        data_volume: str = "srtc_srtc-data",
+        *,
+        data_dir: str = "/data/jendl-5",
+        docker: str = "docker",
+        jobs: int | None = None,
+        allow_stale_data: bool = False,
+    ) -> "Engine":
+        """An engine that runs inside the SRTC Docker image (the release bundle).
+
+        Each command is one ``docker run --rm``: the run's working directory is
+        mounted at the same path inside the container, and the physics library
+        volume is mounted read-only at ``/data``. Files outside the working
+        directory are not visible to the engine, so pass spectra as
+        :class:`srtc.Spectrum` objects (which are written into the run
+        directory) rather than as paths.
+
+        ``image`` and ``data_volume`` default to the names the bundle's compose
+        file creates (``docker image ls``, ``docker volume ls``).
+        """
+        exe = shutil.which(docker)
+        if exe is None:
+            raise EngineNotFound(f"`{docker}` is not on PATH")
+        self = cls.__new__(cls)
+        self._docker = [exe, image, data_volume]
+        self.binary = Path("srtc")
+        self.data_dir = Path(data_dir)
+        self.jobs = jobs
+        self.allow_stale_data = allow_stale_data
+        self._info = None
+        self._materials = None
+        return self
+
+    def _command(self, args: list[str], cwd: Path) -> list[str]:
+        if self._docker is None:
+            return [str(self.binary), *args]
+        exe, image, volume = self._docker
+        user = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else None
+        cmd = [exe, "run", "--rm", "-v", f"{cwd}:{cwd}", "-w", str(cwd), "-v", f"{volume}:/data:ro"]
+        if user:
+            cmd += ["-u", user]
+        return [*cmd, image, "srtc", *args]
+
+    def __repr__(self) -> str:
+        if self._docker is not None:
+            return f"Engine.docker(image={self._docker[1]!r}, data_volume={self._docker[2]!r})"
+        return f"Engine(binary={str(self.binary)!r}, data_dir={str(self.data_dir)!r})"
+
+    # -- running -----------------------------------------------------------
+
+    def run(
+        self,
+        args: Sequence[str | os.PathLike],
+        *,
+        cwd: str | os.PathLike | None = None,
+        check: bool = True,
+        echo: bool = False,
+        timeout: float | None = None,
+        env: dict[str, str] | None = None,
+    ) -> CompletedRun:
+        """Run ``srtc <args>`` and return what it printed.
+
+        This is the escape hatch: any engine command works, including ones this
+        package has no function for. ``echo=True`` streams the engine's
+        progress to the terminal instead of capturing it.
+        """
+        cwd = Path(cwd).resolve() if cwd is not None else Path.cwd()
+        cmd = self._command([str(a) for a in args], cwd)
+        full_env = dict(os.environ)
+        if env:
+            full_env.update(env)
+        if echo:
+            proc = subprocess.run(cmd, cwd=cwd, env=full_env, timeout=timeout)
+            done = CompletedRun(cmd, proc.returncode, "", "")
+        else:
+            proc = subprocess.run(
+                cmd, cwd=cwd, env=full_env, timeout=timeout, capture_output=True, text=True
+            )
+            done = CompletedRun(cmd, proc.returncode, proc.stdout, proc.stderr)
+        if check and done.returncode != 0:
+            raise EngineError(cmd, done.returncode, done.stdout, done.stderr)
+        return done
+
+    def common_args(self) -> list[str]:
+        """Global options every transport command of this engine should get."""
+        out: list[str] = []
+        if self.jobs is not None:
+            out += ["--jobs", str(self.jobs)]
+        if self.allow_stale_data:
+            out.append("--allow-stale-data")
+        return out
+
+    # -- describing --------------------------------------------------------
+
+    def info(self) -> dict:
+        """The engine's own description of itself (``srtc info``), cached."""
+        if self._info is None:
+            args = ["info"]
+            if self.data_dir is not None:
+                args += ["--data-dir", str(self.data_dir)]
+            try:
+                out = self.run(args)
+            except EngineError as err:
+                raise EngineTooOld(
+                    f"{self.binary} has no `info` command: it predates the Python "
+                    "package. Rebuild or update SRTC."
+                ) from err
+            info = json.loads(out.stdout)
+            if info.get("schema") != INFO_SCHEMA:
+                raise EngineTooOld(
+                    f"{self.binary} speaks {info.get('schema')!r}; this package reads "
+                    f"{INFO_SCHEMA!r}. Update whichever is older."
+                )
+            self._info = info
+        return self._info
+
+    @property
+    def version(self) -> str:
+        return self.info()["srtc_version"]
+
+    @property
+    def commit(self) -> str:
+        return self.info()["srtc_commit"]
+
+    @property
+    def materials(self) -> Materials:
+        """The material catalogue, with which materials the library holds."""
+        if self._materials is None:
+            self._materials = Materials.from_info(self.info())
+        return self._materials
+
+    def require_schema(self, name: str, wanted: str) -> None:
+        have = self.info().get("schemas", {}).get(name)
+        if have != wanted:
+            raise EngineTooOld(
+                f"{self.binary} writes {name} as {have!r}; this package reads {wanted!r}"
+            )
+
+    def require_data_dir(self) -> Path:
+        if self.data_dir is None:
+            raise EngineNotFound(
+                "no physics library found. Pass Engine(data_dir=...) or set SRTC_DATA_DIR "
+                "to the directory holding multigroup_coupled.h5 (data/processed/jendl-5)."
+            )
+        return self.data_dir
+
+    def build_materials(self, names: Sequence[str | int], *, echo: bool = False) -> CompletedRun:
+        """Add materials to the physics library (``srtc data build-material``).
+
+        This changes the library on disk and needs the raw nuclear-data store,
+        so it is never done implicitly.
+        """
+        ids = [self.materials.resolve(n).slug for n in names]
+        done = self.run(
+            ["data", "build-material", "--materials", ",".join(ids), "--out", self.require_data_dir()],
+            echo=echo,
+        )
+        self._info = None
+        self._materials = None
+        return done
+
+
+_default: Engine | None = None
+
+
+def default_engine() -> Engine:
+    """The engine used when a function is not given one. Created on first use."""
+    global _default
+    if _default is None:
+        image = os.environ.get("SRTC_DOCKER_IMAGE")
+        if image and not os.environ.get("SRTC_BIN"):
+            _default = Engine.docker(image, os.environ.get("SRTC_DOCKER_VOLUME", "srtc_srtc-data"))
+        else:
+            _default = Engine()
+    return _default
+
+
+def set_default_engine(engine: Engine | None) -> None:
+    """Make ``engine`` the one every function uses by default (``None`` resets)."""
+    global _default
+    _default = engine
