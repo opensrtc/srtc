@@ -829,6 +829,14 @@ pub struct PureAdjointSpec {
     /// bins into per-species dose. Off = validated single-species block.
     #[serde(default)]
     pub full_species: bool,
+    /// Displacement-damage (NIEL) curves [MeV·cm²/g]. A curve with ≥ 2 points
+    /// turns on the `[displacement_damage]` fold for that species: the cell is
+    /// the response material at the detector's areal thickness, and the tally
+    /// carries its displacement-damage dose from the same adjoint histories.
+    #[serde(default)]
+    pub niel_proton: Vec<SpectrumPoint>,
+    #[serde(default)]
+    pub niel_electron: Vec<SpectrumPoint>,
 }
 
 fn default_response_material() -> String {
@@ -921,7 +929,8 @@ detector_areal_g_cm2 = {areal}
 region_importances = [{imps}]
 adjoint_full_species = {full}
 {det_id}weight_diagnostics = false
-"#,
+{damage}"#,
+        damage = displacement_damage_section(dir, spec)?,
         n = spec.n_histories,
         data = data_dir,
         src = source_region,
@@ -941,6 +950,42 @@ adjoint_full_species = {full}
     std::fs::write(dir.join("config.toml"), &toml)?;
 
     Ok(())
+}
+
+/// The `[displacement_damage]` section of a pure-adjoint config, with the NIEL
+/// curves written beside it. Empty when the request carries no curve.
+fn displacement_damage_section(dir: &Path, spec: &PureAdjointSpec) -> Result<String> {
+    let mut lines = Vec::new();
+    let mut particles = Vec::new();
+    for (name, curve) in [
+        ("proton", &spec.niel_proton),
+        ("electron", &spec.niel_electron),
+    ] {
+        let points: Vec<&SpectrumPoint> = curve
+            .iter()
+            .filter(|p| p.energy_mev > 0.0 && p.value > 0.0)
+            .collect();
+        if points.len() < 2 {
+            continue;
+        }
+        let mut text = String::from("energy_MeV,niel_MeV_cm2_per_g\n");
+        for p in points {
+            text.push_str(&format!("{:e},{:e}\n", p.energy_mev, p.value));
+        }
+        let file = format!("niel_{name}.csv");
+        std::fs::write(dir.join(&file), text)?;
+        lines.push(format!("niel_{name}_csv = \"{file}\""));
+        particles.push(format!("\"{name}\""));
+    }
+    if particles.is_empty() {
+        return Ok(String::new());
+    }
+    Ok(format!(
+        "\n[displacement_damage]\nmaterials = [\"{}\"]\nparticles = [{}]\n{}\n",
+        spec.response_material,
+        particles.join(", "),
+        lines.join("\n")
+    ))
 }
 
 fn fmt_f(v: f64) -> String {
@@ -1333,6 +1378,80 @@ mod tests {
     use super::*;
 
     const DECK: &str = "1 SO 5\n2 SO 10\n10 1 1.0 -1 imp=1.0\n20 0 1 -2 imp=1.0\n30 0 2 imp=0.0\n";
+
+    /// The `[displacement_damage]` section appears only when a NIEL curve is
+    /// sent, names the response material as the cell, lists exactly the
+    /// species that have a curve, and points at curve files that exist. `srtc`
+    /// rejects an unknown key there (`deny_unknown_fields`), so the keys are
+    /// checked against the ones `DisplacementDamageConfig` declares.
+    #[test]
+    fn displacement_damage_section_is_opt_in_and_well_formed() {
+        let dir = tempfile::tempdir().unwrap();
+        let curve = vec![
+            SpectrumPoint {
+                energy_mev: 0.1,
+                value: 0.3,
+            },
+            SpectrumPoint {
+                energy_mev: 100.0,
+                value: 0.002,
+            },
+        ];
+        let mut spec: PureAdjointSpec = serde_json::from_value(serde_json::json!({
+            "particle": "proton",
+            "spectrum": [
+                {"energy_mev": 1.0, "value": 1.0e6},
+                {"energy_mev": 100.0, "value": 1.0e3}
+            ],
+            "response_material": "gallium_arsenide",
+            "shield_mm": 1.0
+        }))
+        .unwrap();
+        let build = |spec: &PureAdjointSpec| {
+            build_pure_adjoint_config(dir.path(), Some(DECK), &[], &[], "data", spec, false)
+                .unwrap();
+            std::fs::read_to_string(dir.path().join("config.toml")).unwrap()
+        };
+        assert!(!build(&spec).contains("[displacement_damage]"));
+
+        spec.niel_proton = curve;
+        let on = build(&spec);
+        let parsed: toml::Table = on.parse().expect("config parses");
+        let table = parsed["displacement_damage"]
+            .as_table()
+            .expect("[displacement_damage] table");
+        for key in table.keys() {
+            assert!(
+                [
+                    "materials",
+                    "detector_areal_g_cm2",
+                    "niel_proton_csv",
+                    "niel_electron_csv",
+                    "particles"
+                ]
+                .contains(&key.as_str()),
+                "unknown key {key}"
+            );
+        }
+        assert_eq!(
+            table["materials"].as_array().unwrap()[0].as_str(),
+            Some("gallium_arsenide")
+        );
+        // Only the proton curve was sent: electrons are not folded.
+        let particles: Vec<&str> = table["particles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(particles, ["proton"]);
+        assert!(!table.contains_key("niel_electron_csv"));
+        let csv = dir.path().join(table["niel_proton_csv"].as_str().unwrap());
+        let text = std::fs::read_to_string(csv).unwrap();
+        assert_eq!(text.lines().count(), 3, "{text}");
+        // Still its own table, after [weight].
+        assert!(on.contains("weight_diagnostics = false\n\n[displacement_damage]"));
+    }
 
     /// The `[charging]` section is emitted only when asked for, and the config it
     /// lands in still parses. `srtc` rejects an unknown key in that table

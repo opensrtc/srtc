@@ -308,6 +308,8 @@ pub struct TransportConfig {
     pub mesh_tallies: Vec<MeshTallySpec>,
     /// Internal-charging analysis (`[charging]`).
     pub charging: ChargingConfig,
+    /// Displacement-damage dose at point detectors (`[displacement_damage]`).
+    pub displacement_damage: DisplacementDamageConfig,
 }
 
 fn default_mc3d_source_sampling() -> HistorySamplingMode {
@@ -458,6 +460,32 @@ impl Default for ChargingConfig {
     }
 }
 
+/// `[displacement_damage]` table — displacement-damage dose (DDD) at the point
+/// detectors of a pure-adjoint run, in MeV/g per unit of the source's time
+/// normalisation.
+///
+/// The adjoint histories are the ones the ionising dose already runs: each
+/// material's stop-capped NIEL response ([`crate::damage::niel_group_response`])
+/// is folded over the same per-group detector fluence, so listing materials
+/// costs no transport.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DisplacementDamageConfig {
+    /// Cell materials to report: a compendium (or user) material name or slug,
+    /// or one of the semiconductor short names `si`, `gaas`, `ge`, `gan`,
+    /// `sic`, `sio2`. Empty = no displacement-damage output.
+    pub materials: Vec<String>,
+    /// Cell areal thickness [g/cm²] for the stop cap. Defaults to
+    /// `weight.detector_areal_g_cm2`.
+    pub detector_areal_g_cm2: Option<f64>,
+    /// User NIEL tables (`energy_MeV,NIEL_MeV_cm2_per_g`), used verbatim in
+    /// place of the computed curve. Only with exactly one material.
+    pub niel_proton_csv: Option<PathBuf>,
+    pub niel_electron_csv: Option<PathBuf>,
+    /// Arriving species to fold: any of `"proton"`, `"electron"`. Empty = both.
+    pub particles: Vec<String>,
+}
+
 /// `[workflow_params]` table.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
@@ -495,6 +523,8 @@ struct RawConfig {
     mesh_tally: Vec<MeshTallySpec>,
     #[serde(default)]
     charging: ChargingConfig,
+    #[serde(default)]
+    displacement_damage: DisplacementDamageConfig,
 }
 
 impl TransportConfig {
@@ -600,6 +630,7 @@ impl TransportConfig {
             source_sampling: raw.source_sampling,
             mesh_tallies: raw.mesh_tally,
             charging: raw.charging,
+            displacement_damage: raw.displacement_damage,
         })
     }
 }

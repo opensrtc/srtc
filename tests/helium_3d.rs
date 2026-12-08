@@ -80,6 +80,7 @@ fn config(n_histories: usize, mode: TransportMode, workflow: WorkflowMode) -> Tr
     TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         mode,
         workflow,
         weight: WeightConfig::default(),

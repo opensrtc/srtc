@@ -23,7 +23,6 @@ import { DetectorChecklist, usePointDetectorSelection } from "./DetectorChecklis
 import { ProgressBar } from "./ProgressBar";
 import { RunProblems } from "./RunProblems";
 import { DetectorMaterialMap, deckMaterialWarnings, adjointMaterialProblems, runProblems, shieldingVerdict } from "./runValidation";
-import { nielDose } from "./niel";
 import type {
   NormalizedSpectrumSource,
   Species,
@@ -567,6 +566,11 @@ export function AdjointTab({
               // brems-photon and (p,xn)-neutron shares at adjoint birth. The old
               // Batch tab set this; the point loop lost it when Batch was removed.
               full_species: !engineIsG4,
+              // Displacement damage is folded by srtc over these same adjoint
+              // histories (src/damage/response.rs); the Geant4 engine has no fold.
+              niel_proton: nielOn && !engineIsG4 && nielProton.length >= 2 ? nielProton : undefined,
+              niel_electron:
+                nielOn && !engineIsG4 && nielElectron.length >= 2 ? nielElectron : undefined,
               record_tracks: pointTracks && !engineIsG4,
               tracks_per_type: pointTracks ? 40 : 1,
               transport_engine: engine,
@@ -602,6 +606,9 @@ export function AdjointTab({
             // source-species split only — attributing its scalar to `deposited` would
             // silently relabel a source split as a depositing split.
             hasDeposited: false,
+            // Displacement-damage dose [MeV/g per source time unit] from srtc's
+            // fold of this detector's adjoint histories, summed over sources.
+            ddd: null as null | { total: number; var: number; byParticle: Record<string, number> },
             bySource: new Map<string, { label: string; species: string; dose: number; var: number }>(),
           };
           const entry =
@@ -613,6 +620,17 @@ export function AdjointTab({
           const runVar = (Number(entry?.dose_unc ?? 0) || 0) ** 2;
           e.dose += runTotal;
           e.var += runVar;
+          const dd = (r?.displacement_damage ?? [])[0];
+          if (dd) {
+            const cur = e.ddd ?? { total: 0, var: 0, byParticle: {} as Record<string, number> };
+            cur.total += Number(dd.ddd_mev_per_g) || 0;
+            cur.var += (Number(dd.ddd_unc_mev_per_g) || 0) ** 2;
+            for (const [sp, v] of Object.entries(dd.by_species ?? {})) {
+              const x = Number(v) || 0;
+              if (x > 0) cur.byParticle[sp] = (cur.byParticle[sp] ?? 0) + x;
+            }
+            e.ddd = cur;
+          }
           if (dep) {
             // SRTC: split by depositing species (coupled blocks of the adjoint spectrum).
             for (const s of SPECIES) e.deposited[s] += dep[s];
@@ -636,11 +654,12 @@ export function AdjointTab({
       // The transported-spectrum overlay is an SRTC next-event estimate; unavailable when
       // the dose came from Geant4 (the G4 adjoint app produces dose only, no group flux).
       const spectrumAvailable = !engineIsG4;
-      // NIEL dose needs each detector's flux right now, folded into the result before
-      // onResult fires — it can't be deferred to an on-demand tab expand like the plain
-      // spectrum plot can. Run the forward passes eagerly only in that case; otherwise
-      // leave them for fetchDetectorSpectrum to run lazily, on demand, per detector.
-      if ((nielOn || chargingOn) && spectrumAvailable) {
+      // The charging current needs each detector's flux right now, folded into the
+      // result before onResult fires — it can't be deferred to an on-demand tab
+      // expand like the plain spectrum plot can. Run the forward passes eagerly only
+      // in that case; otherwise leave them for fetchDetectorSpectrum to run lazily.
+      // (Displacement damage no longer needs them: srtc folds the adjoint run.)
+      if (chargingOn && spectrumAvailable) {
         await runForwardPasses((p) => {
           setPointStatus(`spectrum: ${p.label}`);
           setProg({ pct: p.pct, label: `transported spectrum · ${p.label}` });
@@ -668,12 +687,14 @@ export function AdjointTab({
       if (groups) combined.groups = groups;
       if (warnings.size > 0) combined.warnings = [...warnings];
       setDoseWarnings([...warnings]);
-      // Fold each detector's transported spectrum with the uploaded displacement-damage
-      // (NIEL) functions to get a displacement-damage dose per detector.
+      // Displacement-damage dose per detector, as srtc folded it from the adjoint
+      // histories with the NIEL curves sent above.
       if (nielOn) {
-        const mods = { enabled: true, proton: nielProton, electron: nielElectron };
         for (const d of combined.detectors) {
-          d.niel = nielDose(spectrumCache.current.get(d.detector_id), groups as any, mods);
+          const dd = acc.get(d.detector_id)?.ddd;
+          d.niel = dd
+            ? { total: dd.total, unc: Math.sqrt(dd.var), byParticle: dd.byParticle }
+            : null;
         }
       }
       // Charging comes back already folded from srtc — attach it as-is.

@@ -72,6 +72,7 @@ fn run_adjoint(
     let config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         seed: None,
         mode: TransportMode::Adjoint,
         workflow: WorkflowMode::PureAdjoint,

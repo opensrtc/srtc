@@ -4251,6 +4251,11 @@ struct AdjointPointJobRequest {
     /// Birth per particle type + energy bin (full response, coupled XS) for per-species dose.
     #[serde(default)]
     full_species: bool,
+    /// Displacement-damage (NIEL) curves; see `runspec::PureAdjointSpec`.
+    #[serde(default)]
+    niel_proton: Vec<runspec::SpectrumPoint>,
+    #[serde(default)]
+    niel_electron: Vec<runspec::SpectrumPoint>,
     /// Record and return the adjoint pseudo-particle tracks (for visual debugging —
     /// e.g. adjoint electrons diffuse through gaps, protons are more line-of-sight).
     #[serde(default)]
@@ -4399,6 +4404,8 @@ async fn start_adjoint_point(
         n_histories: req.n_histories,
         point_detector_id: req.point_detector_id,
         full_species: req.full_species,
+        niel_proton: req.niel_proton,
+        niel_electron: req.niel_electron,
     };
     // Writes the geometry deck, the IRENE fluence and config.toml into `dir`. It
     // used to return the shield it measured, to feed an electron-accuracy warning

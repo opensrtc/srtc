@@ -333,6 +333,7 @@ fn solid_sphere_forward_core(
     let config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         seed: None,
         mode: TransportMode::Forward,
         workflow: WorkflowMode::PureForward,
@@ -467,6 +468,7 @@ fn run_forward(
     let config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         seed: None,
         mode: TransportMode::Forward,
         workflow: WorkflowMode::PureForward,
@@ -647,6 +649,7 @@ pub fn shell_flux_forward(
     let config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         seed: None,
         mode: TransportMode::Forward,
         workflow: WorkflowMode::PureForward,

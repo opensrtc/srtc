@@ -472,6 +472,11 @@ run_physics() {
     # Secondary emission angle vs PHITS: 1 GeV protons and 50 MeV electrons on
     # Al and W, 6 angles; known gaps pinned (#44, #45, #46) (~60 s).
     reference_phits_angular
+    # Displacement-damage and ionising dose at a thin point detector (3D
+    # adjoint, one run refolded) vs a direct Geant4 damage tally: Si cell behind
+    # 1-500 um Al, AP9 protons and AE9 electrons (~2 min; GaAs and Ge run where
+    # the library carries them).
+    reference_thin_cell_ddd
     # Same seed twice is bit-identical, and the parallel path's answer does not
     # depend on the job count. A schedule-dependent RNG stream passes every
     # physics band in this list while making results unreproducible, so nothing

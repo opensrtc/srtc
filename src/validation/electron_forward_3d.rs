@@ -152,6 +152,7 @@ pub fn mc3d_forward_exit_metrics(
     let config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         seed: None,
         mode: TransportMode::Forward,
         workflow: WorkflowMode::PureForward,
@@ -241,6 +242,7 @@ mod tests {
         let config = TransportConfig {
             mesh_tallies: Vec::new(),
             charging: Default::default(),
+            displacement_damage: Default::default(),
             seed: None,
             mode: TransportMode::Forward,
             workflow: WorkflowMode::PureForward,

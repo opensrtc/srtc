@@ -240,6 +240,7 @@ fn neutron_source_adjoint_folds_dose() {
     let base_config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         seed: None,
         mode: TransportMode::Adjoint,
         workflow: WorkflowMode::PureAdjoint,
@@ -337,6 +338,7 @@ fn proton_source_adjoint_has_nonzero_neutron_dose() {
     let base_config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
+        displacement_damage: Default::default(),
         seed: None,
         mode: TransportMode::Adjoint,
         workflow: WorkflowMode::PureAdjoint,

@@ -1,5 +1,12 @@
 # Thin solar cell TID + displacement damage: SRTC adjoint-3D vs raytrace(1D) vs Geant4
 
+> **Superseded for displacement damage (2026-12-07).** The Geant4 damage
+> numbers below were a coarse spectrum fold with the NIEL curve of the time,
+> and the "proton DDD 1.4–2.1× Geant4" reading came from that reference, not
+> from SRTC. See `docs/DISPLACEMENT_DAMAGE.md` ("Displacement damage at a point
+> detector") and `tests/reference_thin_cell_ddd.rs` for the current
+> comparison against a direct Geant4 damage tally.
+
 *2026-07-17. Harness: `tests/thin_cell_compare.rs` (`--ignored`); Geant4 driver:
 scratchpad `thincell/run_thin.py` (sphere mode). Follow-on to the NIEL work
 (docs/NIEL_EXPLORATION.md) and the adjoint proton thin-shield fix (PR #138).*

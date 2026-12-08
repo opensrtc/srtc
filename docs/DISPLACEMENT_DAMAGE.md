@@ -69,6 +69,113 @@ suppress the warning.
 See `data/niel/README.md` for the per-file provenance and the material list
 (Si, GaAs, Ge, GaN, SiC, SiO₂).
 
+## Displacement damage at a point detector (3D adjoint)
+
+A point detector in the 3D adjoint is a thin cell: a material and an areal
+thickness `t` [g/cm²]. Its displacement-damage dose comes from the same adjoint
+histories as its ionising dose.
+
+**The cell response.** A charged particle arriving with energy `E` slows through
+the cell along its continuous-slowing-down path, leaving with
+`E_out = R⁻¹(R(E) − t)` (zero if it ranges out), and spends
+
+```
+D(E, t) = ∫ from E_out to E of  NIEL(E′) / S(E′) dE′      [MeV]
+```
+
+of non-ionising energy on the way; `S` and the range `R` are the cell
+material's own. The response per unit fluence is `D(E, t) / t` [MeV·cm²/g]
+(`damage::niel_group_response`). It reduces to NIEL(E) for a particle that
+barely slows and to the whole stopping budget ÷ t for one that stops. For a
+particle that crosses the cell while slowing through the steep low-energy rise
+of NIEL it is *more* than NIEL(E): a 3 MeV proton in a 100 µm silicon cell
+deposits about twice NIEL(E)·t. The `min(NIEL·t, D_stop)` cap used until
+2026-12 missed that (0.60 of Geant4 for that case; 1.13 now, the remainder
+being Geant4's ball against a slab of its mean chord).
+
+**One run, any number of materials.** The adjoint score binned by the detector
+group a history was born in is `R(g)·φ(g)`: the born response times the
+detector fluence. Dividing out `R(g)` leaves the fluence, so any other response
+folds over the same histories (`AdjointPointSpectrum::refold`), with the
+variance of every group carried through. A run born with the ionising response
+therefore also gives the displacement-damage dose for every listed cell
+material, with its own statistical error, at no transport cost.
+
+**Any material.** The cell is any compendium or user material in the pointwise
+library (its stopping power and range are needed). Its NIEL curve is the
+shipped one for `si`, `gaas`, `ge`, `sic`, `sio2`, a user CSV, or the curve
+computed from the material's composition: Coulomb term from
+`src/damage/niel_calc.rs` plus the proton nuclear-inelastic term from the
+shipped per-element table `data/niel/proton_nuclear_elements.csv` (63 elements;
+no raw ENDF store needed). The curve's label names any element the table does
+not cover.
+
+**Not included.** Damage by secondary neutrons and by ions heavier than
+protons; electrons set in motion by bremsstrahlung photons in the last wall;
+angular dependence of the path through the cell (the cell is crossed at its
+stated thickness).
+
+### In a run config
+
+```toml
+[weight]
+detector_response_material = "silicon"
+detector_areal_g_cm2 = 0.0233          # the cell: 100 µm of silicon
+adjoint_full_species = true
+
+[displacement_damage]
+materials = ["si", "gaas", "germanium_high_purity"]
+# detector_areal_g_cm2 = 0.0053        # default: [weight] detector_areal_g_cm2
+# particles = ["proton"]               # default: both
+# niel_proton_csv = "my_niel_p.csv"    # one material only
+```
+
+`srtc mc3d` then prints, and writes to the tally JSON under
+`displacement_damage`, one entry per material: `ddd_mev_per_g` and its
+standard error, the electron and proton parts, the NIEL curve labels and the
+per-group contributions. The unit is MeV/g per unit of the source's time
+normalisation (per day for SRTC's per-day spectra). The viewer's Adjoint tab
+sends its NIEL curves with the dose request and shows the same number;
+`srtc detector-report --niel-material` uses the same response.
+
+### Validation
+
+`tests/reference_thin_cell_ddd.rs` against a Geant4 reference built for it
+(`geant4/sphere_dose/scripts/run_thin_cell_ddd.py`): Si, GaAs and Ge cells
+behind 1–500 µm of aluminium in the AP9 proton and AE9 electron fields.
+Geant4 scores displacement damage directly — track length × NIEL averaged
+over the path of each step, with the same curves SRTC folds — so the
+comparison isolates transport and the cell response from the NIEL evaluation.
+
+SRTC ÷ Geant4 (2026-12-07; ranges over Si, GaAs and Ge, which agree with each
+other to 2%):
+
+| | cell | 1–10 µm Al | 50–100 µm Al | 500 µm Al |
+|---|---|---|---|---|
+| proton displacement damage | 100 µm | 1.04–1.06 | 1.03–1.05 | 0.97–0.99 |
+| proton displacement damage | 10 µm | 1.00–1.03 | 0.96–1.01 | 0.98–1.09 (±0.24) |
+| electron displacement damage | 100 µm | 1.02–1.05 | 0.99–1.05 | 0.93–0.94 (±0.04) |
+| electron displacement damage | 33 µm | 1.01–1.03 | 0.94–1.05 | 0.86–0.91 (±0.07) |
+| proton ionising dose | both | 1.02–1.07 | 0.99–1.05 | 0.98–1.00 |
+
+"Cell" is the mean chord of the Geant4 ball (radius 75, 25 or 7.5 µm). SRTC
+samples the ball with five point detectors, because a point at the centre of
+the shell would see every particle cross the cover head-on where the ball
+mostly sees it at a slant. Electron ionising dose in these µm-scale cells reads
+0.94–1.37 and is not gated: it is carried by sub-100 keV electrons, a separate
+known gap that displacement damage (electrons above ~0.25 MeV) does not share.
+
+Two things the reference taught:
+
+- The July 2026 "proton DDD 1.4–2.1× Geant4" (`docs/THIN_CELL_DDD_COMPARISON.md`)
+  was the reference: a coarse spectrum fold with the NIEL curve of the time.
+- Geant4's `FTFP_BERT_EMZ` (and `_LIV`) over-read the electron fluence in a
+  7.5 µm ball behind ≥ 50 µm of aluminium: 0.95 of the unshielded fluence above
+  0.25 MeV behind 100 µm, where the energy lost crossing the shell alone allows
+  0.76. `_EMY`, the standard EM list and a 25 µm ball under `_EMZ` read
+  0.76–0.82, and SRTC 0.74. The electron reference therefore uses no ball
+  under 25 µm.
+
 ## Usage
 
 ### As part of a transport run

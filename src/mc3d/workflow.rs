@@ -85,6 +85,12 @@ pub struct WorkflowResult {
     /// energy). Σ over a species block / n_histories = that species' dose contribution;
     /// the array itself (÷ n_histories) is the per-group dose-contribution spectrum.
     pub adjoint_spectrum: Vec<f64>,
+    /// Pure-adjoint only: variance of `adjoint_spectrum[g] / n_histories`, from
+    /// the per-birth-group score moments. Groups are born independently
+    /// (fixed-per-bin) or treated as such (population sampling, where the sum
+    /// over groups slightly over-states the variance of the total), so the
+    /// variance of any re-weighted fold Σ c_g·spectrum[g]/n is Σ c_g²·var[g].
+    pub adjoint_spectrum_var: Vec<f64>,
 }
 
 /// A recorded particle track for debug/viewer output.
@@ -101,6 +107,9 @@ struct AdjointWorker {
     detectors: DetectorBank,
     hi_detectors: DetectorBank,
     adjoint_spectrum: Vec<f64>,
+    /// Σ score² and birth count per birth group (variance of the spectrum).
+    adjoint_spectrum_sq: Vec<f64>,
+    adjoint_births: Vec<u64>,
     diag: WeightDiagnostics,
     secondaries_dropped: u64,
     born_outside_geometry: u64,
@@ -186,6 +195,11 @@ pub struct WorkflowRunner {
     pub separate_hi_secondary_tally: bool,
     /// Pure-adjoint accumulator: adjoint score by birth group (length `n_groups`).
     pub adjoint_spectrum: Vec<f64>,
+    /// Σ score² and birth count per birth group, and whether the births were
+    /// stratified by group (fixed-per-bin) rather than sampled (population).
+    adjoint_spectrum_sq: Vec<f64>,
+    adjoint_births: Vec<u64>,
+    adjoint_stratified: bool,
     /// Worker threads for the pure-adjoint history loop (1 = sequential).
     pub n_jobs: usize,
     /// Reusable per-history particle stack for the sequential path.
@@ -251,6 +265,9 @@ impl WorkflowRunner {
             hi_secondary_detectors,
             separate_hi_secondary_tally: true,
             adjoint_spectrum: vec![0.0; n_groups],
+            adjoint_spectrum_sq: vec![0.0; n_groups],
+            adjoint_births: vec![0; n_groups],
+            adjoint_stratified: false,
             n_jobs: 1,
             history_stack: Vec::new(),
         }
@@ -472,6 +489,8 @@ impl WorkflowRunner {
             detectors: self.detectors.clone(),
             hi_detectors: self.hi_secondary_detectors.clone(),
             adjoint_spectrum: vec![0.0; self.adjoint_spectrum.len()],
+            adjoint_spectrum_sq: vec![0.0; self.adjoint_spectrum.len()],
+            adjoint_births: vec![0; self.adjoint_spectrum.len()],
             diag: WeightDiagnostics::new(),
             secondaries_dropped: 0,
             born_outside_geometry: 0,
@@ -492,6 +511,16 @@ impl WorkflowRunner {
             .iter_mut()
             .zip(w.adjoint_spectrum.iter())
         {
+            *s += o;
+        }
+        for (s, o) in self
+            .adjoint_spectrum_sq
+            .iter_mut()
+            .zip(w.adjoint_spectrum_sq.iter())
+        {
+            *s += o;
+        }
+        for (s, o) in self.adjoint_births.iter_mut().zip(w.adjoint_births.iter()) {
             *s += o;
         }
         self.secondaries_dropped += w.secondaries_dropped;
@@ -662,6 +691,8 @@ impl WorkflowRunner {
                     w.diag.record_adjoint_score(s);
                     if let Some(slot) = w.adjoint_spectrum.get_mut(g) {
                         *slot += s;
+                        w.adjoint_spectrum_sq[g] += s * s;
+                        w.adjoint_births[g] += 1;
                     }
                     let d = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                     if n_hpg > 0 && d.is_multiple_of(n_hpg) {
@@ -850,6 +881,7 @@ impl WorkflowRunner {
 
         match self.config.source_sampling {
             HistorySamplingMode::FixedPerBin => {
+                self.adjoint_stratified = true;
                 let nonzero: Vec<usize> = response
                     .iter()
                     .enumerate()
@@ -942,6 +974,8 @@ impl WorkflowRunner {
                             // Σ over a species block / n_hpg = that species' dose contribution.
                             if let Some(slot) = self.adjoint_spectrum.get_mut(g) {
                                 *slot += s;
+                                self.adjoint_spectrum_sq[g] += s * s;
+                                self.adjoint_births[g] += 1;
                             }
                             maybe_progress(idx, total, "adjoint");
                             maybe_tally_checkpoint(self, idx, total);
@@ -1096,6 +1130,8 @@ impl WorkflowRunner {
                     diag.record_adjoint_score(s);
                     if let Some(slot) = self.adjoint_spectrum.get_mut(group) {
                         *slot += s;
+                        self.adjoint_spectrum_sq[group] += s * s;
+                        self.adjoint_births[group] += 1;
                     }
                     maybe_progress(i, n_hpg, "adjoint");
                     maybe_tally_checkpoint(self, i, n_hpg);
@@ -1726,6 +1762,8 @@ impl WorkflowRunner {
             detectors: self.detectors.zeroed_clone(),
             hi_detectors: self.hi_secondary_detectors.zeroed_clone(),
             adjoint_spectrum: Vec::new(),
+            adjoint_spectrum_sq: Vec::new(),
+            adjoint_births: Vec::new(),
             diag: WeightDiagnostics::new(),
             secondaries_dropped: 0,
             born_outside_geometry: 0,
@@ -2142,7 +2180,38 @@ impl WorkflowRunner {
             cpu_time_s,
             fom,
             adjoint_spectrum: self.adjoint_spectrum.clone(),
+            adjoint_spectrum_var: self.adjoint_spectrum_variance(),
         }
+    }
+
+    /// Variance of `adjoint_spectrum[g] / n_histories` per birth group.
+    fn adjoint_spectrum_variance(&self) -> Vec<f64> {
+        let n = self.config.n_histories.max(1) as f64;
+        let total: u64 = self.adjoint_births.iter().sum();
+        self.adjoint_spectrum
+            .iter()
+            .zip(&self.adjoint_spectrum_sq)
+            .zip(&self.adjoint_births)
+            .map(|((&sum, &sq), &births)| {
+                if births == 0 {
+                    return 0.0;
+                }
+                let k = births as f64;
+                if self.adjoint_stratified {
+                    // k independent births of this group: Var(Σs) = k·s².
+                    if births < 2 {
+                        return 0.0;
+                    }
+                    let sample_var = ((sq - sum * sum / k) / (k - 1.0)).max(0.0);
+                    k * sample_var / (n * n)
+                } else {
+                    // N i.i.d. histories, this group's score zero in the others.
+                    let big_n = total.max(1) as f64;
+                    let mean = sum / big_n;
+                    (sq / big_n - mean * mean).max(0.0) / big_n * (big_n / n).powi(2)
+                }
+            })
+            .collect()
     }
 
     /// Extract per-detector results from the bank.
@@ -2770,6 +2839,7 @@ mod tests {
         let config = TransportConfig {
             mesh_tallies: Vec::new(),
             charging: Default::default(),
+            displacement_damage: Default::default(),
             seed: None,
             mode: TransportMode::Forward,
             workflow: WorkflowMode::PureForward,
@@ -2830,6 +2900,7 @@ mod tests {
         let config = TransportConfig {
             mesh_tallies: Vec::new(),
             charging: Default::default(),
+            displacement_damage: Default::default(),
             seed: None,
             mode: TransportMode::Forward,
             workflow: WorkflowMode::PureForward,

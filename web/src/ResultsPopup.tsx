@@ -33,7 +33,7 @@ interface Detector {
   /// split than the by-source-species roll-up when a species has more than one
   /// source, and the only split available for the Geant4 engine.
   per_source?: { label: string; species: string; dose: number; dose_unc?: number }[];
-  niel?: { total: number; byParticle: Record<string, number> } | null;
+  niel?: { total: number; unc?: number; byParticle: Record<string, number> } | null;
   /// Incident electron current density [pA/cm²] — the deep-dielectric charging
   /// driver, folded by `srtc` (src/charging.rs) from the transported electron
   /// spectrum. Present only when the charging toggle was on for the run.
@@ -317,7 +317,13 @@ export function ResultsPopup({ result, meta, jobId, pointSpectrumFetcher, onClos
                 <>
                   <div className="info-row">
                     <span className="k">displacement damage (NIEL)</span>
-                    <span className="v">{Number(d.niel.total).toExponential(3)} MeV/g/day</span>
+                    <span className="v">
+                      {Number(d.niel.total).toExponential(3)}
+                      {d.niel.unc != null && d.niel.unc > 0
+                        ? ` ± ${Number(d.niel.unc).toExponential(1)}`
+                        : ""}{" "}
+                      MeV/g/day
+                    </span>
                   </div>
                   {Object.entries(d.niel.byParticle).map(([sp, val]) => (
                     <div className="info-row" key={`niel-${sp}`} style={{ paddingLeft: 12 }}>

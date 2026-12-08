@@ -1192,6 +1192,13 @@ enum DataCommand {
         /// Output directory for `<slug>_proton.csv` / `<slug>_electron.csv`.
         #[arg(long, default_value = "data/niel")]
         out: PathBuf,
+        /// Instead of material curves, write the per-element proton
+        /// nuclear-inelastic NIEL table (Z = 1–92, every element with a proton
+        /// evaluation) to this path. It is what lets a host without the raw
+        /// ENDF store compute the full proton curve of any material; the
+        /// shipped copy is `data/niel/proton_nuclear_elements.csv`.
+        #[arg(long)]
+        element_table: Option<PathBuf>,
     },
     #[command(
         name = "status",
@@ -5218,6 +5225,7 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             cpu_time_s: 0.0,
             fom: 0.0,
             adjoint_spectrum: Vec::new(),
+            adjoint_spectrum_var: Vec::new(),
         }
     } else {
         runner.run(&mut rng)
@@ -5227,6 +5235,11 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     // Full-species adjoint: the single coupled run scores ~zero for the proton/electron
     // blocks (issue #23). Recompute the per-group dose (rad) at the point detector via the
     // validated single-species passes. `None` for single-species or track-recording runs.
+    // Variance of each group of `species_per_group` [rad²], and the
+    // displacement-damage dose per `[displacement_damage]` material, folded
+    // over the same histories.
+    let mut species_per_group_var: Option<Vec<f64>> = None;
+    let mut displacement_damage: Vec<serde_json::Value> = Vec::new();
     let species_per_group: Option<Vec<f64>> = match (
         species_adjoint.then_some(()),
         &geometry_for_species,
@@ -5239,7 +5252,7 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                 .material(srtc_rs::physics::MaterialKind::Al.id())
                 .ok_or_else(|| anyhow::anyhow!("Al multigroup data missing"))?;
             let fluence = parse_irene_fluence(fwd.fluence_file.as_ref().unwrap())?;
-            let combined = srtc_rs::mc3d::adjoint_species::adjoint_point_species_spectrum(
+            let spectrum = srtc_rs::mc3d::adjoint_species::adjoint_point_species_moments(
                 &config,
                 geom,
                 &mg,
@@ -5253,7 +5266,77 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                 seed,
                 opts.jobs.max(1),
             )?;
-            Some(combined.iter().map(|s| s * conv).collect())
+            species_per_group_var = Some(spectrum.var.iter().map(|v| v * conv * conv).collect());
+            let dd = &config.displacement_damage;
+            if !dd.materials.is_empty() {
+                anyhow::ensure!(
+                    dd.materials.len() == 1
+                        || (dd.niel_proton_csv.is_none() && dd.niel_electron_csv.is_none()),
+                    "[displacement_damage] niel_*_csv applies to exactly one material"
+                );
+                let tables = stopping_for_species.as_ref().ok_or_else(|| {
+                    anyhow::anyhow!("[displacement_damage] needs the stopping tables")
+                })?;
+                let areal = dd
+                    .detector_areal_g_cm2
+                    .or(config.weight.detector_areal_g_cm2)
+                    .unwrap_or(1.0e-3);
+                for name in &dd.materials {
+                    let mut cell = srtc_rs::damage::resolve_damage_cell(name)?;
+                    if let Some(p) = &dd.niel_proton_csv {
+                        cell.niel.proton = srtc_rs::damage::NielCurve::from_csv(p)?;
+                    }
+                    if let Some(p) = &dd.niel_electron_csv {
+                        cell.niel.electron = srtc_rs::damage::NielCurve::from_csv(p)?;
+                    }
+                    tables.require_material(cell.kind, false)?;
+                    let mut response = srtc_rs::damage::niel_group_response(
+                        al_m, tables, cell.kind, &cell.niel, areal,
+                    );
+                    if !dd.particles.is_empty() {
+                        for p in &dd.particles {
+                            anyhow::ensure!(
+                                p == "proton" || p == "electron",
+                                "[displacement_damage] particles: unknown '{p}'"
+                            );
+                        }
+                        let keep = |p: &str| dd.particles.iter().any(|x| x == p);
+                        if !keep("electron") {
+                            response[al_m.electron_base()..al_m.electron_base() + al_m.n_e()]
+                                .fill(0.0);
+                        }
+                        if !keep("proton") {
+                            response[al_m.hadron_base()..al_m.hadron_base() + al_m.n_h()].fill(0.0);
+                        }
+                    }
+                    let (value, unc, per_group) = spectrum.refold(si_full, &response)?;
+                    let block = |base: usize, n: usize| -> f64 {
+                        per_group
+                            .get(base..base + n)
+                            .map(|s| s.iter().sum())
+                            .unwrap_or(0.0)
+                    };
+                    println!(
+                        "[mc3d] displacement damage in {}: {value:.4e} ± {unc:.2e} MeV/g \
+                         (cell {areal:.3e} g/cm²)",
+                        cell.name
+                    );
+                    displacement_damage.push(serde_json::json!({
+                        "material": cell.name,
+                        "detector_areal_g_cm2": areal,
+                        "ddd_mev_per_g": value,
+                        "ddd_unc_mev_per_g": unc,
+                        "by_species": {
+                            "electron": block(al_m.electron_base(), al_m.n_e()),
+                            "proton": block(al_m.hadron_base(), al_m.n_h()),
+                        },
+                        "niel_proton": cell.niel.proton.label(),
+                        "niel_electron": cell.niel.electron.label(),
+                        "per_group": per_group,
+                    }));
+                }
+            }
+            Some(spectrum.mean.iter().map(|s| s * conv).collect())
         }
         _ => None,
     };
@@ -5300,7 +5383,11 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     }
     if config.mode == srtc_rs::mc3d::TransportMode::Adjoint {
         let (dose, unc) = if let Some(pg) = &species_per_group {
-            (pg.iter().sum::<f64>(), 0.0)
+            let var: f64 = species_per_group_var
+                .as_ref()
+                .map(|v| v.iter().sum())
+                .unwrap_or(0.0);
+            (pg.iter().sum::<f64>(), var.max(0.0).sqrt())
         } else {
             let n = config.n_histories.max(1) as f64;
             let mean = result.weight_diag.adjoint_score_sum / n;
@@ -5538,6 +5625,9 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                         v["dose_by_species"] = by;
                     }
                     v["adjoint_spectrum"] = serde_json::json!(per_group);
+                }
+                if !displacement_damage.is_empty() {
+                    v["displacement_damage"] = serde_json::json!(displacement_damage);
                 }
                 // Light-ion dose by the 1D-curve sector path, flagged everywhere it
                 // lands so it is never read as transported dose.
@@ -6009,8 +6099,52 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 srtc_rs::provenance::xs_source_version()
             );
         }
-        DataCommand::BuildNiel { materials, out } => {
+        DataCommand::BuildNiel {
+            materials,
+            out,
+            element_table,
+        } => {
             use srtc_rs::damage::niel_calc::coulomb_niel_curve_for;
+            if let Some(path) = element_table {
+                let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+                anyhow::ensure!(
+                    repo.join("data/reference/endf").is_dir(),
+                    "--element-table needs the raw ENDF store (data/reference/endf)"
+                );
+                let cat = srtc_data::endf_catalog::EndfCatalog::from_repo(repo);
+                let grid = srtc_rs::damage::niel_calc::energy_grid(ParticleKind::Proton);
+                let mut columns: Vec<(u32, Vec<f64>)> = Vec::new();
+                for z in 1..=92u32 {
+                    match srtc_data::niel_nuclear::proton_nuclear_niel_for_z(&cat, z, &grid) {
+                        Ok(v) if v.iter().any(|(_, n)| *n > 0.0) => {
+                            columns.push((z, v.iter().map(|(_, n)| *n).collect()));
+                        }
+                        _ => eprintln!("  Z={z}: no proton nuclear term"),
+                    }
+                }
+                let mut text = String::from(
+                    "# Proton nuclear-inelastic NIEL per element [MeV cm2/g of that element]:\n\
+                     # ENDF MF6 MT5 recoil spectra of every natural isotope, Lindhard-Robinson\n\
+                     # partition (Akkerman 2001 sec. 6.2 method). A material's nuclear term is the\n\
+                     # weight-fraction sum of its elements' columns (Bragg additivity).\n\
+                     # Generated by `srtc data build-niel --element-table`.\n",
+                );
+                text.push_str("energy_MeV");
+                for (z, _) in &columns {
+                    text.push_str(&format!(",Z{z}"));
+                }
+                text.push('\n');
+                for (i, e) in grid.iter().enumerate() {
+                    text.push_str(&format!("{e}"));
+                    for (_, col) in &columns {
+                        text.push_str(&format!(",{:.4e}", col[i]));
+                    }
+                    text.push('\n');
+                }
+                fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
+                println!("wrote {} ({} elements)", path.display(), columns.len());
+                return Ok(());
+            }
             fs::create_dir_all(&out).with_context(|| format!("creating {}", out.display()))?;
             // Nuclear (hadronic-inelastic) term needs the raw ENDF store — a
             // source checkout. Without it the proton curve is Coulomb-only, and
@@ -6047,8 +6181,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     let curve = coulomb_niel_curve_for(&elements, particle, &display, &slug)
                         .with_context(|| format!("computing NIEL for {name} ({particle})"))?;
                     let mut points: Vec<(f64, f64)> = curve.points().to_vec();
-                    let mut nuclear_note =
-                        "PROTON CAVEAT: Coulomb-only (no raw ENDF store found) — quantitative\n# below ~30 MeV; the hadronic term needs a source checkout.".to_string();
+                    let nuclear_note;
                     if particle == ParticleKind::Proton {
                         if let Some(cat) = &catalog {
                             let grid: Vec<f64> = points.iter().map(|(e, _)| *e).collect();
@@ -6076,6 +6209,20 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                             nuclear_note = format!(
                                 "Proton curve = Coulomb + NUCLEAR-INELASTIC (ENDF MF6 MT5 recoil\n# spectra of every natural isotope; Akkerman 2001 sec. 6.2 method) for\n# elements [{}]{}",
                                 covered.join(","),
+                                if missing.is_empty() {
+                                    ".".to_string()
+                                } else {
+                                    format!("; Coulomb-only for [{}] (no evaluation).", missing.join(","))
+                                }
+                            );
+                        } else {
+                            // No raw ENDF store (a deployed server, a bundle): the
+                            // shipped per-element table carries the same term.
+                            let (with_nuclear, missing) =
+                                srtc_rs::damage::add_proton_nuclear_term(&curve, &elements)?;
+                            points = with_nuclear.points().to_vec();
+                            nuclear_note = format!(
+                                "Proton curve = Coulomb + NUCLEAR-INELASTIC from the shipped per-element\n# table (data/niel/proton_nuclear_elements.csv){}",
                                 if missing.is_empty() {
                                     ".".to_string()
                                 } else {

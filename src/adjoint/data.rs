@@ -286,10 +286,31 @@ impl MultigroupData {
     ) -> Vec<f64> {
         let det = material;
         let areal = detector_areal_g_cm2.max(1e-30);
-        // Energy deposited per unit areal mass [MeV·cm²/g] for a charged particle,
-        // capped at its kinetic energy when it stops within the detector slab.
+        // Energy deposited per unit areal mass [MeV·cm²/g] by a charged particle.
+        //
+        // Protons and ions: the energy lost slowing through the slab along the
+        // continuous-slowing-down path, E − E_out with E_out = R⁻¹(R(E) − t).
+        // It is the whole energy for one that stops and dE/dx·t for one that
+        // barely slows; in between — a particle crossing the slab while its
+        // stopping power climbs toward the Bragg peak — it exceeds the
+        // `min(dE/dx·t, E)` used until 2026-12, which read 0.79 of Geant4 for
+        // 3 MeV protons in a 100 µm silicon cell and 0.90–0.97 on the AP9
+        // spectrum behind 1–500 µm of aluminium (0.98–1.06 now).
+        //
+        // Electrons keep `min(dE/dx·t, E)`: they do not cross a slab on a
+        // straight path, and the straight-path loss reads 1.10–1.35 of Geant4
+        // in the same thin-cell cases against 1.02–1.24 for the cap.
+        //
+        // A slab that takes under 2% of the particle's energy is the thin
+        // limit, dE/dx: there E − E_out is a difference of two table lookups,
+        // and for a point detector (areal → 0) it is rounding noise over zero.
         let charged_response = |kind: ParticleKind, e_mev: f64| -> f64 {
             let dedx = tables.stopping_power(kind, det, e_mev).unwrap_or(0.0);
+            if kind != ParticleKind::Electron && dedx * areal >= 0.02 * e_mev {
+                if let Some(e_out) = tables.energy_after_g_cm2(kind, det, e_mev, areal) {
+                    return (e_mev - e_out).max(0.0) / areal;
+                }
+            }
             (dedx * areal).min(e_mev) / areal
         };
         let mut r = vec![0.0; m.n_total];
