@@ -224,9 +224,10 @@ class AdjointResult(_Tabular):
         return s.sum(axis=(1, 2)) * self._unit_factor(unit)
 
     def dose_se(self, unit: str = "rad", source=None) -> np.ndarray | None:
-        """Statistical standard error of :meth:`dose`, when it is known:
-        from the engine's per-history variance, or from combining repeated
-        runs with :meth:`combine`. ``None`` otherwise."""
+        """Statistical standard error of :meth:`dose`: from the engine's
+        per-history variance, or, after :meth:`combine`, from the spread
+        between repeated runs. ``None`` only for a result built without
+        variances."""
         if self.score_var is None:
             return None
         v = self.score_var[:, self._source_mask(source), :].sum(axis=(1, 2))

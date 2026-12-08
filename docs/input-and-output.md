@@ -313,7 +313,7 @@ Alongside the text report, writes the same run as JSON (schema
 | `response` | the silicon response the run was scored with: `mev_cm2_per_g` per group, and `areal_g_cm2` |
 | `detectors` | `id`, `name`, `position_cm` of every point detector |
 | `sources` | `label`, `particle`, `region_id` of every source |
-| `scores` | one entry per (detector, source): `score_mev_per_g`, the adjoint score per birth group |
+| `scores` | one entry per (detector, source): `score_mev_per_g`, the adjoint score per birth group, and `score_var`, its variance per group |
 | `rad_per_mev_per_g` | conversion from the score's unit to rad |
 
 `score[g]` is the dose contribution of the particles arriving at the detector

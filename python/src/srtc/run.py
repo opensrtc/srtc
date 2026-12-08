@@ -172,8 +172,7 @@ def adjoint(
     histories:
         Adjoint histories per detector and source. The engine's ``n_histories``.
     seed:
-        Random seed. Repeat with different seeds and :meth:`AdjointResult.combine`
-        for an error bar.
+        Random seed.
     detector_areal_g_cm2:
         Thickness of the silicon the dose is scored in (default: the engine's,
         1e-3 g/cm², i.e. a thin die).
@@ -194,8 +193,9 @@ def adjoint(
     Returns
     -------
     AdjointResult
-        Silicon dose per detector, per source and per arriving species, with
-        the per-group fluence needed to fold other responses.
+        Silicon dose per detector, per source and per arriving species, each
+        with its statistical error, and the per-group fluence needed to fold
+        other responses.
     """
     engine = engine or default_engine()
     engine.require_schema("detector_report", DETECTOR_REPORT_SCHEMA)

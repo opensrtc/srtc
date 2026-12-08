@@ -61,6 +61,9 @@ pub struct JsonScore {
     /// Adjoint score per birth group [MeV/g per source time unit]:
     /// `response[g] × fluence[g]`. Sum × `rad_per_mev_per_g` is the dose.
     pub score_mev_per_g: Vec<f64>,
+    /// Variance of each `score_mev_per_g[g]` [(MeV/g)²]; groups are independent,
+    /// so the variance of any fold over them is a weighted sum of these.
+    pub score_var: Vec<f64>,
 }
 
 #[derive(Debug, Serialize)]

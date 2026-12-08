@@ -474,8 +474,7 @@ sources:
 histories:
     Adjoint histories per detector and source. The engine's `n_histories`.
 seed:
-    Random seed. Repeat with different seeds and `AdjointResult.combine`
-    for an error bar.
+    Random seed.
 detector_areal_g_cm2:
     Thickness of the silicon the dose is scored in (default: the engine's,
     1e-3 g/cm², i.e. a thin die).
@@ -496,8 +495,9 @@ echo:
 Returns
 -------
 AdjointResult
-    Silicon dose per detector, per source and per arriving species, with
-    the per-group fluence needed to fold other responses.
+    Silicon dose per detector, per source and per arriving species, each
+    with its statistical error, and the per-group fluence needed to fold
+    other responses.
 
 ### `srtc.forward`
 
@@ -630,9 +630,10 @@ environments.
 
 **`dose_se(unit: str = 'rad', source=None) -> ndarray | None`**
 
-> Statistical standard error of `dose`, when it is known:
-> from the engine's per-history variance, or from combining repeated
-> runs with `combine`. `None` otherwise.
+> Statistical standard error of `dose`: from the engine's
+> per-history variance, or, after `combine`, from the spread
+> between repeated runs. `None` only for a result built without
+> variances.
 
 **`dose_by_source(unit: str = 'rad') -> dict`**
 

@@ -238,7 +238,7 @@ pub fn run_batch(
     jobs: Option<usize>,
 ) -> anyhow::Result<()> {
     use crate::adjoint::MultigroupData;
-    use crate::mc3d::adjoint_species::adjoint_point_species_spectrum;
+    use crate::mc3d::adjoint_species::adjoint_point_species_moments;
     use crate::mc3d::config::TransportConfig;
     use crate::physics::{MaterialKind, PhysicsTables};
     use crate::validation::shield2dose::parse_irene_fluence;
@@ -356,7 +356,7 @@ pub fn run_batch(
         });
         for (di, (det_id, _)) in point_ids.iter().enumerate() {
             // Per-species adjoint dose at this detector (validated single-species passes).
-            let combined = adjoint_point_species_spectrum(
+            let moments = adjoint_point_species_moments(
                 &base_config,
                 &geometry,
                 &mg,
@@ -382,9 +382,11 @@ pub fn run_batch(
                     detector: di,
                     source: json_source_index,
                     seed: seed.wrapping_add(di as u64 * 16),
-                    score_mev_per_g: combined.clone(),
+                    score_mev_per_g: moments.mean.clone(),
+                    score_var: moments.var.clone(),
                 });
             }
+            let combined = moments.mean;
             let per_group: Vec<f64> = combined.iter().map(|s| s * conv).collect();
             let energies = al_m.group_energies();
 

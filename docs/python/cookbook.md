@@ -125,11 +125,10 @@ The repository ships NIEL curves for Si, GaAs, Ge, SiC and SiO₂ under
 `data/niel/` (see [DISPLACEMENT_DAMAGE.md](../DISPLACEMENT_DAMAGE.md)); any
 two-column `energy_mev,value` file works the same way.
 
-Because the fold reuses histories sampled for dose, check its statistics when
-the response is very unlike a dose response:
+Because the fold reuses histories sampled for dose, check its statistical
+error when the response is very unlike a dose response:
 
 ```python
-run = srtc.replicate(lambda seed: srtc.adjoint(geo, spectra, seed=seed), seeds=8)
 value, error = run.fold(upsets), run.fold_se(upsets)
 ```
 

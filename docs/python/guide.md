@@ -304,7 +304,7 @@ Two things to know:
 - **Statistics.** An adjoint run samples its histories where the *dose*
   response is large. A response that weights very different energies (a hard
   threshold, say) is estimated from fewer histories and is noisier than the
-  dose from the same run. Check with repeated seeds (below).
+  dose from the same run. `run.fold_se(response)` tells you how much.
 - **Group averaging.** A response is averaged over each energy group before
   folding, so features narrower than a group are smoothed.
 
@@ -323,13 +323,20 @@ for params, value in table: ...
 result)` pairs. Each engine run already uses every core; `parallel=N` runs
 several cases at once and is worth it only for small cases.
 
-The adjoint engine does not yet report a statistical error with its dose. To
-get one, repeat the run with different seeds:
+Every adjoint result carries the engine's statistical error, estimated from
+the spread between histories:
+
+```python
+run.dose(), run.dose_se()             # value and standard error, per detector
+run.fold(niel), run.fold_se(niel)     # and for any custom response
+```
+
+For an error bar that assumes nothing about the estimator — or simply a
+smaller one — repeat the run with different seeds. The result is the mean,
+with the standard error taken from the spread between the runs:
 
 ```python
 run = srtc.replicate(lambda seed: srtc.adjoint(geo, spectra, seed=seed), seeds=8)
-run.dose(), run.dose_se()             # mean and standard error across the 8 runs
-run.fold_se(niel)                     # and for any custom response
 ```
 
 ## Keeping the files of a run

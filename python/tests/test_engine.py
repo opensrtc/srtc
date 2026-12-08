@@ -61,6 +61,7 @@ def test_adjoint_matches_the_engines_own_report(engine, tmp_path):
 def test_temporary_workdir_is_removed(engine):
     r = srtc.adjoint(small_shell(), [trapped_protons()], histories=500, engine=engine)
     assert r.workdir is None and "detector-report" in r.log
+    assert r.dose_se()[0] > 0
 
 
 def test_adjoint_agrees_with_1d_forward_for_protons(engine):
@@ -110,6 +111,22 @@ def test_many_generated_detectors(engine):
     assert dose.shape == (3,) and np.all(dose > 0)
     assert dose[1] < 0.5 * (dose[0] + dose[2])        # the centre is the best shielded
     assert dose[0] == pytest.approx(dose[2], rel=0.25)  # mirror-image points
+
+
+def test_engine_error_bar_matches_the_spread_between_seeds(engine):
+    # The engine's own standard error must be the size of the scatter actually
+    # seen between independent runs -- for the dose and for a custom response.
+    geo = small_shell()
+    above = srtc.Response.from_function(lambda e, p: (e > 30.0) * 1.0, particles=("proton",))
+    runs = [srtc.adjoint(geo, [trapped_protons()], histories=2000, seed=s, engine=engine)
+            for s in range(1, 9)]
+    for value, stated in (
+        (np.array([r.dose()[0] for r in runs]), np.mean([r.dose_se()[0] for r in runs])),
+        (np.array([r.fold(above)[0] for r in runs]), np.mean([r.fold_se(above)[0] for r in runs])),
+    ):
+        scatter = value.std(ddof=1)
+        assert 0 < stated < 0.5 * value.mean()
+        assert 0.4 < stated / scatter < 2.5          # 8 runs fix the scatter to ~25 %
 
 
 def test_replicate_gives_an_error_bar(engine):
