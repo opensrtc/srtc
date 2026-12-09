@@ -18,6 +18,23 @@ Two more are conditional:
 
 Branch protection on `main` requires **lint**, **unit**, **web** and **physics**.
 
+### When physics is skipped
+
+A pull request that changes only files the physics job neither compiles nor
+reads skips it: the web app, `docs/`, top-level Markdown, the Dockerfiles and
+compose files, `.github/` other than `ci.yml`, `packaging/` and
+`crates/viewer-server/`. A dependency update confined to `web/` is the common
+case. The rule is `scripts/ci_needs_physics.sh`, which lists what is safe and
+runs physics for everything else, so a path nobody considered is validated
+rather than skipped. `Cargo.lock` is not on the list: a crate update can move a
+number, security fix or not.
+
+A skipped job satisfies the required check. Three things keep that honest: the
+job is skipped only on an explicit "not needed" (a failed or empty decision runs
+it), every push to `main` runs it regardless, and **Validation ledger is
+current** still runs on every pull request and fails if an engine or reference
+file changed without its suites being re-recorded.
+
 > Hosted CI was previously disabled (`workflow_dispatch` only) because GitHub
 > Actions minutes were not paid for on a private repository. A **public**
 > repository gets unlimited standard-runner minutes and branch protection at no

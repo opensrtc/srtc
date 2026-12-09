@@ -16,6 +16,10 @@ name: CI
 #   web       the viewer frontend, which carries the geometry transform math
 #   physics   the reference-curve regressions, against a real evaluated library
 #
+# `physics` is skipped on a pull request that changes only files it neither
+# compiles nor reads (the web app, Dockerfiles, workflows, documentation); the
+# rule is scripts/ci_needs_physics.sh, and every push to main still runs it.
+#
 # Two more are conditional: `cad` runs only when the CAD or geometry crates
 # change (its first build compiles a static OpenCASCADE), and the slow
 # high-statistics set runs nightly -- see nightly.yml.
@@ -203,10 +207,42 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 scripts/validation_ledger.py check
 
+  # Decides whether this change can move a physics result. Only a pull request
+  # can come out "false"; a push to main and a manual run always run physics, so
+  # main itself is validated in full whatever its pull requests skipped. The rule
+  # is scripts/ci_needs_physics.sh.
+  changes:
+    name: Does this change need physics
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      physics: ${{ steps.decide.outputs.physics }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request is checked out as its merge commit, whose first
+          # parent is the base branch; two commits are enough to diff them.
+          fetch-depth: 2
+      - id: decide
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --name-only HEAD^1 HEAD > changed.txt
+            echo "changed files:"; cat changed.txt
+            physics=$(scripts/ci_needs_physics.sh < changed.txt)
+          else
+            physics=true
+          fi
+          echo "physics=${physics}" >> "$GITHUB_OUTPUT"
+
+  # Skipped only when `changes` says, in so many words, that nothing this job
+  # reads has changed. Any other outcome of `changes` -- including its failure --
+  # runs the job, because a skipped job counts as passing the required check.
   physics:
     name: Physics validation
     runs-on: ubuntu-24.04
-    needs: [unit]
+    needs: [changes, unit]
+    if: ${{ always() && needs.unit.result == 'success' && needs.changes.outputs.physics != 'false' }}
     timeout-minutes: 90
     env:
       # Scoped to THIS job, which is the only one that builds a library. A
