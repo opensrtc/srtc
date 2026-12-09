@@ -166,7 +166,7 @@ pub fn read_dat_from_zip(zip_path: &Path) -> Result<String> {
         if entry.is_dir() {
             continue;
         }
-        let name = entry.name()?.into_owned();
+        let name = entry.name().to_string();
         if !name.ends_with(".dat") {
             continue;
         }
