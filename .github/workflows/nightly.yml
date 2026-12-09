@@ -18,6 +18,10 @@ on:
         required: false
         default: "20000"
 
+# The token these jobs get can read the repository and nothing else.
+permissions:
+  contents: read
+
 concurrency:
   group: nightly-${{ github.ref }}
   cancel-in-progress: true
@@ -37,7 +41,7 @@ jobs:
       # Scoped to the job that builds a library; see the note in ci.yml.
       SRTC_REQUIRE_DATA: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # One source of truth for the toolchain: rust-toolchain.toml. The action
       # cannot read that file, so the channel is lifted out of it rather than
       # repeated here -- writing `toolchain: stable` instead looks like a pin and
@@ -48,10 +52,10 @@ jobs:
           channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
           : "${channel:?could not read channel from rust-toolchain.toml}"
           echo "channel=${channel}" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: ${{ steps.toolchain.outputs.channel }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: nightly
       - name: Install system dependencies
@@ -61,7 +65,7 @@ jobs:
             build-essential pkg-config libssl-dev libhdf5-dev ca-certificates wget
 
       - name: Cache evaluated ENDF subset
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: data/reference/endf/jendl-5
           key: endf-raw-v2-${{ hashFiles('scripts/ci_fetch_endf_minimal.sh') }}
@@ -111,7 +115,7 @@ jobs:
 
       - name: Upload validation measurements
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nightly-validation-measurements
           path: |
@@ -125,7 +129,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # One source of truth for the toolchain: rust-toolchain.toml. The action
       # cannot read that file, so the channel is lifted out of it rather than
       # repeated here -- writing `toolchain: stable` instead looks like a pin and
@@ -136,10 +140,10 @@ jobs:
           channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
           : "${channel:?could not read channel from rust-toolchain.toml}"
           echo "channel=${channel}" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: ${{ steps.toolchain.outputs.channel }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: cad
       - name: Install system dependencies

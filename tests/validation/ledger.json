@@ -263,11 +263,11 @@
    "results": []
   },
   "dose_depth_materials": {
-   "key": "4a9421e8251f9513",
+   "key": "5c57e1216b037d6f",
    "components": {
     "engine": "dec5e9ae1d36594b",
     "data": "3aa187c9f73a6b3a",
-    "suite": "1dc37b935e1e0505"
+    "suite": "bf4aab89741375b2"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -284,11 +284,11 @@
     "tests/comparisons/site_plots/materials_dose_depth.csv",
     "tests/dose_depth_materials.rs"
    ],
-   "recorded_at": "2026-12-09T06:00:40Z",
-   "commit": "1337b47",
+   "recorded_at": "2026-12-09T14:00:38Z",
+   "commit": "f4d133b",
    "cores": 96,
    "threads": 24,
-   "duration_s": 638.4,
+   "duration_s": 599.8,
    "passed": 13,
    "ignored": 3,
    "results": [
@@ -851,6 +851,164 @@
      "ratio": 0.9392840736374874,
      "lo": 0.895,
      "hi": 1.02
+    }
+   ]
+  },
+  "dose_depth_thin_shield": {
+   "key": "83421886c1dc518e",
+   "components": {
+    "engine": "dec5e9ae1d36594b",
+    "data": "3aa187c9f73a6b3a",
+    "suite": "2c6911cddd10e052"
+   },
+   "engine_parts": {
+    "transport_1d": "b5e030a140b04765",
+    "mc3d": "8a4525a93f01d59d",
+    "geometry": "e440021ccbace689",
+    "physics": "76397723c771af7b"
+   },
+   "inputs": [
+    "geant4/sphere_dose/reference/thin_al_dose",
+    "geant4/sphere_dose/reference/thin_al_dose/thin_al_dose.csv",
+    "geant4/sphere_dose/spectra",
+    "tests/comparisons/site_plots/thin_al_dose.csv",
+    "tests/dose_depth_thin_shield.rs"
+   ],
+   "recorded_at": "2026-12-09T13:53:10Z",
+   "commit": "f4d133b",
+   "cores": 96,
+   "threads": 24,
+   "duration_s": 84.9,
+   "passed": 1,
+   "ignored": 1,
+   "results": [
+    {
+     "case": "ae9 behind 1 um Al, Si dose: 1D / Geant4",
+     "srtc": 23530.08351809376,
+     "reference": 22549.3,
+     "ratio": 1.0434950760375605,
+     "lo": 0.99,
+     "hi": 1.1
+    },
+    {
+     "case": "ae9 behind 1 um Al, Si dose: 3D adjoint / Geant4",
+     "srtc": 23930.037479043287,
+     "reference": 22549.3,
+     "ratio": 1.0612319441864397,
+     "lo": 0.97,
+     "hi": 1.19
+    },
+    {
+     "case": "ae9 behind 10 um Al, Si dose: 1D / Geant4",
+     "srtc": 22680.542014899587,
+     "reference": 17594.3,
+     "ratio": 1.289084647579022,
+     "lo": 1.2,
+     "hi": 1.38
+    },
+    {
+     "case": "ae9 behind 10 um Al, Si dose: 3D adjoint / Geant4",
+     "srtc": 19706.857385022806,
+     "reference": 17594.3,
+     "ratio": 1.1200705560904842,
+     "lo": 1.03,
+     "hi": 1.37
+    },
+    {
+     "case": "ae9 behind 100 um Al, Si dose: 1D / Geant4",
+     "srtc": 6398.7183929547045,
+     "reference": 5515.61,
+     "ratio": 1.1601107389671685,
+     "lo": 1.05,
+     "hi": 1.25
+    },
+    {
+     "case": "ae9 behind 100 um Al, Si dose: 3D adjoint / Geant4",
+     "srtc": 4955.458416272751,
+     "reference": 5515.61,
+     "ratio": 0.8984424961650209,
+     "lo": 0.82,
+     "hi": 1.1
+    },
+    {
+     "case": "ae9 behind 1000 um Al, Si dose: 1D / Geant4",
+     "srtc": 273.96532338143527,
+     "reference": 221.796,
+     "ratio": 1.2352130939306176,
+     "lo": 1.15,
+     "hi": 1.33
+    },
+    {
+     "case": "ae9 behind 1000 um Al, Si dose: 3D adjoint / Geant4",
+     "srtc": 200.54863558978465,
+     "reference": 221.796,
+     "ratio": 0.9042031217415312,
+     "lo": 0.78,
+     "hi": 1.0
+    },
+    {
+     "case": "ap9 behind 1 um Al, Si dose: 1D / Geant4",
+     "srtc": 589.586014983781,
+     "reference": 604.633,
+     "ratio": 0.9751138541624108,
+     "lo": 0.88,
+     "hi": 1.04
+    },
+    {
+     "case": "ap9 behind 1 um Al, Si dose: 3D adjoint / Geant4",
+     "srtc": 603.5501358307523,
+     "reference": 604.633,
+     "ratio": 0.9982090554613332,
+     "lo": 0.92,
+     "hi": 1.06
+    },
+    {
+     "case": "ap9 behind 10 um Al, Si dose: 1D / Geant4",
+     "srtc": 288.9692447179111,
+     "reference": 293.276,
+     "ratio": 0.9853150094720029,
+     "lo": 0.88,
+     "hi": 1.04
+    },
+    {
+     "case": "ap9 behind 10 um Al, Si dose: 3D adjoint / Geant4",
+     "srtc": 293.43431258537635,
+     "reference": 293.276,
+     "ratio": 1.0005398075034313,
+     "lo": 0.92,
+     "hi": 1.06
+    },
+    {
+     "case": "ap9 behind 100 um Al, Si dose: 1D / Geant4",
+     "srtc": 62.00000327952046,
+     "reference": 64.1692,
+     "ratio": 0.9661956714361478,
+     "lo": 0.88,
+     "hi": 1.04
+    },
+    {
+     "case": "ap9 behind 100 um Al, Si dose: 3D adjoint / Geant4",
+     "srtc": 62.868175712196496,
+     "reference": 64.1692,
+     "ratio": 0.9797250972771437,
+     "lo": 0.92,
+     "hi": 1.06
+    },
+    {
+     "case": "ap9 behind 1000 um Al, Si dose: 1D / Geant4",
+     "srtc": 4.502865845214847,
+     "reference": 4.78479,
+     "ratio": 0.9410790954701977,
+     "lo": 0.88,
+     "hi": 1.04
+    },
+    {
+     "case": "ap9 behind 1000 um Al, Si dose: 3D adjoint / Geant4",
+     "srtc": 4.643095026291657,
+     "reference": 4.78479,
+     "ratio": 0.9703863756385664,
+     "lo": 0.92,
+     "hi": 1.06
     }
    ]
   },
@@ -2387,11 +2545,11 @@
    ]
   },
   "reciprocity_absolute_3d": {
-   "key": "24f36970ca2646b2",
+   "key": "218c7f218dfbda1b",
    "components": {
     "engine": "dec5e9ae1d36594b",
     "data": "3aa187c9f73a6b3a",
-    "suite": "41ac71e041ddac40"
+    "suite": "cddac9a66e3091d5"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -2407,11 +2565,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt",
     "tests/reciprocity_absolute_3d.rs"
    ],
-   "recorded_at": "2026-12-09T05:55:52Z",
-   "commit": "1337b47",
+   "recorded_at": "2026-12-09T13:53:18Z",
+   "commit": "f4d133b",
    "cores": 96,
    "threads": 24,
-   "duration_s": 167.7,
+   "duration_s": 160.3,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -2906,11 +3064,11 @@
    "results": []
   },
   "reference_mono_spectra": {
-   "key": "c13401c8784972cd",
+   "key": "cf54f2b92854a74c",
    "components": {
     "engine": "dec5e9ae1d36594b",
     "data": "3aa187c9f73a6b3a",
-    "suite": "4c664ba78683c841"
+    "suite": "313270b2f7be2732"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -2928,11 +3086,11 @@
     "geant4/sphere_dose/reference/mono_p30",
     "tests/reference_mono_spectra.rs"
    ],
-   "recorded_at": "2026-12-09T05:59:28Z",
-   "commit": "1337b47",
+   "recorded_at": "2026-12-09T13:51:45Z",
+   "commit": "f4d133b",
    "cores": 96,
    "threads": 24,
-   "duration_s": 66.2,
+   "duration_s": 67.1,
    "passed": 6,
    "ignored": 0,
    "results": [
@@ -4510,11 +4668,11 @@
    "results": []
   },
   "reference_slab_species_shape": {
-   "key": "cc304ca8616936c6",
+   "key": "3d6685c5583fc486",
    "components": {
     "engine": "dec5e9ae1d36594b",
     "data": "3aa187c9f73a6b3a",
-    "suite": "32e79b920894902a"
+    "suite": "2858b7646f08d371"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -4530,11 +4688,11 @@
     "geant4/sphere_dose/reference/slab_p100",
     "tests/reference_slab_species_shape.rs"
    ],
-   "recorded_at": "2026-12-09T06:01:26Z",
-   "commit": "1337b47",
+   "recorded_at": "2026-12-09T13:52:35Z",
+   "commit": "f4d133b",
    "cores": 96,
    "threads": 24,
-   "duration_s": 18.7,
+   "duration_s": 20.4,
    "passed": 4,
    "ignored": 0,
    "results": [
@@ -4909,11 +5067,11 @@
    ]
   },
   "reference_slab_spectra": {
-   "key": "4d3a10efc861a123",
+   "key": "14b7797320465bfe",
    "components": {
     "engine": "dec5e9ae1d36594b",
     "data": "3aa187c9f73a6b3a",
-    "suite": "958fbc0ec1337912"
+    "suite": "c22a3f8e7896ac86"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -4925,11 +5083,11 @@
     "geant4/sphere_dose/reference",
     "tests/reference_slab_spectra.rs"
    ],
-   "recorded_at": "2026-12-09T06:01:52Z",
-   "commit": "1337b47",
+   "recorded_at": "2026-12-09T13:52:45Z",
+   "commit": "f4d133b",
    "cores": 96,
    "threads": 24,
-   "duration_s": 9.6,
+   "duration_s": 10.1,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -5056,11 +5214,11 @@
    ]
   },
   "reference_thin_cell_ddd": {
-   "key": "fc5b8da0f7bd2467",
+   "key": "9d9cdc05317573ec",
    "components": {
     "engine": "dec5e9ae1d36594b",
     "data": "3aa187c9f73a6b3a",
-    "suite": "5035af21795882be"
+    "suite": "0d941850eef21770"
    },
    "engine_parts": {
     "transport_1d": "b5e030a140b04765",
@@ -5077,11 +5235,11 @@
     "geant4/sphere_dose/spectra/ap9_proton.txt",
     "tests/reference_thin_cell_ddd.rs"
    ],
-   "recorded_at": "2026-12-09T05:57:30Z",
-   "commit": "1337b47",
+   "recorded_at": "2026-12-09T13:52:15Z",
+   "commit": "f4d133b",
    "cores": 96,
    "threads": 24,
-   "duration_s": 98.1,
+   "duration_s": 96.7,
    "passed": 1,
    "ignored": 4,
    "results": [

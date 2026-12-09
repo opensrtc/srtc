@@ -41,6 +41,8 @@
 
 #include "G4RunManagerFactory.hh"
 #include "G4PhysListFactory.hh"
+#include "G4ProductionCutsTable.hh"
+#include "G4VModularPhysicsList.hh"
 #include "G4VUserDetectorConstruction.hh"
 #include "G4VUserPrimaryGeneratorAction.hh"
 #include "G4UserSteppingAction.hh"
@@ -544,7 +546,16 @@ int main() {
   rm->SetUserInitialization(det);
 
   G4PhysListFactory factory;
-  rm->SetUserInitialization(factory.GetReferencePhysList(envs("PHYSLIST", "FTFP_BERT_EMZ")));
+  auto* physList = factory.GetReferencePhysList(envs("PHYSLIST", "FTFP_BERT_EMZ"));
+  // PROD_CUT_UM: secondary production cut [um] (Geant4's default is 700 um when
+  // unset). At the default, delta electrons and bremsstrahlung photons whose
+  // range is under 0.7 mm are not made and their energy is deposited on the
+  // spot, which matters when the detector is tens of micrometres across.
+  if (const double cutUm = envd("PROD_CUT_UM", 0.0); cutUm > 0.0) {
+    G4ProductionCutsTable::GetProductionCutsTable()->SetEnergyRange(100.0 * eV, 100.0 * TeV);
+    physList->SetDefaultCutValue(cutUm * um);
+  }
+  rm->SetUserInitialization(physList);
 
   rm->SetUserInitialization(new ActionInit(det, &spec));
   if (const long nsplit = envl("BREM_SPLIT", 1); nsplit > 1) {

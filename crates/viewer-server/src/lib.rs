@@ -476,9 +476,13 @@ pub async fn run(cli: Cli) -> Result<()> {
         .with_context(|| format!("binding {addr}"))?;
     tracing::info!("SRTC viewer server listening on http://{addr}");
     if cli.host == "0.0.0.0" {
-        for ip in local_ipv4_addrs() {
-            tracing::info!("  reachable on the LAN at http://{ip}:{}", cli.port);
-        }
+        // The address is not looked up: finding it portably means opening a socket
+        // towards some outside host, and this server names no outside host.
+        tracing::info!(
+            "  reachable from other machines at this machine's address, port {} \
+             (--host 127.0.0.1 keeps it local)",
+            cli.port
+        );
     }
 
     axum::serve(listener, app)
@@ -5238,25 +5242,6 @@ fn parse_raytrace_spectra(path: &std::path::Path) -> anyhow::Result<serde_json::
 async fn shutdown_signal() {
     let _ = tokio::signal::ctrl_c().await;
     tracing::info!("shutting down");
-}
-
-/// Best-effort primary LAN IP for a friendly startup hint. Uses the standard
-/// "connect a UDP socket and read the local address" trick — no packets are sent
-/// and no external dependency is needed. Returns empty if it can't be determined.
-fn local_ipv4_addrs() -> Vec<std::net::IpAddr> {
-    use std::net::UdpSocket;
-    let mut out = Vec::new();
-    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-        // Any routable target works; this only selects the outbound interface.
-        if sock.connect("8.8.8.8:80").is_ok() {
-            if let Ok(addr) = sock.local_addr() {
-                if !addr.ip().is_loopback() {
-                    out.push(addr.ip());
-                }
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]
