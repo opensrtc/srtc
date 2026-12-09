@@ -47,9 +47,6 @@ sockets. The viewer backend only listens; it makes no outbound requests. The web
 frontend talks to its own backend only: no analytics, no fonts, scripts or styles
 loaded from another site, no update check. The Python package has no network code.
 
-The backend's startup hint looks up the machine's LAN address by opening a UDP
-socket towards `8.8.8.8` and reading back the local address. No packet is sent.
-
 Network access happens only when setting up or building:
 
 | When | What is contacted |
