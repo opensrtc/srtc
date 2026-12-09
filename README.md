@@ -271,6 +271,7 @@ history behind each figure is in [docs/VALIDATION.md](docs/VALIDATION.md).
 - **Electrons leaving thin geometry** are under-predicted: about 7× below PHITS for a 1 MeV photon source in a 0.1–2 cm aluminium sphere. Dose versus depth in bulk shielding is unaffected.
 - **Secondary electrons behind thick shields** are produced, but their accuracy has not been tested against a reference.
 - **No fluorescence** photons are produced after photoabsorption (#28).
+- **Electrons below about 100 keV under micrometres of shielding** read high: the trapped-electron dose in silicon behind 5–50 µm of aluminium is 1.1–1.4× Geant4 in the 1D engine and 1.1–1.2× in the 3D adjoint. Single-energy tests are worse (30 keV electrons behind 1–2 µm read 1.3–2.1×), and a shield close to the electron's range is not resolved at all. Plasma electron environments are not validated. Protons agree to 7% over the same 1 µm – 1 mm range.
 
 **Protons and ions**
 

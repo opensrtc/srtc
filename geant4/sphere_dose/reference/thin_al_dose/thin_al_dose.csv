@@ -1,0 +1,93 @@
+# Geant4 thin-shield ionising dose reference: Si ball of radius
+# max(r_min, shell/10) behind an Al shell, isotropic field, GEOMETRY=shell.
+# r_min: 7.5 um (protons), 25 um (electrons).
+# unit rad_per_day: the trapped spectrum as tabulated (spectra/ap9_proton.txt,
+#   spectra/ae9_electron.txt). unit rad_cm2: a single-energy line, dose per unit
+#   isotropic fluence (spectra/mono_*.txt).
+# physics list FTFP_BERT_EMZ; production cut 1 um; 16 chunks (seeds 1..);
+# se = chunk-to-chunk standard error; nonzero_chunks = chunks with any deposit
+# Geant4 install: unknown
+# commands (trapped spectra, then lines; rows joined in this file):
+#   python3 scripts/run_thin_dose.py --app build/sphere_dose --out-dir reference/thin_al_dose --sources ap9,ae9 --hits 1e5 --min-events 2000000 --max-events 32000000 --jobs 56 --prod-cut-um 1
+#   python3 scripts/run_thin_dose.py --app build/sphere_dose --out-dir reference/thin_al_dose --out-name thin_al_lines.csv --sources e_10kev,e_30kev,e_100kev,p_300kev,p_1mev,p_3mev --hits 1e5 --min-events 2000000 --max-events 32000000 --jobs 56 --prod-cut-um 1
+source,particle,shell_um,det_radius_um,n_events,dose,se,unit,nonzero_chunks
+ap9,proton,1,7.5,2000000,6.04633e+02,8.008e-01,rad_per_day,16
+ap9,proton,2,7.5,2000000,5.30825e+02,8.993e-01,rad_per_day,16
+ap9,proton,5,7.5,2000000,3.99200e+02,7.822e-01,rad_per_day,16
+ap9,proton,10,7.5,2000000,2.93276e+02,6.238e-01,rad_per_day,16
+ap9,proton,20,7.5,2000000,2.08867e+02,8.971e-01,rad_per_day,16
+ap9,proton,50,7.5,6293776,1.15672e+02,7.042e-01,rad_per_day,16
+ap9,proton,100,10,12543984,6.41692e+01,6.420e-01,rad_per_day,16
+ap9,proton,200,20,12543984,2.73791e+01,3.570e-01,rad_per_day,16
+ap9,proton,500,50,12543984,8.46605e+00,1.614e-01,rad_per_day,16
+ap9,proton,1000,100,12543984,4.78479e+00,1.323e-01,rad_per_day,16
+ae9,electron,1,25,2000000,2.25493e+04,2.330e+01,rad_per_day,16
+ae9,electron,2,25,2000000,2.22917e+04,2.591e+01,rad_per_day,16
+ae9,electron,5,25,2000000,2.08034e+04,2.352e+01,rad_per_day,16
+ae9,electron,10,25,2000000,1.75943e+04,3.054e+01,rad_per_day,16
+ae9,electron,20,25,2000000,1.29979e+04,2.158e+01,rad_per_day,16
+ae9,electron,50,25,2000000,8.17343e+03,4.957e+01,rad_per_day,16
+ae9,electron,100,25,2704000,5.51561e+03,3.769e+01,rad_per_day,16
+ae9,electron,200,25,8463984,3.07396e+03,1.674e+01,rad_per_day,16
+ae9,electron,500,50,12543984,9.43998e+02,1.644e+01,rad_per_day,16
+ae9,electron,1000,100,12543984,2.21796e+02,7.791e+00,rad_per_day,16
+e_10kev,electron,1,25,2000000,2.01316e-10,1.007e-12,rad_cm2,16
+e_10kev,electron,2,25,2000000,2.49144e-12,1.032e-13,rad_cm2,16
+e_10kev,electron,5,25,2000000,1.38104e-12,9.901e-14,rad_cm2,16
+e_10kev,electron,10,25,2000000,7.42408e-13,6.190e-14,rad_cm2,16
+e_10kev,electron,20,25,2000000,2.12344e-13,7.560e-14,rad_cm2,12
+e_10kev,electron,50,25,2000000,8.37678e-14,8.377e-14,rad_cm2,1
+e_10kev,electron,100,25,2704000,0.00000e+00,0.000e+00,rad_cm2,0
+e_10kev,electron,200,25,8463984,0.00000e+00,0.000e+00,rad_cm2,0
+e_10kev,electron,500,50,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+e_10kev,electron,1000,100,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+e_30kev,electron,1,25,2000000,3.56508e-08,2.519e-11,rad_cm2,16
+e_30kev,electron,2,25,2000000,2.55374e-08,2.743e-11,rad_cm2,16
+e_30kev,electron,5,25,2000000,3.87066e-09,1.179e-11,rad_cm2,16
+e_30kev,electron,10,25,2000000,6.08328e-12,1.979e-13,rad_cm2,16
+e_30kev,electron,20,25,2000000,2.23156e-12,2.829e-13,rad_cm2,16
+e_30kev,electron,50,25,2000000,8.09340e-13,2.695e-13,rad_cm2,9
+e_30kev,electron,100,25,2704000,1.20812e-13,1.208e-13,rad_cm2,1
+e_30kev,electron,200,25,8463984,2.28761e-13,2.288e-13,rad_cm2,1
+e_30kev,electron,500,50,12543984,3.57398e-13,2.576e-13,rad_cm2,2
+e_30kev,electron,1000,100,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+e_100kev,electron,1,25,2000000,7.10769e-08,6.245e-11,rad_cm2,16
+e_100kev,electron,2,25,2000000,7.33241e-08,9.807e-11,rad_cm2,16
+e_100kev,electron,5,25,2000000,7.88896e-08,1.058e-10,rad_cm2,16
+e_100kev,electron,10,25,2000000,8.40699e-08,7.775e-11,rad_cm2,16
+e_100kev,electron,20,25,2000000,7.53370e-08,1.196e-10,rad_cm2,16
+e_100kev,electron,50,25,2000000,5.00511e-09,4.818e-11,rad_cm2,16
+e_100kev,electron,100,25,2704000,6.44501e-13,3.310e-13,rad_cm2,4
+e_100kev,electron,200,25,8463984,9.35680e-13,4.335e-13,rad_cm2,4
+e_100kev,electron,500,50,12543984,7.35814e-13,4.256e-13,rad_cm2,3
+e_100kev,electron,1000,100,12543984,5.13645e-13,2.766e-13,rad_cm2,3
+p_300kev,proton,1,7.5,2000000,1.04644e-06,9.478e-10,rad_cm2,16
+p_300kev,proton,2,7.5,2000000,2.41848e-07,3.470e-10,rad_cm2,16
+p_300kev,proton,5,7.5,2000000,0.00000e+00,0.000e+00,rad_cm2,0
+p_300kev,proton,10,7.5,2000000,0.00000e+00,0.000e+00,rad_cm2,0
+p_300kev,proton,20,7.5,2000000,0.00000e+00,0.000e+00,rad_cm2,0
+p_300kev,proton,50,7.5,6293776,0.00000e+00,0.000e+00,rad_cm2,0
+p_300kev,proton,100,10,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+p_300kev,proton,200,20,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+p_300kev,proton,500,50,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+p_300kev,proton,1000,100,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+p_1mev,proton,1,7.5,2000000,3.73660e-06,3.651e-09,rad_cm2,16
+p_1mev,proton,2,7.5,2000000,3.99748e-06,4.465e-09,rad_cm2,16
+p_1mev,proton,5,7.5,2000000,4.14840e-06,5.771e-09,rad_cm2,16
+p_1mev,proton,10,7.5,2000000,1.98267e-06,3.665e-09,rad_cm2,16
+p_1mev,proton,20,7.5,2000000,6.84953e-14,6.850e-14,rad_cm2,1
+p_1mev,proton,50,7.5,6293776,0.00000e+00,0.000e+00,rad_cm2,0
+p_1mev,proton,100,10,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+p_1mev,proton,200,20,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+p_1mev,proton,500,50,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+p_1mev,proton,1000,100,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+p_3mev,proton,1,7.5,2000000,1.39807e-06,1.277e-09,rad_cm2,16
+p_3mev,proton,2,7.5,2000000,1.40715e-06,1.622e-09,rad_cm2,16
+p_3mev,proton,5,7.5,2000000,1.43638e-06,2.060e-09,rad_cm2,16
+p_3mev,proton,10,7.5,2000000,1.48574e-06,2.682e-09,rad_cm2,16
+p_3mev,proton,20,7.5,2000000,1.59935e-06,4.273e-09,rad_cm2,16
+p_3mev,proton,50,7.5,6293776,2.24287e-06,7.629e-09,rad_cm2,16
+p_3mev,proton,100,10,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+p_3mev,proton,200,20,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+p_3mev,proton,500,50,12543984,0.00000e+00,0.000e+00,rad_cm2,0
+p_3mev,proton,1000,100,12543984,0.00000e+00,0.000e+00,rad_cm2,0
