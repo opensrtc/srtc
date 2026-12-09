@@ -27,6 +27,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The token these jobs get can read the repository and nothing else.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -52,7 +56,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # One source of truth for the toolchain: rust-toolchain.toml. The action
       # cannot read that file, so the channel is lifted out of it rather than
       # repeated here -- writing `toolchain: stable` instead looks like a pin and
@@ -63,11 +67,11 @@ jobs:
           channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
           : "${channel:?could not read channel from rust-toolchain.toml}"
           echo "channel=${channel}" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: ${{ steps.toolchain.outputs.channel }}
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: lint
       - name: Install system dependencies
@@ -99,7 +103,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # One source of truth for the toolchain: rust-toolchain.toml. The action
       # cannot read that file, so the channel is lifted out of it rather than
       # repeated here -- writing `toolchain: stable` instead looks like a pin and
@@ -110,10 +114,10 @@ jobs:
           channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
           : "${channel:?could not read channel from rust-toolchain.toml}"
           echo "channel=${channel}" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: ${{ steps.toolchain.outputs.channel }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: unit
       - name: Install system dependencies
@@ -141,8 +145,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: web/.nvmrc
           cache: npm
@@ -173,8 +177,8 @@ jobs:
       matrix:
         python-version: ["3.10", "3.13"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install "./python[test]"
@@ -196,7 +200,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 scripts/validation_ledger.py check
 
   physics:
@@ -215,7 +219,7 @@ jobs:
       # panic and fails the unit job every time.
       SRTC_REQUIRE_DATA: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # One source of truth for the toolchain: rust-toolchain.toml. The action
       # cannot read that file, so the channel is lifted out of it rather than
       # repeated here -- writing `toolchain: stable` instead looks like a pin and
@@ -226,10 +230,10 @@ jobs:
           channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
           : "${channel:?could not read channel from rust-toolchain.toml}"
           echo "channel=${channel}" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: ${{ steps.toolchain.outputs.channel }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: physics
       - name: Install system dependencies
@@ -246,7 +250,7 @@ jobs:
       # its POINTWISE_MATERIALS / MG_MATERIALS lists decide what the cached libraries
       # hold; without it a widened list kept restoring the narrower cached build.
       - name: Cache evaluated ENDF subset and built libraries
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: endf-cache
         with:
           path: |
@@ -309,7 +313,7 @@ jobs:
       # reproduces the engine's own report. SRTC_REQUIRE_ENGINE turns "no engine
       # found" from a skip into a failure, as SRTC_REQUIRE_DATA does for the
       # Rust tier. Minutes; it runs first so a broken interface fails early.
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
       - name: Python package against the engine
@@ -328,7 +332,7 @@ jobs:
       # Geant4 / PHITS / OLTARIS / Shield2Dose is recoverable after the fact.
       - name: Upload validation measurements
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: validation-measurements
           path: |

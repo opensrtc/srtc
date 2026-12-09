@@ -477,6 +477,10 @@ run_physics() {
     # 1-500 um Al, AP9 protons and AE9 electrons (~2 min; GaAs and Ge run where
     # the library carries them).
     reference_thin_cell_ddd
+    # Ionising dose in silicon behind 1 um - 1 mm of aluminium, 1D forward and
+    # 3D adjoint vs Geant4: AP9 protons and AE9 electrons at 1, 10, 100 and
+    # 1000 um. The electron bands pin a known over-read (~2 min).
+    dose_depth_thin_shield
     # Same seed twice is bit-identical, and the parallel path's answer does not
     # depend on the job count. A schedule-dependent RNG stream passes every
     # physics band in this list while making results unreproducible, so nothing
