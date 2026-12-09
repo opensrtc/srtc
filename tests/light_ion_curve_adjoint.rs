@@ -205,7 +205,7 @@ fn srtc_mc3d_adjoint_reports_the_curve_dose_for_an_alpha_extra() {
     std::fs::write(
         dir.join("g.mcnp"),
         "1 SO 1.0\n2 SO 1.1\n3 SO 2.0\n\
-         10 0 -1 imp=1.0\n20 182 2.6989 1 -2 imp=1.0\n25 0 2 -3 imp=1.0\n30 0 3 imp=0.0\n\
+         10 0 -1 imp=1.0\n20 182 -2.6989 1 -2 imp=1.0\n25 0 2 -3 imp=1.0\n30 0 3 imp=0.0\n\
          FC1 TYPE POINT 0 0 0\n",
     )
     .unwrap();

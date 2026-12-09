@@ -35,7 +35,7 @@ pub use mesh::{Containment, TriMesh};
 pub use mesh::{CONTAIN_PARITY_NS, CONTAIN_WINDING_NS};
 pub use parser::{parse_geometry, parse_geometry_file, resolve_mesh_refs, ParseError};
 pub use raytrace::{fibonacci_hemisphere, fibonacci_sphere, RayPath, RaySegment};
-pub use region::{Region, RegionNode, Sense};
+pub use region::{CellDensity, Region, RegionNode, Sense};
 pub use surface::Surface;
 pub use surface_sample::{nudge_off_surface, SurfacePoint, SurfaceSampler, SURFACE_NUDGE};
 pub use test_geometry::build_test_geometry;

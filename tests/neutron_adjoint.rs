@@ -394,8 +394,7 @@ fn proton_source_adjoint_has_nonzero_neutron_dose() {
     );
     // PINNED, UNVERIFIED: the neutron share n/(p+n) measured 1.0e-5 at 5 mm Fe
     // (2026-12-06, 2000 histories). An earlier comment here expected 1-30%; no
-    // reference yet says which is right, and the neutron energy deposit itself
-    // is an open question (#32). The band catches an order-of-magnitude move
+    // reference yet says which is right. The band catches an order-of-magnitude move
     // either way; replace it with a reference gate when a neutron-dose
     // reference exists.
     if mat == MaterialKind::Iron && (thick_cm - 0.5).abs() < 1e-9 && hist == 2000 {

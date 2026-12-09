@@ -17,9 +17,9 @@ c surfaces  (RPP xmin xmax ymin ymax zmin zmax; zmin < zmax)
 4 SPH   0 0  -150E-4  2                    $ world boundary, r=2 cm (>= 2x major dim)
 
 c cells  (macrobody sense: -N = inside the body, +N = outside)
-10 35 2.648  -1            imp=1.0   $ cover glass  SiO2  -> region 0
-20 88 2.33   -2            imp=1.0   $ silicon           -> region 1
-30 35 2.648  -3            imp=1.0   $ back glass   SiO2  -> region 2
+10 35 -2.648  -1            imp=1.0   $ cover glass  SiO2  -> region 0
+20 88 -2.33   -2            imp=1.0   $ silicon           -> region 1
+30 35 -2.648  -3            imp=1.0   $ back glass   SiO2  -> region 2
 40  0        -4  1 2 3     imp=1.0   $ space / adjoint source (void, inside world, outside layers)
 50  0         4            imp=0.0   $ world / graveyard (kill)
 

@@ -26,6 +26,7 @@ use smallvec::SmallVec;
 use crate::bounds::Aabb;
 use crate::geometry::Geometry;
 use crate::raytrace::fibonacci_sphere;
+use crate::region::Region;
 use crate::EPSILON;
 
 /// Overlap-resolved mass of a single region.
@@ -117,7 +118,7 @@ fn ray_radial_moment(
     geom: &Geometry,
     origin: DVec3,
     dir: DVec3,
-    density: &impl Fn(usize) -> f64,
+    density: &impl Fn(&Region) -> f64,
     max_steps: usize,
 ) -> f64 {
     let len = dir.length();
@@ -138,7 +139,7 @@ fn ray_radial_moment(
         }
         let reg = &geom.regions[region];
         if !(reg.is_void || reg.is_world) {
-            let rho = density(reg.material_id);
+            let rho = density(reg);
             if rho != 0.0 {
                 let r1 = r0 + hit.distance;
                 acc += rho * (r1 * r1 * r1 - r0 * r0 * r0) / 3.0;
@@ -212,6 +213,21 @@ impl Geometry {
     pub fn estimate_mass_volumetric(
         &self,
         density: &impl Fn(usize) -> f64,
+        samples: usize,
+        priority: &[usize],
+    ) -> MassReport {
+        self.estimate_mass_volumetric_by_region(
+            &|r: &Region| density(r.material_id),
+            samples,
+            priority,
+        )
+    }
+
+    /// [`Self::estimate_mass_volumetric`] with the density resolved per region,
+    /// so each cell is weighed at its own density ([`Region::density`]).
+    pub fn estimate_mass_volumetric_by_region(
+        &self,
+        density: &impl Fn(&Region) -> f64,
         samples: usize,
         priority: &[usize],
     ) -> MassReport {
@@ -290,7 +306,7 @@ impl Geometry {
             }
             let material_id = self.regions[id].material_id;
             let volume = owned_counts[id] as f64 * cell_vol;
-            let dens = density(material_id);
+            let dens = density(&self.regions[id]);
             let mass = volume * dens;
             total += mass;
             regions.push(RegionMass {
@@ -407,6 +423,16 @@ impl Geometry {
         origin: DVec3,
         n_rays: usize,
         density: &impl Fn(usize) -> f64,
+    ) -> RayMass {
+        self.estimate_mass_raytrace_by_region(origin, n_rays, &|r: &Region| density(r.material_id))
+    }
+
+    /// [`Self::estimate_mass_raytrace`] with the density resolved per region.
+    pub fn estimate_mass_raytrace_by_region(
+        &self,
+        origin: DVec3,
+        n_rays: usize,
+        density: &impl Fn(&Region) -> f64,
     ) -> RayMass {
         let n = n_rays.max(1);
         let dirs = fibonacci_sphere(n);
@@ -531,6 +557,7 @@ mod tests {
                 id: 0,
                 name: "A".into(),
                 material_id: 1,
+                density: None,
                 importance: 1.0,
                 is_void: false,
                 is_world: false,
@@ -540,6 +567,7 @@ mod tests {
                 id: 1,
                 name: "B".into(),
                 material_id: 2,
+                density: None,
                 importance: 1.0,
                 is_void: false,
                 is_world: false,
@@ -615,6 +643,7 @@ mod tests {
             id,
             name: format!("r{id}"),
             material_id: mat,
+            density: None,
             importance: 1.0,
             is_void,
             is_world: false,
@@ -950,6 +979,7 @@ mod tests {
                 id: 0,
                 name: "shield".into(),
                 material_id: 1,
+                density: None,
                 importance: 1.0,
                 is_void: false,
                 is_world: false,
@@ -987,6 +1017,7 @@ mod tests {
                 id: 1,
                 name: "world".into(),
                 material_id: 0,
+                density: None,
                 importance: 0.0,
                 is_void: true,
                 is_world: true,

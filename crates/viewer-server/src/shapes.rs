@@ -5,7 +5,7 @@
 //! by subtracting an inner macrobody — the region becomes `inside(outer) AND
 //! outside(inner)`, which the voxel mesher renders as a correct shell.
 
-use geometry::region::{Region, RegionNode, Sense};
+use geometry::region::{CellDensity, Region, RegionNode, Sense};
 use geometry::{Geometry, Surface};
 use serde::Deserialize;
 
@@ -307,6 +307,8 @@ pub fn append_shapes(geometry: &mut Geometry, shapes: &[UserShape]) -> Vec<Shape
             id: region_id,
             name,
             material_id: shape.material_id(),
+            density: (shape.material_id() != 0 && shape.density() > 0.0)
+                .then(|| CellDensity::Mass(shape.density())),
             importance: 1.0,
             is_void: shape.material_id() == 0,
             is_world: false,

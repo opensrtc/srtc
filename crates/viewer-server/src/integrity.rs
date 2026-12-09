@@ -9,7 +9,6 @@
 //!  - **Raytrace mass** — an independent 4π r²-weighted cross-check; agrees with the
 //!    volumetric total when the model is clean/watertight.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::Result;
@@ -81,19 +80,9 @@ pub fn check_integrity(
     let build = crate::scene::cached_geometry_build(base_text, base_dir, shapes)?;
     let (geometry, metas) = (&build.geometry, &build.metas);
 
-    // Density [g/cm³] per material id (first region wins), matching rays.rs.
-    let mut density_by_material: HashMap<usize, f64> = HashMap::new();
-    for (region, meta) in geometry.regions.iter().zip(metas.iter()) {
-        density_by_material
-            .entry(region.material_id)
-            .or_insert(meta.density);
-    }
-    let density = |material_id: usize| {
-        density_by_material
-            .get(&material_id)
-            .copied()
-            .unwrap_or(0.0)
-    };
+    // Each region at its own density [g/cm³]: two cells of one material may
+    // differ (a solid part and a foam).
+    let density = |region: &geometry::Region| metas.get(region.id).map_or(0.0, |m| m.density);
 
     // Default priority: GUI shapes (appended last) own overlaps, then base cells.
     let n = geometry.regions.len();
@@ -102,7 +91,7 @@ pub fn check_integrity(
     let priority = priority.unwrap_or(&default_priority);
 
     let samples = samples.clamp(20_000, 4_000_000);
-    let report = geometry.estimate_mass_volumetric(&density, samples, priority);
+    let report = geometry.estimate_mass_volumetric_by_region(&density, samples, priority);
 
     let region_name = |id: usize| -> String {
         geometry
@@ -152,7 +141,7 @@ pub fn check_integrity(
         .or_else(|| first_point_detector(geometry))
         .unwrap_or_else(|| aabb_center(&bounds));
     let n_rays = n_rays.clamp(200, 200_000);
-    let ray = geometry.estimate_mass_raytrace(ray_origin, n_rays, &density);
+    let ray = geometry.estimate_mass_raytrace_by_region(ray_origin, n_rays, &density);
 
     Ok(IntegrityModel {
         has_overlaps: !overlaps.is_empty(),
@@ -219,8 +208,8 @@ mod tests {
     const DECK: &str = "\
 1 SO 5
 2 SO 10
-10 1 7.874 -1 imp=1.0
-20 3 1.0 1 -2 imp=1.0
+10 1 -7.874 -1 imp=1.0
+20 3 -1.0 1 -2 imp=1.0
 30 0 2 imp=0.0
 ";
 

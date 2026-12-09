@@ -42,6 +42,55 @@ impl RegionNode {
     }
 }
 
+/// The density entry of an MCNP cell card, in the unit its sign selects.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum CellDensity {
+    /// Negative entry: mass density [g/cm³].
+    Mass(f64),
+    /// Positive entry: atom density [atoms/(barn·cm)]. Converting it to a mass
+    /// density needs the material's composition, which this crate does not hold.
+    Atoms(f64),
+}
+
+impl CellDensity {
+    /// No material reaches this atom density [atoms/(barn·cm)]: diamond, the
+    /// densest, is 0.176. A larger positive entry is a mass density written
+    /// without its minus sign.
+    pub const MAX_ATOMS_B_CM: f64 = 0.5;
+
+    /// Read a cell card's density entry. `None` for a value that is zero or not
+    /// finite, which no material cell can carry.
+    pub fn from_card(value: f64) -> Option<Self> {
+        if !value.is_finite() || value == 0.0 {
+            None
+        } else if value < 0.0 {
+            Some(Self::Mass(-value))
+        } else {
+            Some(Self::Atoms(value))
+        }
+    }
+
+    /// The entry as it is written on a cell card.
+    pub fn card_value(self) -> f64 {
+        match self {
+            Self::Mass(rho) => -rho,
+            Self::Atoms(n) => n,
+        }
+    }
+
+    /// Mass density [g/cm³], given the material's own mass density and the
+    /// total atom density [atoms/(barn·cm)] it has at that mass density.
+    pub fn mass_g_cm3(self, material_g_cm3: f64, material_atoms_b_cm: f64) -> Option<f64> {
+        match self {
+            Self::Mass(rho) => Some(rho),
+            Self::Atoms(n) if material_atoms_b_cm > 0.0 => {
+                Some(material_g_cm3 * n / material_atoms_b_cm)
+            }
+            Self::Atoms(_) => None,
+        }
+    }
+}
+
 /// A material region (MCNP cell), addressed by its 0-based index in
 /// [`crate::Geometry::regions`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,6 +98,10 @@ pub struct Region {
     pub id: usize,
     pub name: String,
     pub material_id: usize,
+    /// The cell card's own density. `None` for a void cell and for a region
+    /// built in code, which is then at its material's density.
+    #[serde(default)]
+    pub density: Option<CellDensity>,
     pub importance: f64,
     pub is_void: bool,
     pub is_world: bool,

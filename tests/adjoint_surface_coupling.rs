@@ -49,6 +49,7 @@ fn region(id: usize, name: &str, material_id: usize, tree: RegionNode, is_world:
         id,
         name: name.into(),
         material_id,
+        density: None,
         importance: if is_world { 0.0 } else { 1.0 },
         is_void: material_id == 0 && !is_world,
         is_world,

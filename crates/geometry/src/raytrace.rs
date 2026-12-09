@@ -22,6 +22,7 @@
 use glam::DVec3;
 
 use crate::geometry::Geometry;
+use crate::region::Region;
 use crate::EPSILON;
 
 /// One region traversal along a ray.
@@ -163,11 +164,32 @@ impl Geometry {
     /// `max_segments`. If `origin` is not inside any region, an empty,
     /// non-world-terminated path is returned. Never panics and never
     /// infinite-loops.
+    ///
+    /// `density(material_id)` gives one density per material, so it cannot see
+    /// a cell card's own density: use [`Self::trace_ray_by_region`] for a mass
+    /// depth. (This form also serves callers that pass a cross section.)
     pub fn trace_ray(
         &self,
         origin: DVec3,
         dir: DVec3,
         density: &impl Fn(usize) -> f64,
+        max_segments: usize,
+    ) -> RayPath {
+        self.trace_ray_by_region(
+            origin,
+            dir,
+            &|r: &Region| density(r.material_id),
+            max_segments,
+        )
+    }
+
+    /// [`Self::trace_ray`] with the density resolved per region, so each cell
+    /// is traced at its own density ([`Region::density`]).
+    pub fn trace_ray_by_region(
+        &self,
+        origin: DVec3,
+        dir: DVec3,
+        density: &impl Fn(&Region) -> f64,
         max_segments: usize,
     ) -> RayPath {
         let len = dir.length();
@@ -224,7 +246,7 @@ impl Geometry {
                     let density_g_cm3 = if self.regions[r].is_void || in_world {
                         0.0
                     } else {
-                        density(material_id)
+                        density(&self.regions[r])
                     };
                     let geometric_length = hit.distance;
                     path.segments.push(RaySegment {
@@ -333,6 +355,22 @@ impl Geometry {
         directions
             .par_iter()
             .map(|&dir| self.trace_ray(detector, dir, density, max_segments))
+            .collect()
+    }
+
+    /// [`Self::slant_depths_from_point`] with the density resolved per region.
+    pub fn slant_depths_from_point_by_region(
+        &self,
+        detector: DVec3,
+        directions: &[DVec3],
+        density: &(impl Fn(&Region) -> f64 + Sync),
+        max_segments: usize,
+    ) -> Vec<RayPath> {
+        use rayon::prelude::*;
+        let _ = self.which_region(detector);
+        directions
+            .par_iter()
+            .map(|&dir| self.trace_ray_by_region(detector, dir, density, max_segments))
             .collect()
     }
 }
@@ -464,6 +502,7 @@ mod tests {
             id: 0,
             name: "ball".to_string(),
             material_id: 1,
+            density: None,
             importance: 1.0,
             is_void: false,
             is_world: false,
@@ -527,6 +566,7 @@ mod detached_part_tests {
                 id: 0,
                 name: "water part".into(),
                 material_id: 2,
+                density: None,
                 importance: 1.0,
                 is_void: false,
                 is_world: false,
@@ -536,6 +576,7 @@ mod detached_part_tests {
                 id: 1,
                 name: "detached iron sphere".into(),
                 material_id: 1,
+                density: None,
                 importance: 1.0,
                 is_void: false,
                 is_world: false,
@@ -545,6 +586,7 @@ mod detached_part_tests {
                 id: 2,
                 name: "world".into(),
                 material_id: 0,
+                density: None,
                 importance: 0.0,
                 is_void: false,
                 is_world: true,

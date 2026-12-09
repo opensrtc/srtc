@@ -248,6 +248,8 @@ pub fn run_batch(
         .map_err(|e| anyhow::anyhow!("loading {}: {e}", config_path.display()))?;
     let geometry = geometry::parse_geometry_file(&base_config.geometry_path)
         .map_err(|e| anyhow::anyhow!("parsing geometry: {e:?}"))?;
+    crate::cell_density::require_material_densities(&geometry)
+        .with_context(|| format!("geometry {}", base_config.geometry_path.display()))?;
     let mg = MultigroupData::load(&base_config.xs_path)?;
     let tables = PhysicsTables::load(&base_config.xs_path)
         .context("stopping tables required for dose response")?;

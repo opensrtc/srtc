@@ -520,8 +520,8 @@ mod tests {
     const CONCENTRIC: &str = "\
 1 SO 5
 2 SO 10
-10 1 1.0 -1 imp=1.0
-20 1 1.0 1 -2 imp=1.0
+10 1 -1.0 -1 imp=1.0
+20 1 -1.0 1 -2 imp=1.0
 30 0 2 imp=0.0
 ";
 
@@ -570,7 +570,7 @@ mod tests {
 
     #[test]
     fn rpp_box_is_primitive() {
-        let deck = "1 RPP -1 1 -2 2 -3 3\n10 1 1.0 -1 imp=1.0\n20 0 1 imp=0.0\n";
+        let deck = "1 RPP -1 1 -2 2 -3 3\n10 1 -1.0 -1 imp=1.0\n20 0 1 imp=0.0\n";
         let g = parse_geometry(deck).unwrap();
         match region_render(&g, 0, scene(), 16) {
             RenderShape::Primitive {
