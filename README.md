@@ -295,7 +295,8 @@ history behind each figure is in [docs/VALIDATION.md](docs/VALIDATION.md).
 
 - **The built-in NIEL curves** are reference data and have not been validated against SR-NIEL or OMERE.
 - **A run's answer depends on the job count:** the same seed on a different number of cores samples differently (0.8% apart in dose at 4000 histories). Neither answer is biased.
-- **The raytrace ignores cell density cards** in MCNP-style decks and uses the material's own density (#39).
+- **The 3D Monte Carlo runs every material at its own density.** A deck whose cell-card density differs from the material's by more than 0.5% is refused; the raytrace does use the cell's density (#39).
+
 For a flight-hardware decision, use SRTC alongside an established code.
 
 ## Contributing

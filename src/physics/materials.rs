@@ -184,6 +184,14 @@ impl MaterialKind {
         &self.definition().elements
     }
 
+    /// Total atom density [atoms/(barn·cm)] at [`Self::density_g_cm3`].
+    pub fn atom_density_atoms_b_cm(self) -> f64 {
+        self.elements()
+            .iter()
+            .map(|e| e.atom_density_atoms_b_cm)
+            .sum()
+    }
+
     pub fn from_id(id: u16) -> Result<Self> {
         if registry().index.contains_key(&id) {
             Ok(Self(id))

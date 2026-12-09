@@ -1,8 +1,6 @@
 //! The JSON scene the frontend renders: per-region geometry + cell/material/density
 //! metadata, and detector placements.
 
-use std::collections::HashMap;
-
 use anyhow::Result;
 use geometry::{parse_geometry, Aabb, DVec3, DetectorKind, Geometry};
 use serde::Serialize;
@@ -685,20 +683,18 @@ fn build_geometry_uncached(
     };
 
     // Metadata for base-deck regions (material label + cell-card density).
-    let densities = base_text.map(cell_densities).unwrap_or_default();
-    let mut metas: Vec<RegionMeta> = geometry
-        .regions
-        .iter()
-        .map(|region| {
-            let density = parse_cell_number(&region.name)
-                .and_then(|c| densities.get(&c).copied())
-                .unwrap_or(0.0);
-            RegionMeta {
-                material_name: material_label(region.material_id),
-                density,
-            }
-        })
-        .collect();
+    let mut metas = Vec::with_capacity(geometry.regions.len());
+    for region in &geometry.regions {
+        let density = match region.density {
+            Some(d) => crate::materials::cell_mass_density_g_cm3(region.material_id, d)
+                .map_err(|e| anyhow::anyhow!("{}: {e}", region.name.replace('_', " ")))?,
+            None => 0.0,
+        };
+        metas.push(RegionMeta {
+            material_name: material_label(region.material_id),
+            density,
+        });
+    }
 
     // Append GUI shapes and carry their material/density through.
     for meta in append_shapes(&mut geometry, shapes) {
@@ -927,40 +923,6 @@ pub(crate) fn parse_cell_number(name: &str) -> Option<usize> {
     name.strip_prefix("cell_").and_then(|s| s.parse().ok())
 }
 
-/// Scan MCNP cell cards for their inline density: `<cellid> <matid> <density> ...`.
-/// Density is present only for non-void (`matid != 0`) cells. Single-line cards
-/// (as SRTC emits); continuation lines are not stitched here.
-pub(crate) fn cell_densities(text: &str) -> HashMap<usize, f64> {
-    let mut out = HashMap::new();
-    for raw in text.lines() {
-        // Strip `$` inline comments; skip `c`/`C` comment and blank lines.
-        let line = raw.split('$').next().unwrap_or("").trim();
-        if line.is_empty() {
-            continue;
-        }
-        let first = line.split_whitespace().next().unwrap_or("");
-        if first.eq_ignore_ascii_case("c") || first.to_ascii_uppercase().starts_with("FC") {
-            continue;
-        }
-        let tokens: Vec<&str> = line.split_whitespace().collect();
-        if tokens.len() < 4 {
-            continue;
-        }
-        // Cell card: id and material id are both integers.
-        let (Ok(cell_id), Ok(mat_id)) = (tokens[0].parse::<usize>(), tokens[1].parse::<usize>())
-        else {
-            continue;
-        };
-        if mat_id == 0 {
-            continue; // void: no density field
-        }
-        if let Ok(density) = tokens[2].parse::<f64>() {
-            out.insert(cell_id, density.abs());
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -969,8 +931,8 @@ mod tests {
 c concentric spheres
 1 SO 5
 2 SO 10
-10 1 2.7 -1 imp=1.0
-20 3 8.0 1 -2 imp=1.0
+10 1 -2.7 -1 imp=1.0
+20 3 -8.0 1 -2 imp=1.0
 30 0 2 imp=0.0
 FC3 TYPE VOLUME region_id=1
 ";
@@ -1094,6 +1056,24 @@ FC3 TYPE VOLUME region_id=1
         let world = scene.regions.iter().find(|r| r.is_world).unwrap();
         assert_eq!(world.material_name, "void");
         assert_eq!(world.density_g_cm3, 0.0);
+    }
+
+    /// A positive density is atoms/b-cm (MCNP): aluminium at 0.060238 atoms/b-cm
+    /// is 2.6989 g/cm³, and at half that atom density half the mass.
+    #[test]
+    fn a_positive_density_is_an_atom_density() {
+        let deck = "1 SO 5\n2 SO 10\n10 182 0.060238 -1 imp=1.0\n20 182 0.030119 1 -2 imp=1.0\n30 0 2 imp=0.0\n";
+        let scene = scene_from_deck(deck, Some(16)).unwrap();
+        assert!((scene.regions[0].density_g_cm3 / 2.6989 - 1.0).abs() < 1e-4);
+        assert!((scene.regions[1].density_g_cm3 / 1.34945 - 1.0).abs() < 1e-4);
+    }
+
+    /// A g/cm³ value written without its minus sign is refused, with the fix.
+    #[test]
+    fn a_mass_density_without_its_sign_is_refused() {
+        let deck = "1 SO 5\n10 182 2.6989 -1 imp=1.0\n20 0 1 imp=0.0\n";
+        let err = scene_from_deck(deck, Some(16)).unwrap_err().to_string();
+        assert!(err.contains("write -2.6989"), "{err}");
     }
 
     #[test]

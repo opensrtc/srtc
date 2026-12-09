@@ -123,6 +123,7 @@ import {
   updateShapeById,
 } from "./tree";
 import { ViewMode, ViewRequest } from "./CameraRig";
+import { signLegacyCellDensities } from "./deckDensity";
 
 type SaveStatus = { ok: boolean; message: string } | null;
 
@@ -284,6 +285,12 @@ const SERVER_AUTOSAVE_PATH = "autosave/session.json";
 // list in detectorCsv.ts for a narrower export).
 interface SrtcProject {
   version: typeof PROJECT_VERSION | typeof PROJECT_VERSION_NO_ROTATION;
+  /// Present when the base deck's cell densities are signed as MCNP signs them
+  /// (negative g/cm³). A project without it was saved under the old rule, where
+  /// g/cm³ was written positive, and is re-signed on load (see deckDensity.ts).
+  /// A marker, not a version: an older viewer reads either sign as g/cm³, so it
+  /// still loads a project that carries this.
+  cellDensities?: "signed";
   base: BaseSource | null;
   tree: GroupNode;
   userDetectors: PointDetector[];
@@ -1230,6 +1237,7 @@ function ViewerApp({ account }: { account: Account }) {
     return {
       // See PROJECT_VERSION: only claim 3 when a rotation is actually present.
       version: usesRotation(tree) ? PROJECT_VERSION : PROJECT_VERSION_NO_ROTATION,
+      cellDensities: "signed",
       base,
       tree,
       userDetectors,
@@ -1342,6 +1350,10 @@ function ViewerApp({ account }: { account: Account }) {
         throw new Error(
           `unsupported project version ${(p as { version: number }).version} (expected ${PROJECT_VERSION})`,
         );
+      }
+      // A deck saved before cell densities were signed: re-sign it once here.
+      if (!("cellDensities" in p) && p.base?.deck_text) {
+        p = { ...p, base: { ...p.base, deck_text: signLegacyCellDensities(p.base.deck_text) } };
       }
       setBase(p.base);
       setTree(p.tree);

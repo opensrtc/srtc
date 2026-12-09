@@ -1377,7 +1377,7 @@ fn write_geometry(
 mod tests {
     use super::*;
 
-    const DECK: &str = "1 SO 5\n2 SO 10\n10 1 1.0 -1 imp=1.0\n20 0 1 -2 imp=1.0\n30 0 2 imp=0.0\n";
+    const DECK: &str = "1 SO 5\n2 SO 10\n10 1 -1.0 -1 imp=1.0\n20 0 1 -2 imp=1.0\n30 0 2 imp=0.0\n";
 
     /// The `[displacement_damage]` section appears only when a NIEL curve is
     /// sent, names the response material as the cell, lists exactly the
@@ -1553,7 +1553,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("srtc_f3d_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // What the viewer emits for one 4 cm GUI box: a single cell, no world.
-        let gui_deck = "1 RPP -2 2 -2 2 -2 2\n1 182 2.7 -1 imp=1.0 $ block\n";
+        let gui_deck = "1 RPP -2 2 -2 2 -2 2\n1 182 -2.7 -1 imp=1.0 $ block\n";
         let spec = Forward3dSpec {
             source_kind: "pencil".into(),
             particle: "proton".into(),

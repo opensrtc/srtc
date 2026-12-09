@@ -18,7 +18,7 @@ use thiserror::Error;
 
 use crate::detector::Detector;
 use crate::geometry::Geometry;
-use crate::region::{Region, RegionNode, Sense};
+use crate::region::{CellDensity, Region, RegionNode, Sense};
 use crate::surface::Surface;
 
 #[derive(Debug, Error)]
@@ -205,6 +205,7 @@ pub fn parse_geometry(input: &str) -> Result<Geometry, ParseError> {
             id: index,
             name: format!("cell_{mcnp_id}"),
             material_id: cell.material_id,
+            density: cell.density,
             importance: cell.importance,
             is_void: cell.material_id == 0 && !cell.is_world,
             is_world: cell.is_world,
@@ -217,6 +218,7 @@ pub fn parse_geometry(input: &str) -> Result<Geometry, ParseError> {
 
 struct RawCell {
     material_id: usize,
+    density: Option<CellDensity>,
     importance: f64,
     is_world: bool,
     region_expr: String,
@@ -501,11 +503,35 @@ fn parse_cell(id: usize, tokens: &[&str]) -> Result<RawCell, ParseError> {
         .parse::<usize>()
         .map_err(|_| ParseError::Syntax(format!("cell {id}: bad material id '{}'", tokens[1])))?;
 
-    // Density field is present only for non-void materials.
+    // Density field is present only for non-void materials: negative is
+    // g/cm³, positive is atoms/(barn·cm).
     let rest_start = if material_id != 0 { 3 } else { 2 };
     if tokens.len() < rest_start {
         return Err(ParseError::Syntax(format!("cell {id}: missing region")));
     }
+    let density = if material_id != 0 {
+        let value = tokens[2]
+            .parse::<f64>()
+            .ok()
+            .and_then(CellDensity::from_card);
+        let value = value.ok_or_else(|| {
+            ParseError::Syntax(format!(
+                "cell {id}: bad density '{}' (negative is g/cm³, positive is atoms/b-cm)",
+                tokens[2]
+            ))
+        })?;
+        if matches!(value, CellDensity::Atoms(n) if n > CellDensity::MAX_ATOMS_B_CM) {
+            return Err(ParseError::Syntax(format!(
+                "cell {id}: density {d} is positive, which means atoms/b-cm, and no material \
+                 is that dense. For {d} g/cm³ write -{d}. (SRTC before 0.1.7 wrote g/cm³ \
+                 without the minus sign.)",
+                d = tokens[2]
+            )));
+        }
+        Some(value)
+    } else {
+        None
+    };
 
     let mut importance = 1.0;
     let mut is_world = false;
@@ -525,6 +551,7 @@ fn parse_cell(id: usize, tokens: &[&str]) -> Result<RawCell, ParseError> {
 
     Ok(RawCell {
         material_id,
+        density,
         importance,
         is_world,
         region_expr: expr_tokens.join(" "),

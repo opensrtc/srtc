@@ -21,7 +21,7 @@ END_SPECTRUM
 SHIELD MATERIAL=AL THICKNESS_G_CM2=1.3495
 DETECTOR MATERIAL=SI THICKNESS_CM=0.01
 MCNP_GEOMETRY BEGIN
-1  182 -2.699  -1           imp:n=1
+1  182 -2.6989  -1           imp:n=1
 2  0          1           imp:n=0
 c
 1  RPP -0.5 0.5 -0.5 0.5 -0.5 0.5
@@ -40,7 +40,7 @@ SURFACES
 2  PZ 0.0
 END
 CELLS
-1  182 -2.699  -1 -2
+1  182 -2.6989  -1 -2
 2  27  -8.96   -1  2
 3  0          1
 END
@@ -121,7 +121,7 @@ fn mcnp_rpp_cube_matches_analytic_runner() {
 fn mcnp_offset_detector_shorter_path() {
     let mcnp = McnpGeometryConfig {
         inline_text: r#"
-1  182 -2.699  -1 imp:n=1
+1  182 -2.6989  -1 imp:n=1
 2  0          1 imp:n=0
 c
 1  RPP -0.5 0.5 -0.5 0.5 -0.5 0.5
@@ -180,14 +180,12 @@ fn mcnp_layered_al_cu_two_segments() {
     assert!((path.total_g_cm2 / (al + cu) - 1.0).abs() < 1e-6);
 }
 
-/// An MCNP cell's own density card must set that cell's areal density. Today
-/// the raytrace resolves density per MATERIAL (compendium, or a `MATERIAL …
-/// DENSITY_G_CM3=` card) and silently drops the cell's: a 1.0 g/cm³ aluminium
-/// foam cell is traced at 2.70 g/cm³.
+/// An MCNP cell's own density card sets that cell's areal density, over the
+/// material's (compendium, or a `MATERIAL … DENSITY_G_CM3=` card): a 1.0 g/cm³
+/// aluminium foam cell is traced at 1.0, not 2.70 (#39).
 #[test]
-#[ignore = "known bug #39: the MCNP raytrace ignores cell density cards and uses the material's compendium density"]
 fn mcnp_cell_density_overrides_the_compendium() {
-    let deck = LAYERED_DECK.replace("1  182 -2.699  -1 -2", "1  182 -1.0  -1 -2");
+    let deck = LAYERED_DECK.replace("1  182 -2.6989  -1 -2", "1  182 -1.0  -1 -2");
     let cfg = parse_novice_deck(&deck).unwrap();
     let model = McnpRaytraceModel::from_config(cfg.mcnp_geometry.as_ref().unwrap(), None).unwrap();
     let path = model.path_depth(DVec3::new(0.0, 0.0, -0.01), DVec3::Z, &cfg.geometry);

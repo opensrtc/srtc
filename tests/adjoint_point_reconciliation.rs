@@ -60,7 +60,7 @@ fn viewer_cli_point_dose(dir: &Path, data_dir: &str) -> f64 {
     let r2 = 0.0001 + SHIELD_CM; // shell outer radius
     let deck = format!(
         "1 SO 0.0001\n2 SO {r2:.6}\n3 SO 30.0\n\
-         10 0 -1 imp=1.0\n20 182 2.6989 1 -2 imp=1.0\n25 0 2 -3 imp=1.0\n30 0 3 imp=0.0\n\
+         10 0 -1 imp=1.0\n20 182 -2.6989 1 -2 imp=1.0\n25 0 2 -3 imp=1.0\n30 0 3 imp=0.0\n\
          FC1 TYPE POINT 0 0 0\n"
     );
     std::fs::write(dir.join("geometry.mcnp"), deck).unwrap();
