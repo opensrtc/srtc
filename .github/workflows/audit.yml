@@ -1,0 +1,61 @@
+name: Dependency audit
+
+# Fails when a dependency in Cargo.lock or web/package-lock.json has a published
+# security advisory. Runs when a manifest or lock file changes, and every Monday so
+# an advisory published against an unchanged lock file is still noticed.
+#
+# Advisories that are accepted for now are listed, each with its reason, in
+# .cargo/audit.toml. Nothing is ignored on the npm side.
+on:
+  pull_request:
+    paths:
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - .cargo/audit.toml
+      - web/package.json
+      - web/package-lock.json
+      - .github/workflows/audit.yml
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 8 * * 1"   # Mondays 08:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cargo:
+    name: Rust dependencies (cargo audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: audit
+          cache-targets: false
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit Cargo.lock
+        run: cargo audit --deny warnings
+
+  npm:
+    name: Web dependencies (npm audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+      # Reads the lock file only; nothing is installed.
+      - name: Audit web/package-lock.json
+        run: npm audit --package-lock-only

@@ -1,0 +1,42 @@
+# Dependabot: what it may open pull requests for.
+#
+# Security fixes for Cargo and npm arrive as pull requests on their own (the
+# repository's "Dependabot security updates" setting). Routine version bumps for
+# those two are switched off here with `open-pull-requests-limit: 0`, because
+# Cargo.lock is part of what the validation ledger digests: every lock-file change
+# needs a full ledger run before it can merge (CONTRIBUTING.md), so they are done
+# deliberately, in batches, rather than one pull request per crate.
+#
+# Workflow actions and container base images are cheap to update and are pinned to
+# exact commits, so those get a grouped monthly pull request each.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /web
+    schedule:
+      interval: monthly
+    groups:
+      base-images:
+        patterns: ["*"]
