@@ -1529,6 +1529,7 @@ mod tests {
             id: 0,
             name: "box".into(),
             material_id: 1,
+            density: None,
             importance: 1.0,
             is_void: false,
             is_world: false,

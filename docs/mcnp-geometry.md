@@ -117,7 +117,16 @@ less used in verification decks, and two differ from MCNP's card layout:
 
 - **Material** `0` = void; **importance** `imp:...=0` marks the outside/world (kill) cell.
 - **Sense**: `−n` = inside surface n (negative half-space); `+n` or bare `n` = outside (positive).
-- **Density**: negative value = g/cm³ (MCNP convention); used with `MATERIAL` deck overrides.
+- **Density**: as in MCNP, a negative value is g/cm³ and a positive value is atoms/(barn·cm).
+  The cell's density overrides its material's (the library value, or a `MATERIAL … DENSITY_G_CM3=`
+  card), so one material can be a solid part in one cell and a foam in another.
+  - A positive value is converted with the material's composition. One above 0.5 atoms/b-cm is
+    refused: nothing is that dense, so it is a g/cm³ value missing its minus sign.
+  - The raytrace and the viewer's mass and ray tools use the cell's density. The 3D Monte Carlo
+    (`srtc mc3d`) still runs every material at the material's own density, and refuses a deck with a
+    cell more than 0.5% away from it rather than run it at the wrong density (#39).
+  - SRTC before 0.1.7 wrote g/cm³ without the minus sign. The viewer re-signs a saved project
+    when it loads one; a deck file written by an older version needs the minus signs added.
 
 Example — Al shell between r = 5 and r = 10 cm:
 

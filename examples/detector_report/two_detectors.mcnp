@@ -6,9 +6,9 @@ c surfaces
 2 SO 10
 3 SO 20
 c cells
-10 1 1.0 -1 imp=1.0
-20 1 1.0 1 -2 imp=1.0
-30 1 1.0 2 -3 imp=1.0
+10 1 -1.07 -1 imp=1.0
+20 1 -1.07 1 -2 imp=1.0
+30 1 -1.07 2 -3 imp=1.0
 40 0 3 imp=0.0
 c detectors — two POINT detectors, each should report dose
 FC1 NAME=core_det TYPE POINT 0 0 0

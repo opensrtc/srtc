@@ -18,6 +18,9 @@ pub mod transport;
 pub mod validation;
 pub mod variance;
 
+#[cfg(feature = "geometry_3d")]
+pub mod cell_density;
+
 /// Phase 2: 3D Monte Carlo transport (forward + adjoint) layered on the CSG
 /// `geometry` crate. Entirely behind the default-off `geometry_3d` feature so
 /// the 1D baseline is unaffected.

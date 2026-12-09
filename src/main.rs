@@ -2113,6 +2113,43 @@ fn parse_depth_list(s: &str) -> Result<Vec<f64>> {
 /// built by superseded cross-section code and report the result as physics —
 /// the failure mode that once had a two-day-old `hadronic.h5` reading as a
 /// regression. Only the layers the run actually reads are checked.
+/// Refuse a 3D run whose `xs_path` holds no physics library.
+///
+/// The on-demand material build that follows in `run_mc3d` exists to ADD a
+/// material to a library. Pointed at a path with no library it used to build a
+/// small one there from whatever inputs it found and transport on it, with one
+/// warning that dose tallies would be zero: a `srtc mc3d` started from the
+/// wrong directory read electrons at 14.7× PHITS (issue #34).
+#[cfg(feature = "geometry_3d")]
+fn require_physics_library(xs_path: &Path, config_path: &Path) -> Result<()> {
+    let missing: Vec<&str> = ["multigroup_coupled.h5", "em_stopping.h5"]
+        .into_iter()
+        .filter(|f| !xs_path.join(f).is_file())
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let looked_in = std::path::absolute(xs_path).unwrap_or_else(|_| xs_path.to_path_buf());
+    let relative_note = if xs_path.is_relative() {
+        format!(
+            " `xs_path = \"{}\"` in {} is relative, and relative paths are taken from the \
+             directory srtc is started in, not from the config file's.",
+            xs_path.display(),
+            config_path.display(),
+        )
+    } else {
+        String::new()
+    };
+    anyhow::bail!(
+        "no physics library at {}: {} not found.{relative_note} Run from the directory the \
+         path is relative to, or point xs_path at a library. To get one: \
+         `./scripts/fetch_physics_data.sh`, or `./scripts/refresh_physics_data.sh --download` \
+         for the prebuilt one.",
+        looked_in.display(),
+        missing.join(" and "),
+    )
+}
+
 fn check_physics_data(
     dir: &Path,
     needed: &[provenance::DataLayer],
@@ -4549,6 +4586,11 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     let geometry = geometry::parse_geometry_file(&config.geometry_path).map_err(|e| {
         anyhow::anyhow!("parsing geometry {}: {e:?}", config.geometry_path.display())
     })?;
+    srtc_rs::cell_density::require_material_densities(&geometry)
+        .with_context(|| format!("geometry {}", config.geometry_path.display()))?;
+
+    // A library that is not there is refused before anything can build one.
+    require_physics_library(&config.xs_path, &opts.config)?;
 
     // Build multigroup data for any material the geometry uses that the library
     // doesn't have yet (~1.4 s per material). Without this the engine silently
@@ -4764,13 +4806,15 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
         }
     };
     let n_groups = xs.n_groups();
-    let stopping = PhysicsTables::load(&config.xs_path).ok();
-    if stopping.is_none() {
-        eprintln!(
-            "[mc3d] warning: stopping-power tables not found under {}; dose/LET tallies will be zero",
+    // `require_physics_library` has already established the file exists, so a
+    // failure here is a library that cannot be read. It used to be a warning
+    // that dose and LET tallies would be zero, on a run that then reported them.
+    let stopping = Some(PhysicsTables::load(&config.xs_path).with_context(|| {
+        format!(
+            "reading the stopping-power tables in {}",
             config.xs_path.display()
-        );
-    }
+        )
+    })?);
 
     // Build the detector bank from the geometry's detector descriptors.
     let mut bank = DetectorBank::new();

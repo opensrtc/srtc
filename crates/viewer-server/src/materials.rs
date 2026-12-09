@@ -14,6 +14,48 @@ pub const USER_MATERIAL_ID_BASE: usize = 411;
 
 const AVOGADRO: f64 = 6.02214076e23;
 
+/// Mean atomic mass [g/mol per atom] of a compendium material, for turning a
+/// cell card's atom density into a mass density. `None` for a user material:
+/// those live per work directory, so no one table holds them.
+pub fn compendium_atomic_mass_g_mol(id: usize) -> Option<f64> {
+    static MASSES: std::sync::OnceLock<std::collections::HashMap<usize, f64>> =
+        std::sync::OnceLock::new();
+    MASSES
+        .get_or_init(|| {
+            include_str!("../../../data/compendium/materials.csv")
+                .lines()
+                .skip(1)
+                .filter_map(|line| {
+                    let f = split_csv(line);
+                    Some((
+                        f.first()?.trim().parse().ok()?,
+                        f.get(4)?.trim().parse().ok()?,
+                    ))
+                })
+                .collect()
+        })
+        .get(&id)
+        .copied()
+}
+
+/// Mass density [g/cm³] a cell card's density entry gives a cell of
+/// `material_id`: negative entries are g/cm³, positive are atoms/(barn·cm).
+pub fn cell_mass_density_g_cm3(material_id: usize, density: geometry::CellDensity) -> Result<f64> {
+    match density {
+        geometry::CellDensity::Mass(rho) => Ok(rho),
+        geometry::CellDensity::Atoms(n) => {
+            let Some(a) = compendium_atomic_mass_g_mol(material_id) else {
+                bail!(
+                    "material {material_id} is given an atom density ({n} atoms/b-cm), which \
+                     can only be converted for a built-in material; write a mass density \
+                     instead (a negative number, in g/cm³)"
+                );
+            };
+            Ok(n * 1.0e24 * a / AVOGADRO)
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct MaterialEntry {
     pub id: usize,

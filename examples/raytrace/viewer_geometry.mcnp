@@ -7,8 +7,8 @@ c new surfaces
 2 SPH 0 0 0 3
 3 SPH 0 0 7 3
 c new cells
-1 383 0.7899 -1 imp=1.0 $ shape_1
-2 277 2.78 -2 imp=1.0 $ shape_2
-3 383 0.7899 -3 imp=1.0 $ shape_3
+1 383 -0.7899 -1 imp=1.0 $ shape_1
+2 277 -2.78 -2 imp=1.0 $ shape_2
+3 383 -0.7899 -3 imp=1.0 $ shape_3
 c new detectors
 FC1 TYPE POINT 0 0 0
