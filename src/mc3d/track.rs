@@ -2455,6 +2455,23 @@ pub fn track_particle_3d(
                 sample
             };
             if fwd_neutron {
+                // Local deposit, at the weight that ARRIVED at the collision:
+                // the material's kerma less what the transported charged
+                // products carry. The neutron's own E − E′ is the recoil for
+                // elastic scattering, but in a non-elastic reaction it leaves
+                // with the protons, photons and extra neutrons — which are
+                // banked and deposit it themselves — or goes into binding
+                // energy. Depositing it here read 10–14× Geant4 in a thin
+                // silicon layer (issue #32).
+                if let Some(mg) = xs.as_multigroup() {
+                    let kerma = stopping.and_then(|tables| {
+                        let mat = MaterialKind::from_id(material_id as u16).ok()?;
+                        tables.neutron_kerma(mat, particle.energy)
+                    });
+                    let local =
+                        mg.neutron_collision_local_mev(group, material_id, sigma_collision, kerma);
+                    deposit_inelastic_energy(particle, geometry, xs, detectors, region, local);
+                }
                 particle.weight *= fwd_neutron_factor;
             }
 
@@ -2826,7 +2843,7 @@ pub fn track_particle_3d(
             }
 
             let inelastic_mev = (e_before_collision - particle.energy - carried_off_mev).max(0.0);
-            if inelastic_mev > 0.0 && !photon_energy_carried {
+            if inelastic_mev > 0.0 && !photon_energy_carried && !fwd_neutron {
                 deposit_inelastic_energy(particle, geometry, xs, detectors, region, inelastic_mev);
             }
 

@@ -568,6 +568,12 @@ struct GroupSampleTable {
     same_cdf: Vec<(u32, f64)>,
     /// (to_group, cumulative weight) over cross-block transfers with w > 0.
     cross_cdf: Vec<(u32, f64)>,
+    /// Σ_to w(to)·E(to) over both blocks [MeV·cm²/g]: the energy the
+    /// transported products of a collision carry away, per unit mass path.
+    out_energy: f64,
+    /// The cross-block part of `out_energy` that goes to CHARGED species
+    /// (everything but neutrons and photons) [MeV·cm²/g].
+    charged_cross_energy: f64,
 }
 
 fn sample_from_cdf(cdf: &[(u32, f64)], target: f64, fallback: usize) -> usize {
@@ -847,12 +853,19 @@ impl MultigroupXs {
                         if w <= 0.0 {
                             continue;
                         }
+                        t.out_energy += w * self.group_energies_mev[to];
                         if to >= blo && to < bhi {
                             t.same += w;
                             t.same_cdf.push((to as u32, t.same));
                         } else {
                             t.cross += w;
                             t.cross_cdf.push((to as u32, t.cross));
+                            if !matches!(
+                                species_of_group(m, to),
+                                super::ParticleType::Neutron | super::ParticleType::Photon
+                            ) {
+                                t.charged_cross_energy += w * self.group_energies_mev[to];
+                            }
                         }
                     }
                     // Long-lived tables: drop push-doubling slack (up to 2×
@@ -1198,9 +1211,49 @@ impl MultigroupXs {
         )
     }
 
-    /// Within-group elastic mean cosine `⟨P_1⟩ = Σ₁(g,g)/Σ₀(g,g)` for the
-    /// screened-Rutherford condensed-history multiple-scattering model. `None`
-    /// when the group has no within-group scatter.
+    /// Mean energy [MeV] a forward NEUTRON collision in `group` leaves at the
+    /// collision site, for a collision rate `sigma_collision_cm1`.
+    ///
+    /// With the material's kerma factor `kerma_mev_cm2_g` (the energy a neutron
+    /// hands to ALL charged products per unit fluence per gram, from the
+    /// evaluation): the kerma less the energy of the charged products this
+    /// operator transports — the n → p block, and any light-ion block the
+    /// neutron row feeds — which are banked and deposit it along their own
+    /// tracks. What remains is the recoil nucleus and the charged products
+    /// that are not transported.
+    ///
+    /// Without a kerma factor (`None`): the operator's energy balance,
+    /// `E(g) − Σ_to σ(g→to)·E(to) / σ_coll` over every block. That is an upper
+    /// bound, since it also counts the reaction's binding energy (about 8 MeV
+    /// per nucleon removed), which is not deposited anywhere.
+    ///
+    /// Clamped at zero either way.
+    pub fn neutron_collision_local_mev(
+        &self,
+        group: usize,
+        material_id: usize,
+        sigma_collision_cm1: f64,
+        kerma_mev_cm2_g: Option<f64>,
+    ) -> f64 {
+        if material_id == VOID_MATERIAL || sigma_collision_cm1 <= 0.0 {
+            return 0.0;
+        }
+        let Some(t) = self.table(material_id, TransportMode::Forward, group) else {
+            return 0.0;
+        };
+        match kerma_mev_cm2_g {
+            Some(k) => {
+                self.volume_macroscopic((k - t.charged_cross_energy).max(0.0), material_id)
+                    / sigma_collision_cm1
+            }
+            None => {
+                let carried =
+                    self.volume_macroscopic(t.out_energy, material_id) / sigma_collision_cm1;
+                (self.group_energies_mev[group] - carried).max(0.0)
+            }
+        }
+    }
+
     /// Energy [MeV] a nuclear reaction in coupled `group` deposits at the
     /// reaction site in `material_id` (the light-ion blocks' z ≥ 3 slow
     /// remnants, multigroup schema 3; zero otherwise, in void, or for an older
