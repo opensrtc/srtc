@@ -159,9 +159,19 @@ fetch_mirror() {
   done
   [[ -n "$got" ]] || { echo "error: mirror ${MIRROR_TAG} unavailable (private repo? gh auth login)" >&2; rm -rf "$work"; exit 1; }
   ( cd "$work" && sha_check "$MIRROR_ASSET.sha256" )
-  mkdir -p "$(dirname "$ENDF_ROOT")"
   # Only fill in what is missing; never overwrite a file already in the store.
-  tar -C "$(dirname "$ENDF_ROOT")" -xzf "$work/$MIRROR_ASSET" --skip-old-files
+  # Unpack aside and move file by file: GNU tar's --skip-old-files does not exist
+  # in macOS's bsdtar, and the flag both share (-k) is an error in GNU tar >= 1.28
+  # when a file is already there.
+  mkdir -p "$work/unpacked"
+  tar -C "$work/unpacked" -xzf "$work/$MIRROR_ASSET"
+  local rel
+  for rel in "${FILES[@]}"; do
+    [[ -f "${ENDF_ROOT}/${rel}" ]] && continue
+    [[ -f "$work/unpacked/jendl-5/${rel}" ]] || { echo "error: mirror lacks ${rel}" >&2; rm -rf "$work"; exit 1; }
+    mkdir -p "$(dirname "${ENDF_ROOT}/${rel}")"
+    mv "$work/unpacked/jendl-5/${rel}" "${ENDF_ROOT}/${rel}"
+  done
   rm -rf "$work"
 }
 
