@@ -21,6 +21,13 @@
 #              (0.065–0.088 rad/day, measured 0.0761 — the seed fixture or a broken
 #              library lands far outside)
 #   mc3d       the README's 3D adjoint demo; detector dose > 0 with < 20% error
+#   materials  a fast 1D + 3D transport check (scripts/check_materials.py --quick)
+#              in six materials of the installed library, spread over light and
+#              heavy elements, compounds and a gas
+#   add        (--add-material <name>) `srtc data add-material` for a material the
+#              library lacks: fetches the raw evaluations, builds it, and runs the
+#              same transport check in it. Downloads raw data and rebuilds the 1D
+#              layer, so it is slow; the scheduled CI run uses it
 #   viewer     (--viewer) srtc-viewer serves /api/health with data_status current
 #   tests      (--tests) cargo test --lib, the fast unit suite
 #
@@ -34,6 +41,7 @@ DIR=""
 KEEP=0
 WITH_VIEWER=0
 WITH_TESTS=0
+ADD_MATERIAL=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repo) REPO="$2"; shift 2 ;;
@@ -42,7 +50,8 @@ while [[ $# -gt 0 ]]; do
     --keep) KEEP=1; shift ;;
     --viewer) WITH_VIEWER=1; shift ;;
     --tests) WITH_TESTS=1; shift ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    --add-material) ADD_MATERIAL="$2"; shift 2 ;;
+    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -164,6 +173,21 @@ print(f"ok: 3D demo detector dose {dose:.3g} MeV/g per source (±{err}%)")
 PY
 }
 
+# Materials the standard library holds, chosen to differ: a light compound, a
+# polymer, a mid-Z metal, a high-Z metal, a semiconductor and a gas mixture.
+CHECK_MATERIALS="water_liquid,kapton_polyimide_film,titanium,lead,germanium_high_purity,air_dry_near_sea_level"
+
+do_materials() {
+  ( cd "$SRC" && python3 scripts/check_materials.py --quick --materials "$CHECK_MATERIALS" ) || return 1
+  echo "ok: transport runs in $(echo "$CHECK_MATERIALS" | tr ',' ' ' | wc -w | tr -d ' ') library materials"
+}
+
+do_add_material() {
+  ( cd "$SRC" && ./target/release/srtc data add-material --materials "$ADD_MATERIAL" \
+      && python3 scripts/check_materials.py --quick --materials "$ADD_MATERIAL" ) || return 1
+  echo "ok: added '$ADD_MATERIAL' and transported through it"
+}
+
 do_viewer() {
   local port=$(( 20000 + RANDOM % 20000 )) pid health rc=1
   ( cd "$SRC" && SRTC_AUTH=off SRTC_WORK_DIR="$DIR/viewer-work" \
@@ -201,6 +225,8 @@ if [[ -x "$SRC/target/release/srtc" ]]; then
   step data do_data
   step run-1d do_run_1d
   step mc3d do_mc3d
+  step materials do_materials
+  [[ -n "$ADD_MATERIAL" ]] && step add do_add_material
   [[ "$WITH_VIEWER" == 1 ]] && step viewer do_viewer
   [[ "$WITH_TESTS" == 1 ]] && step tests do_tests
 fi

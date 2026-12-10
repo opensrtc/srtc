@@ -1,0 +1,83 @@
+name: Install
+
+# A clean install, the way a new user does it, on Linux and macOS: clone, run
+# scripts/bootstrap.sh, and check that what it produced works. The steps and
+# their pass criteria are scripts/fresh_install_test.sh.
+#
+# The other workflows build with a warm cache, pre-installed packages and a
+# library they build themselves. None of them would notice a bootstrap that
+# forgot a package, a script that only runs under GNU tools, or a published
+# library that does not hold the material the README's demo uses. This one
+# does, because it starts from nothing and downloads the published library.
+#
+# So it needs that library to exist: a change to the cross-section sources
+# (scripts/data_version.sh) fails here until scripts/publish_physics_data.sh has
+# been run for the new version, which is the same thing a user would hit.
+on:
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "build.rs"
+      - "srtc-data/**"
+      - "data/**"
+      - "examples/**"
+      - "web/package.json"
+      - "web/package-lock.json"
+      - ".github/workflows/install.yml"
+  push:
+    branches: [main]
+  schedule:
+    # Mondays 07:00 UTC, with the add-material step: the release assets, Homebrew
+    # and the runner images all change without a commit here.
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      add_material:
+        description: "Also add this material with `srtc data add-material` (slow)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fresh-install:
+    name: Clean install (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            name: Linux x86_64
+          - os: macos-15
+            name: macOS arm64
+    env:
+      # Where the prebuilt library and the raw-data release are downloaded from.
+      # A fork publishes its own and tests its own.
+      SRTC_GITHUB_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Clean install and checks
+        env:
+          # Scheduled runs add a material the standard library does not hold.
+          ADD_MATERIAL: ${{ github.event_name == 'schedule' && 'diesel_fuel' || inputs.add_material }}
+        run: |
+          args=(--dir "$RUNNER_TEMP/srtc-fresh" --keep --viewer)
+          if [ -n "${ADD_MATERIAL:-}" ]; then args+=(--add-material "$ADD_MATERIAL"); fi
+          ./scripts/fresh_install_test.sh "${args[@]}"
+      - name: Upload the step logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: install-logs-${{ matrix.os }}
+          path: ${{ runner.temp }}/srtc-fresh/logs
+          if-no-files-found: ignore
