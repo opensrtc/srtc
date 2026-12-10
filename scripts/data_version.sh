@@ -18,8 +18,10 @@
 #
 # The path list is the same one scripts/ci_run_tests.sh uses for its staleness check
 # (XS_SOURCE_PATHS) and must stay in sync with it. data/reference is deliberately
-# NOT included wholesale: it is the 32 GB raw ENDF tree, and hashing it would cost
-# more than the rebuild this guards.
+# NOT included wholesale: it is the raw ENDF tree, and hashing it would cost more
+# than the rebuild this guards. data/evaluations.json stands in for it: it pins the
+# SHA-256 of every raw file scripts/fetch_evaluations.py installs, so a re-pinned
+# evaluation (a JENDL-5 update, say) disowns every library built from the old one.
 #
 # GNU coreutils (find -print0 / sort -z / sha256sum). Callers treat a non-zero exit
 # as "unknown" rather than failing the build.
@@ -36,6 +38,7 @@ PATHS=(
   data/reference/stopping
   data/reference/hadron_he
   data/reference/ion_frag
+  data/evaluations.json
 )
 
 for p in "${PATHS[@]}"; do

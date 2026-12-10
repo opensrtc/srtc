@@ -35,7 +35,7 @@ The build populates `data/processed/` (gitignored) with HDF5 physics libraries v
 srtc data build-multigroup --materials Al,Si --out data/processed/jendl-5
 ```
 
-On a fresh machine, `scripts/install_linux.sh` / `scripts/install_mac.sh` (each `curl | bash`-able) clone, run `scripts/bootstrap.sh` (packages, Rust, build, the prebuilt JENDL-5 library from the GitHub release for this `xs_source_version`) and `scripts/install_check.sh`. `scripts/fresh_install_test.sh` feeds the installer to bash on stdin in an empty directory and checks the result; `.github/workflows/install.yml` runs it on Ubuntu and macOS for PRs touching the install path and weekly. It downloads the published library, so a change to the cross-section sources fails there until `scripts/publish_physics_data.sh` has run for the new version.
+On a fresh machine, `scripts/install_linux.sh` / `scripts/install_mac.sh` (each `curl | bash`-able) clone, run `scripts/bootstrap.sh` (packages, Rust, build, then `scripts/fetch_physics_data.sh`, which BUILDS the library locally) and `scripts/install_check.sh`. **SRTC redistributes no evaluated nuclear data and publishes no built library** (JENDL-5 carries no explicit licence): `scripts/fetch_evaluations.py` downloads raw evaluations from each publisher, checked against the SHA-256 pins in `data/evaluations.json` (JENDL-5 via a guided browser step — JAEA blocks scripts; ENDF/B-VIII.1 from NNDC and TENDL-2025 automatically), into `data/reference/endf`. CI reads a PRIVATE packed copy (`scripts/ci_data.sh`, secret `SRTC_CI_DATA_TOKEN`, pin `.github/ci-data.txt`) — never publish it. `scripts/fresh_install_test.sh` feeds the installer to bash on stdin in an empty directory and checks the result; `.github/workflows/install.yml` runs it on Ubuntu and macOS (JENDL-5 from the CI store, plus an ENDF/B-VIII.1 leg) for PRs touching the install path and weekly.
 
 ## Tests
 
@@ -270,10 +270,8 @@ multigroup material list, so never use it to decide what to pass to `--materials
 **Recovering a stale library.** `scripts/refresh_physics_data.sh` rebuilds whichever
 layers are behind and then reloads the compose volume. Both layers are built from the
 raw ENDF store, not from each other (`build-multigroup` does not read the pointwise HDF5). `--check` reports without
-changing anything; `--download` instead fetches the GitHub release
-`data-<lib>-<xs_source_version>` published by `scripts/publish_physics_data.sh` (SHA-256 and
-stamp verified before the swap) — the path for hosts without the 32 GB raw ENDF store.
-After a rebuild that changes the version, publish it. `srtc data status --data-dir <lib>` is the underlying per-layer
+changing anything. There is no download path: a host without the raw evaluations fetches
+them (`scripts/fetch_evaluations.py`) and builds. `srtc data status --data-dir <lib>` is the underlying per-layer
 reading, as JSON; the viewer asks the same binary the same question, so operator and
 GUI never disagree.
 
@@ -288,7 +286,8 @@ for multigroup), never substituted.
 
 Note what invalidates a library: the digest hashes `srtc-data/src`, `data/manifests`,
 `data/compendium`, `data/reference/isotopes.csv`, `data/reference/stopping`,
-`data/reference/hadron_he` and `data/reference/ion_frag` (the `PATHS` list in
+`data/reference/hadron_he`, `data/reference/ion_frag` and `data/evaluations.json` (the raw-file
+pins; the raw store itself is not hashed) (the `PATHS` list in
 `scripts/data_version.sh`), so **any** edit under those paths
 disowns every built library — including one that changes no physics. Adding a `pub use`
 to `srtc-data/src/lib.rs` is enough to cost a 184 MB rebuild, so prefer not to touch

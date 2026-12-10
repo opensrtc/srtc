@@ -8,35 +8,39 @@ above 200 MeV, `geant4/hadron_tables`) and `ion_frag/` (ion reactions,
 `geant4/ion_tables`); see their READMEs. All are in the data digest
 (`scripts/data_version.sh`).
 
-## Raw evaluations by element (the usual way to get them)
+## Raw evaluations (the usual way to get them)
 
-The IAEA refuses scripted downloads (HTTP 403), so the evaluations a library build reads
-are published as one GitHub release, `endf-elements-jendl-5`, with one asset per element
-in its natural isotopic composition (`isotopes.csv`): the `p` / `n` / `e` / `photo` files
-`srtc data endf-files` resolves (JENDL-5 first, then ENDF/B-VIII.1, then TENDL-2025),
-plus `manifest.json` and `SHA256SUMS`. With an element's files here, any material
-containing it builds exactly as on the publishing host.
+`scripts/fetch_evaluations.py` downloads the evaluations a library build reads from each
+evaluator's own server, checks every file against the SHA-256 pinned in
+`data/evaluations.json`, and writes them here as `endf/<library>/<folder>/<folder>_<ZZZ>-<Sym>-<A>_<MAT>.zip`
+(one unmodified ENDF-6 file per zip; the layout `srtc-data`'s catalog reads). Only the
+`p` / `n` / `e` / `photo` sublibraries, and only naturally occurring isotopes
+(`isotopes.csv`), are written. SRTC re-hosts none of it.
 
 ```bash
-./scripts/fetch_endf_elements.sh --all                        # every element
-./scripts/fetch_endf_elements.sh --elements N,Ca              # what a failed build names
-./scripts/fetch_endf_elements.sh --materials "Lead",water_liquid
-./scripts/fetch_endf_elements.sh --list                       # sizes, gaps
+./scripts/fetch_evaluations.py                          # JENDL-5 (browser step: it lists the files)
+./scripts/fetch_evaluations.py --library endf-b-viii.1  # NNDC + TENDL-2025, fully automatic
+./scripts/fetch_evaluations.py --downloads /media/usb   # where the JENDL-5 browser downloads are
+./scripts/fetch_evaluations.py --check                  # what the store covers
 ```
 
-To a host with no network: `scripts/data_transfer.sh export <dir>` on a connected checkout
-of the same commit, copy `<dir>`, then `scripts/data_transfer.sh import <dir>` (carries
-the prebuilt library for that code version too). `export <dir> --tar` also writes one
-file, `<dir>.tar` + `.sha256`, and `import <dir>.tar` takes it directly.
+JENDL-5 cannot be fetched by a script (JAEA's and the IAEA's servers both answer with a
+bot challenge), so its base sublibraries and every published update are downloaded in a
+browser and picked up from `~/Downloads`; updates are applied newest first. A store this
+script fetched records its pins in `<library>/.fetch.json` and is fetched again when the
+pins change; a store copied here by hand (no marker) is only ever added to.
+`endf/SOURCES.md` records where each library came from and how to cite it.
 
-Publishing (maintainer, from a host with the complete store below):
-`scripts/publish_endf_elements.sh --dry-run`, then without `--dry-run` (`--replace` to
-update). It refuses when an element's natural isotopes are only partly evaluated on that
-host — a minimal store's W-184 standing in for all of natural tungsten, for example.
+To a host with no network: carry the browser downloads (and, for ENDF/B-VIII.1 or
+TENDL-2025, the `endf/` tree itself) and pass `--downloads <dir>`.
 
-## IAEA ENDF mirrors (evaluated nuclear data)
+CI's copy (private; never published): `scripts/ci_data.sh pack` / `fetch`.
 
-Download all four libraries from IAEA NDS into `data/reference/endf/`:
+## IAEA ENDF mirrors (complete libraries, for development)
+
+The IAEA's server has refused scripted downloads since late 2026, so these scripts now
+only work where that challenge does not apply. They mirror complete libraries into
+`data/reference/endf/`:
 
 | Directory | Upstream | Notes |
 |-----------|----------|-------|

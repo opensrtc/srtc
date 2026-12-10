@@ -288,7 +288,7 @@ def main():
     bad = [l["layer"] for l in st["layers"] if l["status"] != "current" or l.get("content") != "match"]
     if st["status"] != "current" or bad:
         sys.exit(f"error: {data_dir} is {st['status']} ({', '.join(bad) or 'see srtc data status'}); "
-                 "refresh it first (scripts/refresh_physics_data.sh --download)")
+                 "rebuild it first (scripts/refresh_physics_data.sh --no-deploy)")
 
     comp = compendium()
     built = library_ids(data_dir)
@@ -305,7 +305,7 @@ def main():
         p = subprocess.run([srtc, "data", "build-material", "--materials", slugs, "--out", data_dir])
         if p.returncode != 0:
             sys.exit("error: build-material failed; see above (raw evaluations missing? "
-                     "scripts/fetch_endf_elements.sh --materials ...)")
+                     "scripts/fetch_evaluations.py --materials ...)")
         built = library_ids(data_dir)
         missing = [i for i in wanted if i not in built]
     tested = [i for i in wanted if i in built]

@@ -174,6 +174,7 @@ XS_SOURCE_PATHS=(
   data/reference/stopping
   data/reference/hadron_he
   data/reference/ion_frag
+  data/evaluations.json
 )
 
 # Echo the first XS source newer than library file $1 (empty when it is current).

@@ -278,32 +278,39 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libssl-dev libhdf5-dev ca-certificates wget
 
-      # The evaluated data comes from the IAEA mirror, which is an EXTERNAL
-      # dependency inside the gate: when it is slow or down, CI goes red for a
-      # reason unrelated to the change under test. Cache it hard. The key hashes
-      # everything that changes what the libraries contain, so a cross-section
-      # code change invalidates it and forces a rebuild. ci_run_tests.sh is in it because
-      # its POINTWISE_MATERIALS / MG_MATERIALS lists decide what the cached libraries
-      # hold; without it a widened list kept restoring the narrower cached build.
-      - name: Cache evaluated ENDF subset and built libraries
+      # The raw evaluations come from a PRIVATE store (scripts/ci_data.sh): JAEA
+      # refuses scripted downloads and SRTC redistributes no evaluated data, so the
+      # maintainer packs what CI needs into a private repository's release, pinned by
+      # SHA-256 in .github/ci-data.txt and read with the SRTC_CI_DATA_TOKEN secret.
+      # A fork's pull request has no secret and cannot run this tier; it says so
+      # rather than going red over a missing token.
+      #
+      # Cache it hard. The key hashes everything that changes what the libraries
+      # contain, so a cross-section code change invalidates it and forces a
+      # rebuild. ci_run_tests.sh is in it because its POINTWISE_MATERIALS /
+      # MG_MATERIALS lists decide what the cached libraries hold.
+      - name: Cache evaluated data and built libraries
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: endf-cache
         with:
           path: |
-            data/reference/endf/jendl-5
+            data/reference/endf
             data/processed/jendl-5
-          key: endf-mg-v2-${{ hashFiles('srtc-data/src/**', 'data/manifests/**', 'data/compendium/**', 'data/reference/isotopes.csv', 'data/reference/stopping/**', 'data/reference/hadron_he/**', 'data/reference/ion_frag/**', 'scripts/ci_fetch_endf_minimal.sh', 'scripts/ci_run_tests.sh') }}
+          key: endf-mg-v3-${{ hashFiles('srtc-data/src/**', 'data/manifests/**', 'data/compendium/**', 'data/reference/isotopes.csv', 'data/reference/stopping/**', 'data/reference/hadron_he/**', 'data/reference/ion_frag/**', '.github/ci-data.txt', 'data/evaluations.json', 'scripts/ci_run_tests.sh') }}
 
       - name: Build release binary
         run: cargo build --release --features geometry_3d
 
-      - name: Fetch minimal evaluated JENDL-5 subset
+      - name: Fetch the private CI evaluation store
         if: steps.endf-cache.outputs.cache-hit != 'true'
         env:
-          # The IAEA refuses scripted downloads (browser challenge); the script then
-          # reads the GitHub release mirror, which gh needs a token for while private.
-          GH_TOKEN: ${{ github.token }}
-        run: ./scripts/ci_fetch_endf_minimal.sh
+          GH_TOKEN: ${{ secrets.SRTC_CI_DATA_TOKEN }}
+        run: |
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::no SRTC_CI_DATA_TOKEN secret (a fork's pull request cannot read the private CI data store; the maintainer re-runs this tier)"
+            exit 1
+          fi
+          ./scripts/ci_data.sh fetch
 
       # ci_run_tests.sh rebuilds whichever layer is behind its cross-section
       # source, but treats an ABSENT library as "not stale" and leaves it alone --

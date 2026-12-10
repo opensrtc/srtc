@@ -1,0 +1,10 @@
+# What the clean-install test (scripts/fresh_install_test.sh, .github/workflows/install.yml)
+# builds: the examples' materials and the six its materials step transports through.
+aluminum
+silicon
+water_liquid
+kapton_polyimide_film
+titanium
+lead
+germanium_high_purity
+air_dry_near_sea_level

@@ -370,7 +370,7 @@ impl EndfCatalog {
             anyhow::bail!(
                 "no {folder} evaluation for any naturally occurring isotope of Z={z} \
                  (tried A = {}) in [{}] under {}; fetch them with \
-                 `scripts/fetch_endf_elements.sh --elements {}`",
+                 `scripts/fetch_evaluations.py --library <library>` (element {})",
                 composition
                     .iter()
                     .map(|n| n.a.to_string())

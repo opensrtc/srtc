@@ -53,9 +53,8 @@ Network access happens only when setting up or building:
 |---|---|
 | Building from source | crates.io and the npm registry, for the dependencies in `Cargo.lock` and `web/package-lock.json` |
 | Building containers | Docker Hub base images (`rust`, `debian`, `node`, `nginx`, `alpine`, `postgres`) and Debian/Alpine package mirrors |
-| `scripts/start.sh`, `scripts/refresh_physics_data.sh --download` | the prebuilt physics library from the GitHub release of `SRTC_GITHUB_REPO` (default `opensrtc/srtc`), checked against its published SHA-256 |
 | `docker-compose.release.yml` | prebuilt images from `SRTC_IMAGE_REPO` (default `ghcr.io/opensrtc`) |
-| Building the physics library from raw data | the evaluated-data sources in `data/manifests/` (JAEA, TENDL, NIST) and the IAEA download script |
+| Building the physics library (`scripts/fetch_evaluations.py`, run by the installers) | NNDC (ENDF/B-VIII.1) and Imperial College (TENDL-2025) directly; JENDL-5 only through files you download in your own browser from JAEA. Every file is checked against the SHA-256 pinned in `data/evaluations.json` before it is used |
 | `scripts/bootstrap.sh`, `build_mac.sh`, `scripts/install_linux.sh`, `scripts/install_mac.sh` | Homebrew, rustup and a clone of this repository, for first-time machine setup |
 
 A fork that must stay inside its own network sets `SRTC_GITHUB_REPO` and

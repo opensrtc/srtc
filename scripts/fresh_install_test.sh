@@ -9,6 +9,15 @@
 #   ./scripts/fresh_install_test.sh --repo https://github.com/opensrtc/srtc.git
 #   ./scripts/fresh_install_test.sh --viewer --tests      # + web GUI, + lib unit tests
 #   ./scripts/fresh_install_test.sh --dir /tmp/srtc-fresh --keep
+#   ./scripts/fresh_install_test.sh --library endf-b-viii.1 --set install-test
+#   ./scripts/fresh_install_test.sh --seed-store ~/srtc/data/reference/endf --set install-test
+#
+# --library picks the evaluated library (default jendl-5, whose raw files are browser
+# downloads: give --downloads <dir> or --seed-store). --set / --materials limit what
+# the installer builds (default: the standard set; data/library_sets/install-test.txt
+# is the small set CI uses). --seed-store copies an already-normalised raw store
+# (data/reference/endf layout) into the clone before installing, which is how CI
+# installs JENDL-5 from its private store (scripts/ci_data.sh).
 #
 # By default it clones the committed HEAD of the checkout it lives in (uncommitted
 # edits are NOT tested; commit first), so it needs no network for the code. --repo
@@ -16,15 +25,15 @@
 # point is a cold build — so expect 10–30 minutes depending on the machine.
 #
 # Checks, in order (each step's log is in <dir>/logs/):
-#   install    the installer: clone, packages, Rust, srtc build, the prebuilt
-#              JENDL-5 library from the GitHub release, its own install check
+#   install    the installer: clone, packages, Rust, srtc build, the physics
+#              library BUILT on this machine from raw evaluations, its install check
 #   data       `srtc data status` reports the library current, both layers
 #   run-1d     the README's 1D example; dose at 1 g/cm² must be physical
 #              (0.065–0.088 rad/day, measured 0.0761 — the seed fixture or a broken
 #              library lands far outside)
 #   mc3d       the README's 3D adjoint demo; detector dose > 0 with < 20% error
 #   materials  a fast 1D + 3D transport check (scripts/check_materials.py --quick)
-#              in six materials of the installed library, spread over light and
+#              in six materials of the built library, spread over light and
 #              heavy elements, compounds and a gas
 #   add        (--add-material <name>) `srtc data add-material` for a material the
 #              library lacks: fetches the raw evaluations, builds it, and runs the
@@ -44,6 +53,10 @@ KEEP=0
 WITH_VIEWER=0
 WITH_TESTS=0
 ADD_MATERIAL=""
+LIBRARY="jendl-5"
+BUILD_MATERIALS=""
+SEED_STORE=""
+DOWNLOADS=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repo) REPO="$2"; shift 2 ;;
@@ -53,7 +66,12 @@ while [[ $# -gt 0 ]]; do
     --viewer) WITH_VIEWER=1; shift ;;
     --tests) WITH_TESTS=1; shift ;;
     --add-material) ADD_MATERIAL="$2"; shift 2 ;;
-    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
+    --library) LIBRARY="$2"; shift 2 ;;
+    --materials) BUILD_MATERIALS="$2"; shift 2 ;;
+    --set) BUILD_MATERIALS="$(grep -v '^#' "$HERE/data/library_sets/$2.txt" | sed '/^[[:space:]]*$/d' | paste -sd, -)"; shift 2 ;;
+    --seed-store) SEED_STORE="$(cd "$2" && pwd)"; shift 2 ;;
+    --downloads) DOWNLOADS="$2"; shift 2 ;;
+    -h|--help) sed -n '2,/^set -uo/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -67,6 +85,7 @@ fi
 LOGS="$DIR/logs"
 SRC="$DIR/srtc"
 mkdir -p "$LOGS"
+LIB_DIR="data/processed/$LIBRARY"
 
 declare -a NAMES RESULTS TIMES NOTES
 FAILED=0
@@ -96,21 +115,23 @@ do_install() {
   local args=(--dir "$SRC" --repo "$REPO") installer
   [[ -n "$REF" ]] && args+=(--ref "$REF")
   [[ "$WITH_VIEWER" == 1 ]] && args+=(--viewer)
+  args+=(--library "$LIBRARY" --no-wait)
+  [[ -n "$BUILD_MATERIALS" ]] && args+=(--materials "$BUILD_MATERIALS")
+  [[ -n "$DOWNLOADS" ]] && args+=(--downloads "$DOWNLOADS")
+  if [[ -n "$SEED_STORE" ]]; then
+    # Clone first and put the raw store in place; the installer then finds the
+    # checkout (it updates rather than clones) and the evaluations already there.
+    git clone ${REF:+--branch "$REF"} "$REPO" "$SRC" || return 1
+    mkdir -p "$SRC/data/reference"
+    cp -a "$SEED_STORE" "$SRC/data/reference/endf" || return 1
+    echo "seeded $SRC/data/reference/endf from $SEED_STORE"
+  fi
   if [[ "$(uname -s)" == "Darwin" ]]; then
     installer="$HERE/scripts/install_mac.sh"
     # A developer's own ~/.zprofile is not this test's to edit; a CI runner's is.
     [[ -z "${CI:-}" ]] && args+=(--no-profile)
   else
     installer="$HERE/scripts/install_linux.sh"
-  fi
-  # A clone of a local checkout has a filesystem path as its origin; point the
-  # prebuilt-library download at the GitHub repo that checkout came from.
-  if [[ -z "${SRTC_GITHUB_REPO:-}" && -d "$REPO/.git" ]]; then
-    local url
-    url="$(git -C "$REPO" remote get-url origin 2>/dev/null || true)"
-    if [[ "$url" =~ github\.com[:/]([^/]+/[^/]+)$ ]]; then
-      export SRTC_GITHUB_REPO="${BASH_REMATCH[1]%.git}"
-    fi
   fi
   # On stdin, as `curl -fsSL .../install_<os>.sh | bash -s -- <args>` runs it: the
   # installer has no file of its own, so it takes the clone path.
@@ -127,9 +148,19 @@ mac_env() {
   export PATH="${HOME}/.cargo/bin:${PATH}"
 }
 
+# A stock deck reads data/processed/jendl-5; for another library, a copy beside it
+# (so its relative paths still resolve) pointed at that library.
+deck_for() {
+  local deck="$1"
+  [[ "$LIBRARY" == jendl-5 ]] && { echo "$deck"; return; }
+  local copy="${deck%.toml}.install-test-$LIBRARY.toml"
+  sed "s#data/processed/jendl-5#$LIB_DIR#g" "$SRC/$deck" > "$SRC/$copy"
+  echo "$copy"
+}
+
 do_data() {
   local json
-  json="$("$SRC/target/release/srtc" data status --data-dir "$SRC/data/processed/jendl-5")" || return 1
+  json="$("$SRC/target/release/srtc" data status --data-dir "$SRC/$LIB_DIR")" || return 1
   echo "$json"
   SRTC_STATUS_JSON="$json" python3 - <<'PY'
 import json, os, sys
@@ -137,13 +168,13 @@ d = json.loads(os.environ["SRTC_STATUS_JSON"])
 layers = {l["layer"]: l["status"] for l in d["layers"]}
 if d["status"] != "current" or any(s != "current" for s in layers.values()):
     sys.exit(f"FAIL: library not current: overall={d['status']} {layers}")
-print(f"ok: jendl-5 current ({d['expected_version']}), layers {layers}")
+print(f"ok: {os.path.basename(d['data_dir'])} current ({d['expected_version']}), layers {layers}")
 PY
 }
 
 do_run_1d() {
   local out
-  out="$(cd "$SRC" && ./target/release/srtc run examples/fwd_transport/oltaris_al_si.toml \
+  out="$(cd "$SRC" && ./target/release/srtc run "$(deck_for examples/fwd_transport/oltaris_al_si.toml)" \
           --depth-g-cm2 1.0 --histories 5000 --seed 1)" || return 1
   echo "$out"
   SRTC_RUN_OUT="$out" python3 - <<'PY'
@@ -163,7 +194,7 @@ PY
 
 do_mc3d() {
   local out
-  out="$(cd "$SRC" && ./target/release/srtc mc3d --config examples/mc3d_adjoint/mc3d_demo.toml 2>&1)" || { echo "$out"; return 1; }
+  out="$(cd "$SRC" && ./target/release/srtc mc3d --config "$(deck_for examples/mc3d_adjoint/mc3d_demo.toml)" 2>&1)" || { echo "$out"; return 1; }
   echo "$out"
   SRTC_RUN_OUT="$out" python3 - <<'PY'
 import os, re, sys
@@ -177,18 +208,19 @@ print(f"ok: 3D demo detector dose {dose:.3g} MeV/g per source (±{err}%)")
 PY
 }
 
-# Materials the standard library holds, chosen to differ: a light compound, a
-# polymer, a mid-Z metal, a high-Z metal, a semiconductor and a gas mixture.
+# Materials the standard library (and data/library_sets/install-test.txt) holds,
+# chosen to differ: a light compound, a polymer, a mid-Z metal, a high-Z metal, a
+# semiconductor and a gas mixture.
 CHECK_MATERIALS="water_liquid,kapton_polyimide_film,titanium,lead,germanium_high_purity,air_dry_near_sea_level"
 
 do_materials() {
-  ( cd "$SRC" && python3 scripts/check_materials.py --quick --materials "$CHECK_MATERIALS" ) || return 1
+  ( cd "$SRC" && python3 scripts/check_materials.py --quick --data-dir "$LIB_DIR" --materials "$CHECK_MATERIALS" ) || return 1
   echo "ok: transport runs in $(echo "$CHECK_MATERIALS" | tr ',' ' ' | wc -w | tr -d ' ') library materials"
 }
 
 do_add_material() {
-  ( cd "$SRC" && ./target/release/srtc data add-material --materials "$ADD_MATERIAL" \
-      && python3 scripts/check_materials.py --quick --materials "$ADD_MATERIAL" ) || return 1
+  ( cd "$SRC" && ./target/release/srtc data add-material --materials "$ADD_MATERIAL" --out "$LIB_DIR" \
+      && python3 scripts/check_materials.py --quick --data-dir "$LIB_DIR" --materials "$ADD_MATERIAL" ) || return 1
   echo "ok: added '$ADD_MATERIAL' and transported through it"
 }
 
@@ -196,7 +228,7 @@ do_viewer() {
   local port=$(( 20000 + RANDOM % 20000 )) pid health rc=1
   ( cd "$SRC" && SRTC_AUTH=off SRTC_WORK_DIR="$DIR/viewer-work" \
       ./target/release/srtc-viewer --host 127.0.0.1 --port "$port" --web-dir web/dist \
-      --srtc-bin "$SRC/target/release/srtc" --data-dir "$SRC/data/processed/jendl-5" ) &
+      --srtc-bin "$SRC/target/release/srtc" --data-dir "$SRC/$LIB_DIR" ) &
   pid=$!
   for _ in $(seq 1 60); do
     health="$(curl -fsS --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null)" && break

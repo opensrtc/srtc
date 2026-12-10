@@ -61,7 +61,8 @@ curl -fsSL https://raw.githubusercontent.com/opensrtc/srtc/main/scripts/install_
 or `./scripts/install_linux.sh` / `./scripts/install_mac.sh` from a checkout. Each clones
 into `~/srtc` when not run from a checkout, runs `scripts/bootstrap.sh` (below) and ends
 with `scripts/install_check.sh`. Options (after `bash -s --` when piped): `--viewer`,
-`--full`, `--endf`, `--test`, `--dir`, `--ref`; `--help` lists them.
+`--full`, `--materials`, `--library`, `--downloads`, `--test`, `--dir`, `--ref`; `--help`
+lists them.
 
 ### Bootstrap
 
@@ -73,14 +74,21 @@ From the repository root, the step the installers run:
 
 The script installs the missing system packages (apt/dnf/yum/pacman on Linux, Homebrew on
 macOS — installed if absent), the Rust toolchain via `rustup`, builds the release binary,
-and installs the evaluated JENDL-5 library into `data/processed/jendl-5` (the prebuilt
-release for this code version, else built with `scripts/fetch_physics_data.sh`). That
-library holds the standard material set (structural metals, polymers, ceramics, detector
+and builds the evaluated physics library on this machine with
+`scripts/fetch_physics_data.sh` into `data/processed/<library>` (default `jendl-5`). SRTC
+publishes no prebuilt library and redistributes no evaluated data: the raw evaluations are
+downloaded from their publisher by `scripts/fetch_evaluations.py`, each checked against the
+SHA-256 pinned in `data/evaluations.json`. JAEA refuses scripted downloads, so for JENDL-5
+the script lists the files to download in a browser and waits for them in `~/Downloads`
+(`--downloads <dir>` for another folder); `--library endf-b-viii.1` (NNDC, with TENDL-2025
+for the gaps) or `--library tendl-2025` is fully automatic. The library holds the standard
+material set (structural metals, polymers, ceramics, detector
 and tissue materials, common gases; `data/processed/jendl-5/run_materials.txt` lists the
 ids). A run through any of them needs nothing else. For a material outside the set, see
-[§8.7](#87-materials-outside-the-installed-library). The raw evaluations a library is built
-from are not fetched by default; `--endf` fetches them for every element (1.8 GB).
-`--full` installs the full prebuilt library (every compendium material) instead.
+[§8.7](#87-materials-outside-the-installed-library). The raw evaluations stay in
+`data/reference/endf`, so adding a material later needs no download. `--full` builds every
+compendium material instead (about 80 minutes on a 32-core workstation); `--materials`
+builds a list of your own.
 `--no-data` skips the library, `--deps-only` stops after the dependencies.
 `scripts/fresh_install_test.sh` runs the platform's installer in a clean directory and
 checks the result (library current, the 1D and 3D examples, six materials, the GUI with
@@ -920,23 +928,16 @@ ion-made secondaries. Measured agreement and the open light-fragment gap:
 
 A library is stamped with a digest of the cross-section sources (`scripts/data_version.sh`:
 `srtc-data/src`, `data/manifests`, `data/compendium`, `data/reference/isotopes.csv` and
-`data/reference/{stopping,hadron_he,ion_frag}`). Any edit under those paths makes every
+`data/reference/{stopping,hadron_he,ion_frag}` and `data/evaluations.json`, which pins
+every raw evaluation file). Any edit under those paths makes every
 built library stale, and `srtc run` / `srtc mc3d` / the viewer refuse it until it is
 rebuilt. `scripts/refresh_physics_data.sh` rebuilds whichever layer is behind and then
 reloads the Docker stack's data volume (`--no-deploy` skips the reload, `--check` only
 reports).
 
-A rebuild reads the raw evaluated-data store (`data/reference/endf`, ~32 GB), which only a
-source checkout with the data fetched has. Anywhere else, `scripts/refresh_physics_data.sh
---download` fetches the published library instead: GitHub release
-`data-<lib>-<xs_source_version>` (e.g. `data-jendl-5-b2e9e971705d4fad`), holding
-`srtc-data-<lib>-<version>.tar.gz` (~61 MB for jendl-5) and its SHA-256. The version is
-the one the running binary expects, so a binary only ever downloads the library its own
-code would build. The checksum is verified, the unpacked library must read `current` with
-matching content digests before it replaces anything, and the old directory is kept as
-`<dir>.replaced-<timestamp>`. Publishing is `scripts/publish_physics_data.sh [--dir <lib>]`, which
-refuses a library that is not current; run it after every rebuild that changes the
-version.
+A rebuild reads the raw evaluations in `data/reference/endf`, which the install fetched
+(`scripts/fetch_evaluations.py`; see §8.7). There is no prebuilt library to download
+instead: SRTC publishes none.
 
 The three `data/reference` databases are committed, so a normal build needs no Geant4.
 To regenerate them you need a Geant4 11.4 installation (physics list FTFP_BERT_EMZ). The
@@ -960,27 +961,21 @@ ways to get it, and both are commands you run: a transport run never goes online
 ./target/release/srtc data add-material --materials "Kapton Polyimide Film"
 ```
 
-This downloads the raw evaluations for the elements involved (release
-`endf-elements-jendl-5`, one archive per element, each checked against the release's
-SHA-256 list and every unpacked file against its manifest), then builds the material into
-both library layers. The 1D layer is rewritten whole when a material is added, so the
-elements of every material already installed are fetched too; its materials are computed
+This first runs `scripts/fetch_evaluations.py` for the library's evaluations (a JENDL-5
+install already holds every natural isotope, so nothing is downloaded; an ENDF/B-VIII.1
+install fetches any TENDL-2025 files the new elements need), then builds the material into
+both library layers. The 1D layer is rewritten whole when a material is added; its materials are computed
 in parallel (`SRTC_DATA_JOBS`, default every core up to 32), about 3.5 minutes for the
 79-material standard set on a 32-core workstation. The 3D layer builds only the new
 material and copies the others across unchanged (under 0.5 GB of memory); one material
 builds on a single core, from about a minute for light ones to about ten for materials of
-heavy multi-isotope elements (bronze: 9 minutes). `--from-dir <folder>` reads the archives from a folder instead of
-the network (`scripts/data_transfer.sh` carries them to a host without one), and
-`--fetch-only` stops before building.
+heavy multi-isotope elements (bronze: 9 minutes). `--from-dir <folder>` says where the
+JENDL-5 browser downloads are, and `--fetch-only` stops before building.
 
-**All of them.** `scripts/refresh_physics_data.sh --download --full` replaces the
-installed library with the full one: every compendium material the publishing host could
-build, prebuilt. It is several GB and is downloaded in parts. Nothing is built locally and
-no raw data is needed.
-
-An install made before the standard set grew keeps its smaller library, because it still
-reads `current`. `scripts/refresh_physics_data.sh --download --force` fetches the present
-one.
+**All of them.** `./scripts/fetch_physics_data.sh --full` rebuilds the library with
+every compendium material (about 80 minutes on a 32-core workstation; peak memory is
+about 0.45 GB per job, and the job count follows the machine's memory). The old library
+is kept as `<dir>.replaced-<timestamp>` until the new one reads `current`.
 
 ## 9. Example decks in the repository
 

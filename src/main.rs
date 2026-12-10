@@ -1116,8 +1116,9 @@ enum DataCommand {
         /// Options: jendl5, jeff40, tendl2025, endf8, composite.
         /// composite cascades JENDL-5 → JEFF-4.0 → ENDF-B-VIII.1 → TENDL-2025,
         /// using the first library that has data for each nuclide.
-        #[arg(long, default_value = "jendl5")]
-        library: String,
+        /// Default: the library `--out` was built from, else jendl5.
+        #[arg(long)]
+        library: Option<String>,
         /// Write ONLY the listed materials. By default the materials already in
         /// `<out>/run_materials.txt` are rebuilt alongside them: the pointwise
         /// files are rewritten wholesale, so without the union "add one material"
@@ -1138,12 +1139,13 @@ enum DataCommand {
         materials: Vec<String>,
         #[arg(long, default_value = "data/processed/jendl-5")]
         out: PathBuf,
-        #[arg(long, default_value = "jendl5")]
-        library: String,
+        /// Default: the library `--out` was built from, else jendl5.
+        #[arg(long)]
+        library: Option<String>,
     },
-    /// Add materials to a library that was downloaded rather than built here:
-    /// fetch the raw evaluations their elements need
-    /// (`scripts/fetch_endf_elements.sh`, checksum-verified), then
+    /// Make sure the raw evaluations are on this machine
+    /// (`scripts/fetch_evaluations.py`, from each evaluator's own server,
+    /// checksum-verified; a no-op when they already are), then
     /// `build-material`. The one `srtc` command that goes online, and only
     /// when asked: a transport run never does.
     #[command(
@@ -1156,8 +1158,10 @@ enum DataCommand {
         materials: Vec<String>,
         #[arg(long, default_value = "data/processed/jendl-5")]
         out: PathBuf,
-        /// Read the raw-data release from this folder instead of the network
-        /// (as `scripts/data_transfer.sh export` writes it).
+        /// Default: the library `--out` was built from, else jendl5.
+        #[arg(long)]
+        library: Option<String>,
+        /// Folder holding browser downloads of JENDL-5 (default ~/Downloads).
         #[arg(long)]
         from_dir: Option<PathBuf>,
         /// Fetch the raw data and stop, without building.
@@ -1200,8 +1204,9 @@ enum DataCommand {
         /// Options: jendl5, jeff40, tendl2025, endf8, composite.
         /// composite cascades JENDL-5 → JEFF-4.0 → ENDF-B-VIII.1 → TENDL-2025,
         /// using the first library that has data for each nuclide.
-        #[arg(long, default_value = "jendl5")]
-        library: String,
+        /// Default: the library `--out` was built from, else jendl5.
+        #[arg(long)]
+        library: Option<String>,
         /// Keep the materials already present in the output HDF5 (with a
         /// compatible group mesh) instead of overwriting the file with only the
         /// requested set. This is the default; the flag is kept so existing
@@ -2179,9 +2184,8 @@ fn require_physics_library(xs_path: &Path, config_path: &Path) -> Result<()> {
     };
     anyhow::bail!(
         "no physics library at {}: {} not found.{relative_note} Run from the directory the \
-         path is relative to, or point xs_path at a library. To get one: \
-         `./scripts/fetch_physics_data.sh`, or `./scripts/refresh_physics_data.sh --download` \
-         for the prebuilt one.",
+         path is relative to, or point xs_path at a library. To build one on this machine: \
+         `./scripts/fetch_physics_data.sh` (see its --help).",
         looked_in.display(),
         missing.join(" and "),
     )
@@ -2216,8 +2220,8 @@ fn main() -> Result<()> {
     result
 }
 
-/// What to do when a build stopped for want of raw evaluated data, which is
-/// the normal state of a library that was downloaded rather than built here.
+/// What to do when a build stopped for want of raw evaluated data: the raw
+/// store was removed, or the library was copied here from another machine.
 fn missing_raw_data_hint(err: &anyhow::Error) -> Option<String> {
     let needs_raw = err.chain().any(|cause| {
         let text = cause.to_string();
@@ -2228,8 +2232,7 @@ fn missing_raw_data_hint(err: &anyhow::Error) -> Option<String> {
         "srtc: that material is not in the installed library, and this machine does not have \
          the raw evaluated data to build it.\n\
          \x20     Add it with:      srtc data add-material --materials <name or id>\n\
-         \x20     Or get them all:  ./scripts/refresh_physics_data.sh --download --full\n\
-         \x20     Both download data; see docs/user-manual.md."
+         \x20     (fetches the raw data from the evaluator first; see docs/user-manual.md)"
             .to_string()
     })
 }
@@ -6069,6 +6072,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             }
             let list = materials.join(",");
             let out_s = out.display().to_string();
+            let library = library_for(&out, library.as_deref())?;
             for sub in ["process-run", "build-multigroup"] {
                 let argv = [
                     "srtc",
@@ -6093,43 +6097,38 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
         DataCommand::AddMaterial {
             materials,
             out,
+            library,
             from_dir,
             fetch_only,
         } => {
             let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
-            let script = repo.join("scripts/fetch_endf_elements.sh");
+            let script = repo.join("scripts/fetch_evaluations.py");
             if !script.is_file() {
                 anyhow::bail!(
                     "add-material needs a source checkout: {} is not there",
                     script.display()
                 );
             }
-            // The pointwise layer is rewritten whole, so every material already
-            // in the library is rebuilt with the new ones and needs its raw
-            // data here too. Ids, because the script takes them and a name with
-            // a comma in it would not survive the list.
+            // Fail on a bad name before anything is downloaded.
             let names: Vec<&str> = materials.iter().map(String::as_str).collect();
-            let mut ids = srtc_data::resolve_run_material_ids(repo, &names)?;
-            for id in existing_run_material_ids(&out) {
-                if !ids.contains(&id) {
-                    ids.push(id);
-                }
-            }
-            let list = ids.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
-            let mut fetch = std::process::Command::new(&script);
-            fetch.current_dir(repo).arg("--materials").arg(&list);
+            srtc_data::resolve_run_material_ids(repo, &names)?;
+            let library = library_for(&out, library.as_deref())?;
+            let store_name = library_store_name(&library)?;
+            let mut fetch = std::process::Command::new("python3");
+            fetch
+                .current_dir(repo)
+                .arg(&script)
+                .arg("--library")
+                .arg(store_name);
             if let Some(dir) = &from_dir {
-                fetch.arg("--from-dir").arg(dir);
+                fetch.arg("--downloads").arg(dir);
             }
-            eprintln!(
-                "add-material: fetching raw evaluations for {} material(s) ({} new)",
-                ids.len(),
-                names.len()
-            );
+            eprintln!("add-material: making sure the raw {store_name} evaluations are here");
             let status = fetch
                 .status()
                 .with_context(|| format!("running {}", script.display()))?;
-            if !status.success() {
+            // 4 = some nuclide is in no library: reported, and not fatal.
+            if !status.success() && status.code() != Some(4) {
                 anyhow::bail!(
                     "the raw evaluations could not be fetched (see above); nothing was built"
                 );
@@ -6139,7 +6138,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     DataCommand::BuildMaterial {
                         materials,
                         out,
-                        library: "jendl5".to_string(),
+                        library: Some(library),
                     },
                     jobs,
                 )?;
@@ -6158,6 +6157,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     "process-run requires at least one material name (--materials Al,Si)"
                 );
             }
+            let library = library_for(&out, library.as_deref())?;
             let lib_sel = library
                 .parse::<srtc_data::LibrarySelection>()
                 .with_context(|| format!("invalid --library value {:?}", library))?;
@@ -6218,6 +6218,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     "build-multigroup requires at least one material (--materials Al,Si)"
                 );
             }
+            let library = library_for(&out, library.as_deref())?;
             let lib_sel = library
                 .parse::<srtc_data::LibrarySelection>()
                 .with_context(|| format!("invalid --library value {:?}", library))?;
@@ -6537,10 +6538,22 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             // Testing only the compendium reported a checkout without the ENDF
             // store as able to rebuild, and the job then failed.
             let has_compendium = repo.join("data/compendium/materials.csv").is_file();
-            let endf_dir = repo.join("data/reference/endf/jendl-5");
-            let has_endf = ["photo", "e", "p", "n"]
-                .iter()
-                .all(|sub| endf_dir.join(sub).is_dir());
+            // The raw files of the library THIS directory was built from; each
+            // sublibrary may come from any library in its search order (TENDL-2025
+            // takes electrons and photons from ENDF/B-VIII.1).
+            let library = library_for(&data_dir, None).unwrap_or_else(|_| "jendl5".into());
+            let selection = library
+                .parse::<srtc_data::LibrarySelection>()
+                .unwrap_or_default();
+            let store_name = selection.search_order()[0];
+            let endf_root = repo.join("data/reference/endf");
+            let endf_dir = endf_root.join(store_name);
+            let has_endf = ["photo", "e", "p", "n"].iter().all(|sub| {
+                selection
+                    .search_order()
+                    .iter()
+                    .any(|lib| endf_root.join(lib).join(sub).is_dir())
+            });
             let can_rebuild = has_compendium && has_endf;
             let cannot_rebuild_reason = if !has_compendium {
                 Some(format!(
@@ -6550,8 +6563,8 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 ))
             } else if !has_endf {
                 Some(format!(
-                    "no raw JENDL-5 evaluations under {} (photo/e/p/n); fetch them with \
-                     scripts/download_iaea_endf_libraries.sh",
+                    "no raw {store_name} evaluations under {} (photo/e/p/n); fetch them with \
+                     scripts/fetch_evaluations.py --library {store_name}",
                     endf_dir.display()
                 ))
             } else {
@@ -7612,6 +7625,68 @@ mod tests {
 
 /// Compendium ids in `<dir>/run_materials.txt`, the pointwise library's run set
 /// (empty when there is no library there yet).
+/// The evaluated library to build `out` from, so that adding a material never
+/// mixes two libraries in one directory: `--library` when given, else what
+/// `<out>/pointwise_provider.toml` records, else the directory's own name
+/// (`data/processed/endf-b-viii.1`), else JENDL-5. A `--library` that
+/// contradicts what the directory was built from is refused.
+fn library_for(out: &Path, given: Option<&str>) -> Result<String> {
+    let recorded = std::fs::read_to_string(out.join("pointwise_provider.toml"))
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .filter_map(|l| l.split_once('='))
+                .find(|(k, _)| k.trim() == "pointwise_source")
+                .map(|(_, v)| v.trim().trim_matches('"').to_ascii_lowercase())
+        })
+        .filter(|label| !label.is_empty())
+        .map(|label| {
+            if label.starts_with("composite") {
+                "composite".to_string()
+            } else {
+                label
+            }
+        })
+        .and_then(|label| {
+            label
+                .parse::<srtc_data::LibrarySelection>()
+                .ok()
+                .map(|sel| (label, sel))
+        });
+    let by_name = out
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| n.parse::<srtc_data::LibrarySelection>().ok().map(|s| (n.to_string(), s)));
+    match (given, recorded) {
+        (Some(g), Some((label, sel))) => {
+            let want = g
+                .parse::<srtc_data::LibrarySelection>()
+                .with_context(|| format!("invalid --library value {g:?}"))?;
+            if want != sel {
+                anyhow::bail!(
+                    "{} was built from {} (pointwise_provider.toml); building it from {g} \
+                     would mix two libraries in one directory. Use another --out for {g}.",
+                    out.display(),
+                    label
+                );
+            }
+            Ok(g.to_string())
+        }
+        (Some(g), None) => Ok(g.to_string()),
+        (None, Some((label, _))) => Ok(label),
+        (None, None) => Ok(by_name.map(|(n, _)| n).unwrap_or_else(|| "jendl5".into())),
+    }
+}
+
+/// The `data/reference/endf/<name>` store (and `scripts/fetch_evaluations.py
+/// --library` name) of a library selection.
+fn library_store_name(library: &str) -> Result<&'static str> {
+    let sel = library
+        .parse::<srtc_data::LibrarySelection>()
+        .with_context(|| format!("invalid --library value {library:?}"))?;
+    Ok(sel.search_order()[0])
+}
+
 fn existing_run_material_ids(dir: &Path) -> Vec<u16> {
     std::fs::read_to_string(dir.join("run_materials.txt"))
         .unwrap_or_default()

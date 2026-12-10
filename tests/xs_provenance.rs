@@ -27,8 +27,8 @@ fn endf_available() -> bool {
 
 /// The two whole-compendium pins below count over every element in the
 /// compendium across the full four-library cascade (JENDL-5, then ENDF/B-VIII.1,
-/// JEFF-4.0, TENDL-2025). The hosted physics job fetches only the minimal JENDL-5
-/// subset (scripts/ci_fetch_endf_minimal.sh), on which every other element
+/// JEFF-4.0, TENDL-2025). The hosted physics job has only the CI materials'
+/// elements (scripts/ci_data.sh), on which every other element
 /// resolves to MISSING and the counts mean nothing, so those pins need the whole
 /// store. A plain skip, not `note_skip`: SRTC_REQUIRE_DATA guarantees the built
 /// physics library, not the ~32 GB raw ENDF store.

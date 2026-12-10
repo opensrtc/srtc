@@ -1,47 +1,40 @@
 #!/usr/bin/env bash
 # Bootstrap SRTC from a fresh clone on Linux or macOS: system packages, the Rust
-# toolchain, release binaries, a real physics library and (optionally) the web GUI.
+# toolchain, release binaries, a physics library built on this machine and
+# (optionally) the web GUI.
 #
 #   ./scripts/bootstrap.sh                 # packages + Rust + srtc + JENDL-5 library
 #   ./scripts/bootstrap.sh --viewer        # + web GUI (Node build + srtc-viewer)
+#   ./scripts/bootstrap.sh --full          # every compendium material (411), not the standard 79
+#   ./scripts/bootstrap.sh --materials Al,Si,Kapton   # just these materials
+#   ./scripts/bootstrap.sh --library endf-b-viii.1    # another evaluated library (below)
+#   ./scripts/bootstrap.sh --downloads DIR # where your browser saves downloads (default ~/Downloads)
 #   ./scripts/bootstrap.sh --no-data       # skip the physics library (see warning)
-#   ./scripts/bootstrap.sh --endf          # + the raw evaluations for every element (below)
-#   ./scripts/bootstrap.sh --full          # every compendium material prebuilt (several GB)
 #   ./scripts/bootstrap.sh --deps-only     # install packages + Rust, build nothing
 #
 # Supported: Debian/Ubuntu (apt), Fedora/RHEL (dnf/yum), Arch (pacman), macOS
 # (Homebrew; installed if missing), x86_64 and aarch64 — including Raspberry Pi 5.
-# Re-running is safe: installed packages are skipped and cargo only rebuilds what
-# changed.
+# Re-running is safe: installed packages are skipped, cargo only rebuilds what
+# changed, and raw data already downloaded is not downloaded again.
 #
-# The physics library is the evaluated JENDL-5 subset that
-# scripts/fetch_physics_data.sh downloads from the IAEA (a few MB) and builds into
-# data/processed/jendl-5 — the directory every example points at. Without it you
-# have a binary and NO USABLE LIBRARY: `cargo build` fills data/processed/ from the
-# CSV seeds in data/xs_sample/, an engineering fixture, not physics.
+# THE PHYSICS LIBRARY is built here, by scripts/fetch_physics_data.sh, from raw
+# evaluated nuclear data that each user downloads from the evaluator's own server.
+# SRTC redistributes none of it. The default library is JENDL-5, which SRTC is
+# validated on; JAEA's server refuses scripted downloads, so the installer stops,
+# lists the files to download in your browser, and carries on once they are in
+# ~/Downloads. --library endf-b-viii.1 (NNDC) or tendl-2025 (Imperial College)
+# download automatically instead and need no browser step. Without a library you
+# have a binary and NO USABLE PHYSICS: `cargo build` fills data/processed/ from the
+# CSV seeds in data/xs_sample/, an engineering fixture.
 #
-# The prebuilt library transports through the materials it holds and needs nothing
-# else. BUILDING a material -- one the library lacks, a user-defined one, a rebuild
-# after a cross-section code change (refresh_physics_data.sh), the physics test
-# tier -- reads the raw evaluations in data/reference/endf, which are not fetched
-# by default. Get them for the materials you need, when you need them:
-#
-#   ./target/release/srtc data add-material --materials <name>
-#
-# or pass --endf here to fetch every element up front, in its natural isotopic
-# composition, from the release scripts/fetch_endf_elements.sh reads
-# (endf-elements-jendl-5), or -- where that release is not reachable -- the 50-file
-# JENDL-5 subset of scripts/ci_fetch_endf_minimal.sh (H B C O Al Si Fe Cu W only,
-# W-184 alone for natural tungsten).
+# Building the standard set takes about 20 minutes on a 32-core workstation and
+# longer on a laptop (parallel jobs are capped by memory). Add a material later in
+# a minute or two: ./target/release/srtc data add-material --materials <name>
 #
 # The web GUI (--viewer) needs Node.js 20.19+ or 22.12+ (Vite 8). A system Node that
 # old or older -- Ubuntu 24.04 and Debian 12 ship 18 -- is left alone and the
 # official Node 22 build is unpacked, checksum-verified, under
 # ~/.local/share/srtc/node instead; no sudo, nothing else on the machine changes.
-#
-# SRTC_LIBRARY_ARCHIVE=<path to srtc-data-jendl-5-<version>.tar.gz> installs that
-# archive (with its .sha256 beside it) instead of downloading the published one:
-# for a machine with no network, or for testing a library before it is published.
 #
 # Small machines: the build is memory-limited, so parallel jobs are capped when RAM
 # is under 8 GB. The STEP-import converter (srtc-cad, static OpenCASCADE) is never
@@ -53,25 +46,33 @@ cd "$ROOT"
 
 WITH_DATA=1
 WITH_VIEWER=0
-WITH_ENDF=0
-WITH_FULL=0
 DEPS_ONLY=0
-for arg in "$@"; do
-  case "$arg" in
-    --viewer) WITH_VIEWER=1 ;;
-    --all) WITH_DATA=1; WITH_VIEWER=1 ;;
-    --no-data) WITH_DATA=0 ;;
-    --endf) WITH_ENDF=1 ;;
-    --full) WITH_FULL=1 ;;
-    # Old spelling: not fetching is now the default.
-    --no-endf) WITH_ENDF=0 ;;
-    --deps-only) DEPS_ONLY=1 ;;
-    # Old spellings: the library is now built by default.
-    --physics-data | --multigroup) WITH_DATA=1 ;;
-    -h|--help) sed -n '2,44p' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) echo "unknown option: $arg (see --help)" >&2; exit 1 ;;
+DATA_ARGS=()
+LIBRARY="jendl-5"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --viewer) WITH_VIEWER=1; shift ;;
+    --all) WITH_DATA=1; WITH_VIEWER=1; shift ;;
+    --no-data) WITH_DATA=0; shift ;;
+    --full) DATA_ARGS+=(--full); shift ;;
+    --materials) DATA_ARGS+=(--materials "$2"); shift 2 ;;
+    --set) DATA_ARGS+=(--set "$2"); shift 2 ;;
+    --library) LIBRARY="$2"; shift 2 ;;
+    --downloads) DATA_ARGS+=(--downloads "$2"); shift 2 ;;
+    --no-wait) DATA_ARGS+=(--no-wait); shift ;;
+    --deps-only) DEPS_ONLY=1; shift ;;
+    # Old spellings: raw data is now always fetched, from the evaluators.
+    --endf|--no-endf|--physics-data|--multigroup) shift ;;
+    -h|--help) sed -n '2,42p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    *) echo "unknown option: $1 (see --help)" >&2; exit 1 ;;
   esac
 done
+
+case "$LIBRARY" in
+  jendl5|jendl) LIBRARY="jendl-5" ;;
+  endf8|endf) LIBRARY="endf-b-viii.1" ;;
+  tendl2025|tendl) LIBRARY="tendl-2025" ;;
+esac
 
 say()  { printf '\n==> %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -195,62 +196,20 @@ else
   cargo build --release --features geometry_3d --bin srtc
 fi
 
-if [[ "$WITH_DATA" == 1 && "$WITH_ENDF" == 1 ]]; then
-  # Every element (any material builds), else the CI subset (only materials of
-  # H B C O Al Si Fe Cu W build). Not fatal: the prebuilt library below does not
-  # need them, and the warning says what is lost.
-  say "Fetching the raw evaluations for every element (data/reference/endf)"
-  if ./scripts/fetch_endf_elements.sh --all; then
-    :
-  elif ./scripts/ci_fetch_endf_minimal.sh; then
-    echo "warning: the per-element release was not available; fetched the minimal subset" >&2
-    echo "         instead, so only materials of H B C O Al Si Fe Cu W can be built." >&2
-    echo "         Retry later: ./scripts/fetch_endf_elements.sh --all" >&2
-  else
-    WITH_ENDF=0
-    echo "warning: no raw evaluations fetched; the library below still works, but no" >&2
-    echo "         material can be built until ./scripts/fetch_endf_elements.sh --all succeeds" >&2
-  fi
-fi
-
 if [[ "$WITH_DATA" == 1 ]]; then
-  # First choice: the prebuilt library published for exactly this code version
-  # (GitHub release data-jendl-5-<xs_source_version>, ~60 MB, checksum- and
-  # stamp-verified). Fallback: build it from the evaluated JENDL-5 files on the
-  # IAEA's server — which since late 2026 sits behind a browser challenge that
-  # refuses scripted downloads, so the fallback may fail there.
-  DL_ARGS=(--download --no-deploy)
-  if [[ -n "${SRTC_LIBRARY_ARCHIVE:-}" ]]; then
-    # An archive already on disk (offline install, or testing an unpublished one):
-    # the same checksum and stamp checks as a download.
-    DL_ARGS=(--archive "$SRTC_LIBRARY_ARCHIVE" --no-deploy)
-    say "Installing the JENDL-5 physics library from $SRTC_LIBRARY_ARCHIVE"
-  elif [[ "$WITH_FULL" == 1 ]]; then
-    DL_ARGS+=(--full)
-    say "Installing the full JENDL-5 physics library (every compendium material, prebuilt)"
-  else
-    say "Installing the JENDL-5 physics library (prebuilt release)"
-  fi
-  if ./scripts/refresh_physics_data.sh "${DL_ARGS[@]}"; then
-    :
-  else
-    say "No prebuilt library for this version; building one from the IAEA's JENDL-5 files"
-    if ! ./scripts/fetch_physics_data.sh; then
-      cat >&2 <<'EOF'
+  say "Building the $LIBRARY physics library on this machine"
+  if ! ./scripts/fetch_physics_data.sh --library "$LIBRARY" ${DATA_ARGS[@]+"${DATA_ARGS[@]}"}; then
+    cat >&2 <<EOF
 
-error: no physics library could be installed.
-  - The prebuilt download failed. Most often this checkout's cross-section code
-    (scripts/data_version.sh) has no published library YET -- an unreleased branch
-    that changes srtc-data/src. Use a released commit (main), or wait for
-    scripts/publish_physics_data.sh to run for this one. Otherwise: a private
-    repository (run 'gh auth login'), or no network.
-  - The local rebuild failed (the error above says which evaluation is missing).
-    Any existing library was left untouched. Fetch what it names with
-    ./scripts/fetch_endf_elements.sh --elements <X>, then ./scripts/fetch_physics_data.sh.
+error: no physics library was built (the reason is above).
+  - Browser downloads still missing: download the files listed above, then re-run
+    this installer (nothing finished is repeated), or run
+    ./scripts/fetch_physics_data.sh --library $LIBRARY yourself.
+  - No network to the evaluator's server: retry later, or use another library
+    (--library endf-b-viii.1).
 The srtc binary itself is built: ./target/release/srtc
 EOF
-      exit 1
-    fi
+    exit 1
   fi
 fi
 
@@ -324,7 +283,7 @@ fi
 if [[ "$WITH_VIEWER" == 1 ]]; then
   [[ -x "${HOME}/.local/share/srtc/node/bin/node" ]] && \
     echo "  export PATH=\"\${HOME}/.local/share/srtc/node/bin:\${PATH}\"   # Node, to rebuild the GUI yourself"
-  echo "  ./target/release/srtc-viewer --web-dir web/dist --data-dir data/processed/jendl-5"
+  echo "  ./target/release/srtc-viewer --web-dir web/dist --data-dir data/processed/$LIBRARY"
   echo "      # then open http://localhost:8080"
 fi
 echo

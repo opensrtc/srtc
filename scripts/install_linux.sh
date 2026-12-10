@@ -13,11 +13,12 @@
 #   --repo <url>     repository to clone (default https://github.com/opensrtc/srtc.git)
 #   --viewer         also build the web GUI (srtc-viewer + frontend; fetches Node 22
 #                    if the system Node is older than the GUI build needs)
-#   --full           install the full prebuilt library (every compendium material,
-#                    several GB) instead of the standard set
-#   --endf           also fetch the raw evaluations for every element (needed only
-#                    to BUILD materials; `srtc data add-material` fetches what one
-#                    material needs)
+#   --full           build every compendium material (411) instead of the standard 79
+#   --materials <l>  build just these materials (comma separated; add more later
+#                    with `srtc data add-material`)
+#   --library <lib>  jendl-5 (default; needs a browser download step, see below),
+#                    endf-b-viii.1 or tendl-2025 (fully automatic)
+#   --downloads <d>  where your browser saves downloads (default ~/Downloads)
 #   --test           also run the fast test tier (unit + analytic tests)
 #   -h, --help       this text
 #
@@ -29,8 +30,10 @@
 #   2. Clones opensrtc/srtc unless it is already running inside a checkout.
 #   3. Runs scripts/bootstrap.sh: system packages (C toolchain, HDF5, OpenSSL,
 #      pkg-config, curl, python3), Rust, the release `srtc` binary with the 3D
-#      engine, and the prebuilt JENDL-5 physics library from the GitHub release
-#      for this exact code version (checksum- and version-verified).
+#      engine, and then BUILDS the physics library on this machine from evaluated
+#      nuclear data downloaded from the evaluator (SRTC redistributes none). For
+#      JENDL-5, JAEA's server refuses scripted downloads: the installer lists the
+#      files to download in your browser and waits for them to land in ~/Downloads.
 #   4. Checks the result (scripts/install_check.sh): the library reads `current`
 #      with matching content digests and a short 1D run gives a physical dose.
 #
@@ -59,9 +62,13 @@ while [[ $# -gt 0 ]]; do
     --repo) REPO_URL="$2"; shift 2 ;;
     --viewer) BOOT_ARGS+=(--viewer); WITH_VIEWER=1; shift ;;
     --full) BOOT_ARGS+=(--full); shift ;;
-    --endf) BOOT_ARGS+=(--endf); CHECK_ARGS+=(--endf); shift ;;
+    --materials) BOOT_ARGS+=(--materials "$2"); shift 2 ;;
+    --library) BOOT_ARGS+=(--library "$2"); CHECK_ARGS+=(--library "$2"); shift 2 ;;
+    --downloads) BOOT_ARGS+=(--downloads "$2"); shift 2 ;;
+    --no-wait) BOOT_ARGS+=(--no-wait); shift ;;
+    --endf) shift ;;  # old spelling: raw data is now always fetched
     --test) RUN_TESTS=1; shift ;;
-    -h|--help) sed -n '2,38p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//' \
+    -h|--help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]:-$0}" | sed '$d' 2>/dev/null | sed 's/^# \{0,1\}//' \
                  || echo "see the header of scripts/install_linux.sh"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac

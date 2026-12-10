@@ -76,8 +76,9 @@ git clone https://github.com/opensrtc/srtc.git && cd srtc
 ./scripts/start.sh          # → http://localhost:8080
 ```
 
-It downloads the prebuilt physics library, builds and starts the stack, and asks for
-the first account's email and password. `./scripts/start.sh --stop` stops it (your
+It needs a physics library built on this machine first (`./scripts/bootstrap.sh`;
+see below — SRTC publishes no prebuilt libraries), then builds and starts the stack
+and asks for the first account's email and password. `./scripts/start.sh --stop` stops it (your
 runs and accounts are kept). Plain `docker compose up` does not work on its own: it
 needs the database password and physics data that the script sets up.
 
@@ -97,11 +98,22 @@ curl -fsSL https://raw.githubusercontent.com/opensrtc/srtc/main/scripts/install_
 
 Each one installs what is missing — system packages (sudo asks for your password once,
 only if any are), Homebrew on a Mac, the Rust toolchain — clones SRTC into `~/srtc`,
-builds it, downloads the prebuilt JENDL-5 physics library published on GitHub for that
-exact code version (checksum- and version-verified), and finishes with a short transport
-run that must give a physical dose. Expect 10–30 minutes, almost all of it compiling. On a
-Mac, the first run may stop to let Apple's command-line-tools dialog finish; run the same
-line again afterwards. The Mac installer also saves the Homebrew HDF5 setting to
+builds it, **builds the physics library on your machine** from evaluated nuclear data
+downloaded from the evaluator (below), and finishes with a short transport run that
+must give a physical dose. On a Mac, the first run may stop to let Apple's
+command-line-tools dialog finish; run the same line again afterwards.
+
+**One manual step, for JENDL-5.** SRTC redistributes no evaluated nuclear data, and
+JAEA's server refuses scripted downloads, so the installer stops and lists a handful of
+JENDL-5 files to download in your browser (links to JAEA's own server). Leave them in
+`~/Downloads` and press Enter; the installer checks each file's SHA-256, unpacks what it
+needs and carries on. The neutron file is the large one (4.4 GB). Or install with
+`--library endf-b-viii.1`, which downloads everything by itself from NNDC (and TENDL-2025
+for the gaps) — SRTC is validated on JENDL-5, so that is the one to use for results you
+publish unless you have a reason to prefer ENDF/B.
+
+Expect 10–30 minutes of compiling, then the library build: about 20 minutes for the
+standard set on a 32-core workstation, longer on a laptop (`--materials` builds fewer). The Mac installer also saves the Homebrew HDF5 setting to
 `~/.zprofile`, so a later `cargo build` in a new terminal just works.
 
 Options go after `bash -s --`, e.g.
@@ -110,8 +122,10 @@ Options go after `bash -s --`, e.g.
 | Option | |
 |---|---|
 | `--viewer` | also build the browser GUI (fetches Node 22 if the system one is too old) |
-| `--full` | the full prebuilt library — every compendium material, several GB — instead of the standard set |
-| `--endf` | also the raw evaluations for every element (1.8 GB): needed only to *build* materials |
+| `--full` | build every compendium material (411) instead of the standard 79 — about 80 minutes on a 32-core workstation |
+| `--materials <list>` | build just these materials (add more later with `srtc data add-material`) |
+| `--library <lib>` | `jendl-5` (default, browser download step), `endf-b-viii.1` or `tendl-2025` (fully automatic) |
+| `--downloads <dir>` | where your browser saves files, if not `~/Downloads` |
 | `--test` | also run the fast test tier |
 | `--dir <path>` | clone somewhere other than `~/srtc` |
 | `--ref <branch-or-tag>` | install that branch or tag instead of `main` |
@@ -134,8 +148,8 @@ cd ~/srtc
 metals, polymers, ceramics, detector and tissue materials, common gases
 (`data/processed/jendl-5/run_materials.txt`). A run that names any other material stops
 and says so; nothing is substituted. Add it with
-`./target/release/srtc data add-material --materials "<name>"`, which downloads the raw
-evaluations from GitHub and builds it into the library — a few minutes on a workstation
+`./target/release/srtc data add-material --materials "<name>"`, which builds it from the
+raw evaluations already on your machine — a few minutes on a workstation
 (the 1D layer is rebuilt in parallel across cores; the 3D layer builds only the new
 material and copies the rest) — or install `--full` up front. See [user manual §8.7](docs/user-manual.md#87-materials-outside-the-installed-library).
 
@@ -143,7 +157,9 @@ material and copies the rest) — or install `--full` up front. See [user manual
 installer to bash exactly as `curl | bash` does, into an empty directory, and verifies the
 library, the 1D and 3D examples, transport in six materials and the GUI (`--viewer`). CI
 runs it on clean Ubuntu and macOS machines for every pull request that touches the
-install path, and weekly (`.github/workflows/install.yml`).
+install path, and weekly (`.github/workflows/install.yml`): JENDL-5 from a private copy
+of the raw files (the browser step is the one thing CI cannot do), and ENDF/B-VIII.1
+straight from NNDC.
 
 ### By hand
 
@@ -156,11 +172,11 @@ git clone https://github.com/opensrtc/srtc.git && cd srtc
 cargo build --release --features geometry_3d
 ```
 
-### Then get real physics data — not optional (the installers above do it for you)
+### Then build the physics data — not optional (the installers above do it for you)
 
 ```bash
-./scripts/refresh_physics_data.sh --download --no-deploy   # the prebuilt library from GitHub
-./scripts/fetch_physics_data.sh                            # or: build one locally
+./scripts/fetch_physics_data.sh                          # JENDL-5, the standard set
+./scripts/fetch_physics_data.sh --library endf-b-viii.1  # or: fully automatic download
 ```
 
 A plain `cargo build` has no physics library to give you: every material's data
@@ -170,20 +186,16 @@ anyway. (Where some evaluated data is present it fills `data/processed/` from th
 **seed tables** in `data/xs_sample/` — an engineering fixture, **not physics**; `srtc`
 prints an unmissable banner before transporting on one.)
 
-The first command downloads the prebuilt library published for your exact code
-version (a GitHub release asset, checksum- and version-verified; `--full` for every
-compendium material). It is what the installers use, and the only route that needs
-nothing but GitHub. The second builds Al, Si and Fe locally from a small JENDL-5 subset on
-the IAEA's server, which **since late 2026 answers scripted downloads with a browser
-challenge**, so it can fail. To build any material locally instead, fetch the raw
-evaluations from GitHub (`./scripts/fetch_endf_elements.sh --all`, 1.8 GB, or per
-material with `srtc data add-material`); that is what you need after changing the
-cross-section code.
+`fetch_physics_data.sh` gets the raw evaluations with `scripts/fetch_evaluations.py`
+— from each evaluator's own server, checked against the SHA-256 digests pinned in
+`data/evaluations.json`, into `data/reference/endf` — and then builds both library
+layers into `data/processed/<library>`. **SRTC publishes no prebuilt libraries and
+re-hosts no evaluated data**: every library is built where it is used, from files you
+downloaded from their publisher. For JENDL-5 that means the browser step described above.
 
-**The nuclear data is JENDL-5** (JAEA). Every SRTC physics library is built from it —
-with ENDF/B-VIII.1 filling only evaluations JENDL-5 lacks (in the published library:
-proton reactions on trace boron) — and JAEA asks that you cite it in anything you
-publish: O. Iwamoto et al., "Japanese evaluated nuclear data library version 5:
+**The nuclear data is JENDL-5** (JAEA) by default. A JENDL-5 library is built from it
+— with ENDF/B-VIII.1 and TENDL-2025 filling only the 49 proton evaluations JENDL-5
+lacks — and JAEA asks that you cite it in anything you publish: O. Iwamoto et al., "Japanese evaluated nuclear data library version 5:
 JENDL-5", *J. Nucl. Sci. Technol.* 60(1), 1–60 (2023),
 doi:[10.1080/00223131.2022.2141903](https://doi.org/10.1080/00223131.2022.2141903).
 Details, the sublibraries used and every departure from JENDL-5:
@@ -196,9 +208,8 @@ and ion reaction cross sections and fragments (`data/reference/ion_frag`). See
 [user manual §8](docs/user-manual.md#8-physics-data). After pulling a change to
 any cross-section source, `scripts/refresh_physics_data.sh --no-deploy` rebuilds
 the stale library (without `--no-deploy` it also reloads the Docker stack's data
-volume). On a host without the raw ENDF/JENDL store, `--download` fetches the
-published library for the binary's version from the repository's GitHub releases
-instead (`gh` must be authenticated); `scripts/publish_physics_data.sh` publishes one.
+volume). `data/reference/endf/SOURCES.md`, written by the fetch, records where each
+library's files came from and how to cite it.
 
 ```bash
 ./scripts/fetch_physics_data.sh --check                      # what is built

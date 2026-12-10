@@ -64,21 +64,20 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libssl-dev libhdf5-dev ca-certificates wget
 
-      - name: Cache evaluated ENDF subset
+      - name: Cache evaluated data
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: data/reference/endf/jendl-5
-          key: endf-raw-v2-${{ hashFiles('scripts/ci_fetch_endf_minimal.sh') }}
+          path: data/reference/endf
+          key: endf-raw-v3-${{ hashFiles('.github/ci-data.txt', 'data/evaluations.json') }}
 
       - name: Build release binary
         run: cargo build --release --features geometry_3d
 
-      - name: Fetch evaluated data
+      # Private store, read with the SRTC_CI_DATA_TOKEN secret (scripts/ci_data.sh).
+      - name: Fetch the private CI evaluation store
         env:
-          # The IAEA refuses scripted downloads (browser challenge); the script then
-          # reads the GitHub release mirror, which gh needs a token for while private.
-          GH_TOKEN: ${{ github.token }}
-        run: ./scripts/ci_fetch_endf_minimal.sh
+          GH_TOKEN: ${{ secrets.SRTC_CI_DATA_TOKEN }}
+        run: ./scripts/ci_data.sh fetch
 
       # A wider material set than the PR gate: the Z spread is what surfaced the
       # tungsten electron deficit, and compounds are the only thing that can
