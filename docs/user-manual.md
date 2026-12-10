@@ -964,9 +964,12 @@ This downloads the raw evaluations for the elements involved (release
 `endf-elements-jendl-5`, one archive per element, each checked against the release's
 SHA-256 list and every unpacked file against its manifest), then builds the material into
 both library layers. The 1D layer is rewritten whole when a material is added, so the
-elements of every material already installed are fetched too, and the build takes longer
-as the library grows (about 40 minutes of the 1D layer for the 79-material standard set on
-a fast workstation). `--from-dir <folder>` reads the archives from a folder instead of
+elements of every material already installed are fetched too; its materials are computed
+in parallel (`SRTC_DATA_JOBS`, default every core up to 32), about 3.5 minutes for the
+79-material standard set on a 32-core workstation. The 3D layer builds only the new
+material and copies the others across unchanged (under 0.5 GB of memory); one material
+builds on a single core, from about a minute for light ones to about ten for materials of
+heavy multi-isotope elements (bronze: 9 minutes). `--from-dir <folder>` reads the archives from a folder instead of
 the network (`scripts/data_transfer.sh` carries them to a host without one), and
 `--fetch-only` stops before building.
 
