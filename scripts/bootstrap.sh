@@ -218,12 +218,14 @@ if [[ "$WITH_DATA" == 1 ]]; then
       cat >&2 <<'EOF'
 
 error: no physics library could be installed.
-  - The prebuilt download failed: is this a private repository (run 'gh auth login'),
-    or a commit whose cross-section code has no published library yet?
-  - The IAEA download failed: www-nds.iaea.org refuses scripted downloads behind a
-    browser challenge. Download the JENDL-5 zip files listed in
-    scripts/ci_fetch_endf_minimal.sh by hand into data/reference/endf/jendl-5/, then
-    re-run ./scripts/fetch_physics_data.sh.
+  - The prebuilt download failed. Most often this checkout's cross-section code
+    (scripts/data_version.sh) has no published library YET -- an unreleased branch
+    that changes srtc-data/src. Use a released commit (main), or wait for
+    scripts/publish_physics_data.sh to run for this one. Otherwise: a private
+    repository (run 'gh auth login'), or no network.
+  - The local rebuild failed (the error above says which evaluation is missing).
+    Any existing library was left untouched. Fetch what it names with
+    ./scripts/fetch_endf_elements.sh --elements <X>, then ./scripts/fetch_physics_data.sh.
 The srtc binary itself is built: ./target/release/srtc
 EOF
       exit 1

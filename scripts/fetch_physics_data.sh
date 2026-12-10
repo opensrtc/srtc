@@ -90,14 +90,44 @@ if [[ ! -x "${SRTC_BIN}" ]]; then
 fi
 [[ -x "${SRTC_BIN}" ]] || die "no srtc binary at ${SRTC_BIN} (set SRTC_BIN)"
 
-say "fetching the minimal evaluated JENDL-5 subset from IAEA NDS"
-./scripts/ci_fetch_endf_minimal.sh
+# Every element when the per-element release is reachable (any material then
+# builds), else the 50-file CI subset (only materials of H B C O Al Si Fe Cu W).
+say "fetching raw evaluations (every element, else the minimal JENDL-5 subset)"
+./scripts/fetch_endf_elements.sh --all || ./scripts/ci_fetch_endf_minimal.sh
+
+# Build in a STAGING copy and swap it in only once it reads current: both builders
+# merge with what the library already holds, so on an existing library they also
+# rebuild its other materials -- and one whose elements this store lacks (304
+# stainless needs Mn, Cr, Ni, ... beyond the minimal subset) fails part way. A
+# failed or interrupted build must never leave the live library half-written
+# (refresh_physics_data.sh does the same).
+LIVE="${OUT}"
+STAGE="$(dirname "$LIVE")/.$(basename "$LIVE").building-$$"
+rm -rf "$STAGE"
+if [[ -d "$LIVE" ]]; then cp -a "$LIVE" "$STAGE"; else mkdir -p "$STAGE"; fi
+trap 'rm -rf "${STAGE:-}"' EXIT
 
 say "building the pointwise layer for ${MATERIALS} (1D forward MC reads this)"
-"${SRTC_BIN}" data process-run --materials "${MATERIALS}" --out "${OUT}" --library jendl5
+"${SRTC_BIN}" data process-run --materials "${MATERIALS}" --out "${STAGE}" --library jendl5 \
+  || die "pointwise build failed; ${LIVE} was not touched"
 
 say "building the multigroup layer for ${MATERIALS} (3D forward + adjoint read this)"
-"${SRTC_BIN}" data build-multigroup --materials "${MATERIALS}" --out "${OUT}"
+"${SRTC_BIN}" data build-multigroup --materials "${MATERIALS}" --out "${STAGE}" \
+  || die "multigroup build failed; ${LIVE} was not touched"
+
+SRTC_STATUS_JSON="$("${SRTC_BIN}" data status --data-dir "$STAGE")" python3 - <<'PY' \
+  || die "the rebuilt library does not read current; ${LIVE} was not touched"
+import json, os, sys
+d = json.loads(os.environ["SRTC_STATUS_JSON"])
+sys.exit(0 if d["status"] == "current" and all(l.get("content") == "match" for l in d["layers"]) else 1)
+PY
+if [[ -e "$LIVE" ]]; then
+  KEEP="${LIVE}.replaced-$(date +%Y%m%d-%H%M%S)"
+  mv "$LIVE" "$KEEP"
+  say "previous library kept as $KEEP"
+fi
+mv "$STAGE" "$LIVE"
+STAGE=""
 
 report
 printf '\n'
