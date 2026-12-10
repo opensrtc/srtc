@@ -11,8 +11,9 @@
 #   --dir <path>     where to clone when not run from a checkout (default ~/srtc)
 #   --ref <ref>      branch or tag to check out on a fresh clone (default main)
 #   --viewer         also build the web GUI (Node + srtc-viewer)
-#   --no-endf        skip the raw JENDL-5 evaluations (~160 MB; needed only to
-#                    BUILD materials, not to run on the prebuilt library)
+#   --endf           also fetch the raw evaluations for every element (needed only
+#                    to BUILD materials, not to run on the prebuilt library;
+#                    `srtc data add-material` fetches what one material needs)
 #   --test           also run the fast test tier (unit + analytic tests)
 #   --no-profile     do not write the build environment into ~/.zprofile
 #   -h, --help       this text
@@ -21,12 +22,12 @@
 #   1. Xcode command-line tools (clang, git, python3), then Homebrew if missing.
 #   2. Clones opensrtc/srtc unless it is already running inside a checkout.
 #   3. Runs scripts/bootstrap.sh: hdf5 + pkg-config from Homebrew, Rust, the release
-#      `srtc` binary with the 3D engine, the raw JENDL-5 evaluations it is built
-#      from, and the prebuilt JENDL-5 physics library.
+#      `srtc` binary with the 3D engine and the prebuilt JENDL-5 physics library
+#      (with --endf, also the raw evaluations it is built from).
 #   4. Saves HDF5_DIR / PATH to ~/.zprofile, so a later `cargo build` in a new
 #      terminal finds Homebrew's HDF5 (the usual first failure on a Mac).
 #   5. Checks the result: the library reads `current` with matching content
-#      digests, the raw evaluations are present, and a short 1D run works.
+#      digests, a short 1D run works, and with --endf the raw evaluations are present.
 #
 # Re-running is safe; it updates nothing it does not need to. The STEP-import
 # converter (srtc-cad, static OpenCASCADE) is not built: `cargo build -p srtc-cad
@@ -43,7 +44,7 @@ REF="main"
 BOOT_ARGS=()
 RUN_TESTS=0
 WRITE_PROFILE=1
-WITH_ENDF=1
+WITH_ENDF=0
 
 main() {
 while [[ $# -gt 0 ]]; do
@@ -51,7 +52,8 @@ while [[ $# -gt 0 ]]; do
     --dir) DIR="$2"; shift 2 ;;
     --ref) REF="$2"; shift 2 ;;
     --viewer) BOOT_ARGS+=(--viewer); shift ;;
-    --no-endf) BOOT_ARGS+=(--no-endf); WITH_ENDF=0; shift ;;
+    --endf) BOOT_ARGS+=(--endf); WITH_ENDF=1; shift ;;
+    --no-endf) WITH_ENDF=0; shift ;;   # old spelling of the default
     --test) RUN_TESTS=1; shift ;;
     --no-profile) WRITE_PROFILE=0; shift ;;
     -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//' \
@@ -157,7 +159,7 @@ echo "    data/processed/jendl-5: $STATUS (content digests: $CONTENT)"
 echo "    raw JENDL-5 evaluations (needed to build materials): $CAN_REBUILD"
 if [[ "$WITH_ENDF" == 1 && "$CAN_REBUILD" != "yes" ]]; then
   die "the raw JENDL-5 evaluations are missing from data/reference/endf/jendl-5.
-       Run ./scripts/ci_fetch_endf_minimal.sh (or re-run with --no-endf to accept that)."
+       Run ./scripts/fetch_endf_elements.sh --all (or re-run without --endf to accept that)."
 fi
 
 say "Short 1D forward run (Al shield, Si detector, 1 g/cm2)"

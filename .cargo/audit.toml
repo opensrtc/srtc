@@ -4,19 +4,6 @@
 
 [advisories]
 ignore = [
-    # zip 2.x, used by srtc-data to unpack downloaded evaluated-data archives.
-    # The fix is zip 9, which needs a source change in srtc-data/src. That
-    # directory is hashed into the cross-section source version, so the change
-    # invalidates every built physics library; it goes in with the next library
-    # rebuild. Until then: the archives come from the sources in data/manifests
-    # and are checksum-verified where the manifest carries a checksum.
-    "RUSTSEC-2026-0367",
-    "RUSTSEC-2026-0368",
-    "RUSTSEC-2026-0369",
-    "RUSTSEC-2026-0429",
-    "RUSTSEC-2026-0545",
-    "RUSTSEC-2026-0548",
-
     # rsa and libsqlite3-sys are in Cargo.lock only through sqlx's optional MySQL
     # and SQLite drivers. SRTC enables the Postgres driver alone, so neither is
     # compiled: `cargo tree --all-features --target all -i rsa` prints nothing.

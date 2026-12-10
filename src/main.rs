@@ -1141,6 +1141,29 @@ enum DataCommand {
         #[arg(long, default_value = "jendl5")]
         library: String,
     },
+    /// Add materials to a library that was downloaded rather than built here:
+    /// fetch the raw evaluations their elements need
+    /// (`scripts/fetch_endf_elements.sh`, checksum-verified), then
+    /// `build-material`. The one `srtc` command that goes online, and only
+    /// when asked: a transport run never does.
+    #[command(
+        name = "add-material",
+        about = "Download the raw data a material needs and add it to both library layers"
+    )]
+    AddMaterial {
+        /// Compendium names, slugs or ids, comma separated (e.g. `Kapton,Titanium`).
+        #[arg(long, value_delimiter = ',', required = true)]
+        materials: Vec<String>,
+        #[arg(long, default_value = "data/processed/jendl-5")]
+        out: PathBuf,
+        /// Read the raw-data release from this folder instead of the network
+        /// (as `scripts/data_transfer.sh export` writes it).
+        #[arg(long)]
+        from_dir: Option<PathBuf>,
+        /// Fetch the raw data and stop, without building.
+        #[arg(long)]
+        fetch_only: bool,
+    },
     #[command(
         name = "build-multigroup",
         about = "Build coupled multigroup forward+adjoint matrices (multigroup_coupled.h5)"
@@ -2184,6 +2207,34 @@ fn check_physics_data(
 }
 
 fn main() -> Result<()> {
+    let result = run_cli();
+    if let Err(err) = &result {
+        if let Some(hint) = missing_raw_data_hint(err) {
+            eprintln!("{hint}");
+        }
+    }
+    result
+}
+
+/// What to do when a build stopped for want of raw evaluated data, which is
+/// the normal state of a library that was downloaded rather than built here.
+fn missing_raw_data_hint(err: &anyhow::Error) -> Option<String> {
+    let needs_raw = err.chain().any(|cause| {
+        let text = cause.to_string();
+        text.contains("evaluation for any naturally occurring isotope")
+            || text.contains("no ENDF zip for folder")
+    });
+    needs_raw.then(|| {
+        "srtc: that material is not in the installed library, and this machine does not have \
+         the raw evaluated data to build it.\n\
+         \x20     Add it with:      srtc data add-material --materials <name or id>\n\
+         \x20     Or get them all:  ./scripts/refresh_physics_data.sh --download --full\n\
+         \x20     Both download data; see docs/user-manual.md."
+            .to_string()
+    })
+}
+
+fn run_cli() -> Result<()> {
     let cli = Cli::parse();
     if cli.progress {
         std::env::set_var("SRTC_PROGRESS", "1");
@@ -6027,6 +6078,65 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 };
                 eprintln!("build-material: {sub} --materials {list}");
                 run_data_command(command, jobs)?;
+            }
+        }
+        DataCommand::AddMaterial {
+            materials,
+            out,
+            from_dir,
+            fetch_only,
+        } => {
+            let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+            let script = repo.join("scripts/fetch_endf_elements.sh");
+            if !script.is_file() {
+                anyhow::bail!(
+                    "add-material needs a source checkout: {} is not there",
+                    script.display()
+                );
+            }
+            // The pointwise layer is rewritten whole, so every material already
+            // in the library is rebuilt with the new ones and needs its raw
+            // data here too. Ids, because the script takes them and a name with
+            // a comma in it would not survive the list.
+            let names: Vec<&str> = materials.iter().map(String::as_str).collect();
+            let mut ids = srtc_data::resolve_run_material_ids(repo, &names)?;
+            for id in existing_run_material_ids(&out) {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+            let list = ids
+                .iter()
+                .map(u16::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            let mut fetch = std::process::Command::new(&script);
+            fetch.current_dir(repo).arg("--materials").arg(&list);
+            if let Some(dir) = &from_dir {
+                fetch.arg("--from-dir").arg(dir);
+            }
+            eprintln!(
+                "add-material: fetching raw evaluations for {} material(s) ({} new)",
+                ids.len(),
+                names.len()
+            );
+            let status = fetch
+                .status()
+                .with_context(|| format!("running {}", script.display()))?;
+            if !status.success() {
+                anyhow::bail!(
+                    "the raw evaluations could not be fetched (see above); nothing was built"
+                );
+            }
+            if !fetch_only {
+                run_data_command(
+                    DataCommand::BuildMaterial {
+                        materials,
+                        out,
+                        library: "jendl5".to_string(),
+                    },
+                    jobs,
+                )?;
             }
         }
         DataCommand::RunLibrary {

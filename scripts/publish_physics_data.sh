@@ -22,8 +22,21 @@
 # `main`, whatever remote this checkout has: that is where refresh_physics_data.sh
 # --download looks. Override with --repo / SRTC_GITHUB_REPO (and --target).
 #
+# --full publishes the directory as the release's FULL library instead (every
+# compendium material; `refresh_physics_data.sh --download --full`). It is uploaded
+# beside the standard one, on the same tag, split into parts under GitHub's 2 GB
+# per-file limit:
+#
+#   asset  srtc-data-<lib>-<xs_source_version>-full.tar.gz.part00, .part01, ...
+#   asset  srtc-data-<lib>-<xs_source_version>-full.tar.gz.parts    (their names, in order)
+#   asset  srtc-data-<lib>-<xs_source_version>-full.tar.gz.sha256   (of the joined archive)
+#
+# The directory must still be named for the library (<somewhere>/jendl-5). The
+# release must already exist: publish the standard library first.
+#
 # Usage:
 #   scripts/publish_physics_data.sh                          # data/processed/jendl-5
+#   scripts/publish_physics_data.sh --dir /big/disk/jendl-5 --full
 #   scripts/publish_physics_data.sh --dir data/processed/jendl-5 --replace
 #   scripts/publish_physics_data.sh --repo myfork/srtc --target main
 set -euo pipefail
@@ -33,15 +46,17 @@ cd "$ROOT"
 
 DIR="data/processed/jendl-5"
 REPLACE=0
+FULL=0
 REPO="${SRTC_GITHUB_REPO:-opensrtc/srtc}"
 TARGET="main"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dir) DIR="$2"; shift 2 ;;
     --replace) REPLACE=1; shift ;;
+    --full) FULL=1; shift ;;
     --repo) REPO="$2"; shift 2 ;;
     --target) TARGET="$2"; shift 2 ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -69,13 +84,40 @@ LIB="$(basename "$DIR")"
 TAG="data-${LIB}-${VERSION}"
 ASSET="srtc-data-${LIB}-${VERSION}.tar.gz"
 
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/srtc-publish-XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+if [[ "$FULL" == 1 ]]; then
+  ASSET="srtc-data-${LIB}-${VERSION}-full.tar.gz"
+  gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 \
+    || { echo "release $TAG does not exist on $REPO: publish the standard library first" >&2; exit 1; }
+  if [[ "$REPLACE" == 0 ]] && gh release view "$TAG" -R "$REPO" --json assets -q '.assets[].name' \
+       | grep -qx "$ASSET.parts"; then
+    echo "==> $ASSET is already on $TAG; nothing to do (--replace to re-upload)"
+    exit 0
+  fi
+  echo "==> packing $DIR -> $ASSET (in parts)"
+  # 1900 MiB parts: under the 2 GB cap with room to spare. The digest is of the
+  # joined archive, which is what the consumer verifies after concatenating.
+  tar -C "$(dirname "$DIR")" -cf - "$LIB" | gzip -6 | tee >(sha256sum | cut -d' ' -f1 > "$WORK/digest") \
+    | split -b 1900M -d -a 2 - "$WORK/$ASSET.part"
+  wait
+  ( cd "$WORK" && ls "$ASSET".part* > "$ASSET.parts" && echo "$(cat digest)  $ASSET" > "$ASSET.sha256" )
+  echo "    $(wc -l < "$WORK/$ASSET.parts") part(s), $(du -ch "$WORK/$ASSET".part* | tail -1 | cut -f1)  $(cat "$WORK/digest")"
+  gh release upload "$TAG" -R "$REPO" "$WORK/$ASSET".part* "$WORK/$ASSET.parts" "$WORK/$ASSET.sha256" --clobber
+  first="$(head -1 "$WORK/$ASSET.parts")"
+  echo "==> verifying anonymous download of $first"
+  GOT="$(curl -fsSL "https://github.com/${REPO}/releases/download/${TAG}/${first}" | sha256sum | cut -d' ' -f1)" \
+    || { echo "anonymous download failed (is $REPO public?)" >&2; exit 1; }
+  [[ "$GOT" == "$(sha256sum "$WORK/$first" | cut -d' ' -f1)" ]] || { echo "hash mismatch on $first" >&2; exit 1; }
+  echo "==> published the full library on $TAG ($(cat "$WORK/digest"))"
+  exit 0
+fi
+
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 && [[ "$REPLACE" == 0 ]]; then
   echo "==> release $TAG already exists on $REPO; nothing to do (--replace to re-upload)"
   exit 0
 fi
-
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
 echo "==> packing $DIR -> $ASSET"
 # Archive the directory under its own name so extraction recreates <lib>/.
 tar -C "$(dirname "$DIR")" -cf - "$LIB" | gzip -9 > "$WORK/$ASSET"

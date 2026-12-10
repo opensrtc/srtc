@@ -5,7 +5,7 @@
 #   ./scripts/bootstrap.sh                 # packages + Rust + srtc + JENDL-5 library
 #   ./scripts/bootstrap.sh --viewer        # + web GUI (Node build + srtc-viewer)
 #   ./scripts/bootstrap.sh --no-data       # skip the physics library (see warning)
-#   ./scripts/bootstrap.sh --no-endf       # skip the raw JENDL-5 evaluations (below)
+#   ./scripts/bootstrap.sh --endf          # + the raw evaluations for every element (below)
 #   ./scripts/bootstrap.sh --deps-only     # install packages + Rust, build nothing
 #
 # Supported: Debian/Ubuntu (apt), Fedora/RHEL (dnf/yum), Arch (pacman), macOS
@@ -19,15 +19,19 @@
 # have a binary and NO USABLE LIBRARY: `cargo build` fills data/processed/ from the
 # CSV seeds in data/xs_sample/, an engineering fixture, not physics.
 #
-# The raw evaluations libraries are built from are fetched into data/reference/endf
-# too: every element in its natural isotopic composition, from the release
-# scripts/fetch_endf_elements.sh reads (endf-elements-jendl-5), or -- where that
-# release is not reachable -- the 50-file JENDL-5 subset of
-# scripts/ci_fetch_endf_minimal.sh (H B C O Al Si Fe Cu W only, W-184 alone for
-# natural tungsten). A prebuilt library transports without
-# them, but nothing can be BUILT without them: assigning a new material in the
-# viewer, `srtc data build-material`, rebuilding after a cross-section code change
-# (refresh_physics_data.sh), and the physics test tier all need this store.
+# The prebuilt library transports through the materials it holds and needs nothing
+# else. BUILDING a material -- one the library lacks, a user-defined one, a rebuild
+# after a cross-section code change (refresh_physics_data.sh), the physics test
+# tier -- reads the raw evaluations in data/reference/endf, which are not fetched
+# by default. Get them for the materials you need, when you need them:
+#
+#   ./target/release/srtc data add-material --materials <name>
+#
+# or pass --endf here to fetch every element up front, in its natural isotopic
+# composition, from the release scripts/fetch_endf_elements.sh reads
+# (endf-elements-jendl-5), or -- where that release is not reachable -- the 50-file
+# JENDL-5 subset of scripts/ci_fetch_endf_minimal.sh (H B C O Al Si Fe Cu W only,
+# W-184 alone for natural tungsten).
 #
 # Small machines: the build is memory-limited, so parallel jobs are capped when RAM
 # is under 8 GB. The STEP-import converter (srtc-cad, static OpenCASCADE) is never
@@ -39,13 +43,15 @@ cd "$ROOT"
 
 WITH_DATA=1
 WITH_VIEWER=0
-WITH_ENDF=1
+WITH_ENDF=0
 DEPS_ONLY=0
 for arg in "$@"; do
   case "$arg" in
     --viewer) WITH_VIEWER=1 ;;
     --all) WITH_DATA=1; WITH_VIEWER=1 ;;
     --no-data) WITH_DATA=0 ;;
+    --endf) WITH_ENDF=1 ;;
+    # Old spelling: not fetching is now the default.
     --no-endf) WITH_ENDF=0 ;;
     --deps-only) DEPS_ONLY=1 ;;
     # Old spellings: the library is now built by default.
