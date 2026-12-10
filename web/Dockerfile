@@ -1,5 +1,5 @@
 # Frontend image: build the Vite app, serve it with nginx, proxy /api to the backend.
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci

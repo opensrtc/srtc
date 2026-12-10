@@ -7,6 +7,6 @@
 #
 # The release compose file runs this image once to copy /srtc-data into the
 # shared `srtc-data` volume the backend mounts read-only at /data.
-FROM alpine:3.20
+FROM alpine:3.25
 COPY data/processed /srtc-data
 CMD ["sh", "-c", "cp -a /srtc-data/. /dst/ && echo 'physics data loaded'"]
