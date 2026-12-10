@@ -32,6 +32,7 @@ Exit status 0 only when every tested material passes. --report writes the full
 per-material results as JSON.
 """
 import argparse
+import resource
 import concurrent.futures as cf
 import csv
 import json
@@ -221,6 +222,41 @@ def check_material(srtc, data_dir, m, args):
             "ok": ok, "1d": one, "3d": three}
 
 
+def memory_budget_bytes():
+    """Memory the parallel runs may use together: half of what is installed, and on
+    Linux no more than 70% of what is free right now. Every `srtc` process loads the
+    library for itself, so the cores alone are not the limit: 79 materials on a
+    96-core, 125 GB machine once started 79 processes of 1.5-2 GB each and took the
+    machine down."""
+    try:
+        total = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    except (ValueError, OSError, AttributeError):
+        return None
+    budget = total // 2
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    budget = min(budget, int(line.split()[1]) * 1024 * 7 // 10)
+    except OSError:
+        pass
+    return budget
+
+
+def child_peak_bytes():
+    """Largest resident size any finished child process reached."""
+    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    return peak if sys.platform == "darwin" else peak * 1024   # macOS reports bytes
+
+
+def jobs_for(peak, cores, budget):
+    """Parallel runs that fit: cores less one, and `budget` at 1.5x the measured peak."""
+    n = max(1, cores - 1)
+    if budget and peak:
+        n = min(n, max(1, int(budget // (peak * 1.5))))
+    return n
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
@@ -233,7 +269,9 @@ def main():
     ap.add_argument("--quick", action="store_true", help="fewer histories (smoke test)")
     ap.add_argument("--histories", type=int, help="3D histories per species (default 400, quick 100)")
     ap.add_argument("--histories-per-bin", type=int, help="1D histories per spectrum bin (default 200, quick 50)")
-    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1), help="materials in parallel")
+    ap.add_argument("--jobs", type=int,
+                    help="materials in parallel (default: as many as the cores and the memory allow, "
+                         "from the first material's measured peak)")
     ap.add_argument("--timeout", type=int, default=900, help="seconds per run")
     ap.add_argument("--report", help="write per-material results as JSON")
     args = ap.parse_args()
@@ -273,17 +311,36 @@ def main():
     tested = [i for i in wanted if i in built]
     print(f"==> {len(tested)} material(s) to test in {data_dir}"
           + (f"; {len(missing)} not built (pass --build-missing)" if missing else "")
-          + f"; {args.jobs} in parallel, 3D {args.histories} histories/species", flush=True)
+          + f"; 3D {args.histories} histories/species", flush=True)
 
     t0 = time.time()
     results = []
     species = [s for s, _, _ in SPECIES_3D]
     hdr = f"{'id':>4} {'material':<44} {'1D dose':>10} " + " ".join(f"{s[:5]:>6}" for s in species) + "  result"
     print(hdr)
-    with cf.ThreadPoolExecutor(max_workers=args.jobs) as ex:
-        futs = {ex.submit(check_material, srtc, data_dir, comp[i], args): i for i in tested}
-        for fut in cf.as_completed(futs):
-            r = fut.result()
+
+    # The first material runs alone, which measures what one run of this library
+    # costs in memory; the rest then run as many at a time as fit.
+    first = [check_material(srtc, data_dir, comp[tested[0]], args)] if tested else []
+    peak, budget = child_peak_bytes(), memory_budget_bytes()
+    fit = jobs_for(peak, os.cpu_count() or 2, budget)
+    jobs = fit
+    if args.jobs:
+        jobs = max(1, args.jobs)
+        if jobs > fit and budget and len(tested) - 1 > fit:
+            print(f"warning: --jobs {jobs} at {peak / 1e9:.2f} GB each is more than the "
+                  f"{budget / 1e9:.0f} GB memory budget holds ({fit})", file=sys.stderr, flush=True)
+
+    with cf.ThreadPoolExecutor(max_workers=jobs) as ex:
+        futs = {ex.submit(check_material, srtc, data_dir, comp[i], args): i for i in tested[1:]}
+        for n, fut in enumerate([None] + list(cf.as_completed(futs))):
+            if n == 0:
+                if not first:
+                    continue
+                r = first[0]
+                print(f"     (one run peaks at {peak / 1e9:.2f} GB; {jobs} in parallel)", flush=True)
+            else:
+                r = fut.result()
             results.append(r)
             d1 = r["1d"].get("dose_rad_day")
             cells = []
