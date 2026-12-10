@@ -6,6 +6,10 @@
 #   Copy the folder over, then on the target:
 #     scripts/data_transfer.sh import /media/usb/srtc-data
 #
+#   Or as ONE file: `export <dir> --tar` also writes <dir>.tar and <dir>.tar.sha256
+#   (uncompressed: everything inside is already gzipped), and import takes it:
+#     scripts/data_transfer.sh import /media/usb/srtc-data.tar
+#
 # What the folder holds:
 #   endf-elements-<lib>/   every asset of release endf-elements-<lib>: the raw
 #                          evaluations by element (natural isotopic composition),
@@ -24,22 +28,26 @@
 # Options:
 #   --elements-only | --library-only     carry one half
 #   --library <lib>                      default jendl-5
+#   --tar                                export: also pack <dir>.tar (+ .sha256);
+#                                        the folder is kept so a re-export resumes
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-usage() { sed -n '2,26p' "$0"; }
+usage() { sed -n '2,32p' "$0"; }
 [[ $# -ge 2 ]] || { usage; exit 2; }
 MODE="$1"; DIR="$2"; shift 2
 LIB="jendl-5"
 WITH_ELEMENTS=1
 WITH_LIBRARY=1
+TAR=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --elements-only) WITH_LIBRARY=0; shift ;;
     --library-only) WITH_ELEMENTS=0; shift ;;
     --library) LIB="$2"; shift 2 ;;
+    --tar) TAR=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -129,10 +137,47 @@ elements = $([[ "$WITH_ELEMENTS" == 1 ]] && echo "$ELEM_TAG" || echo none)
 prebuilt_library = $([[ "$WITH_LIBRARY" == 1 ]] && echo "$LIB_ASSET" || echo none)
 EOF
   say "export complete: $(du -sh "$DIR" | cut -f1) in $DIR"
-  echo "    On the target, at commit ${COMMIT:0:12}:  scripts/data_transfer.sh import <this folder>"
+  if [[ "$TAR" == 1 ]]; then
+    local parent name
+    parent="$(cd "$(dirname "$DIR")" && pwd)"
+    name="$(basename "$DIR")"
+    say "packing $parent/$name.tar"
+    tar -C "$parent" -cf "$parent/$name.tar.part" "$name"
+    mv "$parent/$name.tar.part" "$parent/$name.tar"
+    ( cd "$parent" && { sha256sum "$name.tar" 2>/dev/null || shasum -a 256 "$name.tar"; } > "$name.tar.sha256" )
+    say "single file: $parent/$name.tar ($(du -sh "$parent/$name.tar" | cut -f1)) + $name.tar.sha256"
+    echo "    On the target, at commit ${COMMIT:0:12}:  scripts/data_transfer.sh import $name.tar"
+  else
+    echo "    On the target, at commit ${COMMIT:0:12}:  scripts/data_transfer.sh import <this folder>"
+  fi
+}
+
+# import from <dir>.tar: verify it, unpack beside the libraries (same filesystem,
+# gitignored, and not /tmp, which is often too small), and point DIR at the result.
+unpack_tar() {
+  local tarfile="$1" sums="$1.sha256" unpack
+  if [[ -f "$sums" ]]; then
+    say "verifying $(basename "$tarfile")"
+    ( cd "$(dirname "$tarfile")" && sha_check "$(basename "$sums")" ) || die "$tarfile does not match $sums; re-copy it"
+  else
+    echo "note: no $(basename "$sums") beside it; relying on the checksums inside the archive" >&2
+  fi
+  mkdir -p data/processed
+  unpack="$(mktemp -d "$ROOT/data/processed/.import-XXXXXX")"
+  UNPACK_DIR="$unpack"
+  trap 'rm -rf "${UNPACK_DIR:-}"' EXIT
+  say "unpacking into $unpack"
+  tar -C "$unpack" -xf "$tarfile"
+  local found
+  found="$(find "$unpack" -mindepth 1 -maxdepth 2 -name TRANSFER.txt | head -1)"
+  [[ -n "$found" ]] || die "$tarfile holds no TRANSFER.txt — not a data_transfer.sh export"
+  DIR="$(dirname "$found")"
 }
 
 import_data() {
+  if [[ -f "$DIR" && "$DIR" == *.tar ]]; then
+    unpack_tar "$DIR"
+  fi
   [[ -f "$DIR/TRANSFER.txt" ]] || die "$DIR/TRANSFER.txt not found — not a data_transfer.sh export"
   local src_version src_commit elem_fail=0
   src_version="$(awk -F' = ' '$1 == "xs_source_version" {print $2}' "$DIR/TRANSFER.txt")"

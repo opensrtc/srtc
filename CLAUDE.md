@@ -394,8 +394,8 @@ surprise rather than working around it:
    (`./scripts/validation_ledger.py table`); a ratio that moves beyond seed noise is a bug
    in this branch — report it, do not commit the ledger.
 5. **Publish the library**: `./scripts/publish_physics_data.sh` (new version tag).
-6. Smoke-test from scratch on any host: `./scripts/data_transfer.sh export <dir>` then
-   `import <dir>` into a fresh clone of the same commit; then
+6. Smoke-test from scratch on any host: `./scripts/data_transfer.sh export <dir> --tar`,
+   then `import <dir>.tar` into a fresh clone of the same commit; then
    `./target/release/srtc mc3d --config examples/mc3d_adjoint/mc3d_demo.toml` must run
    (it failed on a Mac for lack of N).
 7. Push, open the PR from `data-size` (do not merge), and remove this section in it.

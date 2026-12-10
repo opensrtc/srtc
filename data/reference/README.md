@@ -26,7 +26,8 @@ containing it builds exactly as on the publishing host.
 
 To a host with no network: `scripts/data_transfer.sh export <dir>` on a connected checkout
 of the same commit, copy `<dir>`, then `scripts/data_transfer.sh import <dir>` (carries
-the prebuilt library for that code version too).
+the prebuilt library for that code version too). `export <dir> --tar` also writes one
+file, `<dir>.tar` + `.sha256`, and `import <dir>.tar` takes it directly.
 
 Publishing (maintainer, from a host with the complete store below):
 `scripts/publish_endf_elements.sh --dry-run`, then without `--dry-run` (`--replace` to
