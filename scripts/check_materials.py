@@ -368,7 +368,14 @@ def main():
                        "expected_version": st["expected_version"], "missing": missing,
                        "results": results}, f, indent=1)
         print(f"    report: {args.report}")
-    sys.exit(1 if failed else 0)
+    # Materials asked for BY NAME that the library lacks are a failure: the
+    # fresh-install test names materials the standard library must hold, and an
+    # install that silently fell back to a smaller library otherwise passed with
+    # nothing tested ("0/0 passed").
+    named_missing = missing if (args.materials or args.material) else []
+    if named_missing:
+        print(f"FAIL: {len(named_missing)} named material(s) are not in the library", flush=True)
+    sys.exit(1 if failed or named_missing else 0)
 
 
 if __name__ == "__main__":
