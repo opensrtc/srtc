@@ -81,53 +81,69 @@ the first account's email and password. `./scripts/start.sh --stop` stops it (yo
 runs and accounts are kept). Plain `docker compose up` does not work on its own: it
 needs the database password and physics data that the script sets up.
 
-### From scratch — copy, paste, done
+### From source — one command
 
-On **Linux** (Debian/Ubuntu, Fedora/RHEL, Arch, Raspberry Pi OS 64-bit) or **macOS**
-(Apple Silicon or Intel), paste this into a terminal. It installs every dependency
-(system packages, Homebrew on a Mac, the Rust toolchain, Node for the GUI), builds
-SRTC, builds a real JENDL-5 physics library and the browser GUI, then runs a short
-transport to prove it works:
+On **Linux** (Debian/Ubuntu, Fedora/RHEL, Arch, Raspberry Pi OS 64-bit; x86_64 or aarch64):
 
 ```bash
-# 1. git — on macOS this opens Apple's command-line-tools dialog: finish it, then paste again
-if [ "$(uname -s)" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then
-  xcode-select --install; echo ">>> Finish the Apple install dialog, then paste this block again."
-elif ! command -v git >/dev/null 2>&1; then
-  if command -v apt-get >/dev/null; then sudo apt-get update && sudo apt-get install -y git
-  elif command -v dnf >/dev/null; then sudo dnf install -y git
-  elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm git; fi
-fi
-# 2. the code (skipped if already cloned), 3. packages + Rust + build + physics library
-#    + web GUI (15–30 min), 4. prove it: 1D dose behind 1 g/cm² Al, expect ~0.076 rad/day
-{ [ -d srtc ] || git clone https://github.com/opensrtc/srtc.git; } && cd srtc \
-  && ./scripts/bootstrap.sh --viewer \
-  && export PATH="$HOME/.cargo/bin:$PATH" \
-  && ./target/release/srtc run examples/fwd_transport/oltaris_al_si.toml \
-       --depth-g-cm2 1.0 --histories 20000 --seed 1
+curl -fsSL https://raw.githubusercontent.com/opensrtc/srtc/main/scripts/install_linux.sh | bash
 ```
 
-Then start the GUI with
-`./target/release/srtc-viewer --web-dir web/dist --data-dir data/processed/jendl-5` and
-open http://localhost:8080. Drop `--viewer` from step 3 if you only want the command-line
-solvers. On macOS, export `HDF5_DIR="$(brew --prefix hdf5)"` in any shell where you run
-`cargo build` yourself later; the bootstrap prints this reminder.
-
-**On a Mac, one line does all of the above** and also saves the Homebrew HDF5 setting
-to `~/.zprofile`, so a later `cargo build` in a new terminal just works:
+On **macOS** (Apple Silicon or Intel):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/opensrtc/srtc/main/scripts/install_mac.sh | bash
 ```
 
-It clones into `~/srtc` (`--dir` to change it; run it from inside a checkout to use that
-one instead), and takes `--viewer` for the GUI and `--test` to run the fast test tier:
-`curl -fsSL …/install_mac.sh | bash -s -- --viewer --test`.
+Each one installs what is missing — system packages (sudo asks for your password once,
+only if any are), Homebrew on a Mac, the Rust toolchain — clones SRTC into `~/srtc`,
+builds it, downloads the prebuilt JENDL-5 physics library published on GitHub for that
+exact code version (checksum- and version-verified), and finishes with a short transport
+run that must give a physical dose. Expect 10–30 minutes, almost all of it compiling. On a
+Mac, the first run may stop to let Apple's command-line-tools dialog finish; run the same
+line again afterwards. The Mac installer also saves the Homebrew HDF5 setting to
+`~/.zprofile`, so a later `cargo build` in a new terminal just works.
 
-`./scripts/fresh_install_test.sh` checks the whole procedure end to end: it clones into an
-empty directory, runs the bootstrap, and verifies the library, the 1D and 3D examples and
-the GUI (`--viewer`). A weekly CI job (`.github/workflows/fresh-install.yml`) runs it on
-clean Ubuntu and macOS machines.
+Options go after `bash -s --`, e.g.
+`curl -fsSL …/install_linux.sh | bash -s -- --viewer`:
+
+| Option | |
+|---|---|
+| `--viewer` | also build the browser GUI (fetches Node 22 if the system one is too old) |
+| `--full` | the full prebuilt library — every compendium material, several GB — instead of the standard set |
+| `--endf` | also the raw evaluations for every element (1.8 GB): needed only to *build* materials |
+| `--test` | also run the fast test tier |
+| `--dir <path>` | clone somewhere other than `~/srtc` |
+| `--ref <branch-or-tag>` | install that branch or tag instead of `main` |
+
+Already have a clone? Run `./scripts/install_linux.sh` or `./scripts/install_mac.sh` from
+inside it; it builds that checkout instead of cloning. Re-running either is safe, and
+`./scripts/install_check.sh` re-checks an install at any time.
+
+Then:
+
+```bash
+cd ~/srtc
+./target/release/srtc run examples/fwd_transport/oltaris_al_si.toml \
+    --depth-g-cm2 1.0 --histories 20000 --seed 1          # ~0.076 rad/day
+./target/release/srtc-viewer --web-dir web/dist --data-dir data/processed/jendl-5
+                                                          # with --viewer; http://localhost:8080
+```
+
+**Materials.** The standard library holds the materials most models use — structural
+metals, polymers, ceramics, detector and tissue materials, common gases
+(`data/processed/jendl-5/run_materials.txt`). A run that names any other material stops
+and says so; nothing is substituted. Add it with
+`./target/release/srtc data add-material --materials "<name>"`, which downloads the raw
+evaluations from GitHub and rebuilds the library with it — the 1D layer is rewritten
+whole, so with the standard set that takes tens of minutes — or install `--full` up
+front. See [user manual §8.7](docs/user-manual.md#87-materials-outside-the-installed-library).
+
+`./scripts/fresh_install_test.sh` checks the whole procedure end to end: it feeds the
+installer to bash exactly as `curl | bash` does, into an empty directory, and verifies the
+library, the 1D and 3D examples, transport in six materials and the GUI (`--viewer`). CI
+runs it on clean Ubuntu and macOS machines for every pull request that touches the
+install path, and weekly (`.github/workflows/install.yml`).
 
 ### By hand
 
@@ -140,10 +156,11 @@ git clone https://github.com/opensrtc/srtc.git && cd srtc
 cargo build --release --features geometry_3d
 ```
 
-### Then get real physics data — not optional (the bootstrap above does it for you)
+### Then get real physics data — not optional (the installers above do it for you)
 
 ```bash
-./scripts/fetch_physics_data.sh
+./scripts/refresh_physics_data.sh --download --no-deploy   # the prebuilt library from GitHub
+./scripts/fetch_physics_data.sh                            # or: build one locally
 ```
 
 A plain `cargo build` has no physics library to give you: every material's data
@@ -153,13 +170,15 @@ anyway. (Where some evaluated data is present it fills `data/processed/` from th
 **seed tables** in `data/xs_sample/` — an engineering fixture, **not physics**; `srtc`
 prints an unmissable banner before transporting on one.)
 
-The script downloads a small evaluated **JENDL-5** subset from the IAEA Nuclear
-Data Services (a few MB, about a minute) and builds both layers of a real
-library. **Since late 2026 the IAEA server answers scripted downloads with a
-browser challenge**, so this can fail; the bootstrap therefore installs the
-prebuilt library published for your exact code version instead
-(`./scripts/refresh_physics_data.sh --download`, a ~60 MB GitHub release asset,
-checksum- and version-verified) and only falls back to this script.
+The first command downloads the prebuilt library published for your exact code
+version (a GitHub release asset, checksum- and version-verified; `--full` for every
+compendium material). It is what the installers use, and the only route that needs
+nothing but GitHub. The second builds Al, Si and Fe locally from a small JENDL-5 subset on
+the IAEA's server, which **since late 2026 answers scripted downloads with a browser
+challenge**, so it can fail. To build any material locally instead, fetch the raw
+evaluations from GitHub (`./scripts/fetch_endf_elements.sh --all`, 1.8 GB, or per
+material with `srtc data add-material`); that is what you need after changing the
+cross-section code.
 
 **The nuclear data is JENDL-5** (JAEA). Every SRTC physics library is built from it —
 with ENDF/B-VIII.1 filling only evaluations JENDL-5 lacks (in the published library:

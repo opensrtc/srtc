@@ -14,9 +14,27 @@ Two more are conditional:
 | Workflow | When | Why |
 |---|---|---|
 | **cad** (`cad.yml`) | pushes and PRs touching `crates/srtc-cad`, `crates/geometry` or `examples/step` | its first build compiles a static OpenCASCADE (~15 min), so it is not worth paying on every unrelated PR. A separate workflow rather than a job, because `on.<event>.paths` is the only path filter that works for pull requests — a job-level `if:` on `github.event.commits` looks equivalent and silently never fires on a PR, since that field exists only for pushes |
+| **install** (`install.yml`) | PRs touching `scripts/`, the build files, `srtc-data/`, `data/`, `examples/` or the web lockfile; pushes to `main`; Mondays 07:00 UTC | a clean install on `ubuntu-24.04` and `macos-15`: `scripts/fresh_install_test.sh` feeds `install_linux.sh` / `install_mac.sh` to bash on stdin (the `curl \| bash` path) in an empty directory, then checks the library, the 1D and 3D examples, six materials and the GUI. Uncached on purpose — a new user has no cache — so 15–40 min. It downloads the published library, so it fails on a cross-section change until `scripts/publish_physics_data.sh` has run for the new version. The weekly run also adds a material with `srtc data add-material` |
 | **nightly** (`nightly.yml`) | 09:00 UTC daily | the slow set at raised statistics, a wider material set, the CAD gate unconditionally, and a report-only run of the `#[ignore]`d known-gap targets |
 
 Branch protection on `main` requires **lint**, **unit**, **web** and **physics**.
+
+### When physics is skipped
+
+A pull request that changes only files the physics job neither compiles nor
+reads skips it: the web app, `docs/`, top-level Markdown, the Dockerfiles and
+compose files, `.github/` other than `ci.yml`, `packaging/` and
+`crates/viewer-server/`. A dependency update confined to `web/` is the common
+case. The rule is `scripts/ci_needs_physics.sh`, which lists what is safe and
+runs physics for everything else, so a path nobody considered is validated
+rather than skipped. `Cargo.lock` is not on the list: a crate update can move a
+number, security fix or not.
+
+A skipped job satisfies the required check. Three things keep that honest: the
+job is skipped only on an explicit "not needed" (a failed or empty decision runs
+it), every push to `main` runs it regardless, and **Validation ledger is
+current** still runs on every pull request and fails if an engine or reference
+file changed without its suites being re-recorded.
 
 > Hosted CI was previously disabled (`workflow_dispatch` only) because GitHub
 > Actions minutes were not paid for on a private repository. A **public**

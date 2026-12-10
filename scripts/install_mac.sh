@@ -9,8 +9,14 @@
 #
 # Options:
 #   --dir <path>     where to clone when not run from a checkout (default ~/srtc)
-#   --ref <ref>      branch or tag to check out on a fresh clone (default main)
+#   --ref <ref>      branch or tag to check out on a fresh clone (default: main)
+#   --repo <url>     repository to clone (default https://github.com/opensrtc/srtc.git)
 #   --viewer         also build the web GUI (Node + srtc-viewer)
+#   --full           install the full prebuilt library (every compendium material,
+#                    several GB) instead of the standard set
+#   --endf           also fetch the raw evaluations for every element (needed only
+#                    to BUILD materials, not to run on the prebuilt library;
+#                    `srtc data add-material` fetches what one material needs)
 #   --test           also run the fast test tier (unit + analytic tests)
 #   --no-profile     do not write the build environment into ~/.zprofile
 #   -h, --help       this text
@@ -19,10 +25,13 @@
 #   1. Xcode command-line tools (clang, git, python3), then Homebrew if missing.
 #   2. Clones opensrtc/srtc unless it is already running inside a checkout.
 #   3. Runs scripts/bootstrap.sh: hdf5 + pkg-config from Homebrew, Rust, the release
-#      `srtc` binary with the 3D engine, and the prebuilt JENDL-5 physics library.
+#      `srtc` binary with the 3D engine and the prebuilt JENDL-5 physics library
+#      (with --endf, also the raw evaluations it is built from).
 #   4. Saves HDF5_DIR / PATH to ~/.zprofile, so a later `cargo build` in a new
 #      terminal finds Homebrew's HDF5 (the usual first failure on a Mac).
-#   5. Checks the result: the library reads `current`, and a short 1D run works.
+#   5. Checks the result (scripts/install_check.sh): the library reads `current`
+#      with matching content digests, a short 1D run gives a physical dose, and with
+#      --endf the raw evaluations are present.
 #
 # Re-running is safe; it updates nothing it does not need to. The STEP-import
 # converter (srtc-cad, static OpenCASCADE) is not built: `cargo build -p srtc-cad
@@ -35,20 +44,25 @@ set -euo pipefail
 
 REPO_URL="https://github.com/opensrtc/srtc.git"
 DIR="${HOME}/srtc"
-REF="main"
+REF=""
 BOOT_ARGS=()
 RUN_TESTS=0
 WRITE_PROFILE=1
+CHECK_ARGS=()
 
 main() {
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dir) DIR="$2"; shift 2 ;;
     --ref) REF="$2"; shift 2 ;;
+    --repo) REPO_URL="$2"; shift 2 ;;
     --viewer) BOOT_ARGS+=(--viewer); shift ;;
+    --full) BOOT_ARGS+=(--full); shift ;;
+    --endf) BOOT_ARGS+=(--endf); CHECK_ARGS+=(--endf); shift ;;
+    --no-endf) shift ;;   # old spelling of the default
     --test) RUN_TESTS=1; shift ;;
     --no-profile) WRITE_PROFILE=0; shift ;;
-    -h|--help) sed -n '2,29p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//' \
+    -h|--help) sed -n '2,37p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//' \
                  || echo "see the header of scripts/install_mac.sh"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
@@ -57,7 +71,7 @@ done
 say()  { printf '\n==> %s\n' "$*"; }
 die()  { printf '\nerror: %s\n' "$*" >&2; exit 1; }
 
-[[ "$(uname -s)" == "Darwin" ]] || die "this installer is for macOS; on Linux run ./scripts/bootstrap.sh"
+[[ "$(uname -s)" == "Darwin" ]] || die "this installer is for macOS; on Linux run scripts/install_linux.sh"
 ARCH="$(uname -m)"
 say "SRTC macOS install ($(sw_vers -productVersion 2>/dev/null || echo macOS), ${ARCH})"
 
@@ -86,12 +100,12 @@ fi
 if [[ -z "$ROOT" ]]; then
   if [[ -d "$DIR/.git" ]]; then
     say "Updating the existing checkout in $DIR"
-    git -C "$DIR" pull --ff-only || echo "note: could not fast-forward $DIR; building it as it is"
-  elif [[ -e "$DIR" ]]; then
+    git -C "$DIR" pull --ff-only < /dev/null || echo "note: could not fast-forward $DIR; building it as it is"
+  elif [[ -e "$DIR" && -n "$(ls -A "$DIR" 2>/dev/null)" ]]; then
     die "$DIR exists and is not an SRTC checkout; pass --dir <somewhere else>"
   else
-    say "Cloning opensrtc/srtc ($REF) into $DIR"
-    git clone --branch "$REF" "$REPO_URL" "$DIR"
+    say "Cloning $REPO_URL${REF:+ ($REF)} into $DIR"
+    git clone ${REF:+--branch "$REF"} "$REPO_URL" "$DIR" < /dev/null
   fi
   ROOT="$DIR"
 fi
@@ -134,23 +148,11 @@ EOF
 fi
 
 # --- 5. Check the install -----------------------------------------------------
-say "Checking the physics library"
-STATUS="$(./target/release/srtc data status --data-dir data/processed/jendl-5 2>/dev/null \
-          | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status","unknown"))' \
-          || echo unreadable)"
-echo "    data/processed/jendl-5: $STATUS"
-[[ "$STATUS" == "current" ]] || die "the physics library is '$STATUS', not current.
-       Re-run ./scripts/refresh_physics_data.sh --download, or see the bootstrap output above."
-
-say "Short 1D forward run (Al shield, Si detector, 1 g/cm2)"
-./target/release/srtc run examples/fwd_transport/oltaris_al_si.toml \
-    --depth-g-cm2 1.0 --histories 200 --seed 1 > /tmp/srtc_install_smoke.log 2>&1 \
-  || { tail -20 /tmp/srtc_install_smoke.log; die "the smoke run failed (log: /tmp/srtc_install_smoke.log)"; }
-echo "    ok ($(grep -c '' /tmp/srtc_install_smoke.log) lines of output, log: /tmp/srtc_install_smoke.log)"
+./scripts/install_check.sh ${CHECK_ARGS[@]+"${CHECK_ARGS[@]}"} < /dev/null
 
 if [[ "$RUN_TESTS" == 1 ]]; then
   say "Fast test tier (unit + analytic tests; CAD tests skipped)"
-  SRTC_CI_SKIP_CAD=1 ./scripts/ci_run_tests.sh fast
+  SRTC_CI_SKIP_CAD=1 ./scripts/ci_run_tests.sh fast < /dev/null
 fi
 
 say "SRTC is installed in $ROOT"

@@ -32,7 +32,8 @@ pub use evaluated::{
     resolve_run_material_ids,
 };
 pub use hdf5::{
-    load_libraries, load_stopping_library, read_multigroup_coupled, write_multigroup_coupled,
+    load_libraries, load_stopping_library, read_multigroup_coupled, read_multigroup_coupled_only,
+    read_multigroup_headers, write_multigroup_coupled,
 };
 pub use multigroup::energy_spec::{
     max_particle_energy_from_spectrum, parse_energy_group_line, EnergyGroupConfig, EnergyGroupSpec,

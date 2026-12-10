@@ -85,12 +85,12 @@ pub fn multigroup_covers_materials(
     material_ids: &[u16],
     cfg: &MultigroupBuildConfig,
 ) -> Result<bool> {
-    use crate::hdf5::read_multigroup_coupled;
-
     if !path.is_file() {
         return Ok(false);
     }
-    let loaded = read_multigroup_coupled(path)?;
+    // Ids and meshes only: decoding every matrix to answer this cost a 1D run
+    // 37 s and 6.7 GB on the 79-material library, twice.
+    let loaded = crate::hdf5::read_multigroup_headers(path)?;
     if loaded.is_empty() {
         return Ok(false);
     }
@@ -130,7 +130,7 @@ pub fn multigroup_covers_materials(
 pub fn energy_groups_from_library(path: &Path) -> Option<EnergyGroupConfig> {
     use crate::multigroup::energy_spec::EnergyGroupSpec;
 
-    let loaded = crate::hdf5::read_multigroup_coupled(path).ok()?;
+    let loaded = crate::hdf5::read_multigroup_headers(path).ok()?;
     let m = loaded.first()?;
     // eV in the file, MeV in the spec.
     let spec = |bounds: &[f64]| -> Option<EnergyGroupSpec> {
@@ -236,7 +236,7 @@ pub fn ensure_multigroup_materials_present_stamped(
     }
 
     let missing: Vec<u16> = {
-        let present = crate::hdf5::read_multigroup_coupled(&path).unwrap_or_default();
+        let present = crate::hdf5::read_multigroup_headers(&path).unwrap_or_default();
         material_ids
             .iter()
             .copied()
@@ -406,7 +406,7 @@ pub fn ensure_multigroup_libraries_for_ids(
     // test relies on (the file is fully rewritten by build_multigroup).
     let mut union_ids: Vec<u16> = material_ids.to_vec();
     if path.is_file() {
-        if let Ok(loaded) = crate::hdf5::read_multigroup_coupled(&path) {
+        if let Ok(loaded) = crate::hdf5::read_multigroup_headers(&path) {
             let eg = &cfg.energy_groups;
             for m in &loaded {
                 if m.n_h() == eg.expected_n_h()

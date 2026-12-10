@@ -69,6 +69,27 @@ pub fn load_libraries(dir: &Path) -> Result<PhysicsBundle> {
     })
 }
 
+/// A string column as `hdf5::write` stores it: dictionary-encoded (`name` =
+/// `u32` codes, `name_labels` = the distinct strings) since 2026-12-09, or one
+/// variable-length string per row in a library built before.
+fn read_string_column(group: &hdf5::Group, name: &str) -> Result<Vec<String>> {
+    let labels_name = format!("{name}_labels");
+    if !group.link_exists(&labels_name) {
+        return read_strings(&group.dataset(name)?);
+    }
+    let labels = read_strings(&group.dataset(&labels_name)?)?;
+    let codes: Vec<u32> = group.dataset(name)?.read_raw()?;
+    codes
+        .iter()
+        .map(|&c| {
+            labels
+                .get(c as usize)
+                .cloned()
+                .with_context(|| format!("{name}: code {c} outside its {} labels", labels.len()))
+        })
+        .collect()
+}
+
 fn read_strings(dataset: &hdf5::Dataset) -> Result<Vec<String>> {
     let raw: Vec<VarLenUnicode> = dataset.read_raw()?;
     Ok(raw
@@ -194,7 +215,7 @@ fn read_electron_scatter(path: &Path) -> Result<Vec<ElectronScatterRow>> {
 }
 
 #[allow(clippy::type_complexity)]
-fn read_hadronic(
+pub(crate) fn read_hadronic(
     path: &Path,
 ) -> Result<(
     Vec<ReactionRow>,
@@ -204,10 +225,10 @@ fn read_hadronic(
 )> {
     let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
     let rx = file.group("reactions")?;
-    let projectile = read_strings(&rx.dataset("projectile")?)?;
+    let projectile = read_string_column(&rx, "projectile")?;
     let target_id: Vec<u16> = rx.dataset("target_id")?.read_raw()?;
     let energy: Vec<f64> = rx.dataset("energy_mev")?.read_raw()?;
-    let channel = read_strings(&rx.dataset("channel")?)?;
+    let channel = read_string_column(&rx, "channel")?;
     let sigma: Vec<f64> = rx.dataset("sigma_barn")?.read_raw()?;
     let mut reactions = Vec::with_capacity(projectile.len());
     for i in 0..projectile.len() {
@@ -221,8 +242,8 @@ fn read_hadronic(
     }
 
     let pr = file.group("products")?;
-    let prod_channel = read_strings(&pr.dataset("channel")?)?;
-    let prod_particle = read_strings(&pr.dataset("product")?)?;
+    let prod_channel = read_string_column(&pr, "channel")?;
+    let prod_particle = read_string_column(&pr, "product")?;
     let prod_mult: Vec<f64> = pr.dataset("multiplicity")?.read_raw()?;
     let prod_efrac: Vec<f64> = pr.dataset("energy_fraction")?.read_raw()?;
     let mut products = Vec::with_capacity(prod_channel.len());
@@ -236,8 +257,8 @@ fn read_hadronic(
     }
 
     let mf = file.group("mf6")?;
-    let mf6_channel = read_strings(&mf.dataset("channel")?)?;
-    let mf6_product = read_strings(&mf.dataset("product")?)?;
+    let mf6_channel = read_string_column(&mf, "channel")?;
+    let mf6_product = read_string_column(&mf, "product")?;
     let mf6_law: Vec<u8> = mf.dataset("law")?.read_raw()?;
     let mf6_energy: Vec<f64> = mf.dataset("energy_mev")?.read_raw()?;
     let mf6_value: Vec<f64> = mf.dataset("value")?.read_raw()?;
@@ -256,8 +277,8 @@ fn read_hadronic(
     // existed — read leniently and return empty in that case).
     let mut mf6_spectra = Vec::new();
     if let Ok(sp) = file.group("mf6_spectra") {
-        let sp_channel = read_strings(&sp.dataset("channel")?)?;
-        let sp_product = read_strings(&sp.dataset("product")?)?;
+        let sp_channel = read_string_column(&sp, "channel")?;
+        let sp_product = read_string_column(&sp, "product")?;
         let sp_incident: Vec<f64> = sp.dataset("incident_mev")?.read_raw()?;
         let sp_secondary: Vec<f64> = sp.dataset("secondary_mev")?.read_raw()?;
         let sp_density: Vec<f64> = sp.dataset("density")?.read_raw()?;

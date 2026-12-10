@@ -49,9 +49,23 @@ Geometry is slab-equivalent (HZETRN-style), not full 3D Geant4 geometry.
 - Repository checked out locally
 - On Linux: C toolchain, `pkg-config`, and OpenSSL headers (`libssl-dev`) for `reqwest`
 
-### Bootstrap (Linux and macOS)
+### Install (Linux and macOS)
 
-From the repository root:
+One command, on a machine with nothing installed:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/opensrtc/srtc/main/scripts/install_linux.sh | bash
+curl -fsSL https://raw.githubusercontent.com/opensrtc/srtc/main/scripts/install_mac.sh | bash
+```
+
+or `./scripts/install_linux.sh` / `./scripts/install_mac.sh` from a checkout. Each clones
+into `~/srtc` when not run from a checkout, runs `scripts/bootstrap.sh` (below) and ends
+with `scripts/install_check.sh`. Options (after `bash -s --` when piped): `--viewer`,
+`--full`, `--endf`, `--test`, `--dir`, `--ref`; `--help` lists them.
+
+### Bootstrap
+
+From the repository root, the step the installers run:
 
 ```bash
 ./scripts/bootstrap.sh            # add --viewer for the web GUI
@@ -59,10 +73,18 @@ From the repository root:
 
 The script installs the missing system packages (apt/dnf/yum/pacman on Linux, Homebrew on
 macOS — installed if absent), the Rust toolchain via `rustup`, builds the release binary,
-and builds the evaluated JENDL-5 library into `data/processed/jendl-5` with
-`scripts/fetch_physics_data.sh`. `--no-data` skips the library, `--deps-only` stops after
-the dependencies. `scripts/fresh_install_test.sh` runs the whole procedure in a clean clone
-and checks the result (library current, the 1D and 3D examples, the GUI with `--viewer`).
+and installs the evaluated JENDL-5 library into `data/processed/jendl-5` (the prebuilt
+release for this code version, else built with `scripts/fetch_physics_data.sh`). That
+library holds the standard material set (structural metals, polymers, ceramics, detector
+and tissue materials, common gases; `data/processed/jendl-5/run_materials.txt` lists the
+ids). A run through any of them needs nothing else. For a material outside the set, see
+[§8.7](#87-materials-outside-the-installed-library). The raw evaluations a library is built
+from are not fetched by default; `--endf` fetches them for every element (1.8 GB).
+`--full` installs the full prebuilt library (every compendium material) instead.
+`--no-data` skips the library, `--deps-only` stops after the dependencies.
+`scripts/fresh_install_test.sh` runs the platform's installer in a clean directory and
+checks the result (library current, the 1D and 3D examples, six materials, the GUI with
+`--viewer`).
 
 ### Build
 
@@ -912,8 +934,7 @@ source checkout with the data fetched has. Anywhere else, `scripts/refresh_physi
 the one the running binary expects, so a binary only ever downloads the library its own
 code would build. The checksum is verified, the unpacked library must read `current` with
 matching content digests before it replaces anything, and the old directory is kept as
-`<dir>.replaced-<timestamp>`. The repository is private, so `gh auth login` with read
-access is required. Publishing is `scripts/publish_physics_data.sh [--dir <lib>]`, which
+`<dir>.replaced-<timestamp>`. Publishing is `scripts/publish_physics_data.sh [--dir <lib>]`, which
 refuses a library that is not current; run it after every rebuild that changes the
 version.
 
@@ -926,6 +947,37 @@ header of `geant4/stopping_tables/stopping_tables.cc`. Regenerating changes the 
 refresh the library afterwards.
 
 ---
+
+### 8.7 Materials outside the installed library
+
+The installed library holds the standard set, not all 411 compendium materials. A run
+that names another material stops and says so; nothing is substituted. There are two
+ways to get it, and both are commands you run: a transport run never goes online.
+
+**One material at a time.** In a source checkout:
+
+```bash
+./target/release/srtc data add-material --materials "Kapton Polyimide Film"
+```
+
+This downloads the raw evaluations for the elements involved (release
+`endf-elements-jendl-5`, one archive per element, each checked against the release's
+SHA-256 list and every unpacked file against its manifest), then builds the material into
+both library layers. The 1D layer is rewritten whole when a material is added, so the
+elements of every material already installed are fetched too, and the build takes longer
+as the library grows (about 40 minutes of the 1D layer for the 79-material standard set on
+a fast workstation). `--from-dir <folder>` reads the archives from a folder instead of
+the network (`scripts/data_transfer.sh` carries them to a host without one), and
+`--fetch-only` stops before building.
+
+**All of them.** `scripts/refresh_physics_data.sh --download --full` replaces the
+installed library with the full one: every compendium material the publishing host could
+build, prebuilt. It is several GB and is downloaded in parts. Nothing is built locally and
+no raw data is needed.
+
+An install made before the standard set grew keeps its smaller library, because it still
+reads `current`. `scripts/refresh_physics_data.sh --download --force` fetches the present
+one.
 
 ## 9. Example decks in the repository
 

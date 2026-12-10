@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Fresh-install test: clone SRTC into an empty directory, run the bootstrap exactly
-# as a new user would, then check that what it built actually works. Run it on each
-# platform you support (Linux, macOS) before telling anyone "it builds".
+# Fresh-install test: install SRTC into an empty directory exactly as a new user
+# would -- the platform's one-command installer (scripts/install_linux.sh or
+# scripts/install_mac.sh) fed to bash on stdin, as `curl ... | bash` does -- then
+# check that what it built actually works. Run it on each platform you support
+# (Linux, macOS) before telling anyone "it builds".
 #
 #   ./scripts/fresh_install_test.sh                       # clone THIS checkout's HEAD
 #   ./scripts/fresh_install_test.sh --repo https://github.com/opensrtc/srtc.git
@@ -14,13 +16,20 @@
 # point is a cold build — so expect 10–30 minutes depending on the machine.
 #
 # Checks, in order (each step's log is in <dir>/logs/):
-#   clone      git clone succeeds
-#   bootstrap  scripts/bootstrap.sh: packages, Rust, srtc build, JENDL-5 library
+#   install    the installer: clone, packages, Rust, srtc build, the prebuilt
+#              JENDL-5 library from the GitHub release, its own install check
 #   data       `srtc data status` reports the library current, both layers
 #   run-1d     the README's 1D example; dose at 1 g/cm² must be physical
 #              (0.065–0.088 rad/day, measured 0.0761 — the seed fixture or a broken
 #              library lands far outside)
 #   mc3d       the README's 3D adjoint demo; detector dose > 0 with < 20% error
+#   materials  a fast 1D + 3D transport check (scripts/check_materials.py --quick)
+#              in six materials of the installed library, spread over light and
+#              heavy elements, compounds and a gas
+#   add        (--add-material <name>) `srtc data add-material` for a material the
+#              library lacks: fetches the raw evaluations, builds it, and runs the
+#              same transport check in it. Downloads raw data and rebuilds the 1D
+#              layer, so it is slow; the scheduled CI run uses it
 #   viewer     (--viewer) srtc-viewer serves /api/health with data_status current
 #   tests      (--tests) cargo test --lib, the fast unit suite
 #
@@ -34,6 +43,7 @@ DIR=""
 KEEP=0
 WITH_VIEWER=0
 WITH_TESTS=0
+ADD_MATERIAL=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repo) REPO="$2"; shift 2 ;;
@@ -42,7 +52,8 @@ while [[ $# -gt 0 ]]; do
     --keep) KEEP=1; shift ;;
     --viewer) WITH_VIEWER=1; shift ;;
     --tests) WITH_TESTS=1; shift ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    --add-material) ADD_MATERIAL="$2"; shift 2 ;;
+    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -81,17 +92,17 @@ step() {
   return $rc
 }
 
-do_clone() {
-  if [[ -n "$REF" ]]; then
-    git clone --branch "$REF" "$REPO" "$SRC"
+do_install() {
+  local args=(--dir "$SRC" --repo "$REPO") installer
+  [[ -n "$REF" ]] && args+=(--ref "$REF")
+  [[ "$WITH_VIEWER" == 1 ]] && args+=(--viewer)
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    installer="$HERE/scripts/install_mac.sh"
+    # A developer's own ~/.zprofile is not this test's to edit; a CI runner's is.
+    [[ -z "${CI:-}" ]] && args+=(--no-profile)
   else
-    git clone "$REPO" "$SRC"
+    installer="$HERE/scripts/install_linux.sh"
   fi
-  echo "ok: cloned $(git -C "$SRC" rev-parse --short HEAD) from $REPO"
-}
-
-do_bootstrap() {
-  local args=()
   # A clone of a local checkout has a filesystem path as its origin; point the
   # prebuilt-library download at the GitHub repo that checkout came from.
   if [[ -z "${SRTC_GITHUB_REPO:-}" && -d "$REPO/.git" ]]; then
@@ -101,8 +112,10 @@ do_bootstrap() {
       export SRTC_GITHUB_REPO="${BASH_REMATCH[1]%.git}"
     fi
   fi
-  [[ "$WITH_VIEWER" == 1 ]] && args+=(--viewer)
-  ( cd "$SRC" && ./scripts/bootstrap.sh "${args[@]}" )
+  # On stdin, as `curl -fsSL .../install_<os>.sh | bash -s -- <args>` runs it: the
+  # installer has no file of its own, so it takes the clone path.
+  bash -s -- "${args[@]}" < "$installer" || return 1
+  echo "ok: installed $(git -C "$SRC" rev-parse --short HEAD) from $REPO"
 }
 
 # macOS: the hdf5 crate and the binaries need the Homebrew keg.
@@ -164,6 +177,21 @@ print(f"ok: 3D demo detector dose {dose:.3g} MeV/g per source (±{err}%)")
 PY
 }
 
+# Materials the standard library holds, chosen to differ: a light compound, a
+# polymer, a mid-Z metal, a high-Z metal, a semiconductor and a gas mixture.
+CHECK_MATERIALS="water_liquid,kapton_polyimide_film,titanium,lead,germanium_high_purity,air_dry_near_sea_level"
+
+do_materials() {
+  ( cd "$SRC" && python3 scripts/check_materials.py --quick --materials "$CHECK_MATERIALS" ) || return 1
+  echo "ok: transport runs in $(echo "$CHECK_MATERIALS" | tr ',' ' ' | wc -w | tr -d ' ') library materials"
+}
+
+do_add_material() {
+  ( cd "$SRC" && ./target/release/srtc data add-material --materials "$ADD_MATERIAL" \
+      && python3 scripts/check_materials.py --quick --materials "$ADD_MATERIAL" ) || return 1
+  echo "ok: added '$ADD_MATERIAL' and transported through it"
+}
+
 do_viewer() {
   local port=$(( 20000 + RANDOM % 20000 )) pid health rc=1
   ( cd "$SRC" && SRTC_AUTH=off SRTC_WORK_DIR="$DIR/viewer-work" \
@@ -194,13 +222,14 @@ do_tests() {
 }
 
 echo "SRTC fresh-install test — $(uname -s) $(uname -m), into $DIR"
-step clone do_clone || { echo "clone failed; nothing else to test"; exit 1; }
-step bootstrap do_bootstrap
+step install do_install
 mac_env
 if [[ -x "$SRC/target/release/srtc" ]]; then
   step data do_data
   step run-1d do_run_1d
   step mc3d do_mc3d
+  step materials do_materials
+  [[ -n "$ADD_MATERIAL" ]] && step add do_add_material
   [[ "$WITH_VIEWER" == 1 ]] && step viewer do_viewer
   [[ "$WITH_TESTS" == 1 ]] && step tests do_tests
 fi

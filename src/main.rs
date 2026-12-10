@@ -1141,6 +1141,29 @@ enum DataCommand {
         #[arg(long, default_value = "jendl5")]
         library: String,
     },
+    /// Add materials to a library that was downloaded rather than built here:
+    /// fetch the raw evaluations their elements need
+    /// (`scripts/fetch_endf_elements.sh`, checksum-verified), then
+    /// `build-material`. The one `srtc` command that goes online, and only
+    /// when asked: a transport run never does.
+    #[command(
+        name = "add-material",
+        about = "Download the raw data a material needs and add it to both library layers"
+    )]
+    AddMaterial {
+        /// Compendium names, slugs or ids, comma separated (e.g. `Kapton,Titanium`).
+        #[arg(long, value_delimiter = ',', required = true)]
+        materials: Vec<String>,
+        #[arg(long, default_value = "data/processed/jendl-5")]
+        out: PathBuf,
+        /// Read the raw-data release from this folder instead of the network
+        /// (as `scripts/data_transfer.sh export` writes it).
+        #[arg(long)]
+        from_dir: Option<PathBuf>,
+        /// Fetch the raw data and stop, without building.
+        #[arg(long)]
+        fetch_only: bool,
+    },
     #[command(
         name = "build-multigroup",
         about = "Build coupled multigroup forward+adjoint matrices (multigroup_coupled.h5)"
@@ -1240,6 +1263,20 @@ enum DataCommand {
         #[arg(long)]
         out: Option<PathBuf>,
         /// Nuclear data library selection.
+        /// Options: jendl5, jeff40, tendl2025, endf8, composite.
+        #[arg(long, default_value = "jendl5")]
+        library: String,
+    },
+    #[command(
+        name = "endf-files",
+        about = "List, as JSON, the raw evaluation files a library build reads for each element"
+    )]
+    EndfFiles {
+        /// Elements by atomic number or symbol (e.g. `7,Fe,82`). Empty means
+        /// every element with a tabulated natural composition.
+        #[arg(long, value_delimiter = ',')]
+        elements: Vec<String>,
+        /// Nuclear data library selection (sets the fallback cascade).
         /// Options: jendl5, jeff40, tendl2025, endf8, composite.
         #[arg(long, default_value = "jendl5")]
         library: String,
@@ -2170,6 +2207,34 @@ fn check_physics_data(
 }
 
 fn main() -> Result<()> {
+    let result = run_cli();
+    if let Err(err) = &result {
+        if let Some(hint) = missing_raw_data_hint(err) {
+            eprintln!("{hint}");
+        }
+    }
+    result
+}
+
+/// What to do when a build stopped for want of raw evaluated data, which is
+/// the normal state of a library that was downloaded rather than built here.
+fn missing_raw_data_hint(err: &anyhow::Error) -> Option<String> {
+    let needs_raw = err.chain().any(|cause| {
+        let text = cause.to_string();
+        text.contains("evaluation for any naturally occurring isotope")
+            || text.contains("no ENDF zip for folder")
+    });
+    needs_raw.then(|| {
+        "srtc: that material is not in the installed library, and this machine does not have \
+         the raw evaluated data to build it.\n\
+         \x20     Add it with:      srtc data add-material --materials <name or id>\n\
+         \x20     Or get them all:  ./scripts/refresh_physics_data.sh --download --full\n\
+         \x20     Both download data; see docs/user-manual.md."
+            .to_string()
+    })
+}
+
+fn run_cli() -> Result<()> {
     let cli = Cli::parse();
     if cli.progress {
         std::env::set_var("SRTC_PROGRESS", "1");
@@ -4616,17 +4681,19 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     // shows every geometry material present on one consistent mesh, the
     // on-demand build has nothing to do and the same matrices go to the engine.
     // Anything else falls through to the build path below, unchanged.
-    let mut preloaded =
-        srtc_data::read_multigroup_coupled(&config.xs_path.join("multigroup_coupled.h5")).ok();
-    let covered = preloaded
-        .as_deref()
-        .is_some_and(|ms| multigroup_library_covers(ms, &geometry_material_ids));
+    //
+    // Since 2026-12-09 that one read is of the HEADERS only (ids and meshes, no
+    // matrices), and the engine below then loads just the materials this run
+    // uses. With the 79-material standard library a full read decoded 3.4 GB of
+    // matrices to transport a two-material demo, 34 s and 10.9 GB peak.
+    let mg_file = config.xs_path.join("multigroup_coupled.h5");
+    let covered = srtc_data::read_multigroup_headers(&mg_file)
+        .ok()
+        .is_some_and(|ms| multigroup_library_covers(&ms, &geometry_material_ids));
     if !geometry_material_ids.is_empty() && !covered {
-        preloaded = None;
-        let before =
-            srtc_data::read_multigroup_coupled(&config.xs_path.join("multigroup_coupled.h5"))
-                .map(|m| m.len())
-                .unwrap_or(0);
+        let before = srtc_data::read_multigroup_headers(&mg_file)
+            .map(|m| m.len())
+            .unwrap_or(0);
         // Pass the cross-section version this binary was built with: materials
         // already in the library are reused verbatim when the stamp matches, so
         // adding one material costs one material's build instead of the whole
@@ -4637,10 +4704,9 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             &config.xs_path,
             Some(srtc_rs::provenance::xs_source_version()),
         )?;
-        let after =
-            srtc_data::read_multigroup_coupled(&config.xs_path.join("multigroup_coupled.h5"))
-                .map(|m| m.len())
-                .unwrap_or(0);
+        let after = srtc_data::read_multigroup_headers(&mg_file)
+            .map(|m| m.len())
+            .unwrap_or(0);
         // Re-stamp only when the library actually changed. `write_data_stamp` is
         // the single owner of the digest (srtc-data cannot call it — it is the
         // build-time crate srtc-rs depends on), and without this an on-demand
@@ -4672,10 +4738,19 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
 
     // Macroscopic cross sections from the coupled multigroup matrices, plus the
     // stopping-power tables that drive volumetric dose/LET.
-    let mg = match preloaded {
-        Some(materials) if !materials.is_empty() => MultigroupData {
-            materials: materials.into_iter().map(std::sync::Arc::new).collect(),
-        },
+    //
+    // Only the materials this run can touch: the geometry's, plus aluminium, the
+    // reference material the tally JSON's group structure, the charging fold,
+    // the NIEL response and the mesh ceiling are read from (every material
+    // shares the mesh). Anything else is never looked up.
+    let mut wanted = geometry_material_ids.clone();
+    wanted.push(srtc_rs::physics::MaterialKind::Al.id());
+    let mg = match srtc_data::read_multigroup_coupled_only(&mg_file, &wanted) {
+        Ok(materials) if !materials.is_empty() && !geometry_material_ids.is_empty() => {
+            MultigroupData {
+                materials: materials.into_iter().map(std::sync::Arc::new).collect(),
+            }
+        }
         _ => MultigroupData::load(&config.xs_path)?,
     };
 
@@ -6015,6 +6090,61 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 run_data_command(command, jobs)?;
             }
         }
+        DataCommand::AddMaterial {
+            materials,
+            out,
+            from_dir,
+            fetch_only,
+        } => {
+            let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+            let script = repo.join("scripts/fetch_endf_elements.sh");
+            if !script.is_file() {
+                anyhow::bail!(
+                    "add-material needs a source checkout: {} is not there",
+                    script.display()
+                );
+            }
+            // The pointwise layer is rewritten whole, so every material already
+            // in the library is rebuilt with the new ones and needs its raw
+            // data here too. Ids, because the script takes them and a name with
+            // a comma in it would not survive the list.
+            let names: Vec<&str> = materials.iter().map(String::as_str).collect();
+            let mut ids = srtc_data::resolve_run_material_ids(repo, &names)?;
+            for id in existing_run_material_ids(&out) {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+            let list = ids.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
+            let mut fetch = std::process::Command::new(&script);
+            fetch.current_dir(repo).arg("--materials").arg(&list);
+            if let Some(dir) = &from_dir {
+                fetch.arg("--from-dir").arg(dir);
+            }
+            eprintln!(
+                "add-material: fetching raw evaluations for {} material(s) ({} new)",
+                ids.len(),
+                names.len()
+            );
+            let status = fetch
+                .status()
+                .with_context(|| format!("running {}", script.display()))?;
+            if !status.success() {
+                anyhow::bail!(
+                    "the raw evaluations could not be fetched (see above); nothing was built"
+                );
+            }
+            if !fetch_only {
+                run_data_command(
+                    DataCommand::BuildMaterial {
+                        materials,
+                        out,
+                        library: "jendl5".to_string(),
+                    },
+                    jobs,
+                )?;
+            }
+        }
         DataCommand::RunLibrary {
             materials,
             out,
@@ -6518,6 +6648,69 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     path.display()
                 );
             }
+        }
+        DataCommand::EndfFiles { elements, library } => {
+            // The publish/fetch scripts package exactly this, so a fetched element
+            // can never differ from what `process-run` / `build-multigroup` read:
+            // both go through `EndfCatalog::resolve_element`, the one seam every
+            // stack shares, for the only four sublibraries a build reads.
+            let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+            let endf_root = repo.join("data/reference/endf");
+            let lib_sel = library
+                .parse::<srtc_data::LibrarySelection>()
+                .with_context(|| format!("invalid --library value {:?}", library))?;
+            let catalog = srtc_data::endf_catalog::EndfCatalog::for_selection(repo, lib_sel);
+            let zs: Vec<u32> = if elements.is_empty() {
+                srtc_data::isotopes::tabulated_elements()
+            } else {
+                elements
+                    .iter()
+                    .map(|e| {
+                        e.trim()
+                            .parse::<u32>()
+                            .ok()
+                            .or_else(|| {
+                                (1..=118).find(|&z| {
+                                    srtc_data::endf_catalog::element_symbol(z)
+                                        .eq_ignore_ascii_case(e.trim())
+                                })
+                            })
+                            .with_context(|| format!("unknown element {e:?}"))
+                    })
+                    .collect::<Result<_>>()?
+            };
+            let mut out = Vec::new();
+            for z in zs {
+                let mut files = Vec::new();
+                let mut missing = Vec::new();
+                for folder in ["p", "n", "e", "photo"] {
+                    match catalog.resolve_element(folder, z) {
+                        Ok(shares) => {
+                            for s in shares {
+                                let rel = s.path.strip_prefix(&endf_root).unwrap_or(&s.path);
+                                files.push(serde_json::json!({
+                                    "sublibrary": folder,
+                                    "a": s.a,
+                                    "atom_share": s.atom_share,
+                                    "library": s.library,
+                                    "path": rel.to_string_lossy(),
+                                }));
+                            }
+                        }
+                        Err(e) => missing.push(serde_json::json!({
+                            "sublibrary": folder,
+                            "reason": format!("{e:#}"),
+                        })),
+                    }
+                }
+                out.push(serde_json::json!({
+                    "z": z,
+                    "symbol": srtc_data::endf_catalog::element_symbol(z),
+                    "files": files,
+                    "missing": missing,
+                }));
+            }
+            println!("{}", serde_json::to_string_pretty(&out)?);
         }
         DataCommand::Inspect {
             data_dir,

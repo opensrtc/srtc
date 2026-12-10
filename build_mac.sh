@@ -65,7 +65,7 @@ say()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33mwarning: %s\033[0m\n' "$*" >&2; }
 die()  { printf '\033[1;31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 
-[[ "$(uname -s)" == "Darwin" ]] || die "this script targets macOS; on Linux use scripts/bootstrap_linux.sh"
+[[ "$(uname -s)" == "Darwin" ]] || die "this script targets macOS; on Linux use scripts/install_linux.sh"
 
 # ---- Homebrew --------------------------------------------------------------
 if ! command -v brew >/dev/null 2>&1; then

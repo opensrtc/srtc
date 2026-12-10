@@ -56,7 +56,7 @@ Network access happens only when setting up or building:
 | `scripts/start.sh`, `scripts/refresh_physics_data.sh --download` | the prebuilt physics library from the GitHub release of `SRTC_GITHUB_REPO` (default `opensrtc/srtc`), checked against its published SHA-256 |
 | `docker-compose.release.yml` | prebuilt images from `SRTC_IMAGE_REPO` (default `ghcr.io/opensrtc`) |
 | Building the physics library from raw data | the evaluated-data sources in `data/manifests/` (JAEA, TENDL, NIST) and the IAEA download script |
-| `scripts/bootstrap.sh`, `build_mac.sh`, `scripts/install_mac.sh` | Homebrew, rustup and a clone of this repository, for first-time machine setup |
+| `scripts/bootstrap.sh`, `build_mac.sh`, `scripts/install_linux.sh`, `scripts/install_mac.sh` | Homebrew, rustup and a clone of this repository, for first-time machine setup |
 
 A fork that must stay inside its own network sets `SRTC_GITHUB_REPO` and
 `SRTC_IMAGE_REPO` to its own release and image locations, or copies a built

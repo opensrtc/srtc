@@ -369,13 +369,16 @@ impl EndfCatalog {
         if found.is_empty() {
             anyhow::bail!(
                 "no {folder} evaluation for any naturally occurring isotope of Z={z} \
-                 (tried A = {}) in [{}]",
+                 (tried A = {}) in [{}] under {}; fetch them with \
+                 `scripts/fetch_endf_elements.sh --elements {}`",
                 composition
                     .iter()
                     .map(|n| n.a.to_string())
                     .collect::<Vec<_>>()
                     .join(", "),
-                self.libraries.join(", ")
+                self.libraries.join(", "),
+                self.root.display(),
+                element_symbol(z)
             );
         }
 

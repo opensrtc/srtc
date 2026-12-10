@@ -36,10 +36,10 @@ fn run_demo(name: &str, edit: impl Fn(&str) -> String) -> (bool, String) {
 #[test]
 fn a_cell_at_another_density_is_refused_and_named() {
     let (ran, stderr) = run_demo("foam", |deck| {
-        assert!(deck.contains("20 1 -1.07 1 -2"), "demo deck changed");
-        deck.replace("20 1 -1.07 1 -2", "20 1 -0.5 1 -2")
+        assert!(deck.contains("20 11 -0.997 1 -2"), "demo deck changed");
+        deck.replace("20 11 -0.997 1 -2", "20 11 -0.5 1 -2")
     });
-    assert!(!ran, "a 0.5 g/cm³ cell of a 1.07 g/cm³ material ran");
+    assert!(!ran, "a 0.5 g/cm³ cell of a 0.997 g/cm³ material ran");
     assert!(
         stderr.contains("cell 20") && stderr.contains("0.500000 g/cm³"),
         "{stderr}"

@@ -213,7 +213,59 @@ fn write_electron_scatter(path: &Path, rows: &[crate::types::ElectronScatterRow]
     Ok(())
 }
 
-fn write_hadronic(
+/// Rows per chunk for the hadronic columns; also the gzip unit.
+const HADRONIC_CHUNK: usize = 1 << 16;
+/// gzip level for the hadronic columns (as for the multigroup matrices: level 4
+/// gets nearly all of the ratio for a fraction of level 9's time).
+const HADRONIC_DEFLATE: u8 = 4;
+
+/// One numeric column, chunked and gzip-compressed (transparent to readers).
+/// An empty column is written contiguous: HDF5 rejects a zero chunk dimension.
+fn write_column<T: hdf5::H5Type>(group: &hdf5::Group, name: &str, values: &[T]) -> Result<()> {
+    let builder = group.new_dataset_builder();
+    if values.is_empty() {
+        builder.with_data(values).create(name)?;
+    } else {
+        builder
+            .chunk(values.len().min(HADRONIC_CHUNK))
+            .deflate(HADRONIC_DEFLATE)
+            .with_data(values)
+            .create(name)?;
+    }
+    Ok(())
+}
+
+/// A string column with few distinct values, dictionary-encoded: `name` holds a
+/// `u32` code per row and `name_labels` the distinct strings in first-seen
+/// order (`hdf5::read::read_string_column` decodes it). Stored as one
+/// variable-length string per row instead, the 1.5 M rows of an 11-material
+/// library put 107 MB of global-heap objects — 55% of hadronic.h5 — behind
+/// ~500 distinct channel names and 7 product names.
+fn write_string_column<'a>(
+    group: &hdf5::Group,
+    name: &str,
+    values: impl Iterator<Item = &'a str>,
+) -> Result<()> {
+    let mut index: std::collections::HashMap<&'a str, u32> = std::collections::HashMap::new();
+    let mut labels: Vec<&'a str> = Vec::new();
+    let codes: Vec<u32> = values
+        .map(|v| {
+            *index.entry(v).or_insert_with(|| {
+                labels.push(v);
+                (labels.len() - 1) as u32
+            })
+        })
+        .collect();
+    write_column(group, name, &codes)?;
+    let labels = varlen_strings(&labels.iter().map(|l| l.to_string()).collect::<Vec<_>>())?;
+    group
+        .new_dataset_builder()
+        .with_data(&labels)
+        .create(format!("{name}_labels").as_str())?;
+    Ok(())
+}
+
+pub(crate) fn write_hadronic(
     path: &Path,
     reactions: &[crate::types::ReactionRow],
     products: &[crate::types::ProductRow],
@@ -221,117 +273,97 @@ fn write_hadronic(
     mf6_spectra: &[crate::types::Mf6SpectrumRow],
 ) -> Result<()> {
     let file = File::create(path).with_context(|| format!("creating {}", path.display()))?;
-    let projectile = varlen_strings(
-        &reactions
-            .iter()
-            .map(|r| r.projectile.clone())
-            .collect::<Vec<_>>(),
-    )?;
-    let target_id: Vec<u16> = reactions.iter().map(|r| r.target_id).collect();
-    let energy: Vec<f64> = reactions.iter().map(|r| r.energy_mev).collect();
-    let channel = varlen_strings(
-        &reactions
-            .iter()
-            .map(|r| r.channel.clone())
-            .collect::<Vec<_>>(),
-    )?;
-    let sigma: Vec<f64> = reactions.iter().map(|r| r.sigma_barn).collect();
+
     let rx = file.create_group("reactions")?;
-    rx.new_dataset_builder()
-        .with_data(&projectile)
-        .create("projectile")?;
-    rx.new_dataset_builder()
-        .with_data(&target_id)
-        .create("target_id")?;
-    rx.new_dataset_builder()
-        .with_data(&energy)
-        .create("energy_mev")?;
-    rx.new_dataset_builder()
-        .with_data(&channel)
-        .create("channel")?;
-    rx.new_dataset_builder()
-        .with_data(&sigma)
-        .create("sigma_barn")?;
+    write_string_column(
+        &rx,
+        "projectile",
+        reactions.iter().map(|r| r.projectile.as_str()),
+    )?;
+    write_column(
+        &rx,
+        "target_id",
+        &reactions.iter().map(|r| r.target_id).collect::<Vec<u16>>(),
+    )?;
+    write_column(
+        &rx,
+        "energy_mev",
+        &reactions.iter().map(|r| r.energy_mev).collect::<Vec<f64>>(),
+    )?;
+    write_string_column(&rx, "channel", reactions.iter().map(|r| r.channel.as_str()))?;
+    write_column(
+        &rx,
+        "sigma_barn",
+        &reactions.iter().map(|r| r.sigma_barn).collect::<Vec<f64>>(),
+    )?;
 
-    let prod_channel = varlen_strings(
-        &products
-            .iter()
-            .map(|p| p.channel.clone())
-            .collect::<Vec<_>>(),
-    )?;
-    let prod_particle = varlen_strings(
-        &products
-            .iter()
-            .map(|p| p.product.clone())
-            .collect::<Vec<_>>(),
-    )?;
-    let prod_mult: Vec<f64> = products.iter().map(|p| p.multiplicity).collect();
-    let prod_efrac: Vec<f64> = products.iter().map(|p| p.energy_fraction).collect();
     let pr = file.create_group("products")?;
-    pr.new_dataset_builder()
-        .with_data(&prod_channel)
-        .create("channel")?;
-    pr.new_dataset_builder()
-        .with_data(&prod_particle)
-        .create("product")?;
-    pr.new_dataset_builder()
-        .with_data(&prod_mult)
-        .create("multiplicity")?;
-    pr.new_dataset_builder()
-        .with_data(&prod_efrac)
-        .create("energy_fraction")?;
+    write_string_column(&pr, "channel", products.iter().map(|p| p.channel.as_str()))?;
+    write_string_column(&pr, "product", products.iter().map(|p| p.product.as_str()))?;
+    write_column(
+        &pr,
+        "multiplicity",
+        &products
+            .iter()
+            .map(|p| p.multiplicity)
+            .collect::<Vec<f64>>(),
+    )?;
+    write_column(
+        &pr,
+        "energy_fraction",
+        &products
+            .iter()
+            .map(|p| p.energy_fraction)
+            .collect::<Vec<f64>>(),
+    )?;
 
-    let mf6_channel = varlen_strings(&mf6.iter().map(|m| m.channel.clone()).collect::<Vec<_>>())?;
-    let mf6_product = varlen_strings(&mf6.iter().map(|m| m.product.clone()).collect::<Vec<_>>())?;
-    let mf6_law: Vec<u8> = mf6.iter().map(|m| m.law).collect();
-    let mf6_energy: Vec<f64> = mf6.iter().map(|m| m.energy_mev).collect();
-    let mf6_value: Vec<f64> = mf6.iter().map(|m| m.value).collect();
     let mf = file.create_group("mf6")?;
-    mf.new_dataset_builder()
-        .with_data(&mf6_channel)
-        .create("channel")?;
-    mf.new_dataset_builder()
-        .with_data(&mf6_product)
-        .create("product")?;
-    mf.new_dataset_builder().with_data(&mf6_law).create("law")?;
-    mf.new_dataset_builder()
-        .with_data(&mf6_energy)
-        .create("energy_mev")?;
-    mf.new_dataset_builder()
-        .with_data(&mf6_value)
-        .create("value")?;
+    write_string_column(&mf, "channel", mf6.iter().map(|m| m.channel.as_str()))?;
+    write_string_column(&mf, "product", mf6.iter().map(|m| m.product.as_str()))?;
+    write_column(&mf, "law", &mf6.iter().map(|m| m.law).collect::<Vec<u8>>())?;
+    write_column(
+        &mf,
+        "energy_mev",
+        &mf6.iter().map(|m| m.energy_mev).collect::<Vec<f64>>(),
+    )?;
+    write_column(
+        &mf,
+        "value",
+        &mf6.iter().map(|m| m.value).collect::<Vec<f64>>(),
+    )?;
 
-    let sp_channel = varlen_strings(
-        &mf6_spectra
-            .iter()
-            .map(|m| m.channel.clone())
-            .collect::<Vec<_>>(),
-    )?;
-    let sp_product = varlen_strings(
-        &mf6_spectra
-            .iter()
-            .map(|m| m.product.clone())
-            .collect::<Vec<_>>(),
-    )?;
-    let sp_incident: Vec<f64> = mf6_spectra.iter().map(|m| m.incident_mev).collect();
-    let sp_secondary: Vec<f64> = mf6_spectra.iter().map(|m| m.secondary_mev).collect();
-    let sp_density: Vec<f64> = mf6_spectra.iter().map(|m| m.density).collect();
     let sp = file.create_group("mf6_spectra")?;
-    sp.new_dataset_builder()
-        .with_data(&sp_channel)
-        .create("channel")?;
-    sp.new_dataset_builder()
-        .with_data(&sp_product)
-        .create("product")?;
-    sp.new_dataset_builder()
-        .with_data(&sp_incident)
-        .create("incident_mev")?;
-    sp.new_dataset_builder()
-        .with_data(&sp_secondary)
-        .create("secondary_mev")?;
-    sp.new_dataset_builder()
-        .with_data(&sp_density)
-        .create("density")?;
+    write_string_column(
+        &sp,
+        "channel",
+        mf6_spectra.iter().map(|m| m.channel.as_str()),
+    )?;
+    write_string_column(
+        &sp,
+        "product",
+        mf6_spectra.iter().map(|m| m.product.as_str()),
+    )?;
+    write_column(
+        &sp,
+        "incident_mev",
+        &mf6_spectra
+            .iter()
+            .map(|m| m.incident_mev)
+            .collect::<Vec<f64>>(),
+    )?;
+    write_column(
+        &sp,
+        "secondary_mev",
+        &mf6_spectra
+            .iter()
+            .map(|m| m.secondary_mev)
+            .collect::<Vec<f64>>(),
+    )?;
+    write_column(
+        &sp,
+        "density",
+        &mf6_spectra.iter().map(|m| m.density).collect::<Vec<f64>>(),
+    )?;
     Ok(())
 }
 
@@ -413,4 +445,183 @@ role = "multigroup_coupled"
 "#;
     std::fs::write(index, body)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{Mf6LawRow, Mf6SpectrumRow, ProductRow, ReactionRow};
+
+    fn rows() -> (
+        Vec<ReactionRow>,
+        Vec<ProductRow>,
+        Vec<Mf6LawRow>,
+        Vec<Mf6SpectrumRow>,
+    ) {
+        // Repeated and interleaved labels, so the codes are not just 0..n.
+        let rx = ["neutron", "proton", "neutron", "ion:6:12"]
+            .iter()
+            .zip(["n_al_el", "p_al_inel", "n_al_inel", "n_al_el"])
+            .enumerate()
+            .map(|(i, (p, c))| ReactionRow {
+                projectile: p.to_string(),
+                target_id: 182 + i as u16,
+                energy_mev: 1.5 * i as f64,
+                channel: c.to_string(),
+                sigma_barn: 0.25 + i as f64,
+            })
+            .collect();
+        let pr = vec![
+            ProductRow {
+                channel: "a".into(),
+                product: "neutron".into(),
+                multiplicity: 2.0,
+                energy_fraction: 0.5,
+            },
+            ProductRow {
+                channel: "b".into(),
+                product: "photon".into(),
+                multiplicity: 1.0,
+                energy_fraction: 0.1,
+            },
+            ProductRow {
+                channel: "a".into(),
+                product: "photon".into(),
+                multiplicity: 3.0,
+                energy_fraction: 0.2,
+            },
+        ];
+        let mf = vec![
+            Mf6LawRow {
+                channel: "a".into(),
+                product: "neutron".into(),
+                law: 7,
+                energy_mev: 2.0,
+                value: 0.3,
+            },
+            Mf6LawRow {
+                channel: "c".into(),
+                product: "neutron".into(),
+                law: 1,
+                energy_mev: 4.0,
+                value: 0.7,
+            },
+        ];
+        let sp = (0..5)
+            .map(|i| Mf6SpectrumRow {
+                channel: if i % 2 == 0 { "a" } else { "b" }.into(),
+                product: if i < 3 { "neutron" } else { "proton" }.into(),
+                incident_mev: i as f64,
+                secondary_mev: 0.5 * i as f64,
+                density: 1e-3 * i as f64,
+            })
+            .collect();
+        (rx, pr, mf, sp)
+    }
+
+    fn assert_same(
+        path: &Path,
+        (rx, pr, mf, sp): &(
+            Vec<ReactionRow>,
+            Vec<ProductRow>,
+            Vec<Mf6LawRow>,
+            Vec<Mf6SpectrumRow>,
+        ),
+    ) {
+        let (r2, p2, m2, s2) = crate::hdf5::read::read_hadronic(path).unwrap();
+        // The row types derive Debug but not PartialEq; Debug prints every field.
+        assert_eq!(format!("{rx:?}"), format!("{r2:?}"));
+        assert_eq!(format!("{pr:?}"), format!("{p2:?}"));
+        assert_eq!(format!("{mf:?}"), format!("{m2:?}"));
+        assert_eq!(format!("{sp:?}"), format!("{s2:?}"));
+    }
+
+    /// Dictionary-encoded string columns round-trip row for row, and the file
+    /// carries no per-row variable-length strings.
+    #[test]
+    fn hadronic_roundtrips_with_coded_string_columns() {
+        let data = rows();
+        let path = std::env::temp_dir().join(format!("srtc_hadronic_rt_{}.h5", std::process::id()));
+        write_hadronic(&path, &data.0, &data.1, &data.2, &data.3).unwrap();
+        {
+            let f = File::open(&path).unwrap();
+            let ch = f.dataset("reactions/channel").unwrap();
+            assert!(ch.dtype().unwrap().is::<u32>(), "channel must be u32 codes");
+            let labels: Vec<VarLenUnicode> = f
+                .dataset("reactions/channel_labels")
+                .unwrap()
+                .read_raw()
+                .unwrap();
+            assert_eq!(labels.len(), 3, "n_al_el, p_al_inel, n_al_inel");
+        }
+        assert_same(&path, &data);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A library written before the encoding (one string per row) still reads.
+    #[test]
+    fn hadronic_reads_legacy_per_row_strings() {
+        let data = rows();
+        let path =
+            std::env::temp_dir().join(format!("srtc_hadronic_legacy_{}.h5", std::process::id()));
+        write_hadronic(&path, &data.0, &data.1, &data.2, &data.3).unwrap();
+        {
+            // Rewrite every string column the old way: drop codes + labels, write strings.
+            let f = File::open_rw(&path).unwrap();
+            let (rx, pr, mf, sp) = &data;
+            let cols: Vec<(&str, &str, Vec<String>)> = vec![
+                (
+                    "reactions",
+                    "projectile",
+                    rx.iter().map(|r| r.projectile.clone()).collect(),
+                ),
+                (
+                    "reactions",
+                    "channel",
+                    rx.iter().map(|r| r.channel.clone()).collect(),
+                ),
+                (
+                    "products",
+                    "channel",
+                    pr.iter().map(|p| p.channel.clone()).collect(),
+                ),
+                (
+                    "products",
+                    "product",
+                    pr.iter().map(|p| p.product.clone()).collect(),
+                ),
+                (
+                    "mf6",
+                    "channel",
+                    mf.iter().map(|m| m.channel.clone()).collect(),
+                ),
+                (
+                    "mf6",
+                    "product",
+                    mf.iter().map(|m| m.product.clone()).collect(),
+                ),
+                (
+                    "mf6_spectra",
+                    "channel",
+                    sp.iter().map(|m| m.channel.clone()).collect(),
+                ),
+                (
+                    "mf6_spectra",
+                    "product",
+                    sp.iter().map(|m| m.product.clone()).collect(),
+                ),
+            ];
+            for (g, name, values) in cols {
+                let g = f.group(g).unwrap();
+                g.unlink(name).unwrap();
+                g.unlink(&format!("{name}_labels")).unwrap();
+                g.new_dataset_builder()
+                    .with_data(&varlen_strings(&values).unwrap())
+                    .create(name)
+                    .unwrap();
+            }
+        }
+        assert_same(&path, &data);
+        let _ = std::fs::remove_file(&path);
+    }
 }
