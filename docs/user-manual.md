@@ -59,9 +59,13 @@ From the repository root:
 
 The script installs the missing system packages (apt/dnf/yum/pacman on Linux, Homebrew on
 macOS — installed if absent), the Rust toolchain via `rustup`, builds the release binary,
-and builds the evaluated JENDL-5 library into `data/processed/jendl-5` with
-`scripts/fetch_physics_data.sh`. `--no-data` skips the library, `--deps-only` stops after
-the dependencies. `scripts/fresh_install_test.sh` runs the whole procedure in a clean clone
+and installs the evaluated JENDL-5 library into `data/processed/jendl-5` (the prebuilt
+release for this code version, else built with `scripts/fetch_physics_data.sh`). It also
+fetches the raw JENDL-5 evaluations the library is built from (~160 MB, into
+`data/reference/endf/jendl-5`): runs do not read them, but building a material — a new one
+in the viewer, `srtc data build-material`, or a rebuild after a cross-section code change —
+does. `--no-data` skips the library, `--no-endf` the raw evaluations, `--deps-only` stops
+after the dependencies. `scripts/fresh_install_test.sh` runs the whole procedure in a clean clone
 and checks the result (library current, the 1D and 3D examples, the GUI with `--viewer`).
 
 ### Build

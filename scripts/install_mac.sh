@@ -11,6 +11,8 @@
 #   --dir <path>     where to clone when not run from a checkout (default ~/srtc)
 #   --ref <ref>      branch or tag to check out on a fresh clone (default main)
 #   --viewer         also build the web GUI (Node + srtc-viewer)
+#   --no-endf        skip the raw JENDL-5 evaluations (~160 MB; needed only to
+#                    BUILD materials, not to run on the prebuilt library)
 #   --test           also run the fast test tier (unit + analytic tests)
 #   --no-profile     do not write the build environment into ~/.zprofile
 #   -h, --help       this text
@@ -19,10 +21,12 @@
 #   1. Xcode command-line tools (clang, git, python3), then Homebrew if missing.
 #   2. Clones opensrtc/srtc unless it is already running inside a checkout.
 #   3. Runs scripts/bootstrap.sh: hdf5 + pkg-config from Homebrew, Rust, the release
-#      `srtc` binary with the 3D engine, and the prebuilt JENDL-5 physics library.
+#      `srtc` binary with the 3D engine, the raw JENDL-5 evaluations it is built
+#      from, and the prebuilt JENDL-5 physics library.
 #   4. Saves HDF5_DIR / PATH to ~/.zprofile, so a later `cargo build` in a new
 #      terminal finds Homebrew's HDF5 (the usual first failure on a Mac).
-#   5. Checks the result: the library reads `current`, and a short 1D run works.
+#   5. Checks the result: the library reads `current` with matching content
+#      digests, the raw evaluations are present, and a short 1D run works.
 #
 # Re-running is safe; it updates nothing it does not need to. The STEP-import
 # converter (srtc-cad, static OpenCASCADE) is not built: `cargo build -p srtc-cad
@@ -39,6 +43,7 @@ REF="main"
 BOOT_ARGS=()
 RUN_TESTS=0
 WRITE_PROFILE=1
+WITH_ENDF=1
 
 main() {
 while [[ $# -gt 0 ]]; do
@@ -46,9 +51,10 @@ while [[ $# -gt 0 ]]; do
     --dir) DIR="$2"; shift 2 ;;
     --ref) REF="$2"; shift 2 ;;
     --viewer) BOOT_ARGS+=(--viewer); shift ;;
+    --no-endf) BOOT_ARGS+=(--no-endf); WITH_ENDF=0; shift ;;
     --test) RUN_TESTS=1; shift ;;
     --no-profile) WRITE_PROFILE=0; shift ;;
-    -h|--help) sed -n '2,29p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//' \
+    -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//' \
                  || echo "see the header of scripts/install_mac.sh"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
@@ -135,12 +141,24 @@ fi
 
 # --- 5. Check the install -----------------------------------------------------
 say "Checking the physics library"
-STATUS="$(./target/release/srtc data status --data-dir data/processed/jendl-5 2>/dev/null \
-          | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status","unknown"))' \
-          || echo unreadable)"
-echo "    data/processed/jendl-5: $STATUS"
-[[ "$STATUS" == "current" ]] || die "the physics library is '$STATUS', not current.
+# One reading of the stamp: overall status, every layer's content digest, and
+# whether the raw evaluations needed to build a material are on disk.
+STATUS_JSON="$(./target/release/srtc data status --data-dir data/processed/jendl-5 2>/dev/null || echo '{}')"
+read -r STATUS CONTENT CAN_REBUILD <<<"$(printf '%s' "$STATUS_JSON" | python3 -c '
+import json, sys
+try: d = json.load(sys.stdin)
+except ValueError: d = {}
+layers = d.get("layers") or []
+content = "match" if layers and all(l.get("content") == "match" for l in layers) else "mismatch"
+print(d.get("status", "unreadable"), content, "yes" if d.get("can_rebuild") else "no")')"
+echo "    data/processed/jendl-5: $STATUS (content digests: $CONTENT)"
+[[ "$STATUS" == "current" && "$CONTENT" == "match" ]] || die "the physics library is '$STATUS' (content $CONTENT), not current.
        Re-run ./scripts/refresh_physics_data.sh --download, or see the bootstrap output above."
+echo "    raw JENDL-5 evaluations (needed to build materials): $CAN_REBUILD"
+if [[ "$WITH_ENDF" == 1 && "$CAN_REBUILD" != "yes" ]]; then
+  die "the raw JENDL-5 evaluations are missing from data/reference/endf/jendl-5.
+       Run ./scripts/ci_fetch_endf_minimal.sh (or re-run with --no-endf to accept that)."
+fi
 
 say "Short 1D forward run (Al shield, Si detector, 1 g/cm2)"
 ./target/release/srtc run examples/fwd_transport/oltaris_al_si.toml \
