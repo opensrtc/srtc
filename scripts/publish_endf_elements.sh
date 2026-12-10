@@ -165,6 +165,98 @@ if [[ -n "$PARTIAL" ]]; then
   fi
 fi
 
+# SOURCES.md: where every file came from, who owns it, how to cite it, and the
+# terms each publisher states. It is a release asset AND the release notes, so
+# the provenance travels with the data, not only with this repository.
+python3 - "$STAGE" <<'PY'
+import collections, json, os, sys
+stage = sys.argv[1]
+m = json.load(open(os.path.join(stage, "manifest.json")))
+IAEA = "https://www-nds.iaea.org/public/download-endf"
+SRC = {
+    "jendl-5": ("JENDL-5", "Japanese Evaluated Nuclear Data Library, version 5",
+                "Nuclear Data Center, Japan Atomic Energy Agency (JAEA)",
+                "https://wwwndc.jaea.go.jp/jendl/j5/j5.html", f"{IAEA}/JENDL-5/"),
+    "endf-b-viii.1": ("ENDF/B-VIII.1", "Evaluated Nuclear Data File, release VIII.1",
+                      "Cross Section Evaluation Working Group (CSEWG); National Nuclear Data Center, Brookhaven National Laboratory",
+                      "https://www.nndc.bnl.gov/endf/", f"{IAEA}/ENDF-B-VIII.1/"),
+    "tendl-2025": ("TENDL-2025", "TALYS-based Evaluated Nuclear Data Library, 2025",
+                   "TENDL project (A. J. Koning, D. Rochman et al.)",
+                   "https://tendl.web.psi.ch/", f"{IAEA}/TENDL-2025/"),
+}
+count = collections.Counter()
+other = collections.defaultdict(list)
+for el in m["elements"]:
+    for f in el["files"]:
+        count[f["library"]] += 1
+        if f["library"] != m["library"]:
+            other[f["library"]].append(f"{el['symbol']}: `{f['path']}`")
+n_el = sum(1 for e in m["elements"] if e["asset"])
+L = []
+w = L.append
+w("# Raw evaluated nuclear data by element: sources, ownership and terms\n")
+w(f"This release redistributes **unmodified** evaluated nuclear data files (ENDF-6 format, "
+  f"zipped exactly as published) for {n_el} elements, one asset per element. The files were "
+  f"downloaded from the IAEA Nuclear Data Services mirror ({IAEA}/). SRTC did not "
+  "evaluate, edit, or reprocess any of them; `manifest.json` gives each file's SHA-256, "
+  "which can be checked against the original download.\n")
+w("**SRTC does not own this data and claims no rights in it.** It is redistributed here "
+  "only so that SRTC users can build physics libraries without scraping the IAEA server, "
+  "which now refuses scripted downloads.\n")
+w("## Sources\n")
+w("| Library | Files here | Publisher | Home page | Downloaded from |")
+w("|---|---|---|---|---|")
+for lib in ("jendl-5", "endf-b-viii.1", "tendl-2025"):
+    if count[lib]:
+        name, full, pub, home, mirror = SRC[lib]
+        w(f"| **{name}** ({full}) | {count[lib]} | {pub} | {home} | {mirror} |")
+for lib in sorted(set(count) - set(SRC)):
+    w(f"| {lib} | {count[lib]} | see THIRD_PARTY.md | | |")
+w("")
+w(f"Files are taken from {SRC.get(m['library'], (m['library'],))[0]} first. Only where it has "
+  "no evaluation for a nuclide in a sublibrary is the file taken from ENDF/B-VIII.1, then "
+  "TENDL-2025. Every such substitution is listed below and in `manifest.json` (`library` "
+  "field per file).\n")
+for lib, rows in sorted(other.items()):
+    w(f"<details><summary>{len(rows)} file(s) from {SRC.get(lib, (lib,))[0]}</summary>\n")
+    w("\n".join(f"- {r}" for r in rows))
+    w("\n</details>\n")
+w("## JENDL-5: ownership and terms\n")
+w("- **Copyright:** © Japan Atomic Energy Agency, Research Group for Nuclear and Reactor "
+  "Engineering, Nuclear Data Center (as stated on https://wwwndc.jaea.go.jp/jendl/j5/j5.html).")
+w("- **Terms:** JAEA distributes JENDL-5 free of charge from its own site and through the "
+  "IAEA mirror. Its pages state the copyright and ask for the citation below; as of "
+  "2026-12-10 they state no explicit licence or redistribution terms. This redistribution "
+  "is a good-faith one, of unmodified files, with full attribution. **If you are the "
+  "copyright holder and want these files removed or the terms stated differently, "
+  "open an issue on https://github.com/opensrtc/srtc and they will be removed.** "
+  "Questions about JENDL itself go to JAEA: jendl@jaea.go.jp.")
+w("- **Cite** in any publication that uses it: O. Iwamoto, N. Iwamoto, S. Kunieda, "
+  "F. Minato, S. Nakayama, Y. Abe, et al., \"Japanese evaluated nuclear data library "
+  "version 5: JENDL-5\", *J. Nucl. Sci. Technol.* **60**(1), 1–60 (2023), "
+  "doi:10.1080/00223131.2022.2141903.\n")
+if count["endf-b-viii.1"]:
+    w("## ENDF/B-VIII.1\n")
+    w("Produced by CSEWG and distributed by the National Nuclear Data Center, Brookhaven "
+      "National Laboratory (https://www.nndc.bnl.gov/endf/). Cite the ENDF/B-VIII.1 library "
+      "publication listed there.\n")
+if count["tendl-2025"]:
+    w("## TENDL-2025\n")
+    w("Produced by the TENDL project with the TALYS code. Cite: A. J. Koning, D. Rochman, "
+      "J.-Ch. Sublet, N. Dzysiuk, M. Fleming, S. van der Marck, \"TENDL: Complete Nuclear "
+      "Data Library for Innovative Nuclear Science and Technology\", *Nuclear Data Sheets* "
+      "**155**, 1–55 (2019).\n")
+w("## Using it\n")
+w("`scripts/fetch_endf_elements.sh` (`--all`, `--elements N,Fe` or `--materials <names>`) "
+  "downloads and SHA-256-verifies assets into `data/reference/endf/`; "
+  "`srtc data add-material` and `bootstrap.sh --endf` call it. "
+  "SRTC's own processed libraries (`data-jendl-5-*` releases) are derived from these files; "
+  "see THIRD_PARTY.md in the repository for the whole data provenance.")
+open(os.path.join(stage, "SOURCES.md"), "w").write("\n".join(L) + "\n")
+PY
+( cd "$STAGE" && sha256sum SOURCES.md >> SHA256SUMS )
+echo "==> wrote $STAGE/SOURCES.md"
+
 if [[ "$DRY_RUN" == 1 ]]; then
   echo "==> --dry-run: nothing uploaded (staged in $STAGE)"
   trap - EXIT
@@ -176,7 +268,7 @@ gh auth status >/dev/null 2>&1 || { echo "gh is not logged in: run 'gh auth logi
 
 ASSETS=()
 for f in "$STAGE"/Z*.tar.gz; do ASSETS+=("$f"); done
-ASSETS+=("$STAGE/manifest.json" "$STAGE/SHA256SUMS")
+ASSETS+=("$STAGE/manifest.json" "$STAGE/SHA256SUMS" "$STAGE/SOURCES.md")
 
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
   [[ "$REPLACE" == 1 ]] || { echo "release $TAG already exists on $REPO; pass --replace to update it" >&2; exit 1; }
@@ -184,11 +276,7 @@ if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
   gh release upload "$TAG" -R "$REPO" --clobber "${ASSETS[@]}"
 else
   echo "==> creating $TAG on $REPO (${#ASSETS[@]} assets)"
-  NOTES="Raw evaluated nuclear data, one asset per element in its natural isotopic composition (data/reference/isotopes.csv): the p / n / e / photo evaluations a library build reads, chosen by \`srtc data endf-files\` (${LIB_DIR} first, then ENDF/B-VIII.1, then TENDL-2025 where ${LIB_DIR} has none — every pick is listed in manifest.json).
-
-Fetch with \`scripts/fetch_endf_elements.sh\` (\`--all\`, \`--elements N,Fe\` or \`--materials <compendium names>\`); every file is SHA-256 verified. Move to an offline host with \`scripts/data_transfer.sh\`.
-
-Cite the evaluations you use: JENDL-5 — O. Iwamoto et al., J. Nucl. Sci. Technol. 60(1), 1-60 (2023), doi:10.1080/00223131.2022.2141903. ENDF/B-VIII.1 — National Nuclear Data Center, Brookhaven National Laboratory. TENDL-2025 — TALYS-based Evaluated Nuclear Data Library. See THIRD_PARTY.md."
+  NOTES="$(cat "$STAGE/SOURCES.md")"
   gh release create "$TAG" -R "$REPO" --target "$TARGET" --latest=false \
     --title "Raw nuclear data by element (${LIB_DIR})" --notes "$NOTES" "${ASSETS[@]}"
 fi

@@ -75,7 +75,7 @@ cd web && npx license-checker --summary        # JavaScript
 > gitignored. SRTC's `srtc-data` crate is a *builder* that reads evaluated data
 > (JENDL-5, below) and synthesises the HDF5 tables the transport stacks read. The
 > repository commits only small, auditable inputs and fixtures; the built library
-> and a minimal JENDL-5 file set are kept as private release assets (below).
+> and the raw evaluations it reads are published as release assets (below).
 
 ### Committed inputs
 
@@ -148,17 +148,23 @@ JENDL-5 files SRTC needs from the **IAEA Nuclear Data Services** mirror of JENDL
 (<https://www-nds.iaea.org/public/download-endf/JENDL-5/>) into
 `data/reference/endf/jendl-5/` (gitignored); `scripts/download_iaea_endf_libraries.sh`
 mirrors complete libraries. Because the IAEA server now refuses scripted downloads,
-the project also keeps, as **private GitHub release assets** of this repository:
+the project also publishes, as **public GitHub release assets** of this repository:
 
 | Release | Contents |
 |---|---|
-| `endf-jendl-5-minimal-<hash>` | the 40 unmodified JENDL-5 evaluation files listed in `scripts/ci_fetch_endf_minimal.sh`, as published by the IAEA (fallback for that script) |
+| `endf-elements-jendl-5` | the raw evaluations for every element a compendium material contains, one asset per element, **unmodified** as published (527 JENDL-5 files; 3 ENDF/B-VIII.1 and 46 TENDL-2025 files where JENDL-5 has no evaluation, each listed). Its `SOURCES.md` asset states the source, owner, citation and terms of every file (`scripts/fetch_endf_elements.sh`, `srtc data add-material`) |
+| `endf-jendl-5-minimal-<hash>` | the 40 unmodified JENDL-5 evaluation files listed in `scripts/ci_fetch_endf_minimal.sh` (fallback for that script) |
 | `data-jendl-5-<xs_source_version>` | the processed `jendl-5` library (HDF5 tables derived from JENDL-5 by `srtc-data`) for one code version (`scripts/refresh_physics_data.sh --download`) |
 
-Both carry the JENDL-5 citation above. JAEA's pages give the citation request and
-copyright, but no explicit redistribution terms; these assets are kept private
-for that reason, and should only be made public once JAEA's redistribution policy
-has been confirmed.
+All carry the JENDL-5 citation above. **Terms.** JENDL-5 is © JAEA, distributed free
+of charge by JAEA and the IAEA. As of 2026-12-10 JAEA's pages
+(<https://wwwndc.jaea.go.jp/jendl/j5/j5.html>) state the copyright and the citation
+request but no explicit licence or redistribution terms. SRTC redistributes the files
+unmodified, with full attribution, in good faith, and claims no rights in them; the
+copyright holder can have them withdrawn by opening an issue. Questions about JENDL
+itself go to JAEA (jendl@jaea.go.jp). TENDL-2025 users should also cite Koning et al.,
+*Nuclear Data Sheets* **155**, 1 (2019); ENDF/B-VIII.1 users the library publication
+listed by NNDC (<https://www.nndc.bnl.gov/endf/>).
 
 Other libraries `srtc-data` can build from, if you select them explicitly
 (`--library`): **ENDF/B-VIII.1** (CSEWG / BNL), **JEFF-4.0** (OECD-NEA),
