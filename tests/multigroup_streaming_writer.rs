@@ -9,11 +9,21 @@ use srtc_data::types::MultigroupMatrices;
 
 fn material(id: u16, seed: f64) -> MultigroupMatrices {
     let (n_e, n_g, n_h) = (3usize, 2usize, 2usize);
-    let bounds = |n: usize, top: f64| (0..=n).map(|i| top / 10f64.powi(i as i32)).collect::<Vec<_>>();
+    let bounds = |n: usize, top: f64| {
+        (0..=n)
+            .map(|i| top / 10f64.powi(i as i32))
+            .collect::<Vec<_>>()
+    };
     let n_total = n_e + n_g + 6 * n_h; // e | γ | p | n | α | ³He | d | t
     let l_max = 1;
     let t_forward: Vec<f64> = (0..(l_max + 1) * n_total * n_total)
-        .map(|k| if k % 7 == 0 { seed + k as f64 * 1e-3 } else { 0.0 })
+        .map(|k| {
+            if k % 7 == 0 {
+                seed + k as f64 * 1e-3
+            } else {
+                0.0
+            }
+        })
         .collect();
     MultigroupMatrices {
         material_id: id,
