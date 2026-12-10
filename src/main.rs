@@ -6255,11 +6255,13 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             // rebuilt from the evaluations. Reusing turns "add one material"
             // from O(library) into O(1) — measured 71 s → 30 s on a 13-material
             // library, and flat rather than growing as materials accumulate.
-            let mut reuse: Vec<srtc_data::MultigroupMatrices> = Vec::new();
+            // Headers only (ids and mesh); the build copies each reused
+            // material's matrices one at a time instead of holding them all.
+            let mut reuse: Vec<u16> = Vec::new();
+            let existing = out.join("multigroup_coupled.h5");
             if merge {
-                let existing = out.join("multigroup_coupled.h5");
                 if existing.is_file() {
-                    if let Ok(loaded) = srtc_data::read_multigroup_coupled(&existing) {
+                    if let Ok(loaded) = srtc_data::read_multigroup_headers(&existing) {
                         let eg = &cfg.energy_groups;
                         // Reuse only when the stamp says the existing tables came
                         // from THIS cross-section code; a mismatch means mixing
@@ -6295,7 +6297,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                                 && m.n_deuteron() == eg.expected_n_h()
                                 && m.n_triton() == eg.expected_n_h();
                             if stamp_ok && current_schema {
-                                reuse.push(m);
+                                reuse.push(m.material_id);
                             } else {
                                 build_ids.push(m.material_id);
                             }
@@ -6307,8 +6309,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 // Destructive path: say out loud what is about to be lost. Silence
                 // here is what let a 47-material library become a 4-material one
                 // with an exit code of 0.
-                let existing = out.join("multigroup_coupled.h5");
-                if let Ok(loaded) = srtc_data::read_multigroup_coupled(&existing) {
+                if let Ok(loaded) = srtc_data::read_multigroup_headers(&existing) {
                     let dropped: Vec<u16> = loaded
                         .iter()
                         .map(|m| m.material_id)
@@ -6326,10 +6327,18 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     }
                 }
             }
-            let built = srtc_data::build_multigroup_incremental(repo, &build_ids, &reuse, &cfg)?;
-            // Confirm the file loads back.
+            let built = srtc_data::build_multigroup_incremental(
+                repo,
+                &build_ids,
+                (!reuse.is_empty()).then_some(srtc_data::MultigroupReuse {
+                    from: &existing,
+                    ids: &reuse,
+                }),
+                &cfg,
+            )?;
+            // Confirm the file reads back (headers: every material present).
             let path = out.join("multigroup_coupled.h5");
-            let loaded = srtc_data::read_multigroup_coupled(&path)?;
+            let loaded = srtc_data::read_multigroup_headers(&path)?;
             srtc_rs::provenance::write_data_stamp_layer(
                 &out,
                 srtc_rs::provenance::DataLayer::Multigroup,

@@ -43,7 +43,7 @@ pub use multigroup::generate::{
     build_multigroup, build_multigroup_incremental, energy_groups_from_library,
     ensure_multigroup_libraries_for_ids, ensure_multigroup_materials_present,
     ensure_multigroup_materials_present_stamped, multigroup_covers_materials,
-    MultigroupBuildConfig,
+    MultigroupBuildConfig, MultigroupReuse,
 };
 pub use multigroup::groups::{GroupStructure, HadronGroupStructure};
 pub use pipeline::{

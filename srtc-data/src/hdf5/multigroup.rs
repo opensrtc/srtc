@@ -37,7 +37,7 @@
 
 use anyhow::{Context, Result};
 use hdf5::File;
-use ndarray::{Array1, Array3};
+use ndarray::{Array1, ArrayView3};
 use std::path::Path;
 
 use crate::types::MultigroupMatrices;
@@ -56,23 +56,81 @@ pub fn write_multigroup_coupled(path: &Path, matrices: &[MultigroupMatrices]) ->
 /// datasets), `schema = 2` the pre-deuteron/triton one — only the
 /// back-compatibility tests ask for either.
 fn write_with_schema(path: &Path, matrices: &[MultigroupMatrices], schema: u32) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).ok();
-    }
-    let file = File::create(path).with_context(|| format!("creating {}", path.display()))?;
-    // Version the layout: readers report a schema-1 file (no helium blocks)
-    // instead of guessing from which datasets happen to be present.
-    if schema >= 2 {
-        file.new_attr::<u32>()
-            .create("schema_version")?
-            .write_scalar(&schema)?;
-    }
-    file.new_attr::<u32>()
-        .create("format_version")?
-        .write_scalar(&crate::types::MULTIGROUP_FORMAT_VERSION)?;
-    let root = file.create_group("materials")?;
+    let w = MultigroupWriter::create_with_schema(path, schema)?;
     for m in matrices {
-        let mat = root.create_group(&m.material_id.to_string())?;
+        w.write(m)?;
+    }
+    Ok(())
+}
+
+/// Writes `multigroup_coupled.h5` one material at a time, so a builder can drop
+/// each material's matrices as soon as they are on disk. Holding the whole set
+/// in memory first cost ~260 MB per material: 20.6 GB for the 79-material
+/// standard library, roughly 100 GB for all 411 compendium materials.
+pub struct MultigroupWriter {
+    // Field order is drop order: the group handle closes before the file.
+    root: hdf5::Group,
+    _file: File,
+    schema: u32,
+}
+
+impl MultigroupWriter {
+    /// Create (truncate) `path` with the current schema and format.
+    pub fn create(path: &Path) -> Result<Self> {
+        Self::create_with_schema(path, crate::types::MULTIGROUP_SCHEMA_VERSION)
+    }
+
+    fn create_with_schema(path: &Path, schema: u32) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).ok();
+        }
+        let file = File::create(path).with_context(|| format!("creating {}", path.display()))?;
+        // Version the layout: readers report a schema-1 file (no helium blocks)
+        // instead of guessing from which datasets happen to be present.
+        if schema >= 2 {
+            file.new_attr::<u32>()
+                .create("schema_version")?
+                .write_scalar(&schema)?;
+        }
+        file.new_attr::<u32>()
+            .create("format_version")?
+            .write_scalar(&crate::types::MULTIGROUP_FORMAT_VERSION)?;
+        let root = file.create_group("materials")?;
+        Ok(Self {
+            root,
+            _file: file,
+            schema,
+        })
+    }
+
+    /// Copy materials `ids` from another multigroup file verbatim: HDF5 copies
+    /// each group's chunks as stored, without decompressing, so carrying a
+    /// material into a rebuilt library costs milliseconds and no memory.
+    /// Returns the ids copied; one not in `from` is an error.
+    pub fn copy_from(&self, from: &Path, ids: &[u16]) -> Result<Vec<u16>> {
+        let src = File::open(from).with_context(|| format!("opening {}", from.display()))?;
+        let src_root = src.group("materials")?;
+        let mut copied = Vec::new();
+        for &id in ids {
+            let name = id.to_string();
+            anyhow::ensure!(
+                src_root.link_exists(&name),
+                "material {id} is not in {} (asked to reuse it)",
+                from.display()
+            );
+            src_root
+                .group(&name)?
+                .copy_to(&self.root, &name)
+                .with_context(|| format!("copying material {id} from {}", from.display()))?;
+            copied.push(id);
+        }
+        Ok(copied)
+    }
+
+    /// Append one material. Only the forward operator is stored (format 3);
+    /// `t_adjoint` is ignored and may be empty.
+    pub fn write(&self, m: &MultigroupMatrices) -> Result<()> {
+        let mat = self.root.create_group(&m.material_id.to_string())?;
         write_scalar_u64(&mat, "l_max", m.l_max as u64)?;
         write_scalar_u64(&mat, "n_total", m.n_total as u64)?;
 
@@ -92,7 +150,7 @@ fn write_with_schema(path: &Path, matrices: &[MultigroupMatrices], schema: u32) 
             .with_data(&Array1::from(m.group_bounds_neutron.clone()))
             .create("group_bounds_neutron")?;
         // Helium blocks (schema 2): ⁴He then ³He, after the neutron block.
-        if schema >= 2 {
+        if self.schema >= 2 {
             mat.new_dataset_builder()
                 .with_data(&Array1::from(m.group_bounds_alpha.clone()))
                 .create("group_bounds_alpha")?;
@@ -101,7 +159,7 @@ fn write_with_schema(path: &Path, matrices: &[MultigroupMatrices], schema: u32) 
                 .create("group_bounds_he3")?;
         }
         // Deuteron / triton blocks and the local nuclear deposit (schema 3).
-        if schema >= 3 {
+        if self.schema >= 3 {
             mat.new_dataset_builder()
                 .with_data(&Array1::from(m.group_bounds_deuteron.clone()))
                 .create("group_bounds_deuteron")?;
@@ -127,8 +185,8 @@ fn write_with_schema(path: &Path, matrices: &[MultigroupMatrices], schema: u32) 
         }
 
         let shape = (m.l_max + 1, m.n_total, m.n_total);
-        let fwd = Array3::from_shape_vec(shape, m.t_forward.clone())
-            .context("reshaping forward matrix")?;
+        let fwd =
+            ArrayView3::from_shape(shape, &m.t_forward[..]).context("reshaping forward matrix")?;
         // The transfer matrices are ~92.5% zeros (block-structured: most
         // (from, to) pairs are forbidden), and were stored uncompressed at
         // 11.52 MB each — 23 MB per material, so a 13-material library was
@@ -152,10 +210,10 @@ fn write_with_schema(path: &Path, matrices: &[MultigroupMatrices], schema: u32) 
             .new_dataset_builder()
             .chunk(chunk)
             .deflate(DEFLATE_LEVEL)
-            .with_data(&fwd)
+            .with_data(fwd)
             .create("T_coupled")?;
+        Ok(())
     }
-    Ok(())
 }
 
 pub fn read_multigroup_coupled(path: &Path) -> Result<Vec<MultigroupMatrices>> {
@@ -258,12 +316,13 @@ fn read_selected(
                 mat.group("adjoint")?
                     .dataset("T_coupled")?
                     .read::<f64, ndarray::Ix3>()?
+                    .into_raw_vec()
             } else {
                 let mut t = fwd.clone();
                 t.swap_axes(1, 2);
-                t.as_standard_layout().into_owned()
+                t.as_standard_layout().into_owned().into_raw_vec()
             };
-            (fwd.into_raw_vec(), adj.into_raw_vec())
+            (fwd.into_raw_vec(), adj)
         } else {
             (Vec::new(), Vec::new())
         };
@@ -520,7 +579,9 @@ mod tests {
                 .create_group("adjoint")
                 .unwrap()
                 .new_dataset_builder()
-                .with_data(&Array3::from_shape_vec((l_max + 1, n, n), stored.clone()).unwrap())
+                .with_data(
+                    &ndarray::Array3::from_shape_vec((l_max + 1, n, n), stored.clone()).unwrap(),
+                )
                 .create("T_coupled")
                 .unwrap();
         }
