@@ -159,6 +159,31 @@ fn write_with_schema(path: &Path, matrices: &[MultigroupMatrices], schema: u32) 
 }
 
 pub fn read_multigroup_coupled(path: &Path) -> Result<Vec<MultigroupMatrices>> {
+    read_selected(path, None, true)
+}
+
+/// As [`read_multigroup_coupled`], but only the materials in `ids` (any not in
+/// the file are simply absent from the result). A run needs the handful of
+/// materials its geometry uses, and each material's matrices decode to tens of
+/// MB: reading all 79 of the standard library took 37 s and 6.7 GB for a
+/// two-material run.
+pub fn read_multigroup_coupled_only(path: &Path, ids: &[u16]) -> Result<Vec<MultigroupMatrices>> {
+    read_selected(path, Some(ids), true)
+}
+
+/// Every material's id, group bounds and cross-section vectors, WITHOUT the
+/// transfer matrices (`t_forward` / `t_adjoint` are empty). For the questions
+/// asked of a whole library -- which materials it holds, on which mesh -- that
+/// would otherwise decompress every matrix in the file to answer them.
+pub fn read_multigroup_headers(path: &Path) -> Result<Vec<MultigroupMatrices>> {
+    read_selected(path, None, false)
+}
+
+fn read_selected(
+    path: &Path,
+    ids: Option<&[u16]>,
+    with_matrices: bool,
+) -> Result<Vec<MultigroupMatrices>> {
     if !path.is_file() {
         return Ok(Vec::new());
     }
@@ -186,6 +211,9 @@ pub fn read_multigroup_coupled(path: &Path) -> Result<Vec<MultigroupMatrices>> {
     let mut out = Vec::new();
     for name in root.member_names()? {
         let material_id: u16 = name.parse().unwrap_or(0);
+        if ids.is_some_and(|ids| !ids.contains(&material_id)) {
+            continue;
+        }
         let mat = root.group(&name)?;
         let l_max = read_scalar_u64(&mat, "l_max")? as usize;
         let n_total = read_scalar_u64(&mat, "n_total")? as usize;
@@ -219,20 +247,25 @@ pub fn read_multigroup_coupled(path: &Path) -> Result<Vec<MultigroupMatrices>> {
             .and_then(|d| d.read_raw())
             .unwrap_or_default();
 
-        let fwd = mat
-            .group("forward")?
-            .dataset("T_coupled")?
-            .read::<f64, ndarray::Ix3>()?;
-        // Format ≤ 2 stored the adjoint; format 3 derives it. Either way it is
-        // the per-Legendre-order transpose of the forward operator.
-        let adj = if mat.link_exists("adjoint") {
-            mat.group("adjoint")?
+        let (t_forward, t_adjoint) = if with_matrices {
+            let fwd = mat
+                .group("forward")?
                 .dataset("T_coupled")?
-                .read::<f64, ndarray::Ix3>()?
+                .read::<f64, ndarray::Ix3>()?;
+            // Format ≤ 2 stored the adjoint; format 3 derives it. Either way it is
+            // the per-Legendre-order transpose of the forward operator.
+            let adj = if mat.link_exists("adjoint") {
+                mat.group("adjoint")?
+                    .dataset("T_coupled")?
+                    .read::<f64, ndarray::Ix3>()?
+            } else {
+                let mut t = fwd.clone();
+                t.swap_axes(1, 2);
+                t.as_standard_layout().into_owned()
+            };
+            (fwd.into_raw_vec(), adj.into_raw_vec())
         } else {
-            let mut t = fwd.clone();
-            t.swap_axes(1, 2);
-            t.as_standard_layout().into_owned()
+            (Vec::new(), Vec::new())
         };
 
         out.push(MultigroupMatrices {
@@ -248,8 +281,8 @@ pub fn read_multigroup_coupled(path: &Path) -> Result<Vec<MultigroupMatrices>> {
             group_bounds_deuteron,
             group_bounds_triton,
             schema_version,
-            t_forward: fwd.into_raw_vec(),
-            t_adjoint: adj.into_raw_vec(),
+            t_forward,
+            t_adjoint,
             sigma_total,
             sigma_transport,
             annihilation_gamma,

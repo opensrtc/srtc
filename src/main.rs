@@ -4681,17 +4681,19 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     // shows every geometry material present on one consistent mesh, the
     // on-demand build has nothing to do and the same matrices go to the engine.
     // Anything else falls through to the build path below, unchanged.
-    let mut preloaded =
-        srtc_data::read_multigroup_coupled(&config.xs_path.join("multigroup_coupled.h5")).ok();
-    let covered = preloaded
-        .as_deref()
-        .is_some_and(|ms| multigroup_library_covers(ms, &geometry_material_ids));
+    //
+    // Since 2026-12-09 that one read is of the HEADERS only (ids and meshes, no
+    // matrices), and the engine below then loads just the materials this run
+    // uses. With the 79-material standard library a full read decoded 3.4 GB of
+    // matrices to transport a two-material demo, 34 s and 10.9 GB peak.
+    let mg_file = config.xs_path.join("multigroup_coupled.h5");
+    let covered = srtc_data::read_multigroup_headers(&mg_file)
+        .ok()
+        .is_some_and(|ms| multigroup_library_covers(&ms, &geometry_material_ids));
     if !geometry_material_ids.is_empty() && !covered {
-        preloaded = None;
-        let before =
-            srtc_data::read_multigroup_coupled(&config.xs_path.join("multigroup_coupled.h5"))
-                .map(|m| m.len())
-                .unwrap_or(0);
+        let before = srtc_data::read_multigroup_headers(&mg_file)
+            .map(|m| m.len())
+            .unwrap_or(0);
         // Pass the cross-section version this binary was built with: materials
         // already in the library are reused verbatim when the stamp matches, so
         // adding one material costs one material's build instead of the whole
@@ -4702,10 +4704,9 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             &config.xs_path,
             Some(srtc_rs::provenance::xs_source_version()),
         )?;
-        let after =
-            srtc_data::read_multigroup_coupled(&config.xs_path.join("multigroup_coupled.h5"))
-                .map(|m| m.len())
-                .unwrap_or(0);
+        let after = srtc_data::read_multigroup_headers(&mg_file)
+            .map(|m| m.len())
+            .unwrap_or(0);
         // Re-stamp only when the library actually changed. `write_data_stamp` is
         // the single owner of the digest (srtc-data cannot call it — it is the
         // build-time crate srtc-rs depends on), and without this an on-demand
@@ -4737,10 +4738,19 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
 
     // Macroscopic cross sections from the coupled multigroup matrices, plus the
     // stopping-power tables that drive volumetric dose/LET.
-    let mg = match preloaded {
-        Some(materials) if !materials.is_empty() => MultigroupData {
-            materials: materials.into_iter().map(std::sync::Arc::new).collect(),
-        },
+    //
+    // Only the materials this run can touch: the geometry's, plus aluminium, the
+    // reference material the tally JSON's group structure, the charging fold,
+    // the NIEL response and the mesh ceiling are read from (every material
+    // shares the mesh). Anything else is never looked up.
+    let mut wanted = geometry_material_ids.clone();
+    wanted.push(srtc_rs::physics::MaterialKind::Al.id());
+    let mg = match srtc_data::read_multigroup_coupled_only(&mg_file, &wanted) {
+        Ok(materials) if !materials.is_empty() && !geometry_material_ids.is_empty() => {
+            MultigroupData {
+                materials: materials.into_iter().map(std::sync::Arc::new).collect(),
+            }
+        }
         _ => MultigroupData::load(&config.xs_path)?,
     };
 
@@ -6105,11 +6115,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     ids.push(id);
                 }
             }
-            let list = ids
-                .iter()
-                .map(u16::to_string)
-                .collect::<Vec<_>>()
-                .join(",");
+            let list = ids.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
             let mut fetch = std::process::Command::new(&script);
             fetch.current_dir(repo).arg("--materials").arg(&list);
             if let Some(dir) = &from_dir {
