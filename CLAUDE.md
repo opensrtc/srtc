@@ -388,7 +388,15 @@ surprise rather than working around it:
    Check `srtc data status --data-dir data/processed/jendl-5`: `current`, content `match`
    on both layers; `h5ls data/processed/jendl-5/multigroup_coupled.h5/materials/182` shows
    `forward` and no `adjoint`.
-4. **Validate.** `./scripts/ci_run_tests.sh fast` and `physics`, then
+4. **Validate.** `./scripts/check_materials.py` (every library material: 1D run + 3D
+   energy-conservation spheres for p / e / γ / n / α; seconds), then — overnight, in a
+   COPY so the published library is not enlarged — every compendium material built from
+   the raw store: `cp -a data/processed/jendl-5 /tmp/all411 && ./scripts/check_materials.py
+   --data-dir /tmp/all411 --compendium --build-missing --report /tmp/all411.json`. Any
+   failing material is a library or data bug to report (a material that cannot build
+   names the missing evaluation). Known, not a failure: stopped p / α deposit up to ~1.5%
+   MORE than E0 in 3D (pre-existing; `UPPER_SLACK` in the script). Then
+   `./scripts/ci_run_tests.sh fast` and `physics`, then
    `./scripts/validation_ledger.py run` and commit `tests/validation/ledger.json`. The
    physics is bit-identical by construction, so every recorded ratio should equal `main`'s
    (`./scripts/validation_ledger.py table`); a ratio that moves beyond seed noise is a bug
@@ -399,9 +407,9 @@ surprise rather than working around it:
    `./target/release/srtc mc3d --config examples/mc3d_adjoint/mc3d_demo.toml` must run
    (it failed on a Mac for lack of N).
 7. Push, open the PR from `data-size` (do not merge), and remove this section in it.
-   Still open after PR #71 (macOS install fixes) merges: rebase, and switch
-   `scripts/bootstrap.sh` from `ci_fetch_endf_minimal.sh` to
-   `fetch_endf_elements.sh --all`.
+   The branch already contains PR #71 (macOS install fixes, merged in) and bootstrap
+   already fetches `fetch_endf_elements.sh --all`, falling back to the minimal subset
+   until step 2's release exists; if #71 merges first, `main` simply catches up.
 
 ## Active development context
 

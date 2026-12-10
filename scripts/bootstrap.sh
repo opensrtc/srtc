@@ -19,9 +19,12 @@
 # have a binary and NO USABLE LIBRARY: `cargo build` fills data/processed/ from the
 # CSV seeds in data/xs_sample/, an engineering fixture, not physics.
 #
-# The raw evaluations that library was built from (the 50-file JENDL-5 subset of
-# scripts/ci_fetch_endf_minimal.sh, ~160 MB: H B C O Al Si Fe Cu W) are fetched
-# into data/reference/endf/jendl-5 too. A prebuilt library transports without
+# The raw evaluations libraries are built from are fetched into data/reference/endf
+# too: every element in its natural isotopic composition, from the release
+# scripts/fetch_endf_elements.sh reads (endf-elements-jendl-5), or -- where that
+# release is not reachable -- the 50-file JENDL-5 subset of
+# scripts/ci_fetch_endf_minimal.sh (H B C O Al Si Fe Cu W only, W-184 alone for
+# natural tungsten). A prebuilt library transports without
 # them, but nothing can be BUILT without them: assigning a new material in the
 # viewer, `srtc data build-material`, rebuilding after a cross-section code change
 # (refresh_physics_data.sh), and the physics test tier all need this store.
@@ -47,7 +50,7 @@ for arg in "$@"; do
     --deps-only) DEPS_ONLY=1 ;;
     # Old spellings: the library is now built by default.
     --physics-data | --multigroup) WITH_DATA=1 ;;
-    -h|--help) sed -n '2,31p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown option: $arg (see --help)" >&2; exit 1 ;;
   esac
 done
@@ -183,14 +186,20 @@ else
 fi
 
 if [[ "$WITH_DATA" == 1 && "$WITH_ENDF" == 1 ]]; then
-  # IAEA first; it refuses scripted downloads, so in practice the checksummed
-  # GitHub mirror of the same files. Not fatal: the prebuilt library below does
-  # not need them, and the warning says what is lost.
-  say "Fetching the raw JENDL-5 evaluations (data/reference/endf/jendl-5)"
-  if ! ./scripts/ci_fetch_endf_minimal.sh; then
+  # Every element (any material builds), else the CI subset (only materials of
+  # H B C O Al Si Fe Cu W build). Not fatal: the prebuilt library below does not
+  # need them, and the warning says what is lost.
+  say "Fetching the raw evaluations for every element (data/reference/endf)"
+  if ./scripts/fetch_endf_elements.sh --all; then
+    :
+  elif ./scripts/ci_fetch_endf_minimal.sh; then
+    echo "warning: the per-element release was not available; fetched the minimal subset" >&2
+    echo "         instead, so only materials of H B C O Al Si Fe Cu W can be built." >&2
+    echo "         Retry later: ./scripts/fetch_endf_elements.sh --all" >&2
+  else
     WITH_ENDF=0
-    echo "warning: raw JENDL-5 evaluations not fetched; the library below still works," >&2
-    echo "         but no material can be built until ./scripts/ci_fetch_endf_minimal.sh succeeds" >&2
+    echo "warning: no raw evaluations fetched; the library below still works, but no" >&2
+    echo "         material can be built until ./scripts/fetch_endf_elements.sh --all succeeds" >&2
   fi
 fi
 
