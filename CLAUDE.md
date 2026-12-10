@@ -363,6 +363,46 @@ All `compare-*` subcommands except `compare-oltaris`, `compare-shield2dose`, `co
 
 Output artifacts go under `tests/comparisons/` (gitignored except baselines in `tests/comparisons/README.md`).
 
+## Pending on the Linux data host: `data-size` branch (delete this section when done)
+
+Only a host with the **complete raw store** (`data/reference/endf/{jendl-5,endf-b-viii.1,tendl-2025}`,
+each with `p/ n/ e/ photo/`) can finish this; a Mac or CI host has the 50-file subset and
+must not publish. The branch (a) writes multigroup format 3 (forward matrix only; the
+reader transposes), (b) dictionary-encodes + compresses `hadronic.h5`, (c) adds the
+per-element raw-data release and `scripts/data_transfer.sh`. (a) and (b) were verified
+bit-identical on Al, but they change `srtc-data/src`, so **every built library is
+disowned** and must be rebuilt and republished. Steps, in order — stop and report on any
+surprise rather than working around it:
+
+1. `git fetch && git checkout data-size && cargo build --release --features geometry_3d`
+2. **Element release.** `./scripts/publish_endf_elements.sh --dry-run`. It must print no
+   `partial:` lines (a partial element means the store is incomplete — fix the store,
+   never `--allow-partial`). Note every `(no X evaluation)` gap and the total size; any
+   single asset over 2 GB is a blocker (GitHub's per-asset limit). Then run it without
+   `--dry-run`: it creates ONE release, `endf-elements-jendl-5` (67 element assets +
+   `manifest.json` + `SHA256SUMS`). Check `./scripts/fetch_endf_elements.sh --list`.
+3. **Rebuild the library** with this code: `./scripts/refresh_physics_data.sh --no-deploy`
+   (rebuilds the 11 materials already in it), then add every material a stock example
+   uses: `./target/release/srtc data build-material --out data/processed/jendl-5 --materials
+   bone_equivalent_plastic_b_110,muscle_equivalent_liquid_without_sucrose,a_150_tissue_equivalent_plastic,aluminum_alloy_6061_o,lead,aluminum_alloy_2024_o,polyethylene_borated,acetone`.
+   Check `srtc data status --data-dir data/processed/jendl-5`: `current`, content `match`
+   on both layers; `h5ls data/processed/jendl-5/multigroup_coupled.h5/materials/182` shows
+   `forward` and no `adjoint`.
+4. **Validate.** `./scripts/ci_run_tests.sh fast` and `physics`, then
+   `./scripts/validation_ledger.py run` and commit `tests/validation/ledger.json`. The
+   physics is bit-identical by construction, so every recorded ratio should equal `main`'s
+   (`./scripts/validation_ledger.py table`); a ratio that moves beyond seed noise is a bug
+   in this branch — report it, do not commit the ledger.
+5. **Publish the library**: `./scripts/publish_physics_data.sh` (new version tag).
+6. Smoke-test from scratch on any host: `./scripts/data_transfer.sh export <dir>` then
+   `import <dir>` into a fresh clone of the same commit; then
+   `./target/release/srtc mc3d --config examples/mc3d_adjoint/mc3d_demo.toml` must run
+   (it failed on a Mac for lack of N).
+7. Push, open the PR from `data-size` (do not merge), and remove this section in it.
+   Still open after PR #71 (macOS install fixes) merges: rebase, and switch
+   `scripts/bootstrap.sh` from `ci_fetch_endf_minimal.sh` to
+   `fetch_endf_elements.sh --all`.
+
 ## Active development context
 
 Work branches off `main` (every older branch is merged and deleted). Current focus: the
