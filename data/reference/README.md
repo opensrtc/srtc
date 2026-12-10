@@ -8,6 +8,31 @@ above 200 MeV, `geant4/hadron_tables`) and `ion_frag/` (ion reactions,
 `geant4/ion_tables`); see their READMEs. All are in the data digest
 (`scripts/data_version.sh`).
 
+## Raw evaluations by element (the usual way to get them)
+
+The IAEA refuses scripted downloads (HTTP 403), so the evaluations a library build reads
+are published as one GitHub release, `endf-elements-jendl-5`, with one asset per element
+in its natural isotopic composition (`isotopes.csv`): the `p` / `n` / `e` / `photo` files
+`srtc data endf-files` resolves (JENDL-5 first, then ENDF/B-VIII.1, then TENDL-2025),
+plus `manifest.json` and `SHA256SUMS`. With an element's files here, any material
+containing it builds exactly as on the publishing host.
+
+```bash
+./scripts/fetch_endf_elements.sh --all                        # every element
+./scripts/fetch_endf_elements.sh --elements N,Ca              # what a failed build names
+./scripts/fetch_endf_elements.sh --materials "Lead",water_liquid
+./scripts/fetch_endf_elements.sh --list                       # sizes, gaps
+```
+
+To a host with no network: `scripts/data_transfer.sh export <dir>` on a connected checkout
+of the same commit, copy `<dir>`, then `scripts/data_transfer.sh import <dir>` (carries
+the prebuilt library for that code version too).
+
+Publishing (maintainer, from a host with the complete store below):
+`scripts/publish_endf_elements.sh --dry-run`, then without `--dry-run` (`--replace` to
+update). It refuses when an element's natural isotopes are only partly evaluated on that
+host — a minimal store's W-184 standing in for all of natural tungsten, for example.
+
 ## IAEA ENDF mirrors (evaluated nuclear data)
 
 Download all four libraries from IAEA NDS into `data/reference/endf/`:

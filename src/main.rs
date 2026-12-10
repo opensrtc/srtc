@@ -1244,6 +1244,20 @@ enum DataCommand {
         #[arg(long, default_value = "jendl5")]
         library: String,
     },
+    #[command(
+        name = "endf-files",
+        about = "List, as JSON, the raw evaluation files a library build reads for each element"
+    )]
+    EndfFiles {
+        /// Elements by atomic number or symbol (e.g. `7,Fe,82`). Empty means
+        /// every element with a tabulated natural composition.
+        #[arg(long, value_delimiter = ',')]
+        elements: Vec<String>,
+        /// Nuclear data library selection (sets the fallback cascade).
+        /// Options: jendl5, jeff40, tendl2025, endf8, composite.
+        #[arg(long, default_value = "jendl5")]
+        library: String,
+    },
     Inspect {
         #[arg(long, default_value = "data/processed")]
         data_dir: PathBuf,
@@ -6518,6 +6532,69 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     path.display()
                 );
             }
+        }
+        DataCommand::EndfFiles { elements, library } => {
+            // The publish/fetch scripts package exactly this, so a fetched element
+            // can never differ from what `process-run` / `build-multigroup` read:
+            // both go through `EndfCatalog::resolve_element`, the one seam every
+            // stack shares, for the only four sublibraries a build reads.
+            let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+            let endf_root = repo.join("data/reference/endf");
+            let lib_sel = library
+                .parse::<srtc_data::LibrarySelection>()
+                .with_context(|| format!("invalid --library value {:?}", library))?;
+            let catalog = srtc_data::endf_catalog::EndfCatalog::for_selection(repo, lib_sel);
+            let zs: Vec<u32> = if elements.is_empty() {
+                srtc_data::isotopes::tabulated_elements()
+            } else {
+                elements
+                    .iter()
+                    .map(|e| {
+                        e.trim()
+                            .parse::<u32>()
+                            .ok()
+                            .or_else(|| {
+                                (1..=118).find(|&z| {
+                                    srtc_data::endf_catalog::element_symbol(z)
+                                        .eq_ignore_ascii_case(e.trim())
+                                })
+                            })
+                            .with_context(|| format!("unknown element {e:?}"))
+                    })
+                    .collect::<Result<_>>()?
+            };
+            let mut out = Vec::new();
+            for z in zs {
+                let mut files = Vec::new();
+                let mut missing = Vec::new();
+                for folder in ["p", "n", "e", "photo"] {
+                    match catalog.resolve_element(folder, z) {
+                        Ok(shares) => {
+                            for s in shares {
+                                let rel = s.path.strip_prefix(&endf_root).unwrap_or(&s.path);
+                                files.push(serde_json::json!({
+                                    "sublibrary": folder,
+                                    "a": s.a,
+                                    "atom_share": s.atom_share,
+                                    "library": s.library,
+                                    "path": rel.to_string_lossy(),
+                                }));
+                            }
+                        }
+                        Err(e) => missing.push(serde_json::json!({
+                            "sublibrary": folder,
+                            "reason": format!("{e:#}"),
+                        })),
+                    }
+                }
+                out.push(serde_json::json!({
+                    "z": z,
+                    "symbol": srtc_data::endf_catalog::element_symbol(z),
+                    "files": files,
+                    "missing": missing,
+                }));
+            }
+            println!("{}", serde_json::to_string_pretty(&out)?);
         }
         DataCommand::Inspect {
             data_dir,

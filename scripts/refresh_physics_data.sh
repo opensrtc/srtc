@@ -29,6 +29,7 @@
 #   scripts/refresh_physics_data.sh --no-deploy      # rebuild locally, leave the stack alone
 #   scripts/refresh_physics_data.sh --dir data/processed/jendl-5 --materials Al,Si,Fe
 #   scripts/refresh_physics_data.sh --download       # fetch the published library instead
+#   scripts/refresh_physics_data.sh --archive <srtc-data-....tar.gz>   # same, from a local file
 #
 # --download fetches the GitHub release `data-<lib>-<expected version>` (published by
 # scripts/publish_physics_data.sh) instead of rebuilding — the path for a host without
@@ -38,6 +39,10 @@
 # is verified, and the unpacked library must read `current` with matching content
 # digests under THIS binary before it replaces anything; the old directory is kept
 # beside it as <dir>.replaced-<timestamp>.
+#
+# --archive <file> installs a release archive already on disk (with its .sha256
+# beside it), for a host with no network — scripts/data_transfer.sh carries them.
+# The same checks apply, and the archive must be for this binary's version.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,15 +54,17 @@ MATERIALS_GIVEN=0
 CHECK_ONLY=0
 DEPLOY=1
 DOWNLOAD=0
+ARCHIVE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --check) CHECK_ONLY=1; shift ;;
     --no-deploy) DEPLOY=0; shift ;;
     --download) DOWNLOAD=1; shift ;;
+    --archive) DOWNLOAD=1; ARCHIVE="$2"; shift 2 ;;
     --dir) DIR="$2"; shift 2 ;;
     --materials) MATERIALS="$2"; MATERIALS_GIVEN=1; shift 2 ;;
-    -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,45p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -147,7 +154,15 @@ download_library() {
   DL_WORK="$work"
   trap 'rm -rf "${DL_WORK:-}"' EXIT
   local got="" tried=""
-  for repo in $(github_repos); do
+  if [[ -n "$ARCHIVE" ]]; then
+    [[ "$(basename "$ARCHIVE")" == "$asset" ]] \
+      || { echo "$ARCHIVE is not $asset (the archive for this binary's version $version)" >&2; exit 1; }
+    [[ -f "$ARCHIVE" && -f "$ARCHIVE.sha256" ]] \
+      || { echo "need $ARCHIVE and $ARCHIVE.sha256" >&2; exit 1; }
+    cp "$ARCHIVE" "$ARCHIVE.sha256" "$work/"
+    got="local file"
+  fi
+  for repo in $( [[ -n "$got" ]] || github_repos ); do
     echo "==> downloading $tag from $repo"
     # Plain HTTPS first (works for a public repository, needs nothing installed);
     # then gh, which also reads a private one when authenticated.
