@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Fresh-install test: clone SRTC into an empty directory, run the bootstrap exactly
-# as a new user would, then check that what it built actually works. Run it on each
-# platform you support (Linux, macOS) before telling anyone "it builds".
+# Fresh-install test: install SRTC into an empty directory exactly as a new user
+# would -- the platform's one-command installer (scripts/install_linux.sh or
+# scripts/install_mac.sh) fed to bash on stdin, as `curl ... | bash` does -- then
+# check that what it built actually works. Run it on each platform you support
+# (Linux, macOS) before telling anyone "it builds".
 #
 #   ./scripts/fresh_install_test.sh                       # clone THIS checkout's HEAD
 #   ./scripts/fresh_install_test.sh --repo https://github.com/opensrtc/srtc.git
@@ -14,8 +16,8 @@
 # point is a cold build — so expect 10–30 minutes depending on the machine.
 #
 # Checks, in order (each step's log is in <dir>/logs/):
-#   clone      git clone succeeds
-#   bootstrap  scripts/bootstrap.sh: packages, Rust, srtc build, JENDL-5 library
+#   install    the installer: clone, packages, Rust, srtc build, the prebuilt
+#              JENDL-5 library from the GitHub release, its own install check
 #   data       `srtc data status` reports the library current, both layers
 #   run-1d     the README's 1D example; dose at 1 g/cm² must be physical
 #              (0.065–0.088 rad/day, measured 0.0761 — the seed fixture or a broken
@@ -51,7 +53,7 @@ while [[ $# -gt 0 ]]; do
     --viewer) WITH_VIEWER=1; shift ;;
     --tests) WITH_TESTS=1; shift ;;
     --add-material) ADD_MATERIAL="$2"; shift 2 ;;
-    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -90,17 +92,17 @@ step() {
   return $rc
 }
 
-do_clone() {
-  if [[ -n "$REF" ]]; then
-    git clone --branch "$REF" "$REPO" "$SRC"
+do_install() {
+  local args=(--dir "$SRC" --repo "$REPO") installer
+  [[ -n "$REF" ]] && args+=(--ref "$REF")
+  [[ "$WITH_VIEWER" == 1 ]] && args+=(--viewer)
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    installer="$HERE/scripts/install_mac.sh"
+    # A developer's own ~/.zprofile is not this test's to edit; a CI runner's is.
+    [[ -z "${CI:-}" ]] && args+=(--no-profile)
   else
-    git clone "$REPO" "$SRC"
+    installer="$HERE/scripts/install_linux.sh"
   fi
-  echo "ok: cloned $(git -C "$SRC" rev-parse --short HEAD) from $REPO"
-}
-
-do_bootstrap() {
-  local args=()
   # A clone of a local checkout has a filesystem path as its origin; point the
   # prebuilt-library download at the GitHub repo that checkout came from.
   if [[ -z "${SRTC_GITHUB_REPO:-}" && -d "$REPO/.git" ]]; then
@@ -110,8 +112,10 @@ do_bootstrap() {
       export SRTC_GITHUB_REPO="${BASH_REMATCH[1]%.git}"
     fi
   fi
-  [[ "$WITH_VIEWER" == 1 ]] && args+=(--viewer)
-  ( cd "$SRC" && ./scripts/bootstrap.sh "${args[@]}" )
+  # On stdin, as `curl -fsSL .../install_<os>.sh | bash -s -- <args>` runs it: the
+  # installer has no file of its own, so it takes the clone path.
+  bash -s -- "${args[@]}" < "$installer" || return 1
+  echo "ok: installed $(git -C "$SRC" rev-parse --short HEAD) from $REPO"
 }
 
 # macOS: the hdf5 crate and the binaries need the Homebrew keg.
@@ -218,8 +222,7 @@ do_tests() {
 }
 
 echo "SRTC fresh-install test — $(uname -s) $(uname -m), into $DIR"
-step clone do_clone || { echo "clone failed; nothing else to test"; exit 1; }
-step bootstrap do_bootstrap
+step install do_install
 mac_env
 if [[ -x "$SRC/target/release/srtc" ]]; then
   step data do_data

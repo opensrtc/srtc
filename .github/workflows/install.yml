@@ -1,8 +1,10 @@
 name: Install
 
-# A clean install, the way a new user does it, on Linux and macOS: clone, run
-# scripts/bootstrap.sh, and check that what it produced works. The steps and
-# their pass criteria are scripts/fresh_install_test.sh.
+# A clean install, the way a new user does it, on Linux and macOS: the one-command
+# installer (scripts/install_linux.sh / scripts/install_mac.sh) fed to bash on
+# stdin exactly as `curl ... | bash` runs it, into an empty directory, then checks
+# that what it produced works. The steps and their pass criteria are
+# scripts/fresh_install_test.sh.
 #
 # The other workflows build with a warm cache, pre-installed packages and a
 # library they build themselves. None of them would notice a bootstrap that
@@ -66,6 +68,8 @@ jobs:
       SRTC_GITHUB_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the test clones this checkout; a shallow source is fragile
       - name: Clean install and checks
         env:
           # Scheduled runs add a material the standard library does not hold.

@@ -49,9 +49,23 @@ Geometry is slab-equivalent (HZETRN-style), not full 3D Geant4 geometry.
 - Repository checked out locally
 - On Linux: C toolchain, `pkg-config`, and OpenSSL headers (`libssl-dev`) for `reqwest`
 
-### Bootstrap (Linux and macOS)
+### Install (Linux and macOS)
 
-From the repository root:
+One command, on a machine with nothing installed:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/opensrtc/srtc/main/scripts/install_linux.sh | bash
+curl -fsSL https://raw.githubusercontent.com/opensrtc/srtc/main/scripts/install_mac.sh | bash
+```
+
+or `./scripts/install_linux.sh` / `./scripts/install_mac.sh` from a checkout. Each clones
+into `~/srtc` when not run from a checkout, runs `scripts/bootstrap.sh` (below) and ends
+with `scripts/install_check.sh`. Options (after `bash -s --` when piped): `--viewer`,
+`--full`, `--endf`, `--test`, `--dir`, `--ref`; `--help` lists them.
+
+### Bootstrap
+
+From the repository root, the step the installers run:
 
 ```bash
 ./scripts/bootstrap.sh            # add --viewer for the web GUI
@@ -66,8 +80,11 @@ and tissue materials, common gases; `data/processed/jendl-5/run_materials.txt` l
 ids). A run through any of them needs nothing else. For a material outside the set, see
 [§8.7](#87-materials-outside-the-installed-library). The raw evaluations a library is built
 from are not fetched by default; `--endf` fetches them for every element (1.8 GB).
-`--no-data` skips the library, `--deps-only` stops after the dependencies. `scripts/fresh_install_test.sh` runs the whole procedure in a clean clone
-and checks the result (library current, the 1D and 3D examples, the GUI with `--viewer`).
+`--full` installs the full prebuilt library (every compendium material) instead.
+`--no-data` skips the library, `--deps-only` stops after the dependencies.
+`scripts/fresh_install_test.sh` runs the platform's installer in a clean directory and
+checks the result (library current, the 1D and 3D examples, six materials, the GUI with
+`--viewer`).
 
 ### Build
 

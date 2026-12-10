@@ -35,7 +35,7 @@ The build populates `data/processed/` (gitignored) with HDF5 physics libraries v
 srtc data build-multigroup --materials Al,Si --out data/processed/jendl-5
 ```
 
-On a fresh Linux or macOS machine, `scripts/bootstrap.sh` installs dependencies, builds, and builds the JENDL-5 library; `scripts/fresh_install_test.sh` verifies that end to end in a clean clone (weekly in CI: `.github/workflows/fresh-install.yml`).
+On a fresh machine, `scripts/install_linux.sh` / `scripts/install_mac.sh` (each `curl | bash`-able) clone, run `scripts/bootstrap.sh` (packages, Rust, build, the prebuilt JENDL-5 library from the GitHub release for this `xs_source_version`) and `scripts/install_check.sh`. `scripts/fresh_install_test.sh` feeds the installer to bash on stdin in an empty directory and checks the result; `.github/workflows/install.yml` runs it on Ubuntu and macOS for PRs touching the install path and weekly. It downloads the published library, so a change to the cross-section sources fails there until `scripts/publish_physics_data.sh` has run for the new version.
 
 ## Tests
 
