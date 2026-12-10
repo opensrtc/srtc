@@ -62,16 +62,54 @@ pub fn material_by_alias<'a>(
     name: &str,
 ) -> Option<&'a CompendiumMaterial> {
     let key = name.trim().to_ascii_lowercase();
-    materials.iter().find(|material| {
-        material.slug.eq_ignore_ascii_case(name)
-            || material.name.eq_ignore_ascii_case(name)
-            || material
-                .aliases
-                .split(';')
-                .any(|alias| alias.trim().eq_ignore_ascii_case(&key))
-    })
+    // A material's own slug or name wins over another material's alias:
+    // "quartz" is Quartz's slug and also an alias of alpha-quartz (listed
+    // first), and "cellulose" an alias of Celotex and Masonite, so a single
+    // first-match pass made Quartz and Cellulose unreachable by name.
+    materials
+        .iter()
+        .find(|material| {
+            material.slug.eq_ignore_ascii_case(&key) || material.name.eq_ignore_ascii_case(&key)
+        })
+        .or_else(|| {
+            materials.iter().find(|material| {
+                material
+                    .aliases
+                    .split(';')
+                    .any(|alias| alias.trim().eq_ignore_ascii_case(&key))
+            })
+        })
 }
 
 pub fn al_reference(materials: &[CompendiumMaterial]) -> Option<&CompendiumMaterial> {
     material_by_alias(materials, "Al").or_else(|| material_by_alias(materials, "aluminum"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every compendium material is reachable by its own slug and name, even
+    /// where another material lists that word as an alias (quartz, cellulose).
+    #[test]
+    fn every_material_resolves_to_itself_by_slug_and_name() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/compendium");
+        let (materials, _) = load_compendium(
+            &dir.join("materials.csv"),
+            &dir.join("material_elements.csv"),
+        )
+        .unwrap();
+        assert!(materials.len() >= 411);
+        for m in &materials {
+            for key in [&m.slug, &m.name] {
+                let got = material_by_alias(&materials, key).map(|r| r.id);
+                assert_eq!(got, Some(m.id), "{key:?} resolves to {got:?}, not {}", m.id);
+            }
+        }
+        // Aliases still resolve where nothing's own name claims them.
+        assert_eq!(
+            material_by_alias(&materials, "Al").map(|m| m.slug.as_str()),
+            Some("aluminum")
+        );
+    }
 }
