@@ -39,6 +39,10 @@
 # official Node 22 build is unpacked, checksum-verified, under
 # ~/.local/share/srtc/node instead; no sudo, nothing else on the machine changes.
 #
+# SRTC_LIBRARY_ARCHIVE=<path to srtc-data-jendl-5-<version>.tar.gz> installs that
+# archive (with its .sha256 beside it) instead of downloading the published one:
+# for a machine with no network, or for testing a library before it is published.
+#
 # Small machines: the build is memory-limited, so parallel jobs are capped when RAM
 # is under 8 GB. The STEP-import converter (srtc-cad, static OpenCASCADE) is never
 # built here — `cargo build -p srtc-cad --release` when you need it.
@@ -64,7 +68,7 @@ for arg in "$@"; do
     --deps-only) DEPS_ONLY=1 ;;
     # Old spellings: the library is now built by default.
     --physics-data | --multigroup) WITH_DATA=1 ;;
-    -h|--help) sed -n '2,40p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,44p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown option: $arg (see --help)" >&2; exit 1 ;;
   esac
 done
@@ -216,7 +220,12 @@ if [[ "$WITH_DATA" == 1 ]]; then
   # IAEA's server — which since late 2026 sits behind a browser challenge that
   # refuses scripted downloads, so the fallback may fail there.
   DL_ARGS=(--download --no-deploy)
-  if [[ "$WITH_FULL" == 1 ]]; then
+  if [[ -n "${SRTC_LIBRARY_ARCHIVE:-}" ]]; then
+    # An archive already on disk (offline install, or testing an unpublished one):
+    # the same checksum and stamp checks as a download.
+    DL_ARGS=(--archive "$SRTC_LIBRARY_ARCHIVE" --no-deploy)
+    say "Installing the JENDL-5 physics library from $SRTC_LIBRARY_ARCHIVE"
+  elif [[ "$WITH_FULL" == 1 ]]; then
     DL_ARGS+=(--full)
     say "Installing the full JENDL-5 physics library (every compendium material, prebuilt)"
   else
