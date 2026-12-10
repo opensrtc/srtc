@@ -965,7 +965,8 @@ This downloads the raw evaluations for the elements involved (release
 SHA-256 list and every unpacked file against its manifest), then builds the material into
 both library layers. The 1D layer is rewritten whole when a material is added, so the
 elements of every material already installed are fetched too, and the build takes longer
-as the library grows. `--from-dir <folder>` reads the archives from a folder instead of
+as the library grows (about 40 minutes of the 1D layer for the 79-material standard set on
+a fast workstation). `--from-dir <folder>` reads the archives from a folder instead of
 the network (`scripts/data_transfer.sh` carries them to a host without one), and
 `--fetch-only` stops before building.
 

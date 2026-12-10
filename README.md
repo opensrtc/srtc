@@ -135,8 +135,9 @@ metals, polymers, ceramics, detector and tissue materials, common gases
 (`data/processed/jendl-5/run_materials.txt`). A run that names any other material stops
 and says so; nothing is substituted. Add it with
 `./target/release/srtc data add-material --materials "<name>"`, which downloads the raw
-evaluations its elements need from GitHub and builds it (a minute or two), or install
-`--full` up front. See [user manual §8.7](docs/user-manual.md#87-materials-outside-the-installed-library).
+evaluations from GitHub and rebuilds the library with it — the 1D layer is rewritten
+whole, so with the standard set that takes tens of minutes — or install `--full` up
+front. See [user manual §8.7](docs/user-manual.md#87-materials-outside-the-installed-library).
 
 `./scripts/fresh_install_test.sh` checks the whole procedure end to end: it feeds the
 installer to bash exactly as `curl | bash` does, into an empty directory, and verifies the
