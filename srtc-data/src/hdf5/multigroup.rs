@@ -5,9 +5,9 @@
 //! required library load loop. The reader returns an empty vector when the file
 //! is absent.
 //!
-//! Layout: per material, `materials/{id}/forward/T_coupled` and
-//! `materials/{id}/adjoint/T_coupled` store the full combined `[l, from, to]`
-//! transfer arrays; `sigma_total`, `sigma_transport`, and the per-particle
+//! Layout: per material, `materials/{id}/forward/T_coupled` stores the full
+//! combined `[l, from, to]` transfer array (format ≤ 2 also stored
+//! `materials/{id}/adjoint/T_coupled`; see format 3); `sigma_total`, `sigma_transport`, and the per-particle
 //! group-bound vectors are stored alongside. Scalar metadata (`l_max`,
 //! `n_total`) is stored as single-element datasets.
 //!
@@ -21,6 +21,13 @@
 //!   carried over verbatim from a format-1 file by a merge stays empty (the
 //!   dataset is written only when present), so it is never mistaken for one
 //!   that was built with the term.
+//! - 3 (2026-12-09): drops `materials/{id}/adjoint/T_coupled`. The builder only
+//!   ever wrote the per-order transpose of the forward operator
+//!   (`TransferMatrix::transpose`), so the stored copy carried no information
+//!   and was half of every material's bytes (~3.5 MB of ~7 compressed — the
+//!   dominant cost of shipping a broad prebuilt library). The reader rebuilds
+//!   it as that transpose; a format-1/2 file with the group present still
+//!   reads it as stored.
 //!
 //! Schema versions (root attribute `schema_version`; absent ⇒ 1) version the
 //! BLOCK layout, independently of the format: 2 adds `group_bounds_alpha` /
@@ -122,8 +129,6 @@ fn write_with_schema(path: &Path, matrices: &[MultigroupMatrices], schema: u32) 
         let shape = (m.l_max + 1, m.n_total, m.n_total);
         let fwd = Array3::from_shape_vec(shape, m.t_forward.clone())
             .context("reshaping forward matrix")?;
-        let adj = Array3::from_shape_vec(shape, m.t_adjoint.clone())
-            .context("reshaping adjoint matrix")?;
         // The transfer matrices are ~92.5% zeros (block-structured: most
         // (from, to) pairs are forbidden), and were stored uncompressed at
         // 11.52 MB each — 23 MB per material, so a 13-material library was
@@ -141,19 +146,13 @@ fn write_with_schema(path: &Path, matrices: &[MultigroupMatrices], schema: u32) 
         // `1.min(n_total.max(1))` in the middle slot, which is a constant 1 for
         // every n_total >= 1 and so said something other than what it did.)
         let chunk = (1, 1, m.n_total.max(1));
+        // Forward only (format 3): the reader derives the adjoint.
         let fwd_group = mat.create_group("forward")?;
         fwd_group
             .new_dataset_builder()
             .chunk(chunk)
             .deflate(DEFLATE_LEVEL)
             .with_data(&fwd)
-            .create("T_coupled")?;
-        let adj_group = mat.create_group("adjoint")?;
-        adj_group
-            .new_dataset_builder()
-            .chunk(chunk)
-            .deflate(DEFLATE_LEVEL)
-            .with_data(&adj)
             .create("T_coupled")?;
     }
     Ok(())
@@ -224,10 +223,17 @@ pub fn read_multigroup_coupled(path: &Path) -> Result<Vec<MultigroupMatrices>> {
             .group("forward")?
             .dataset("T_coupled")?
             .read::<f64, ndarray::Ix3>()?;
-        let adj = mat
-            .group("adjoint")?
-            .dataset("T_coupled")?
-            .read::<f64, ndarray::Ix3>()?;
+        // Format ≤ 2 stored the adjoint; format 3 derives it. Either way it is
+        // the per-Legendre-order transpose of the forward operator.
+        let adj = if mat.link_exists("adjoint") {
+            mat.group("adjoint")?
+                .dataset("T_coupled")?
+                .read::<f64, ndarray::Ix3>()?
+        } else {
+            let mut t = fwd.clone();
+            t.swap_axes(1, 2);
+            t.as_standard_layout().into_owned()
+        };
 
         out.push(MultigroupMatrices {
             material_id,
@@ -430,6 +436,64 @@ mod tests {
         assert!(old[0].has_helium() && !old[0].has_hydrogen_ions());
         assert_eq!(old[0].deuteron_base(), old[0].he3_end());
         assert_eq!(old[0].nuclear_local(4), 0.0);
+    }
+
+    /// Format 3 stores the forward operator only; the reader's adjoint is its
+    /// exact per-order transpose. A format-≤2 file's stored adjoint is still
+    /// read as stored (here deliberately NOT the transpose, to prove it).
+    #[test]
+    fn adjoint_is_derived_from_forward_and_legacy_stored_adjoint_still_reads() {
+        let (l_max, n) = (1, 3);
+        // Non-symmetric, distinct per order, so a transposed or mis-strided
+        // derivation cannot pass by accident.
+        let t_forward: Vec<f64> = (0..(l_max + 1) * n * n).map(|i| 1.0 + i as f64).collect();
+        let mut t_adjoint = vec![0.0; t_forward.len()];
+        for l in 0..=l_max {
+            for a in 0..n {
+                for b in 0..n {
+                    t_adjoint[(l * n + a) * n + b] = t_forward[(l * n + b) * n + a];
+                }
+            }
+        }
+        let m = MultigroupMatrices {
+            material_id: 13,
+            l_max,
+            n_total: n,
+            group_bounds_e: vec![1e9, 1e8],
+            group_bounds_g: vec![1e6, 1e5],
+            group_bounds_hadron: vec![1e8, 1e7],
+            t_forward: t_forward.clone(),
+            t_adjoint: t_adjoint.clone(),
+            sigma_total: vec![0.1; n],
+            sigma_transport: vec![0.1; n],
+            ..Default::default()
+        };
+        let path = std::env::temp_dir().join(format!("srtc_mg_adj_{}.h5", std::process::id()));
+        write_multigroup_coupled(&path, std::slice::from_ref(&m)).unwrap();
+        {
+            let f = File::open(&path).unwrap();
+            assert!(!f.group("materials/13").unwrap().link_exists("adjoint"));
+        }
+        let back = read_multigroup_coupled(&path).unwrap();
+        assert_eq!(back[0].t_forward, t_forward);
+        assert_eq!(back[0].t_adjoint, t_adjoint);
+
+        // A format-2 file carries its own adjoint group: read it verbatim.
+        let stored: Vec<f64> = (0..t_forward.len()).map(|i| -(i as f64)).collect();
+        {
+            let f = hdf5::File::open_rw(&path).unwrap();
+            f.group("materials/13")
+                .unwrap()
+                .create_group("adjoint")
+                .unwrap()
+                .new_dataset_builder()
+                .with_data(&Array3::from_shape_vec((l_max + 1, n, n), stored.clone()).unwrap())
+                .create("T_coupled")
+                .unwrap();
+        }
+        let legacy = read_multigroup_coupled(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(legacy[0].t_adjoint, stored);
     }
 
     /// A format-1 material (no annihilation term) round-trips as format-1: the

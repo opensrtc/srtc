@@ -224,8 +224,10 @@ pub struct MultigroupMatrices {
 }
 
 /// Current `multigroup_coupled.h5` format: 2 adds the per-material
-/// `annihilation_gamma` dataset (positron annihilation photon production).
-pub const MULTIGROUP_FORMAT_VERSION: u32 = 2;
+/// `annihilation_gamma` dataset (positron annihilation photon production); 3
+/// stops storing `adjoint/T_coupled`, which the reader derives as the transpose
+/// of `forward/T_coupled` (see `hdf5::multigroup`).
+pub const MULTIGROUP_FORMAT_VERSION: u32 = 3;
 
 impl MultigroupMatrices {
     /// True when this material carries the annihilation-photon production term
