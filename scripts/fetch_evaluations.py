@@ -414,8 +414,21 @@ def pins_digest(lib):
     return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()
 
 
-def write_marker(lib_dir, lib):
-    (lib_dir / MARKER).write_text(json.dumps({"pins": pins_digest(lib), "written_unix": int(time.time())}) + "\n")
+def unpacked_folders(lib_dir, lib):
+    """Folders whose archives were already unpacked whole under the CURRENT pins.
+    Whatever such a folder still lacks, those archives do not hold, so asking
+    for them again (a browser download, for JENDL-5) could never help."""
+    try:
+        m = json.loads((lib_dir / MARKER).read_text())
+    except (OSError, ValueError):
+        return set()
+    return set(m.get("folders", [])) if m.get("pins") == pins_digest(lib) else set()
+
+
+def write_marker(lib_dir, lib, folders=()):
+    done = sorted(unpacked_folders(lib_dir, lib) | set(folders))
+    (lib_dir / MARKER).write_text(json.dumps(
+        {"pins": pins_digest(lib), "folders": done, "written_unix": int(time.time())}) + "\n")
 
 
 def refresh_if_repinned(lib_dir, lib):
@@ -508,11 +521,18 @@ def main():
 
     store.mkdir(parents=True, exist_ok=True)
     dl_dir = store / ".downloads"
+    for name in order:
+        refresh_if_repinned(store / name, libs[name])
+    # The whole store first: a nuclide the primary library lacks but a later one
+    # already supplies is not a reason to fetch the primary library again.
     covered = set()
     for name in order:
+        covered |= store_index(store, name) & need_all
+    complete = not (need - covered)
+    covered = set()
+    for name in ([] if complete else order):
         lib = libs[name]
         lib_dir = store / name
-        refresh_if_repinned(lib_dir, lib)
         lib_dir.mkdir(parents=True, exist_ok=True)
         covered |= store_index(store, name) & need_all
         if not (need - covered):
@@ -521,6 +541,8 @@ def main():
         # later never needs them again); per-file sources fetch only what is asked.
         want = (need_all if "archives" in lib else need) - covered
         folders = {f for f, _, _ in (need - covered)}
+        if "archives" in lib:
+            folders -= unpacked_folders(lib_dir, lib)
         stage = Path(tempfile.mkdtemp(prefix=".staging-", dir=lib_dir))
         try:
             if "archives" in lib:
@@ -568,7 +590,7 @@ def main():
             moved = commit_stage(stage, lib_dir)
             if moved:
                 note(f"{moved} evaluation(s) added to {lib_dir}")
-            write_marker(lib_dir, lib)
+            write_marker(lib_dir, lib, {s["folder"] for s in specs} if "archives" in lib else ())
         finally:
             shutil.rmtree(stage, ignore_errors=True)
         covered |= store_index(store, name) & need_all

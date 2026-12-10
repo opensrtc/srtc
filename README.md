@@ -39,34 +39,6 @@ place detectors, launch runs, inspect tracks and LET spectra.
 
 ## Install
 
-### From a release bundle — nothing to build
-
-Each [release](https://github.com/opensrtc/srtc/releases) has a bundle with the
-solvers, the web GUI and the physics data as prebuilt Docker images. Docker is the
-only thing you need.
-
-1. Install Docker and start it:
-   [Docker Desktop](https://docs.docker.com/desktop/install/mac-install/) on macOS,
-   or Docker Engine with the Compose plugin on Linux
-   (`curl -fsSL https://get.docker.com | sh`).
-2. Download the bundle for your CPU from the release page: `arm64` for Apple Silicon
-   Macs and ARM64 Linux, `amd64` for Intel and AMD. The wrong one still runs, but
-   several times slower.
-3. Unpack it and run the installer:
-
-   ```bash
-   tar xzf srtc-<version>-arm64.tar.gz
-   ./srtc-<version>-arm64/install.sh
-   ```
-
-4. Open http://localhost:8080.
-
-Keep the unpacked folder: `./install.sh --stop`, `--start`, `--status`,
-`--port 9000` and `--uninstall` manage the install from there, and
-`./install.sh --multi-user` turns on accounts for a shared machine. To check a
-download, compare `shasum -a 256 <file>` with `SHA256SUMS.txt` on the release page.
-If your browser has already unpacked the download to a `.tar` file, use `tar xf`.
-
 ### From source with Docker — the web GUI in one command
 
 If you have Docker (Docker Desktop on macOS), you need nothing else:
