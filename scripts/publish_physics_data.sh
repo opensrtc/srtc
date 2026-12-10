@@ -104,7 +104,13 @@ if [[ "$FULL" == 1 ]]; then
   wait
   ( cd "$WORK" && ls "$ASSET".part* > "$ASSET.parts" && echo "$(cat digest)  $ASSET" > "$ASSET.sha256" )
   echo "    $(wc -l < "$WORK/$ASSET.parts") part(s), $(du -ch "$WORK/$ASSET".part* | tail -1 | cut -f1)  $(cat "$WORK/digest")"
-  gh release upload "$TAG" -R "$REPO" "$WORK/$ASSET".part* "$WORK/$ASSET.parts" "$WORK/$ASSET.sha256" --clobber
+  # One file per call, the .parts index LAST: `gh` uploads a multi-file call
+  # concurrently, and with ~1.9 GB parts that failed (HTTP 404 from the uploads
+  # endpoint) after the small index had landed — a release advertising parts it
+  # did not hold, which a rerun then skipped as "already on $TAG".
+  for f in "$WORK/$ASSET".part[0-9]* "$WORK/$ASSET.sha256" "$WORK/$ASSET.parts"; do
+    gh release upload "$TAG" -R "$REPO" "$f" --clobber
+  done
   first="$(head -1 "$WORK/$ASSET.parts")"
   echo "==> verifying anonymous download of $first"
   GOT="$(curl -fsSL "https://github.com/${REPO}/releases/download/${TAG}/${first}" | sha256sum | cut -d' ' -f1)" \
