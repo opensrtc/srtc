@@ -53,6 +53,7 @@ SPECIES_3D = [
     ("neutron", 14.0, None),
     ("alpha", 100.0, 0.90),
 ]
+SHORT = {"proton": "p", "electron": "e", "photon": "gamma", "neutron": "n"}
 SPHERE_G_CM2 = 5.0
 SLAB_G_CM2 = 1.0
 # Upper bound on E_dep/E0: 1 + UPPER_SLACK + K_SIGMA sigma. The slack is NOT only
@@ -290,6 +291,12 @@ def main():
         sys.exit(f"error: {data_dir} is {st['status']} ({', '.join(bad) or 'see srtc data status'}); "
                  "rebuild it first (scripts/refresh_physics_data.sh --no-deploy)")
 
+    # A charged-particle library has no neutron data by design, and the engine
+    # refuses neutron sources on it: check the species it does carry.
+    if st.get("neutron_data") == "omitted":
+        SPECIES_3D[:] = [s for s in SPECIES_3D if s[0] != "neutron"]
+        print("==> charged-particle library: neutrons not checked (no neutron data by design)", flush=True)
+
     comp = compendium()
     built = library_ids(data_dir)
     if args.materials or args.material:
@@ -358,7 +365,7 @@ def main():
     print(f"\n==> {len(results) - len(failed)}/{len(results)} passed in {time.time() - t0:.0f} s"
           + (f"; FAILED: {', '.join(r['slug'] for r in failed)}" if failed else ""))
     print("    3D columns: energy deposited per source / E0 in a 5 g/cm2 sphere "
-          "(p 30 MeV, e 1 MeV, gamma 1 MeV, n 14 MeV, alpha 100 MeV)")
+          "(" + ", ".join(f"{SHORT.get(p, p)} {e0:g} MeV" for p, e0, _ in SPECIES_3D) + ")")
     if missing:
         print(f"    not built, not tested: {len(missing)} ({', '.join(comp[i]['slug'] for i in missing[:8])}"
               + (", ..." if len(missing) > 8 else "") + ")")
