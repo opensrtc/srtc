@@ -47,8 +47,8 @@ pub use multigroup::generate::{
 };
 pub use multigroup::groups::{GroupStructure, HadronGroupStructure};
 pub use pipeline::{
-    build_all, write_libraries_from_manifest, write_pointwise_provider_evaluated,
-    POINTWISE_PROVIDER_FILE, PROVIDER_SEED,
+    build_all, library_omits_neutrons, write_libraries_from_manifest,
+    write_pointwise_provider_evaluated, NEUTRON_DATA_KEY, POINTWISE_PROVIDER_FILE, PROVIDER_SEED,
 };
 pub use provenance::{
     material_provenance, summarize as summarize_provenance, write_csv as write_provenance_csv,

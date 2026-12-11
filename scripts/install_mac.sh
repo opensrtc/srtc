@@ -15,8 +15,12 @@
 #   --full           build every compendium material (411) instead of the standard 79
 #   --materials <l>  build just these materials (comma separated; add more later
 #                    with `srtc data add-material`)
-#   --library <lib>  jendl-5 (default; needs a browser download step, see below),
-#                    endf-b-viii.1 or tendl-2025 (fully automatic)
+#   --library <lib>  jendl-5 (default and validated; needs a browser download step,
+#                    see below), or EXPERIMENTAL endf-b-viii.1 / tendl-2025 (fully
+#                    automatic, NOT validated: see docs/user-manual.md section 8)
+#   --neutrons       also build neutron transport (11 JENDL-5 browser downloads
+#                    instead of 4; needed for neutron environments, thick or
+#                    hydrogen-rich shielding, neutron SEE / displacement damage)
 #   --downloads <d>  where your browser saves downloads (default ~/Downloads)
 #   --test           also run the fast test tier (unit + analytic tests)
 #   --no-profile     do not write the build environment into ~/.zprofile
@@ -63,6 +67,7 @@ while [[ $# -gt 0 ]]; do
     --viewer) BOOT_ARGS+=(--viewer); shift ;;
     --full) BOOT_ARGS+=(--full); shift ;;
     --materials) BOOT_ARGS+=(--materials "$2"); shift 2 ;;
+    --neutrons) BOOT_ARGS+=(--neutrons); shift ;;
     --library) BOOT_ARGS+=(--library "$2"); CHECK_ARGS+=(--library "$2"); shift 2 ;;
     --downloads) BOOT_ARGS+=(--downloads "$2"); shift 2 ;;
     --no-wait) BOOT_ARGS+=(--no-wait); shift ;;

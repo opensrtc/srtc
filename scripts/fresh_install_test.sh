@@ -12,6 +12,8 @@
 #   ./scripts/fresh_install_test.sh --library endf-b-viii.1 --set install-test
 #   ./scripts/fresh_install_test.sh --seed-store ~/srtc/data/reference/endf --set install-test
 #
+# --neutrons installs the full library (neutron transport) instead of the default
+# charged-particle one.
 # --library picks the evaluated library (default jendl-5, whose raw files are browser
 # downloads: give --downloads <dir> or --seed-store). --set / --materials limit what
 # the installer builds (default: the standard set; data/library_sets/install-test.txt
@@ -57,6 +59,7 @@ LIBRARY="jendl-5"
 BUILD_MATERIALS=""
 SEED_STORE=""
 DOWNLOADS=""
+NEUTRONS=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repo) REPO="$2"; shift 2 ;;
@@ -71,6 +74,7 @@ while [[ $# -gt 0 ]]; do
     --set) BUILD_MATERIALS="$(grep -v '^#' "$HERE/data/library_sets/$2.txt" | sed '/^[[:space:]]*$/d' | paste -sd, -)"; shift 2 ;;
     --seed-store) SEED_STORE="$(cd "$2" && pwd)"; shift 2 ;;
     --downloads) DOWNLOADS="$2"; shift 2 ;;
+    --neutrons) NEUTRONS=1; shift ;;
     -h|--help) sed -n '2,/^set -uo/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -118,6 +122,7 @@ do_install() {
   args+=(--library "$LIBRARY" --no-wait)
   [[ -n "$BUILD_MATERIALS" ]] && args+=(--materials "$BUILD_MATERIALS")
   [[ -n "$DOWNLOADS" ]] && args+=(--downloads "$DOWNLOADS")
+  [[ "$NEUTRONS" == 1 ]] && args+=(--neutrons)
   if [[ -n "$SEED_STORE" ]]; then
     # Clone first and put the raw store in place; the installer then finds the
     # checkout (it updates rather than clones) and the evaluations already there.

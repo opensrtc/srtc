@@ -186,6 +186,11 @@ pub struct PhysicsTables {
     neutron_kerma: FxMap<MaterialKind, Vec<(f64, f64)>>,
     hadronic: HadronicTables,
     photons: PhotonTables,
+    /// A charged-particle library (`neutron_data = "omitted"` in its provider
+    /// file): it holds no neutron interaction and no neutron kerma BY DESIGN, so
+    /// neutrons made by proton reactions cross every material without
+    /// interacting and deposit nothing. Not an error, and not a substitution.
+    neutrons_omitted: bool,
 }
 
 impl PhysicsTables {
@@ -230,6 +235,7 @@ impl PhysicsTables {
             neutron_kerma: FxMap::default(),
             hadronic: HadronicTables::default(),
             photons: PhotonTables::default(),
+            neutrons_omitted: srtc_data::library_omits_neutrons(data_dir),
         }
         .with_range_tables())
     }
@@ -403,8 +409,14 @@ impl PhysicsTables {
             neutron_kerma,
             hadronic,
             photons,
+            neutrons_omitted: srtc_data::library_omits_neutrons(data_dir),
         }
         .with_range_tables())
+    }
+
+    /// True for a charged-particle library: see the `neutrons_omitted` field.
+    pub fn neutrons_omitted(&self) -> bool {
+        self.neutrons_omitted
     }
 
     /// Macroscopic elastic transport cross section [cm^2/g] for electrons, i.e.
@@ -440,6 +452,9 @@ impl PhysicsTables {
     /// above the last tabulated energy; `None` when the library carries no
     /// kerma for the material (built before 2026-12).
     pub fn neutron_kerma(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
+        if self.neutrons_omitted {
+            return Some(0.0);
+        }
         let points = self.neutron_kerma.get(&material)?;
         let (first, last) = (points.first()?.0, points.last()?.0);
         if energy_mev < first || energy_mev > last {
@@ -595,7 +610,7 @@ impl PhysicsTables {
         {
             missing.push("evaluated hadronic data");
         }
-        if !self.neutron_kerma.contains_key(&material) {
+        if !self.neutrons_omitted && !self.neutron_kerma.contains_key(&material) {
             // Every neutron dose response reads it (1D detector, 3D adjoint,
             // raytrace), detector-only use included; a library built before
             // 2026-12 lacks it. Like the photon tables it exists for every

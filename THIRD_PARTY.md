@@ -161,7 +161,8 @@ citation.
 | **ENDF/B-VIII.1** | NNDC, Brookhaven National Laboratory, <https://www.nndc.bnl.gov/endf-releases/> | automatic (per-sublibrary tarballs; NNDC's published SHA-1 also matches) | as stated in each sublibrary's `LICENSE` file, which asks users to cite the release |
 | **TENDL-2025** | Imperial College London, <https://tendl.imperial.ac.uk/tendl_2025/tendl2025.html> | automatic (one file per nuclide) | CC-BY-4.0, stated in every file's header |
 
-A JENDL-5 install also fetches the 3 ENDF/B-VIII.1 and 46 TENDL-2025 proton
+A charged-particle library (the installer's default) reads only `p`, `e` and `photo`;
+`n` is fetched only for a full library (`--neutrons`). A JENDL-5 install also fetches the 3 ENDF/B-VIII.1 and 46 TENDL-2025 proton
 evaluations JENDL-5 lacks. CI cannot download JENDL-5 either; its builds read a
 **private** copy of the files it needs, packed by the maintainer from their own
 download (`scripts/ci_data.sh`) and never published.

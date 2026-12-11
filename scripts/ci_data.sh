@@ -79,6 +79,8 @@ PY
     TAG="ci-store-$(date -u +%Y%m%d-%H%M%S)"
     ASSET="srtc-ci-store-jendl-5.tar.gz"
     # Deterministic: sorted names, fixed owner and times, gzip without a timestamp.
+    # GNU tar options: run pack on Linux (or with Homebrew gnu-tar first on PATH).
+    tar --version 2>/dev/null | grep -q GNU || die "pack needs GNU tar (Linux, or brew install gnu-tar)"
     tar -C "$STORE" --owner=0 --group=0 --numeric-owner --mtime='2000-01-01 00:00:00Z' \
         -cf - -T "$WORK/files.txt" | gzip -n -9 > "$WORK/$ASSET"
     SHA="$(sha_of "$WORK/$ASSET")"

@@ -501,6 +501,19 @@ impl TransportEngine {
         }
         tables.require_material(config.geometry.detector_material, false)?;
         let primary_sources = PrimarySourceMix::from_config(&config)?;
+        if tables.neutrons_omitted()
+            && primary_sources
+                .entries
+                .iter()
+                .any(|(kind, _, _)| *kind == ParticleKind::Neutron)
+        {
+            anyhow::bail!(
+                "this run has a neutron source, but {} is a charged-particle library \
+                 (built without neutron data). Build the full library: \
+                 ./scripts/fetch_physics_data.sh --neutrons",
+                config.physics.data_dir
+            );
+        }
         // Loud floor accounting (plasma spectra reach eV–keV): the sampler only
         // draws inside the tabulated spectrum, but anything born at or below
         // `min_energy_mev` is cut immediately — report the silently-lost share.

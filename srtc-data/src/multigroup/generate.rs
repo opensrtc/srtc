@@ -42,6 +42,9 @@ pub struct MultigroupBuildConfig {
     pub jobs: usize,
     /// Which evaluated nuclear data library (or composite cascade) to use.
     pub library: LibrarySelection,
+    /// False builds a charged-particle library: no neutron evaluation is read and
+    /// the neutron block carries no interaction (`EndfCatalog::with_neutrons`).
+    pub neutrons: bool,
     /// Vestigial: stopping now always comes from `crate::stopping_db`, and no
     /// build path reads this field. Kept so existing callers still compile.
     pub stopping_dir: Option<PathBuf>,
@@ -61,6 +64,7 @@ impl MultigroupBuildConfig {
             l_max,
             jobs,
             library: LibrarySelection::default(),
+            neutrons: true,
             stopping_dir: None,
         }
     }
@@ -74,6 +78,7 @@ impl Default for MultigroupBuildConfig {
             l_max: 3,
             jobs: default_jobs(),
             library: LibrarySelection::default(),
+            neutrons: true,
             stopping_dir: None,
         }
     }
@@ -492,10 +497,15 @@ pub fn build_multigroup_incremental(
         &compendium_dir.join("materials.csv"),
         &compendium_dir.join("material_elements.csv"),
     )?;
-    let catalog = EndfCatalog::for_selection(repo, cfg.library);
+    let catalog = EndfCatalog::for_selection(repo, cfg.library).with_neutrons(cfg.neutrons);
     eprintln!(
-        "srtc-data: using nuclear data library: {}",
-        cfg.library.label()
+        "srtc-data: using nuclear data library: {}{}",
+        cfg.library.label(),
+        if cfg.neutrons {
+            ""
+        } else {
+            " (charged particles only: neutron data omitted)"
+        }
     );
 
     // Stopping powers from the database (`crate::stopping_db`): the compendium

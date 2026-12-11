@@ -7,7 +7,8 @@
 #   ./scripts/bootstrap.sh --viewer        # + web GUI (Node build + srtc-viewer)
 #   ./scripts/bootstrap.sh --full          # every compendium material (411), not the standard 79
 #   ./scripts/bootstrap.sh --materials Al,Si,Kapton   # just these materials
-#   ./scripts/bootstrap.sh --library endf-b-viii.1    # another evaluated library (below)
+#   ./scripts/bootstrap.sh --neutrons      # + neutron transport (below)
+#   ./scripts/bootstrap.sh --library endf-b-viii.1    # EXPERIMENTAL other library (below)
 #   ./scripts/bootstrap.sh --downloads DIR # where your browser saves downloads (default ~/Downloads)
 #   ./scripts/bootstrap.sh --no-data       # skip the physics library (see warning)
 #   ./scripts/bootstrap.sh --deps-only     # install packages + Rust, build nothing
@@ -22,8 +23,14 @@
 # SRTC redistributes none of it. The default library is JENDL-5, which SRTC is
 # validated on; JAEA's server refuses scripted downloads, so the installer stops,
 # lists the files to download in your browser, and carries on once they are in
-# ~/Downloads. --library endf-b-viii.1 (NNDC) or tendl-2025 (Imperial College)
-# download automatically instead and need no browser step. Without a library you
+# ~/Downloads. By default the library is CHARGED-PARTICLE ONLY (4 downloads):
+# neutrons made by proton reactions are not transported -- about 0.2% of
+# trapped-proton dose behind 10 g/cm2 Al -- and neutron sources are refused.
+# --neutrons adds evaluated neutron transport (11 downloads, one of 4.4 GB).
+# --library endf-b-viii.1 (NNDC) or tendl-2025 (Imperial College) download
+# automatically, but are EXPERIMENTAL: SRTC cannot yet read the R-matrix resonance
+# format several ENDF/B-VIII.1 neutron files use, and ENDF/B proton results are off
+# Geant4 by more than JENDL-5's. Use JENDL-5 for results. Without a library you
 # have a binary and NO USABLE PHYSICS: `cargo build` fills data/processed/ from the
 # CSV seeds in data/xs_sample/, an engineering fixture.
 #
@@ -56,6 +63,7 @@ while [[ $# -gt 0 ]]; do
     --no-data) WITH_DATA=0; shift ;;
     --full) DATA_ARGS+=(--full); shift ;;
     --materials) DATA_ARGS+=(--materials "$2"); shift 2 ;;
+    --neutrons) DATA_ARGS+=(--neutrons); shift ;;
     --set) DATA_ARGS+=(--set "$2"); shift 2 ;;
     --library) LIBRARY="$2"; shift 2 ;;
     --downloads) DATA_ARGS+=(--downloads "$2"); shift 2 ;;

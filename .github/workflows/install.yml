@@ -63,15 +63,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Linux installs the full library (neutron transport), macOS the
+          # default charged-particle one, so both kinds go through the installer.
           - os: ubuntu-24.04
-            name: Linux x86_64, JENDL-5
+            name: Linux x86_64, JENDL-5 with neutrons
             library: jendl-5
+            neutrons: true
           - os: macos-15
-            name: macOS arm64, JENDL-5
+            name: macOS arm64, JENDL-5 charged-only
             library: jendl-5
+            neutrons: false
           - os: ubuntu-24.04
-            name: Linux x86_64, ENDF/B-VIII.1
+            name: Linux x86_64, ENDF/B-VIII.1 (experimental)
             library: endf-b-viii.1
+            neutrons: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,12 +99,13 @@ jobs:
         run: |
           args=(--dir "$RUNNER_TEMP/srtc-fresh" --keep --viewer --library "${{ matrix.library }}" --set install-test)
           if [ "${{ matrix.library }}" = jendl-5 ]; then args+=(--seed-store "$RUNNER_TEMP/ci-reference/endf"); fi
+          if [ "${{ matrix.neutrons }}" = true ]; then args+=(--neutrons); fi
           if [ -n "${ADD_MATERIAL:-}" ]; then args+=(--add-material "$ADD_MATERIAL"); fi
           ./scripts/fresh_install_test.sh "${args[@]}"
       - name: Upload the step logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: install-logs-${{ matrix.os }}-${{ matrix.library }}
+          name: install-logs-${{ matrix.os }}-${{ matrix.library }}-n${{ matrix.neutrons }}
           path: ${{ runner.temp }}/srtc-fresh/logs
           if-no-files-found: ignore

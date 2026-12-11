@@ -80,8 +80,11 @@ publishes no prebuilt library and redistributes no evaluated data: the raw evalu
 downloaded from their publisher by `scripts/fetch_evaluations.py`, each checked against the
 SHA-256 pinned in `data/evaluations.json`. JAEA refuses scripted downloads, so for JENDL-5
 the script lists the files to download in a browser and waits for them in `~/Downloads`
-(`--downloads <dir>` for another folder); `--library endf-b-viii.1` (NNDC, with TENDL-2025
-for the gaps) or `--library tendl-2025` is fully automatic. The library holds the standard
+([DOWNLOADING_NUCLEAR_DATA.md](DOWNLOADING_NUCLEAR_DATA.md) lists them, with links)
+(`--downloads <dir>` for another folder); experimental `--library endf-b-viii.1` (NNDC,
+with TENDL-2025 for the gaps) or `--library tendl-2025` is fully automatic but not
+validated. By default the library is **charged-particle only**; `--neutrons` adds neutron
+transport ([§8.8](#88-charged-particle-and-full-libraries)). The library holds the standard
 material set (structural metals, polymers, ceramics, detector
 and tissue materials, common gases; `data/processed/jendl-5/run_materials.txt` lists the
 ids). A run through any of them needs nothing else. For a material outside the set, see
@@ -976,6 +979,34 @@ JENDL-5 browser downloads are, and `--fetch-only` stops before building.
 every compendium material (about 80 minutes on a 32-core workstation; peak memory is
 about 0.45 GB per job, and the job count follows the machine's memory). The old library
 is kept as `<dir>.replaced-<timestamp>` until the new one reads `current`.
+
+### 8.8 Charged-particle and full libraries
+
+A library is one of two kinds, recorded as `neutron_data` in its `pointwise_provider.toml`
+and reported by `srtc data status`:
+
+| | charged-particle (default for a new library) | full (`--neutrons`) |
+|---|---|---|
+| Evaluations read | JENDL-5 `p` (with updates), `e`, `photo` | adds `n` and its updates |
+| JENDL-5 browser downloads | 4 | 11 (one is the 4.4 GB neutron file) |
+| Raw store | about 0.7 GB | about 1.7 GB |
+| Neutrons produced by proton reactions | made, NOT transported: they deposit nothing, in 1D and 3D, forward and adjoint | transported on evaluated data |
+| Neutron sources and environments | refused | supported |
+
+Every run on a charged-particle library prints a `[data] CHARGED-PARTICLE LIBRARY` line
+saying what it leaves out. What the omission costs depends on the problem. For a LEO
+trapped-proton spectrum on silicon behind aluminium (1D) it is 0.01% of the dose at
+1 g/cm², 0.3% at 10 and 3.6% at 50. It grows with thickness, with hydrogen content
+(neutrons make recoil protons efficiently in hydrogenous material: the `mc3d_demo`
+water sphere loses about half its dose) and with spectrum hardness (GCR). Use the full
+library for neutron environments (albedo neutrons, RTGs, reactors), thick shielding and
+habitats, neutron single-event effects and displacement damage, and any result you want
+to compare with the validation suite, which runs on the full library.
+
+`./scripts/fetch_physics_data.sh --neutrons` turns a charged-particle library into a full
+one (and `--charged-only` the reverse), rebuilding every material it holds: the two kinds
+are never mixed in one library. `srtc data add-material` and `build-material` keep the
+kind of the library they add to.
 
 ## 9. Example decks in the repository
 

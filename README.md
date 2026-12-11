@@ -76,13 +76,30 @@ must give a physical dose. On a Mac, the first run may stop to let Apple's
 command-line-tools dialog finish; run the same line again afterwards.
 
 **One manual step, for JENDL-5.** SRTC redistributes no evaluated nuclear data, and
-JAEA's server refuses scripted downloads, so the installer stops and lists a handful of
-JENDL-5 files to download in your browser (links to JAEA's own server). Leave them in
+JAEA's server refuses scripted downloads, so the installer stops and lists the JENDL-5
+files to download in your browser (links to JAEA's own server). Leave them in
 `~/Downloads` and press Enter; the installer checks each file's SHA-256, unpacks what it
-needs and carries on. The neutron file is the large one (4.4 GB). Or install with
-`--library endf-b-viii.1`, which downloads everything by itself from NNDC (and TENDL-2025
-for the gaps) — SRTC is validated on JENDL-5, so that is the one to use for results you
-publish unless you have a reason to prefer ENDF/B.
+needs and carries on. **[docs/DOWNLOADING_NUCLEAR_DATA.md](docs/DOWNLOADING_NUCLEAR_DATA.md)
+lists every file, with links and macOS/Linux notes**, so you can download them before you
+start.
+
+**Two kinds of library.** By default the installer builds a **charged-particle library**:
+protons, electrons, photons and light ions on evaluated data, from 4 browser downloads.
+Neutrons that proton reactions produce are *not transported*, so their dose is not
+counted, and every run says so. For trapped-belt dose behind typical spacecraft
+shielding that is a small omission (0.01% of the dose behind 1 g/cm² of aluminium,
+0.3% behind 10, 3.6% behind 50, for a LEO trapped-proton spectrum). Add **`--neutrons`**
+for neutron environments (albedo neutrons, RTGs), thick or hydrogen-rich shielding,
+habitats, and neutron single-event or displacement-damage work. That takes 11 downloads,
+one of them the 4.4 GB neutron file. A neutron source on a charged-particle library is
+refused, never run as zero. You can switch later: `./scripts/fetch_physics_data.sh
+--neutrons` rebuilds the library with every material it holds.
+
+**Other evaluated libraries (experimental).** `--library endf-b-viii.1` (NNDC, with
+TENDL-2025 for the gaps) and `--library tendl-2025` download everything by themselves,
+but SRTC is not validated on them yet: it cannot read the R-matrix resonance format
+several ENDF/B-VIII.1 neutron files use (silicon, copper, tungsten, Fe-54/57, …), and
+ENDF/B proton results sit further from Geant4 than JENDL-5's. Use JENDL-5 for results.
 
 Expect 10–30 minutes of compiling, then the library build: about 20 minutes for the
 standard set on a 32-core workstation, longer on a laptop (`--materials` builds fewer). The Mac installer also saves the Homebrew HDF5 setting to
@@ -96,7 +113,8 @@ Options go after `bash -s --`, e.g.
 | `--viewer` | also build the browser GUI (fetches Node 22 if the system one is too old) |
 | `--full` | build every compendium material (411) instead of the standard 79 — about 80 minutes on a 32-core workstation |
 | `--materials <list>` | build just these materials (add more later with `srtc data add-material`) |
-| `--library <lib>` | `jendl-5` (default, browser download step), `endf-b-viii.1` or `tendl-2025` (fully automatic) |
+| `--neutrons` | build the full library with neutron transport (default: charged particles only; see above) |
+| `--library <lib>` | `jendl-5` (default and validated; browser download step), or experimental `endf-b-viii.1` / `tendl-2025` (fully automatic) |
 | `--downloads <dir>` | where your browser saves files, if not `~/Downloads` |
 | `--test` | also run the fast test tier |
 | `--dir <path>` | clone somewhere other than `~/srtc` |
@@ -130,8 +148,8 @@ installer to bash exactly as `curl | bash` does, into an empty directory, and ve
 library, the 1D and 3D examples, transport in six materials and the GUI (`--viewer`). CI
 runs it on clean Ubuntu and macOS machines for every pull request that touches the
 install path, and weekly (`.github/workflows/install.yml`): JENDL-5 from a private copy
-of the raw files (the browser step is the one thing CI cannot do), and ENDF/B-VIII.1
-straight from NNDC.
+of the raw files (the browser step is the one thing CI cannot do) — with neutrons on
+Linux, charged-only on macOS — and ENDF/B-VIII.1 straight from NNDC.
 
 ### By hand
 
@@ -147,8 +165,9 @@ cargo build --release --features geometry_3d
 ### Then build the physics data — not optional (the installers above do it for you)
 
 ```bash
-./scripts/fetch_physics_data.sh                          # JENDL-5, the standard set
-./scripts/fetch_physics_data.sh --library endf-b-viii.1  # or: fully automatic download
+./scripts/fetch_physics_data.sh                          # JENDL-5, standard set, charged particles
+./scripts/fetch_physics_data.sh --neutrons               # ... with neutron transport
+./scripts/fetch_physics_data.sh --library endf-b-viii.1  # experimental; fully automatic download
 ```
 
 A plain `cargo build` has no physics library to give you: every material's data

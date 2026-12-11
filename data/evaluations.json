@@ -57,8 +57,66 @@
           "url": "https://wwwndc.jaea.go.jp/ftpnd/ftp/JENDL/jendl5-pa.tar.gz",
           "tar_sha256": "451a800c298f7bb1069041a91daac2a408fa4b4e68c76e9cacadd00026ccced4",
           "tar_bytes": 90439680
+        },
+        {
+          "folder": "n",
+          "file": "jendl5-n_upd6.tar.gz",
+          "url": "https://wwwndc.jaea.go.jp/ftpnd/ftp/JENDL/jendl5-n_upd6.tar.gz",
+          "update": 6,
+          "tar_sha256": "2202519135bc7305cabeff9f7af129d5926a43a2a466b833e17876cc9067bd0d",
+          "tar_bytes": 46315520
+        },
+        {
+          "folder": "n",
+          "file": "jendl5-n_upd7.tar.gz",
+          "url": "https://wwwndc.jaea.go.jp/ftpnd/ftp/JENDL/jendl5-n_upd7.tar.gz",
+          "update": 7,
+          "tar_sha256": "a10cc218ae8fc9ce2d5ab993865a3e72161d022844edad84392c41a03c530acb",
+          "tar_bytes": 1146880
+        },
+        {
+          "folder": "n",
+          "file": "jendl5-n_upd11.tar.gz",
+          "url": "https://wwwndc.jaea.go.jp/ftpnd/ftp/JENDL/jendl5-n_upd11.tar.gz",
+          "update": 11,
+          "tar_sha256": "47fa97daa9881e623424e19e502feb3b012089f8f1a521eaf58efe41ee2b1c27",
+          "tar_bytes": 1864478720
+        },
+        {
+          "folder": "n",
+          "file": "jendl5-n_upd12.tar.gz",
+          "url": "https://wwwndc.jaea.go.jp/ftpnd/ftp/JENDL/jendl5-n_upd12.tar.gz",
+          "update": 12,
+          "tar_sha256": "f151e5bb4819cdfabd0981bfdbe74b332cd26edd7c50326bbf3a39d4974ae2bc",
+          "tar_bytes": 32122880
+        },
+        {
+          "folder": "n",
+          "file": "jendl5-n_upd14.tar.gz",
+          "url": "https://wwwndc.jaea.go.jp/ftpnd/ftp/JENDL/jendl5-n_upd14.tar.gz",
+          "update": 14,
+          "tar_sha256": "9b917f77e65069ca404cc75adb1174301c99fd04b3c21b7ac5d671f5da0aaecf",
+          "tar_bytes": 43120640
+        },
+        {
+          "folder": "n",
+          "file": "jendl5-n_upd17.tar.gz",
+          "url": "https://wwwndc.jaea.go.jp/ftpnd/ftp/JENDL/jendl5-n_upd17.tar.gz",
+          "update": 17,
+          "tar_sha256": "0a990afd159ef1c7d9b84d64e3fb8e246755fb68cf9769aa7dd4ed0574715397",
+          "tar_bytes": 410388480
+        },
+        {
+          "folder": "p",
+          "file": "jendl5-p_upd18.tar.gz",
+          "url": "https://wwwndc.jaea.go.jp/ftpnd/ftp/JENDL/jendl5-p_upd18.tar.gz",
+          "update": 18,
+          "tar_sha256": "f1c2199ea844e6d66fa92e4d4a2e6c15809c461c3af2e1a7603f28492aaa600f",
+          "tar_bytes": 16885760
         }
-      ]
+      ],
+      "member_pattern": "(^|/)[a-z]+_[0-9]{3}-[A-Za-z]+(-[0-9]{3}(m[0-9])?)?\\.dat$",
+      "omitted_updates": "JAEA's neutron updates 1 (Pr-141 only) and 10 (metastable states only) change no evaluation SRTC reads -- no compendium element is praseodymium, and metastable files are never used -- so they are not pinned and need not be downloaded."
     },
     "endf-b-viii.1": {
       "title": "ENDF/B-VIII.1",

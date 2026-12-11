@@ -23,7 +23,7 @@
 # SHA-256 of every raw file scripts/fetch_evaluations.py installs, so a re-pinned
 # evaluation (a JENDL-5 update, say) disowns every library built from the old one.
 #
-# GNU coreutils (find -print0 / sort -z / sha256sum). Callers treat a non-zero exit
+# find -print0 / sort -z, and sha256sum or shasum. Callers treat a non-zero exit
 # as "unknown" rather than failing the build.
 set -euo pipefail
 
@@ -51,11 +51,18 @@ done
 # Hash file CONTENTS AND PATHS (sha256sum prints both), so a renamed or deleted
 # source changes the digest as surely as an edited one. LC_ALL=C fixes the ordering
 # across locales; without it the digest depends on the caller's environment.
+# macOS has no sha256sum unless coreutils is installed; `shasum -a 256` prints the
+# identical "<hash>  <path>" lines, so both give the same digest.
+if command -v sha256sum >/dev/null 2>&1; then
+  SHA256=(sha256sum)
+else
+  SHA256=(shasum -a 256)
+fi
 digest="$(
   find "${PATHS[@]}" -type f -print0 \
     | LC_ALL=C sort -z \
-    | xargs -0 sha256sum \
-    | sha256sum \
+    | xargs -0 "${SHA256[@]}" \
+    | "${SHA256[@]}" \
     | cut -d' ' -f1
 )"
 

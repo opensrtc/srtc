@@ -54,7 +54,7 @@ pub fn process_run_libraries(
     material_ids: &[u16],
     out: &std::path::Path,
 ) -> Result<()> {
-    process_run_libraries_with_selection(repo, material_ids, out, LibrarySelection::default())
+    process_run_libraries_with_selection(repo, material_ids, out, LibrarySelection::default(), true)
 }
 
 pub fn process_run_libraries_with_selection(
@@ -62,14 +62,23 @@ pub fn process_run_libraries_with_selection(
     material_ids: &[u16],
     out: &std::path::Path,
     library: LibrarySelection,
+    neutrons: bool,
 ) -> Result<()> {
     let compendium_dir = repo.join("data/compendium");
     let (materials, elements) = load_compendium(
         &compendium_dir.join("materials.csv"),
         &compendium_dir.join("material_elements.csv"),
     )?;
-    let catalog = EndfCatalog::for_selection(repo, library);
-    eprintln!("srtc-data: using nuclear data library: {}", library.label());
+    let catalog = EndfCatalog::for_selection(repo, library).with_neutrons(neutrons);
+    eprintln!(
+        "srtc-data: using nuclear data library: {}{}",
+        library.label(),
+        if neutrons {
+            ""
+        } else {
+            " (charged particles only: neutron data omitted)"
+        }
+    );
 
     // Stopping for every compendium material (and any user material asked for)
     // from the database; see `crate::stopping_db`.
@@ -221,7 +230,7 @@ pub fn process_run_libraries_with_selection(
         fragmentation: crate::synthesize::build_fragmentation_models(),
     };
     crate::hdf5::write_libraries(out, &bundle)?;
-    crate::pipeline::write_pointwise_provider_evaluated(out, library.label());
+    crate::pipeline::write_pointwise_provider_evaluated(out, library.label(), neutrons);
     write_run_materials_marker(out, material_ids)?;
     eprintln!(
         "srtc-data: wrote evaluated pointwise library for {} run material(s) to {}",

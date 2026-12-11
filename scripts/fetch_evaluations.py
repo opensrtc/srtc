@@ -44,6 +44,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tarfile
@@ -94,15 +95,16 @@ def natural_isotopes():
     return out
 
 
-def needed_set(isotopes, elements=None):
-    """{(folder, z, a)} the build may look up (for `elements` only, if given)."""
+def needed_set(isotopes, elements=None, neutrons=True):
+    """{(folder, z, a)} the build may look up (for `elements` only, if given;
+    without the `n` sublibrary for a charged-particle library)."""
     need = set()
     for z, (_, masses) in isotopes.items():
         if elements is not None and z not in elements:
             continue
         for folder in ELEMENTAL:
             need.add((folder, z, 0))
-        for folder in ("p", "n"):
+        for folder in ("p", "n") if neutrons else ("p",):
             for a in masses:
                 need.add((folder, z, a))
     return need
@@ -228,12 +230,18 @@ def sha256_file(path):
 # ---------------------------------------------------------------------------
 # Archives (JENDL-5 browser files, ENDF/B-VIII.1 NNDC tarballs)
 # ---------------------------------------------------------------------------
-def unpack_archive(path, spec, out_dir, want):
+def unpack_archive(path, spec, out_dir, want, member_pattern=None):
     """Stream `path`, writing into `out_dir` every member whose (z, a) is in
     `want` (a set of (z, a)), then verify the archive against its pin. Returns
     the (z, a) written. The caller stages `out_dir` and discards it if this
-    dies, so a wrong file never reaches the store."""
+    dies, so a wrong file never reaches the store.
+
+    `member_pattern` (the library's, from evaluations.json) names the main
+    evaluation files. JENDL-5 updates also ship alternatives for the same
+    nuclide (`_u20` cut at 20 MeV, `_0K`, `_300K`, `_act`), and without it the
+    one kept would depend on member order."""
     folder = spec["folder"]
+    keep = re.compile(member_pattern) if member_pattern else None
     written = set()
     with open(path, "rb") as f:
         gz = f.read(2) == b"\x1f\x8b"
@@ -246,7 +254,7 @@ def unpack_archive(path, spec, out_dir, want):
             tar_in, expect = (gzip.GzipFile(fileobj=stream) if gz else stream), spec["sha256"]
         with tarfile.open(fileobj=tar_in, mode="r|") as tf:
             for member in tf:
-                if not member.isfile():
+                if not member.isfile() or (keep and not keep.search(member.name)):
                     continue
                 data = tf.extractfile(member).read()
                 ident = endf_identity(data)
@@ -343,7 +351,9 @@ def browser_archives(lib, specs, dirs, wait):
             f"  2. Download these {len(missing)} file(s) (or open each link below directly):\n"
             + "".join(f"       {s['file']:<28} {s['url']}\n" for s in missing)
             + f"  3. Leave them in one of these folders:\n{where}\n"
-            f"     (a browser that saves .tar instead of .tar.gz is fine; either works)\n",
+            f"     (a browser that saves .tar instead of .tar.gz is fine; either works. On a Mac,\n"
+            f"     do not double-click them: a file expanded into a folder cannot be used.)\n"
+            f"  Step by step, with every file listed: docs/DOWNLOADING_NUCLEAR_DATA.md\n",
             flush=True,
         )
         if not wait:
@@ -414,40 +424,74 @@ def pins_digest(lib):
     return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()
 
 
+def folder_pins(lib):
+    """{folder: digest of that folder's pins}. Re-pinning is per folder, so a new
+    JENDL-5 neutron update refetches the neutron sublibrary alone, not the proton,
+    electron and photon ones too (whose browser downloads may long be deleted)."""
+    out = {}
+    for folder in FOLDERS:
+        if "archives" in lib:
+            pins = [a for a in lib["archives"] if a["folder"] == folder]
+        else:
+            pins = sorted((k, v) for k, v in lib.get("files", {}).items() if k.split("/")[0] == folder)
+        if pins:
+            out[folder] = hashlib.sha256(json.dumps(pins, sort_keys=True).encode()).hexdigest()
+    return out
+
+
+def read_marker(lib_dir):
+    try:
+        return json.loads((lib_dir / MARKER).read_text())
+    except (OSError, ValueError):
+        return None
+
+
 def unpacked_folders(lib_dir, lib):
     """Folders whose archives were already unpacked whole under the CURRENT pins.
     Whatever such a folder still lacks, those archives do not hold, so asking
     for them again (a browser download, for JENDL-5) could never help."""
-    try:
-        m = json.loads((lib_dir / MARKER).read_text())
-    except (OSError, ValueError):
+    m = read_marker(lib_dir)
+    if not m:
         return set()
-    return set(m.get("folders", [])) if m.get("pins") == pins_digest(lib) else set()
+    done = set(m.get("folders", []))
+    if "folder_pins" in m:
+        now = folder_pins(lib)
+        return {f for f in done if f in now and m["folder_pins"].get(f) == now[f]}
+    return done if m.get("pins") == pins_digest(lib) else set()
 
 
 def write_marker(lib_dir, lib, folders=()):
     done = sorted(unpacked_folders(lib_dir, lib) | set(folders))
     (lib_dir / MARKER).write_text(json.dumps(
-        {"pins": pins_digest(lib), "folders": done, "written_unix": int(time.time())}) + "\n")
+        {"pins": pins_digest(lib), "folder_pins": folder_pins(lib), "folders": done,
+         "written_unix": int(time.time())}) + "\n")
 
 
 def refresh_if_repinned(lib_dir, lib):
-    """A library this script fetched under different pins (an evaluator update)
-    is fetched again from scratch; one it did not fetch (no marker: a store
-    copied or mirrored by hand) is only ever added to, never replaced."""
-    marker = lib_dir / MARKER
-    if not marker.is_file():
+    """Folders this script fetched under different pins (an evaluator update) are
+    fetched again from scratch; the rest of the library is kept. A library it did
+    not fetch (no marker: a store copied or mirrored by hand) is only ever added
+    to, never replaced."""
+    m = read_marker(lib_dir)
+    if not m or m.get("pins") == pins_digest(lib):
         return
-    try:
-        old = json.loads(marker.read_text()).get("pins")
-    except ValueError:
-        old = None
-    if old == pins_digest(lib):
-        return
-    aside = lib_dir.with_name(f".{lib_dir.name}.repinned-{int(time.time())}")
-    say(f"{lib['title']}: the pinned files changed since this store was fetched; fetching it again")
-    lib_dir.rename(aside)
-    shutil.rmtree(aside, ignore_errors=True)
+    now = folder_pins(lib)
+    if "folder_pins" in m:
+        old = m["folder_pins"]
+        changed = {f for f in set(now) | set(old) if old.get(f) != now.get(f)}
+    else:  # a marker from before per-folder pins: no way to tell, so all of it
+        changed = set(FOLDERS)
+    for folder in sorted(changed):
+        d = lib_dir / folder
+        if d.is_dir():
+            say(f"{lib['title']} {folder}: the pinned files changed since it was fetched; fetching it again")
+            aside = lib_dir / f".{folder}.repinned-{int(time.time())}"
+            d.rename(aside)
+            shutil.rmtree(aside, ignore_errors=True)
+    kept = sorted(f for f in m.get("folders", []) if f not in changed)
+    (lib_dir / MARKER).write_text(json.dumps(
+        {"pins": pins_digest(lib), "folder_pins": now, "folders": kept,
+         "written_unix": int(time.time())}) + "\n")
 
 
 def commit_stage(stage, lib_dir):
@@ -476,6 +520,8 @@ def main():
     ap.add_argument("--check", action="store_true", help="report what the store covers and change nothing")
     ap.add_argument("--materials", help="only require what these compendium materials need (names, slugs or ids, "
                     "comma separated); an archive that has to be unpacked anyway is unpacked whole")
+    ap.add_argument("--charged-only", action="store_true",
+                    help="skip the neutron sublibrary (a charged-particle library; see fetch_physics_data.sh)")
     ap.add_argument("--keep-downloads", action="store_true", help="keep the automatic downloads under <store>/.downloads")
     ap.add_argument("--jobs", type=int, default=6, help="parallel per-file downloads (TENDL)")
     ap.add_argument("--pin-tendl", action="store_true", help=argparse.SUPPRESS)
@@ -493,8 +539,9 @@ def main():
     primary = libs[args.library]
     order = primary["search_order"]
     store = Path(args.store).expanduser()
-    need_all = needed_set(isotopes)
-    need = needed_set(isotopes, material_elements(args.materials)) if args.materials else need_all
+    neutrons = not args.charged_only
+    need_all = needed_set(isotopes, neutrons=neutrons)
+    need = needed_set(isotopes, material_elements(args.materials), neutrons) if args.materials else need_all
     dirs = args.downloads or [os.environ.get("SRTC_DOWNLOADS", "~/Downloads")]
     tty = terminal()
     wait = not args.no_wait and tty is not None
@@ -569,7 +616,7 @@ def main():
                         if not left:
                             break
                         say(f"unpacking {lib['title']} {folder} from {paths[s['file']]}")
-                        got = unpack_archive(paths[s["file"]], s, stage / folder, left)
+                        got = unpack_archive(paths[s["file"]], s, stage / folder, left, lib.get("member_pattern"))
                         left -= got
                         note(f"{len(got)} evaluation(s)")
                 if lib["download"] != "browser" and not args.keep_downloads:
