@@ -1691,11 +1691,11 @@
    "results": []
   },
   "multigroup_on_demand": {
-   "key": "1141b5162607c8dc",
+   "key": "c9df195a8d4adefe",
    "components": {
     "engine": "1ce8742e23a29f96",
     "data": "59851ae4d8407be7",
-    "suite": "1c228b1169e6a478"
+    "suite": "d4477267769bb1d9"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -1706,11 +1706,11 @@
    "inputs": [
     "tests/multigroup_on_demand.rs"
    ],
-   "recorded_at": "2026-12-11T00:05:03Z",
-   "commit": "d85371f",
+   "recorded_at": "2026-12-11T20:06:57Z",
+   "commit": "5d1f5d1",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 6.8,
+   "threads": 32,
+   "duration_s": 0.1,
    "passed": 3,
    "ignored": 0,
    "results": []
@@ -1841,11 +1841,11 @@
    "results": []
   },
   "nist_photon_attenuation": {
-   "key": "619cf56209491127",
+   "key": "9ed514ac962c1e59",
    "components": {
     "engine": "1ce8742e23a29f96",
     "data": "59851ae4d8407be7",
-    "suite": "317aaa6650f93239"
+    "suite": "3190f64a0565559f"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -1857,11 +1857,11 @@
     "data/compendium",
     "tests/nist_photon_attenuation.rs"
    ],
-   "recorded_at": "2026-12-11T00:04:47Z",
-   "commit": "d85371f",
+   "recorded_at": "2026-12-11T20:06:59Z",
+   "commit": "5d1f5d1",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 19.5,
+   "threads": 32,
+   "duration_s": 1.8,
    "passed": 5,
    "ignored": 0,
    "results": [
@@ -6647,11 +6647,11 @@
    "results": []
   },
   "xs_reference_nist": {
-   "key": "c9db608f8aefec4b",
+   "key": "19b198cd5668b94c",
    "components": {
     "engine": "1ce8742e23a29f96",
     "data": "59851ae4d8407be7",
-    "suite": "edb062c4835c5a9d"
+    "suite": "aedbedb540fe2171"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -6663,11 +6663,11 @@
     "data/fixtures/nist",
     "tests/xs_reference_nist.rs"
    ],
-   "recorded_at": "2026-12-11T00:05:27Z",
-   "commit": "d85371f",
+   "recorded_at": "2026-12-11T20:06:58Z",
+   "commit": "5d1f5d1",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 4.7,
+   "threads": 32,
+   "duration_s": 1.7,
    "passed": 1,
    "ignored": 0,
    "results": [

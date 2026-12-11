@@ -41,7 +41,7 @@ fn reconstructed_mesh_reproduces_the_installed_group_bounds() {
     for path in libs {
         let cfg = srtc_data::energy_groups_from_library(&path)
             .unwrap_or_else(|| panic!("reconstructing mesh from {}", path.display()));
-        let loaded = srtc_data::read_multigroup_coupled(&path)
+        let loaded = srtc_data::read_multigroup_headers(&path)
             .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
         let m = loaded.first().expect("library has at least one material");
 
@@ -106,7 +106,7 @@ fn spectrum_caps_do_not_override_a_reconstructed_mesh() {
         return;
     };
     let cfg = srtc_data::energy_groups_from_library(&path).expect("reconstructing mesh");
-    let stored = srtc_data::read_multigroup_coupled(&path).expect("reading library");
+    let stored = srtc_data::read_multigroup_headers(&path).expect("reading library");
     let hadron_top = stored.first().expect("a material").group_bounds_hadron[0];
 
     let caps = SpectrumEnergyCaps {
@@ -140,7 +140,7 @@ fn covered_materials_need_no_rebuild() {
         eprintln!("no multigroup library on disk; skipping");
         return;
     }
-    let present: Vec<u16> = srtc_data::read_multigroup_coupled(&path)
+    let present: Vec<u16> = srtc_data::read_multigroup_headers(&path)
         .expect("reading library")
         .iter()
         .map(|m| m.material_id)
