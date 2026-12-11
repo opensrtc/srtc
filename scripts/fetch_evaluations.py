@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch raw evaluated nuclear data from the evaluators' own servers.
 
-SRTC redistributes no evaluated nuclear data. This script gets each file from the
+SRTC re-hosts no raw evaluated nuclear data. This script gets each file from the
 organisation that publishes it, checks it against the SHA-256 pinned in
 data/evaluations.json, and unpacks it into the store the library build reads:
 

@@ -12,14 +12,13 @@
 #   ./scripts/fresh_install_test.sh --library endf-b-viii.1 --set install-test
 #   ./scripts/fresh_install_test.sh --seed-store ~/srtc/data/reference/endf --set install-test
 #
-# --neutrons installs the full library (neutron transport) instead of the default
-# charged-particle one.
-# --library picks the evaluated library (default jendl-5, whose raw files are browser
-# downloads: give --downloads <dir> or --seed-store). --set / --materials limit what
-# the installer builds (default: the standard set; data/library_sets/install-test.txt
-# is the small set CI uses). --seed-store copies an already-normalised raw store
-# (data/reference/endf layout) into the clone before installing, which is how CI
-# installs JENDL-5 from its private store (scripts/ci_data.sh).
+# With no options the installer takes the DEFAULT path: it downloads the prebuilt
+# charged-particle JENDL-5 library published for this source version.
+# --neutrons, --set / --materials, or another --library make it BUILD the library
+# instead (data/library_sets/install-test.txt is the small set CI builds). JENDL-5's
+# raw files are browser downloads: give --downloads <dir>, or --seed-store, which
+# copies an already-normalised raw store (data/reference/endf layout) into the clone
+# before installing.
 #
 # By default it clones the committed HEAD of the checkout it lives in (uncommitted
 # edits are NOT tested; commit first), so it needs no network for the code. --repo
@@ -28,7 +27,7 @@
 #
 # Checks, in order (each step's log is in <dir>/logs/):
 #   install    the installer: clone, packages, Rust, srtc build, the physics
-#              library BUILT on this machine from raw evaluations, its install check
+#              library (downloaded, or built from raw evaluations), its install check
 #   data       `srtc data status` reports the library current, both layers
 #   run-1d     the README's 1D example; dose at 1 g/cm² must be physical
 #              (0.065–0.088 rad/day, measured 0.0761 — the seed fixture or a broken

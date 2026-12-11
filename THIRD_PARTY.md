@@ -74,10 +74,11 @@ cd web && npx license-checker --summary        # JavaScript
 > **The physics libraries are built, not committed.** `data/processed/` is
 > gitignored. SRTC's `srtc-data` crate is a *builder* that reads evaluated data
 > (JENDL-5, below) and synthesises the HDF5 tables the transport stacks read. The
-> repository commits only small, auditable inputs and fixtures. **SRTC
-> redistributes no evaluated nuclear data and publishes no built library**: each
-> user downloads the raw evaluations from their publisher and builds the library on
-> their own machine (below).
+> repository commits only small, auditable inputs and fixtures. **SRTC re-hosts no
+> raw evaluated files.** It publishes ONE processed library as GitHub releases (the
+> charged-particle JENDL-5 standard set, below), which the installers download;
+> anyone who needs more builds it on their own machine from raw evaluations they
+> download from the publisher.
 
 ### Committed inputs
 
@@ -146,9 +147,9 @@ ESTAR tables (`data/reference/stopping`, above), as are proton/neutron reactions
 
 ### Getting the evaluated data
 
-SRTC does not redistribute evaluated nuclear data, raw or processed.
-`scripts/fetch_evaluations.py` (run by `scripts/fetch_physics_data.sh` and the
-installers) downloads each file from the organisation that publishes it, checks it
+SRTC does not re-host raw evaluated files; the one processed library it publishes is
+described below. To build a library, `scripts/fetch_evaluations.py` (run by
+`scripts/fetch_physics_data.sh`, and by the installers when they build) downloads each file from the organisation that publishes it, checks it
 against the SHA-256 pinned in `data/evaluations.json`, and unpacks it into
 `data/reference/endf/` (gitignored). The ENDF-6 text of every file is stored
 unmodified; only the wrapper (one zip per nuclide) and the file name are SRTC's. It
@@ -157,15 +158,25 @@ citation.
 
 | Library | Fetched from | How | Terms |
 |---|---|---|---|
-| **JENDL-5** (default) | JAEA, <https://wwwndc.jaea.go.jp/jendl/j5/j5.html> — the base sublibraries `p`, `n`, `e` (electro-atomic), `photo` (photo-atomic) and every published update to them | **in a web browser**: JAEA's server refuses scripted downloads, so the installer lists the files and waits for them in `~/Downloads` | © JAEA. As of 2026-12-10 JAEA's pages state the copyright and a citation request but no explicit licence; SRTC therefore does not redistribute any JENDL-5 file or anything built from one. Questions: jendl@jaea.go.jp |
+| **JENDL-5** (default) | JAEA, <https://wwwndc.jaea.go.jp/jendl/j5/j5.html> — the base sublibraries `p`, `n`, `e` (electro-atomic), `photo` (photo-atomic) and every published update to them | **in a web browser**: JAEA's server refuses scripted downloads, so the installer lists the files and waits for them in `~/Downloads` | © JAEA. As of 2026-12-10 JAEA's pages state the copyright and a citation request but no explicit licence. SRTC does not re-host any raw JENDL-5 file; it publishes one processed library (below). Questions: jendl@jaea.go.jp |
 | **ENDF/B-VIII.1** | NNDC, Brookhaven National Laboratory, <https://www.nndc.bnl.gov/endf-releases/> | automatic (per-sublibrary tarballs; NNDC's published SHA-1 also matches) | as stated in each sublibrary's `LICENSE` file, which asks users to cite the release |
 | **TENDL-2025** | Imperial College London, <https://tendl.imperial.ac.uk/tendl_2025/tendl2025.html> | automatic (one file per nuclide) | CC-BY-4.0, stated in every file's header |
 
 A charged-particle library (the installer's default) reads only `p`, `e` and `photo`;
 `n` is fetched only for a full library (`--neutrons`). A JENDL-5 install also fetches the 3 ENDF/B-VIII.1 and 46 TENDL-2025 proton
-evaluations JENDL-5 lacks. CI cannot download JENDL-5 either; its builds read a
-**private** copy of the files it needs, packed by the maintainer from their own
-download (`scripts/ci_data.sh`) and never published.
+evaluations JENDL-5 lacks.
+
+**The prebuilt library.** SRTC publishes the charged-particle JENDL-5 library of the
+79 standard materials as GitHub releases on opensrtc/srtc, tagged
+`data-jendl-5-<source version>` (`scripts/publish_physics_data.sh`). The installers
+and CI download it, so most users never fetch raw data. It holds HDF5 tables processed
+from JENDL-5 (with the ENDF/B-VIII.1 and TENDL-2025 evaluations listed below), not
+JENDL-5's own files, and no neutron sublibrary data. Since JAEA states a copyright and
+a citation request but no licence, this is a **good-faith redistribution of processed
+data with full attribution**: every release names JENDL-5, JAEA's copyright and the
+citation, and it will be withdrawn if the copyright holder asks (open an issue, or
+write to the maintainer). The full library, with neutron transport, is never
+published; it is built by whoever needs it.
 
 **Cite the evaluation you ran:** JENDL-5 as above; ENDF/B-VIII.1 as G.P.A. Nobre et
 al., *Nuclear Data Sheets* **210**, 1–224 (2026),

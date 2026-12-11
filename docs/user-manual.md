@@ -74,24 +74,30 @@ From the repository root, the step the installers run:
 
 The script installs the missing system packages (apt/dnf/yum/pacman on Linux, Homebrew on
 macOS — installed if absent), the Rust toolchain via `rustup`, builds the release binary,
-and builds the evaluated physics library on this machine with
-`scripts/fetch_physics_data.sh` into `data/processed/<library>` (default `jendl-5`). SRTC
-publishes no prebuilt library and redistributes no evaluated data: the raw evaluations are
+and then **downloads the prebuilt physics library** into `data/processed/jendl-5`: the
+charged-particle JENDL-5 library of the standard materials, published as a GitHub release
+for exactly this source version (`scripts/refresh_physics_data.sh --download`; SHA-256 and
+stamp checked). It is **charged-particle only**: no neutron transport
+([§8.8](#88-charged-particle-and-full-libraries)). The library holds the standard
+material set (structural metals, polymers, ceramics, detector
+and tissue materials, common gases; `data/processed/jendl-5/run_materials.txt` lists the
+ids). A run through any of them needs nothing else. For a material outside the set, see
+[§8.7](#87-materials-outside-the-installed-library).
+
+`--neutrons` (the full library), `--from-source`, `--full` (every compendium material,
+about 80 minutes on a 32-core workstation), `--materials` (a list of your own) or
+`--library` instead **build** the library on this machine with
+`scripts/fetch_physics_data.sh` into `data/processed/<library>`, from raw evaluations
 downloaded from their publisher by `scripts/fetch_evaluations.py`, each checked against the
 SHA-256 pinned in `data/evaluations.json`. JAEA refuses scripted downloads, so for JENDL-5
 the script lists the files to download in a browser and waits for them in `~/Downloads`
 ([DOWNLOADING_NUCLEAR_DATA.md](DOWNLOADING_NUCLEAR_DATA.md) lists them, with links)
 (`--downloads <dir>` for another folder); experimental `--library endf-b-viii.1` (NNDC,
 with TENDL-2025 for the gaps) or `--library tendl-2025` is fully automatic but not
-validated. By default the library is **charged-particle only**; `--neutrons` adds neutron
-transport ([§8.8](#88-charged-particle-and-full-libraries)). The library holds the standard
-material set (structural metals, polymers, ceramics, detector
-and tissue materials, common gases; `data/processed/jendl-5/run_materials.txt` lists the
-ids). A run through any of them needs nothing else. For a material outside the set, see
-[§8.7](#87-materials-outside-the-installed-library). The raw evaluations stay in
-`data/reference/endf`, so adding a material later needs no download. `--full` builds every
-compendium material instead (about 80 minutes on a 32-core workstation); `--materials`
-builds a list of your own.
+validated. A checkout whose cross-section sources have no published library (a
+development branch) builds the same way. The raw evaluations then stay in
+`data/reference/endf`, so adding a material later needs no further download. Developers:
+[DEVELOPING.md](DEVELOPING.md).
 `--no-data` skips the library, `--deps-only` stops after the dependencies.
 `scripts/fresh_install_test.sh` runs the platform's installer in a clean directory and
 checks the result (library current, the 1D and 3D examples, six materials, the GUI with
@@ -938,9 +944,10 @@ rebuilt. `scripts/refresh_physics_data.sh` rebuilds whichever layer is behind an
 reloads the Docker stack's data volume (`--no-deploy` skips the reload, `--check` only
 reports).
 
-A rebuild reads the raw evaluations in `data/reference/endf`, which the install fetched
-(`scripts/fetch_evaluations.py`; see §8.7). There is no prebuilt library to download
-instead: SRTC publishes none.
+A rebuild reads the raw evaluations in `data/reference/endf` (`scripts/fetch_evaluations.py`;
+see §8.7). Without them, `scripts/refresh_physics_data.sh --download --no-deploy` fetches
+the published charged-particle library for the new version instead; there is none for a
+version nobody has published (a development branch), and no prebuilt full library.
 
 The three `data/reference` databases are committed, so a normal build needs no Geant4.
 To regenerate them you need a Geant4 11.4 installation (physics list FTFP_BERT_EMZ). The
@@ -964,9 +971,12 @@ ways to get it, and both are commands you run: a transport run never goes online
 ./target/release/srtc data add-material --materials "Kapton Polyimide Film"
 ```
 
-This first runs `scripts/fetch_evaluations.py` for the library's evaluations (a JENDL-5
-install already holds every natural isotope, so nothing is downloaded; an ENDF/B-VIII.1
-install fetches any TENDL-2025 files the new elements need), then builds the material into
+This first runs `scripts/fetch_evaluations.py` for the library's evaluations, then builds
+the material. On the **downloaded** (prebuilt) library the first one asks for the 4
+charged-particle JENDL-5 browser downloads ([DOWNLOADING_NUCLEAR_DATA.md](DOWNLOADING_NUCLEAR_DATA.md),
+list A) and unpacks them; after that, and on a library built here, every natural isotope
+is already on disk and nothing is downloaded (an ENDF/B-VIII.1 install fetches any
+TENDL-2025 files the new elements need). It builds the material into
 both library layers. The 1D layer is rewritten whole when a material is added; its materials are computed
 in parallel (`SRTC_DATA_JOBS`, default every core up to 32), about 3.5 minutes for the
 79-material standard set on a 32-core workstation. The 3D layer builds only the new
@@ -985,7 +995,7 @@ is kept as `<dir>.replaced-<timestamp>` until the new one reads `current`.
 A library is one of two kinds, recorded as `neutron_data` in its `pointwise_provider.toml`
 and reported by `srtc data status`:
 
-| | charged-particle (default for a new library) | full (`--neutrons`) |
+| | charged-particle (the prebuilt download, and the default for a new build) | full (`--neutrons`) |
 |---|---|---|
 | Evaluations read | JENDL-5 `p` (with updates), `e`, `photo` | adds `n` and its updates |
 | JENDL-5 browser downloads | 4 | 11 (one is the 4.4 GB neutron file) |

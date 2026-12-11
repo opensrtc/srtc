@@ -34,7 +34,8 @@ pins change; a store copied here by hand (no marker) is only ever added to.
 To a host with no network: carry the browser downloads (and, for ENDF/B-VIII.1 or
 TENDL-2025, the `endf/` tree itself) and pass `--downloads <dir>`.
 
-CI's copy (private; never published): `scripts/ci_data.sh pack` / `fetch`.
+CI keeps no copy of the raw files: it runs on the published charged-particle library
+(`scripts/refresh_physics_data.sh --download`; docs/CI.md).
 
 ## IAEA ENDF mirrors (complete libraries, for development)
 

@@ -10,10 +10,11 @@
 #
 # What it does (each step is skipped when already done):
 #   1. Checks Docker and the Compose plugin are installed and running.
-#   2. Checks data/processed/jendl-5 is a physics library built for this code.
-#      SRTC publishes no prebuilt libraries (it redistributes no evaluated nuclear
-#      data), so build one on this host first: ./scripts/bootstrap.sh, or
-#      ./scripts/fetch_physics_data.sh on a host that already has Rust and HDF5.
+#   2. Checks data/processed/jendl-5 is a physics library for this code. Get one
+#      first with ./scripts/bootstrap.sh, which builds srtc and downloads the
+#      prebuilt charged-particle library (or, with srtc already built,
+#      ./scripts/refresh_physics_data.sh --download --no-deploy; to build one with
+#      neutron transport, ./scripts/fetch_physics_data.sh --neutrons).
 #   3. Loads it into the stack's physics-data volume.
 #   4. Asks for a password for SRTC's internal database (Enter generates one) and
 #      saves it to .env; plain `docker compose up` fails without it. Then runs
@@ -93,11 +94,11 @@ if [[ "$(stamp_of "$LIB_DIR")" == "$XS" ]]; then
   say "Physics library is current ($XS)"
 else
   die "no physics library built for this code ($XS) in $LIB_DIR.
-       SRTC publishes no prebuilt libraries: build one on this host, from evaluated
-       data you download from the evaluator, then run this again:
-         ./scripts/bootstrap.sh                  # Rust, HDF5, srtc and the library
-       or, with Rust and HDF5 already installed:
-         ./scripts/fetch_physics_data.sh"
+       Get one, then run this again:
+         ./scripts/bootstrap.sh                  # Rust, HDF5, srtc and the prebuilt library
+       or, with srtc already built:
+         ./scripts/refresh_physics_data.sh --download --no-deploy
+       (to build one with neutron transport instead: ./scripts/fetch_physics_data.sh --neutrons)"
 fi
 
 # --- Database password ---------------------------------------------------------

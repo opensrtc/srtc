@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Bootstrap SRTC from a fresh clone on Linux or macOS: system packages, the Rust
-# toolchain, release binaries, a physics library built on this machine and
-# (optionally) the web GUI.
+# toolchain, release binaries, the physics library and (optionally) the web GUI.
 #
-#   ./scripts/bootstrap.sh                 # packages + Rust + srtc + JENDL-5 library
+#   ./scripts/bootstrap.sh                 # packages + Rust + srtc + prebuilt library
 #   ./scripts/bootstrap.sh --viewer        # + web GUI (Node build + srtc-viewer)
-#   ./scripts/bootstrap.sh --full          # every compendium material (411), not the standard 79
-#   ./scripts/bootstrap.sh --materials Al,Si,Kapton   # just these materials
-#   ./scripts/bootstrap.sh --neutrons      # + neutron transport (below)
-#   ./scripts/bootstrap.sh --library endf-b-viii.1    # EXPERIMENTAL other library (below)
+#   ./scripts/bootstrap.sh --neutrons      # BUILD the full library here (below)
+#   ./scripts/bootstrap.sh --from-source   # BUILD the charged-particle library here
+#   ./scripts/bootstrap.sh --full          # BUILD every compendium material (411)
+#   ./scripts/bootstrap.sh --materials Al,Si,Kapton   # BUILD just these materials
+#   ./scripts/bootstrap.sh --library endf-b-viii.1    # BUILD an EXPERIMENTAL library (below)
 #   ./scripts/bootstrap.sh --downloads DIR # where your browser saves downloads (default ~/Downloads)
 #   ./scripts/bootstrap.sh --no-data       # skip the physics library (see warning)
 #   ./scripts/bootstrap.sh --deps-only     # install packages + Rust, build nothing
@@ -16,27 +16,37 @@
 # Supported: Debian/Ubuntu (apt), Fedora/RHEL (dnf/yum), Arch (pacman), macOS
 # (Homebrew; installed if missing), x86_64 and aarch64 — including Raspberry Pi 5.
 # Re-running is safe: installed packages are skipped, cargo only rebuilds what
-# changed, and raw data already downloaded is not downloaded again.
+# changed, and data already downloaded is not downloaded again.
 #
-# THE PHYSICS LIBRARY is built here, by scripts/fetch_physics_data.sh, from raw
-# evaluated nuclear data that each user downloads from the evaluator's own server.
-# SRTC redistributes none of it. The default library is JENDL-5, which SRTC is
-# validated on; JAEA's server refuses scripted downloads, so the installer stops,
+# THE PHYSICS LIBRARY. By default the installer DOWNLOADS the prebuilt
+# charged-particle JENDL-5 library (the 79 standard materials; a GitHub release made
+# by scripts/publish_physics_data.sh for exactly this source version, SHA-256 and
+# stamp verified): no nuclear data to fetch, nothing to build. Charged-particle means
+# protons, electrons, photons and light ions; neutrons made by proton reactions are
+# not transported -- about 0.2% of trapped-proton dose behind 10 g/cm2 Al -- and
+# neutron sources are refused.
+#
+# Everything else is BUILT here by scripts/fetch_physics_data.sh, from raw evaluated
+# data you download from the evaluator (docs/DOWNLOADING_NUCLEAR_DATA.md):
+#   --neutrons      the full library, with neutron transport (11 JENDL-5 browser
+#                   downloads, one of 4.4 GB)
+#   --from-source   the charged-particle library, built rather than downloaded (4)
+#   --full / --materials / --set   another material set
+#   --library endf-b-viii.1 (NNDC) or tendl-2025: downloaded automatically, but
+#                   EXPERIMENTAL -- SRTC cannot yet read the R-matrix resonance format
+#                   several ENDF/B-VIII.1 neutron files use, and ENDF/B proton results
+#                   are off Geant4 by more than JENDL-5's. Use JENDL-5 for results.
+# JAEA's server refuses scripted downloads, so for JENDL-5 the installer stops,
 # lists the files to download in your browser, and carries on once they are in
-# ~/Downloads. By default the library is CHARGED-PARTICLE ONLY (4 downloads):
-# neutrons made by proton reactions are not transported -- about 0.2% of
-# trapped-proton dose behind 10 g/cm2 Al -- and neutron sources are refused.
-# --neutrons adds evaluated neutron transport (11 downloads, one of 4.4 GB).
-# --library endf-b-viii.1 (NNDC) or tendl-2025 (Imperial College) download
-# automatically, but are EXPERIMENTAL: SRTC cannot yet read the R-matrix resonance
-# format several ENDF/B-VIII.1 neutron files use, and ENDF/B proton results are off
-# Geant4 by more than JENDL-5's. Use JENDL-5 for results. Without a library you
-# have a binary and NO USABLE PHYSICS: `cargo build` fills data/processed/ from the
-# CSV seeds in data/xs_sample/, an engineering fixture.
+# ~/Downloads. A checkout with no published library for its source version (a
+# development branch that changes cross-section code) builds instead, the same way.
+# Without a library you have a binary and NO USABLE PHYSICS: `cargo build` fills
+# data/processed/ from the CSV seeds in data/xs_sample/, an engineering fixture.
 #
 # Building the standard set takes about 20 minutes on a 32-core workstation and
 # longer on a laptop (parallel jobs are capped by memory). Add a material later in
 # a minute or two: ./target/release/srtc data add-material --materials <name>
+# (the first one on a downloaded library asks for the 4 charged-particle downloads).
 #
 # The web GUI (--viewer) needs Node.js 20.19+ or 22.12+ (Vite 8). A system Node that
 # old or older -- Ubuntu 24.04 and Debian 12 ship 18 -- is left alone and the
@@ -56,22 +66,25 @@ WITH_VIEWER=0
 DEPS_ONLY=0
 DATA_ARGS=()
 LIBRARY="jendl-5"
+# Download the prebuilt library unless something asks for a build.
+BUILD=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --viewer) WITH_VIEWER=1; shift ;;
     --all) WITH_DATA=1; WITH_VIEWER=1; shift ;;
     --no-data) WITH_DATA=0; shift ;;
-    --full) DATA_ARGS+=(--full); shift ;;
-    --materials) DATA_ARGS+=(--materials "$2"); shift 2 ;;
-    --neutrons) DATA_ARGS+=(--neutrons); shift ;;
-    --set) DATA_ARGS+=(--set "$2"); shift 2 ;;
+    --full) DATA_ARGS+=(--full); BUILD=1; shift ;;
+    --materials) DATA_ARGS+=(--materials "$2"); BUILD=1; shift 2 ;;
+    --neutrons) DATA_ARGS+=(--neutrons); BUILD=1; shift ;;
+    --set) DATA_ARGS+=(--set "$2"); BUILD=1; shift 2 ;;
+    --from-source) BUILD=1; shift ;;
     --library) LIBRARY="$2"; shift 2 ;;
     --downloads) DATA_ARGS+=(--downloads "$2"); shift 2 ;;
     --no-wait) DATA_ARGS+=(--no-wait); shift ;;
     --deps-only) DEPS_ONLY=1; shift ;;
     # Old spellings: raw data is now always fetched, from the evaluators.
     --endf|--no-endf|--physics-data|--multigroup) shift ;;
-    -h|--help) sed -n '2,42p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 1 ;;
   esac
 done
@@ -81,6 +94,8 @@ case "$LIBRARY" in
   endf8|endf) LIBRARY="endf-b-viii.1" ;;
   tendl2025|tendl) LIBRARY="tendl-2025" ;;
 esac
+# Only the charged-particle JENDL-5 library is published prebuilt.
+[[ "$LIBRARY" == jendl-5 ]] || BUILD=1
 
 say()  { printf '\n==> %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -204,7 +219,7 @@ else
   cargo build --release --features geometry_3d --bin srtc
 fi
 
-if [[ "$WITH_DATA" == 1 ]]; then
+build_library() {
   say "Building the $LIBRARY physics library on this machine"
   if ! ./scripts/fetch_physics_data.sh --library "$LIBRARY" ${DATA_ARGS[@]+"${DATA_ARGS[@]}"}; then
     cat >&2 <<EOF
@@ -213,11 +228,37 @@ error: no physics library was built (the reason is above).
   - Browser downloads still missing: download the files listed above, then re-run
     this installer (nothing finished is repeated), or run
     ./scripts/fetch_physics_data.sh --library $LIBRARY yourself.
+    Every file, step by step: docs/DOWNLOADING_NUCLEAR_DATA.md
   - No network to the evaluator's server: retry later, or use another library
     (--library endf-b-viii.1).
 The srtc binary itself is built: ./target/release/srtc
 EOF
     exit 1
+  fi
+}
+
+if [[ "$WITH_DATA" == 1 ]]; then
+  LIB_DIR="data/processed/$LIBRARY"
+  # A full library already here keeps its kind: rebuild it rather than replace it
+  # with the charged-particle download.
+  if [[ "$BUILD" == 0 && -f "$LIB_DIR/pointwise_provider.toml" ]] \
+     && grep -qE '^[[:space:]]*neutron_data[[:space:]]*=[[:space:]]*"evaluated"' "$LIB_DIR/pointwise_provider.toml"; then
+    say "$LIB_DIR is a full library (neutron transport); keeping its kind"
+    BUILD=1
+  fi
+  if [[ "$BUILD" == 1 ]]; then
+    build_library
+  else
+    say "Downloading the prebuilt charged-particle $LIBRARY library"
+    rc=0
+    ./scripts/refresh_physics_data.sh --download --no-deploy --dir "$LIB_DIR" || rc=$?
+    if [[ "$rc" == 3 ]]; then
+      say "No prebuilt library is published for this source version; building it here instead"
+      echo "    (normal on a development branch that changes cross-section code)"
+      build_library
+    elif [[ "$rc" != 0 ]]; then
+      die "the prebuilt library did not install (above). Retry, or build it here: re-run with --from-source"
+    fi
   fi
 fi
 

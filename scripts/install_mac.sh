@@ -12,16 +12,22 @@
 #   --ref <ref>      branch or tag to check out on a fresh clone (default: main)
 #   --repo <url>     repository to clone (default https://github.com/opensrtc/srtc.git)
 #   --viewer         also build the web GUI (Node + srtc-viewer)
-#   --full           build every compendium material (411) instead of the standard 79
-#   --materials <l>  build just these materials (comma separated; add more later
-#                    with `srtc data add-material`)
-#   --library <lib>  jendl-5 (default and validated; needs a browser download step,
-#                    see below), or EXPERIMENTAL endf-b-viii.1 / tendl-2025 (fully
-#                    automatic, NOT validated: see docs/user-manual.md section 8)
-#   --neutrons       also build neutron transport (11 JENDL-5 browser downloads
-#                    instead of 4; needed for neutron environments, thick or
+#
+#   By default the physics library is DOWNLOADED prebuilt (charged particles, the
+#   79 standard materials). These options BUILD one here instead, from nuclear data
+#   you download in a browser (docs/DOWNLOADING_NUCLEAR_DATA.md lists every file):
+#   --neutrons       the full library, with neutron transport (11 JENDL-5 browser
+#                    downloads; needed for neutron environments, thick or
 #                    hydrogen-rich shielding, neutron SEE / displacement damage)
+#   --from-source    the charged-particle library, built rather than downloaded (4)
+#   --full           every compendium material (411) instead of the standard 79
+#   --materials <l>  just these materials (comma separated; add more later with
+#                    `srtc data add-material`)
+#   --library <lib>  EXPERIMENTAL endf-b-viii.1 / tendl-2025 (fully automatic, NOT
+#                    validated: see docs/user-manual.md section 8)
 #   --downloads <d>  where your browser saves downloads (default ~/Downloads)
+#   Developers: docs/DEVELOPING.md.
+#
 #   --test           also run the fast test tier (unit + analytic tests)
 #   --no-profile     do not write the build environment into ~/.zprofile
 #   -h, --help       this text
@@ -31,15 +37,16 @@
 #   2. Clones opensrtc/srtc unless it is already running inside a checkout.
 #   3. Runs scripts/bootstrap.sh: system packages (C toolchain, HDF5, OpenSSL,
 #      pkg-config, curl, python3), Rust, the release `srtc` binary with the 3D
-#      engine, and then BUILDS the physics library on this machine from evaluated
-#      nuclear data downloaded from the evaluator (SRTC redistributes none). For
-#      JENDL-5, JAEA's server refuses scripted downloads: the installer lists the
-#      files to download in your browser and waits for them to land in ~/Downloads.
+#      engine, and then the physics library: by default it DOWNLOADS the prebuilt
+#      charged-particle JENDL-5 library published for this source version (SHA-256
+#      and stamp checked). With --neutrons / --from-source / --full / --materials /
+#      --library it BUILDS one here from evaluated data instead; for JENDL-5,
+#      JAEA's server refuses scripted downloads, so the installer lists the files to
+#      download in your browser and waits for them to land in ~/Downloads.
 #   4. Saves HDF5_DIR / PATH to ~/.zprofile, so a later `cargo build` in a new
 #      terminal finds Homebrew's HDF5 (the usual first failure on a Mac).
 #   5. Checks the result (scripts/install_check.sh): the library reads `current`
-#      with matching content digests, its raw evaluations are present (so materials
-#      can be added), and a short 1D run gives a physical dose.
+#      with matching content digests and a short 1D run gives a physical dose.
 #
 # Re-running is safe; it updates nothing it does not need to. The STEP-import
 # converter (srtc-cad, static OpenCASCADE) is not built: `cargo build -p srtc-cad
@@ -68,6 +75,7 @@ while [[ $# -gt 0 ]]; do
     --full) BOOT_ARGS+=(--full); shift ;;
     --materials) BOOT_ARGS+=(--materials "$2"); shift 2 ;;
     --neutrons) BOOT_ARGS+=(--neutrons); shift ;;
+    --from-source) BOOT_ARGS+=(--from-source); shift ;;
     --library) BOOT_ARGS+=(--library "$2"); CHECK_ARGS+=(--library "$2"); shift 2 ;;
     --downloads) BOOT_ARGS+=(--downloads "$2"); shift 2 ;;
     --no-wait) BOOT_ARGS+=(--no-wait); shift ;;

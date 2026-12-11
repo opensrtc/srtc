@@ -10,9 +10,10 @@
 #        pointwise   hadronic.h5, em_*.h5, materials.h5  -> read by the 1D forward MC
 #        multigroup  multigroup_coupled.h5               -> read by 3D forward + adjoint
 #
-# SRTC redistributes no evaluated data and publishes no prebuilt libraries: every
-# library is built where it is used. Cite the evaluation in anything you publish;
-# data/reference/endf/SOURCES.md says how.
+# This is how to BUILD a library. The installers instead download the one prebuilt
+# library SRTC publishes (charged particles, standard set:
+# scripts/refresh_physics_data.sh --download); everything else is built here. Cite
+# the evaluation in anything you publish; data/reference/endf/SOURCES.md says how.
 #
 # Two kinds of library:
 #   charged-only (default for a new library) protons, electrons, photons and light

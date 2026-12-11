@@ -7,7 +7,8 @@
 #
 # Checks:
 #   1. The library reads `current`, every layer's content digest matches.
-#   2. The raw evaluations it was built from are on disk, so materials can be added.
+#   2. Reports whether the raw evaluations are on disk (needed only to ADD materials;
+#      a downloaded library has none until you fetch them).
 #   3. A short 1D forward run behind 1 g/cm2 of aluminium gives a physical dose
 #      (0.065-0.088 rad/day; a seed fixture or a broken library lands far outside).
 set -euo pipefail
@@ -52,8 +53,10 @@ echo "    $LIB_DIR: $STATUS (content digests: $CONTENT), $NMAT materials"
 [[ "$STATUS" == "current" && "$CONTENT" == "match" ]] || die "the physics library is '$STATUS' (content $CONTENT), not current.
        Rebuild it: ./scripts/fetch_physics_data.sh --library $LIBRARY"
 echo "    raw $LIBRARY evaluations (to add materials): $CAN_REBUILD"
-[[ "$CAN_REBUILD" == "yes" ]] || die "the raw $LIBRARY evaluations are missing from data/reference/endf.
-       Run ./scripts/fetch_evaluations.py --library $LIBRARY"
+if [[ "$CAN_REBUILD" != "yes" ]]; then
+  echo "    (fine for the materials installed; adding another first fetches them:"
+  echo "     docs/DOWNLOADING_NUCLEAR_DATA.md)"
+fi
 
 say "Short 1D forward run (Al shield, Si detector, 1 g/cm2)"
 LOG="$(mktemp "${TMPDIR:-/tmp}/srtc_install_check.XXXXXX")"

@@ -188,6 +188,20 @@ xs_source_newer_than() {
   find "${XS_SOURCE_PATHS[@]}" -type f -newer "$witness" -print -quit 2>/dev/null
 }
 
+# True when `srtc data status` reads layer $1 current with matching content. The
+# stamp is the authority; the mtime test below is only for libraries that predate it
+# or were built in place by a developer. A DOWNLOADED library always has file times
+# older than a fresh checkout's sources, so without this every CI run would try to
+# rebuild it -- from raw evaluations CI does not have.
+layer_stamped_current() {
+  "${SRTC_BIN}" data status --data-dir "${MG_OUT}" 2>/dev/null | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+ok = [l for l in d.get("layers", []) if l["layer"] == sys.argv[1]
+      and l["status"] == "current" and l.get("content") == "match"]
+sys.exit(0 if ok else 1)' "$1"
+}
+
 # The pointwise libraries are refreshed by NOTHING otherwise, and a stale copy
 # fails the tier in a way that reads as a physics regression in the branch under
 # test. On 2026-07-28 a two-day-old hadronic.h5 put reference_oltaris_spectra's
@@ -209,6 +223,7 @@ xs_source_newer_than() {
 # aborts — and (b) un-skip tests CI has no data to run.
 require_pointwise() {
   [[ -f "${MG_OUT}/hadronic.h5" ]] || return 0
+  layer_stamped_current pointwise && return 0
 
   local stale
   stale="$(xs_source_newer_than "${MG_OUT}/hadronic.h5")"
@@ -224,6 +239,13 @@ require_multigroup() {
     echo "error: missing ${MG_OUT}/multigroup_coupled.h5" >&2
     echo "Run: ${SRTC_BIN} data build-multigroup --materials ${MG_MATERIALS} --out ${MG_OUT}" >&2
     exit 1
+  fi
+
+  if layer_stamped_current multigroup; then
+    [[ "$RAW_STORE" == 1 ]] || return 0   # no raw evaluations: nothing to top up from
+    "${SRTC_BIN}" data build-multigroup --materials "${MG_MATERIALS}" --out "${MG_OUT}" \
+      --merge >/dev/null 2>&1 || true
+    return 0
   fi
 
   # Same staleness trap as the pointwise libraries, and the one that bites when
@@ -265,10 +287,82 @@ require_real_data() {
   fi
 }
 
+# What the library under test can support. Hosted CI runs on the PUBLISHED library
+# (scripts/refresh_physics_data.sh --download): charged particles only
+# (neutron_data = "omitted") and no raw evaluations on disk. The tests that need
+# neutron transport, or that read the raw evaluations themselves, are then skipped
+# BY NAME, and said so, rather than failing; everything else runs exactly as on a
+# full library. The full tier -- neutrons and the raw-data pipeline tests included
+# -- runs on a developer's full library, and every data change must pass it before
+# merge (./scripts/validation_ledger.py run; docs/DEVELOPING.md).
+CHARGED_ONLY=0
+RAW_STORE=0
+if [[ -f "${MG_OUT}/pointwise_provider.toml" ]] \
+   && grep -qE '^[[:space:]]*neutron_data[[:space:]]*=[[:space:]]*"omitted"' "${MG_OUT}/pointwise_provider.toml"; then
+  CHARGED_ONLY=1
+fi
+# The neutron sublibrary is what the raw-data tests read (resonances, MF3 grids,
+# the provenance resolver); the charged-particle store alone does not cover them.
+[[ -d data/reference/endf/jendl-5/n ]] && RAW_STORE=1
+
+# target:test-name-substring pairs that need neutron transport. Measured: these are
+# exactly the tests that fail on a charged-particle library (2026-12-11, 18 tests in
+# 12 targets); every other test in those targets still runs.
+NEUTRON_TESTS=(
+  forward_3d_angular_distributions:downscatter_cosines_match_the_libraries_own_moments
+  hadron_xs_collapse:neutron_group_totals_are_the_collapse_of_the_pointwise_evaluation
+  neutron_adjoint:forward_neutron_source_produces_protons
+  neutron_adjoint:neutron_response_is_the_kerma_factor
+  neutron_adjoint:neutron_source_adjoint_folds_dose
+  neutron_adjoint:proton_source_adjoint_has_nonzero_neutron_dose
+  neutron_thermal_absorption:thermal_absorption_matches_the_2200_m_per_s_values_across_z
+  neutron_transport_consistency:iron_infinite_medium_14_mev_photons_match_the_operator
+  reference_oltaris_spectra:srtc_1d_fast_neutron_production_matches_oltaris_fe
+  reference_oltaris_spectra:srtc_1d_fast_neutron_production_matches_oltaris_tungsten
+  reference_phits_angular:secondary_emission_angles_match_phits_or_known_gaps
+  reference_phits_neutron_iron:isotropic_neutron_field_behind_10cm_iron_matches_phits
+  reference_phits_neutron_iron:pencil_beam_neutron_field_behind_10cm_iron_matches_phits
+  reference_slab_species_shape:proton_100_mev_species_behind_aluminium_match_geant4
+  reference_slab_spectra:srtc_3d_slab_proton_100mev_matches_geant4
+  scatter_angular_validation:forward_photon_and_neutron_scatter_are_anisotropic
+  species_production:low_energy_proton_and_neutron_secondaries_pinned
+  species_production:species_fluence_behind_thin_slabs_pinned_vs_geant4
+)
+# Integration targets that read the raw evaluations rather than the built library.
+RAW_TARGETS=(xs_provenance)
+SKIPPED=()
+
+# `--skip` arguments for target $1 on this library (none on a full one).
+skip_args() {
+  local t="$1" pair
+  [[ "$CHARGED_ONLY" == 1 ]] || return 0
+  for pair in "${NEUTRON_TESTS[@]}"; do
+    [[ "${pair%%:*}" == "$t" ]] && printf -- '--skip\n%s\n' "${pair#*:}"
+  done
+  return 0
+}
+
+# Run a srtc-data test target that reads the raw evaluations, or record its skip.
+raw_data_test() {
+  local t="$1"
+  if [[ "$RAW_STORE" == 1 ]]; then
+    $CARGO test "${RELEASE[@]}" -p srtc-data --test "$t"
+  else
+    echo "    skipped: no raw evaluations on disk (data/reference/endf/jendl-5/n)"
+    SKIPPED+=("srtc-data/$t (no raw evaluations)")
+  fi
+}
+
 run_physics() {
   # Each test binary loads the physics libraries once instead of once per test
   # (~8 s a test); keyed on the files' size and mtime, so never stale.
   export SRTC_LIBRARY_CACHE=1
+  if [[ "$CHARGED_ONLY" == 1 ]]; then
+    echo "==> [physics] ${MG_OUT} is a CHARGED-PARTICLE library: ${#NEUTRON_TESTS[@]} neutron tests skipped by name"
+  fi
+  if [[ "$RAW_STORE" == 0 ]]; then
+    echo "==> [physics] no raw evaluations on disk: the raw-data pipeline tests are skipped"
+  fi
 
   echo "==> [physics] ensure physics libraries are current with srtc-data"
   require_real_data
@@ -282,21 +376,21 @@ run_physics() {
   # coverage of hadron mixing for compounds: every other hadron test uses a pure
   # element, where atom and weight fractions coincide.
   echo "==> [physics] hadron mixing Bragg-additivity"
-  $CARGO test "${RELEASE[@]}" -p srtc-data --test hadron_mixing_additivity
+  raw_data_test hadron_mixing_additivity
 
   # MF2 resolved-resonance reconstruction, checked against the 2200 m/s capture
   # cross sections. Inside the resonance region MF3 is only a background (often
   # negative), so reading it alone gave ~zero cross section — aluminium read
   # 1.4e-4 barn from 1 to 90 keV. Needs the raw ENDF tree.
   echo "==> [physics] MF2 resonance reconstruction vs literature"
-  $CARGO test "${RELEASE[@]}" -p srtc-data --test resonance_reconstruction
+  raw_data_test resonance_reconstruction
 
   # Build-time physics must read the evaluation's own grid. A point cap applied
   # before the collapse (rather than at the HDF5 storage boundary) moved Fe-56
   # capture 380% in a group; the reconstruction grid is built from MF3 MT1, so
   # capping the total starves elastic and capture as well. Needs the raw ENDF.
   echo "==> [physics] TAB1 grid fidelity (no decimation before the collapse)"
-  $CARGO test "${RELEASE[@]}" -p srtc-data --test tab1_grid_fidelity
+  raw_data_test tab1_grid_fidelity
 
   # Existing integration targets exercised on the minimal (Al/Si) multigroup build.
   # The 1D-deterministic-adjoint targets were removed with that solver; their
@@ -527,9 +621,25 @@ run_physics() {
   echo "==> [physics] building ${#tests[@]} integration test binaries"
   $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --no-run "${tests[@]/#/--test=}"
 
+  local skips r raw
   for t in "${tests[@]}"; do
-    echo "==> [physics] integration test ${t}"
-    $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t"
+    raw=0
+    for r in "${RAW_TARGETS[@]}"; do [[ "$r" == "$t" ]] && raw=1; done
+    if [[ "$raw" == 1 && "$RAW_STORE" == 0 ]]; then
+      echo "==> [physics] integration test ${t}: skipped (reads the raw evaluations; none on disk)"
+      SKIPPED+=("$t (no raw evaluations)")
+      continue
+    fi
+    skips=()   # a read loop, not mapfile: macOS ships bash 3.2
+    while IFS= read -r r; do skips+=("$r"); done < <(skip_args "$t")
+    if [[ ${#skips[@]} -gt 0 ]]; then
+      echo "==> [physics] integration test ${t} (charged-particle library; skipping:$(printf ' %s' "${skips[@]}" | sed 's/ --skip//g'))"
+      SKIPPED+=("$t:$(printf ' %s' "${skips[@]}" | sed 's/ --skip//g')")
+      $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t" -- "${skips[@]}"
+    else
+      echo "==> [physics] integration test ${t}"
+      $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t"
+    fi
   done
 
   # The production-config electron backscatter guard (would have caught the
@@ -538,6 +648,12 @@ run_physics() {
   echo "==> [physics] production electron backscatter is physical"
   $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test electron_backscatter \
     production_electron_backscatter_is_physical
+
+  if [[ ${#SKIPPED[@]} -gt 0 ]]; then
+    echo "==> [physics] NOT RUN on this library (run them on a full library with the raw"
+    echo "    evaluations before merging a data change; docs/DEVELOPING.md):"
+    printf '      %s\n' "${SKIPPED[@]}"
+  fi
 }
 
 case "$MODE" in

@@ -14,20 +14,27 @@ Two more are conditional:
 | Workflow | When | Why |
 |---|---|---|
 | **cad** (`cad.yml`) | pushes and PRs touching `crates/srtc-cad`, `crates/geometry` or `examples/step` | its first build compiles a static OpenCASCADE (~15 min), so it is not worth paying on every unrelated PR. A separate workflow rather than a job, because `on.<event>.paths` is the only path filter that works for pull requests — a job-level `if:` on `github.event.commits` looks equivalent and silently never fires on a PR, since that field exists only for pushes |
-| **install** (`install.yml`) | PRs touching `scripts/`, the build files, `srtc-data/`, `data/`, `examples/` or the web lockfile; pushes to `main`; Mondays 07:00 UTC | a clean install on `ubuntu-24.04` and `macos-15`: `scripts/fresh_install_test.sh` feeds `install_linux.sh` / `install_mac.sh` to bash on stdin (the `curl \| bash` path) in an empty directory, then checks the library, the 1D and 3D examples, six materials and the GUI. Uncached on purpose — a new user has no cache. It BUILDS the library as a user does (`data/library_sets/install-test.txt`, to fit the time budget): JENDL-5 on Linux and macOS from the private CI evaluation store (`scripts/ci_data.sh`, `SRTC_CI_DATA_TOKEN` secret, seeded into the clone because a runner cannot do the browser step), and ENDF/B-VIII.1 on Linux straight from NNDC and TENDL. The weekly run also adds a material with `srtc data add-material` |
+| **install** (`install.yml`) | PRs touching `scripts/`, the build files, `srtc-data/`, `data/`, `examples/` or the web lockfile; pushes to `main`; Mondays 07:00 UTC | a clean install on `ubuntu-24.04` and `macos-15`: `scripts/fresh_install_test.sh` feeds `install_linux.sh` / `install_mac.sh` to bash on stdin (the `curl \| bash` path) in an empty directory, then checks the library, the 1D and 3D examples, six materials and the GUI. Uncached on purpose — a new user has no cache. JENDL-5 on Linux and macOS takes the default path, DOWNLOADING the published charged-particle library for this source version; ENDF/B-VIII.1 on Linux BUILDS one from raw evaluations fetched from NNDC and TENDL (`data/library_sets/install-test.txt`, to fit the time budget), so the from-source path is covered too. The weekly run also adds a material with `srtc data add-material` on the ENDF/B leg |
 | **nightly** (`nightly.yml`) | 09:00 UTC daily | the slow set at raised statistics, a wider material set, the CAD gate unconditionally, and a report-only run of the `#[ignore]`d known-gap targets |
 
 Branch protection on `main` requires **lint**, **unit**, **web** and **physics**.
 
-**Evaluated data in CI.** SRTC redistributes no evaluated nuclear data, and JENDL-5
-cannot be fetched by a script, so the physics, nightly and JENDL-5 install jobs read a
-**private** store: `scripts/ci_data.sh pack` (maintainer) packs the CI materials'
-elements from a local, normalised store into a release of a private repository
-(default `opensrtc/srtc-ci-data`) and pins it in `.github/ci-data.txt`; `scripts/ci_data.sh
-fetch` downloads it with the `SRTC_CI_DATA_TOKEN` secret, checks the pin and the
-coverage. A fork's pull request has no secret, so those jobs fail there with a message
-saying so; the maintainer re-runs them. Re-pack after changing a pin in
-`data/evaluations.json` or widening a CI material list.
+**Evaluated data in CI.** JENDL-5 cannot be fetched by a script, so the physics,
+nightly and JENDL-5 install jobs use the **published** charged-particle library, the
+one users download (`scripts/refresh_physics_data.sh --download`, a public GitHub
+release keyed by the code's `xs_source_version`). No secret is involved, so a fork's
+pull request runs every job. Two consequences:
+
+- `ci_run_tests.sh physics` sees a charged-particle library with no raw evaluations
+  on disk, skips **by name** the 18 tests that need neutron transport and the 4 that
+  read the raw evaluations, and lists them at the end of the log. They run on the
+  maintainer's full library, and the validation ledger records that run
+  ([DEVELOPING.md](DEVELOPING.md) §5–6).
+- A pull request that changes the cross-section sources has a new version, and no
+  library exists for it until the maintainer publishes one
+  (`scripts/publish_physics_data.sh`; [DEVELOPING.md](DEVELOPING.md) §7). Until then
+  its physics and JENDL-5 install jobs fail at "Download the published physics
+  library", which stops a change merging before users can install it.
 
 ### When physics is skipped
 

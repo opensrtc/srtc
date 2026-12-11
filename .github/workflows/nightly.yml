@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
-      # Scoped to the job that builds a library; see the note in ci.yml.
+      # Scoped to the job that has a library; see the note in ci.yml.
       SRTC_REQUIRE_DATA: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,32 +64,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libssl-dev libhdf5-dev ca-certificates wget
 
-      - name: Cache evaluated data
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: data/reference/endf
-          key: endf-raw-v3-${{ hashFiles('.github/ci-data.txt', 'data/evaluations.json') }}
-
       - name: Build release binary
         run: cargo build --release --features geometry_3d
 
-      # Private store, read with the SRTC_CI_DATA_TOKEN secret (scripts/ci_data.sh).
-      - name: Fetch the private CI evaluation store
-        env:
-          GH_TOKEN: ${{ secrets.SRTC_CI_DATA_TOKEN }}
-        run: ./scripts/ci_data.sh fetch
-
-      # A wider material set than the PR gate: the Z spread is what surfaced the
-      # tungsten electron deficit, and compounds are the only thing that can
-      # detect a mixture-weighting error (atom and weight fractions coincide for
-      # a pure element).
-      - name: Build physics libraries
-        run: |
-          eval "$(./scripts/ci_run_tests.sh print-materials)"
-          ./target/release/srtc data process-run \
-            --materials "${POINTWISE_MATERIALS}" --out "${SRTC_DATA_DIR}" --library jendl5
-          ./target/release/srtc data build-multigroup \
-            --materials "${MG_MATERIALS}" --out "${SRTC_DATA_DIR}"
+      # The published charged-particle library, as in ci.yml (no secret): the
+      # neutron tests and the raw-data pipeline tests are skipped by name and
+      # listed; they run on the maintainer's full library (docs/DEVELOPING.md).
+      - name: Download the published physics library
+        run: ./scripts/refresh_physics_data.sh --download --no-deploy --dir "${SRTC_DATA_DIR}"
 
       - name: Full physics tier at raised statistics
         env:

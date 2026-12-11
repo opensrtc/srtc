@@ -12,14 +12,17 @@ name: Install
 # that does not hold the material the README's demo uses. This one does, because
 # it starts from nothing and builds the library the way a user does.
 #
-# SRTC publishes no evaluated data, so the raw evaluations come from:
-#   - JENDL-5 legs: the private CI store (scripts/ci_data.sh, SRTC_CI_DATA_TOKEN
-#     secret), seeded into the clone -- JAEA refuses scripted downloads, which is
-#     the step a user does in a browser. Everything after that is the user's path.
-#   - the ENDF/B-VIII.1 leg: NNDC and TENDL directly, exactly as a user's
-#     `--library endf-b-viii.1` install does. Public; needs no secret.
-# Both build data/library_sets/install-test.txt, not the 79-material standard set,
-# to fit a runner's time budget.
+# The two library paths a user can take:
+#   - JENDL-5 legs (Linux, macOS): the DEFAULT install, which downloads the prebuilt
+#     charged-particle library published for this source version
+#     (scripts/publish_physics_data.sh) -- all 79 standard materials. A change to
+#     the cross-section sources fails here until its library is published, which is
+#     what keeps main installable.
+#   - the ENDF/B-VIII.1 leg: BUILDS the library from raw evaluations fetched from
+#     NNDC and TENDL, exactly as a user's `--library endf-b-viii.1` install does, so
+#     the from-source path is exercised end to end (data/library_sets/install-test.txt,
+#     to fit a runner's time budget). The JENDL-5 from-source build cannot run here:
+#     its files are browser downloads.
 on:
   pull_request:
     paths:
@@ -63,49 +66,38 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux installs the full library (neutron transport), macOS the
-          # default charged-particle one, so both kinds go through the installer.
           - os: ubuntu-24.04
-            name: Linux x86_64, JENDL-5 with neutrons
+            name: Linux x86_64, JENDL-5 prebuilt
             library: jendl-5
-            neutrons: true
           - os: macos-15
-            name: macOS arm64, JENDL-5 charged-only
+            name: macOS arm64, JENDL-5 prebuilt
             library: jendl-5
-            neutrons: false
           - os: ubuntu-24.04
-            name: Linux x86_64, ENDF/B-VIII.1 (experimental)
+            name: Linux x86_64, ENDF/B-VIII.1 built from source (experimental)
             library: endf-b-viii.1
-            neutrons: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # the test clones this checkout; a shallow source is fragile
-      - name: Fetch the private CI evaluation store
-        if: matrix.library == 'jendl-5'
-        env:
-          GH_TOKEN: ${{ secrets.SRTC_CI_DATA_TOKEN }}
-          SRTC_REFERENCE_DIR: ${{ runner.temp }}/ci-reference
-        run: |
-          if [ -z "${GH_TOKEN}" ]; then
-            echo "::error::no SRTC_CI_DATA_TOKEN secret (a fork's pull request cannot read the private CI data store)"
-            exit 1
-          fi
-          ./scripts/ci_data.sh fetch
       - name: Clean install and checks
         env:
           # Scheduled runs add a material the install-test set does not hold.
           ADD_MATERIAL: ${{ github.event_name == 'schedule' && 'diesel_fuel' || inputs.add_material }}
         run: |
-          args=(--dir "$RUNNER_TEMP/srtc-fresh" --keep --viewer --library "${{ matrix.library }}" --set install-test)
-          if [ "${{ matrix.library }}" = jendl-5 ]; then args+=(--seed-store "$RUNNER_TEMP/ci-reference/endf"); fi
-          if [ "${{ matrix.neutrons }}" = true ]; then args+=(--neutrons); fi
-          if [ -n "${ADD_MATERIAL:-}" ]; then args+=(--add-material "$ADD_MATERIAL"); fi
+          args=(--dir "$RUNNER_TEMP/srtc-fresh" --keep --viewer --library "${{ matrix.library }}")
+          # The default JENDL-5 install downloads the standard set; a build needs
+          # a set small enough for the runner.
+          if [ "${{ matrix.library }}" != jendl-5 ]; then args+=(--set install-test); fi
+          # Adding a material needs raw evaluations, which only the from-source
+          # leg has (JENDL-5's are browser downloads).
+          if [ -n "${ADD_MATERIAL:-}" ] && [ "${{ matrix.library }}" != jendl-5 ]; then
+            args+=(--add-material "$ADD_MATERIAL")
+          fi
           ./scripts/fresh_install_test.sh "${args[@]}"
       - name: Upload the step logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: install-logs-${{ matrix.os }}-${{ matrix.library }}-n${{ matrix.neutrons }}
+          name: install-logs-${{ matrix.os }}-${{ matrix.library }}
           path: ${{ runner.temp }}/srtc-fresh/logs
           if-no-files-found: ignore

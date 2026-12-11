@@ -1,21 +1,30 @@
 # Downloading the nuclear data (JENDL-5)
 
-SRTC builds its physics library on your machine from **JENDL-5**, the evaluated nuclear
-data library published by the Japan Atomic Energy Agency (JAEA). SRTC does not
-redistribute JENDL-5, and JAEA's server refuses downloads by scripts, so **you download a
-few files in your web browser** and the installer does everything else. This page lists
-exactly which files, for macOS and Linux alike.
+**Most users never need this page.** The installers download a prebuilt
+charged-particle library, and nothing on this page is needed for it. You need this
+page to **build** a library yourself:
+- **neutron transport** (the full library, `--neutrons`);
+- **adding a material** the prebuilt library lacks (`srtc data add-material`, list A
+  below);
+- the charged-particle library **built rather than downloaded** (`--from-source`);
+- **developing SRTC**: download both lists and see [DEVELOPING.md](DEVELOPING.md).
+
+A library is built from **JENDL-5**, the evaluated nuclear data library published by
+the Japan Atomic Energy Agency (JAEA). SRTC does not re-host the raw JENDL-5 files, and
+JAEA's server refuses downloads by scripts, so **you download a few files in your web
+browser** and the build does everything else. This page lists exactly which files, for
+macOS and Linux alike.
 
 You do this once. The files are checked against SHA-256 digests pinned in SRTC
 (`data/evaluations.json`), unpacked into `data/reference/endf/`, and then no longer needed.
 
 ## 1. Pick the kind of library
 
-| | Charged-particle library (default) | Full library (`--neutrons`) |
+| | Charged-particle library (the prebuilt one, or `--from-source`) | Full library (`--neutrons`) |
 |---|---|---|
 | What it transports | protons, electrons, photons, light ions | the same, plus neutrons |
 | What it leaves out | the dose of neutrons made by proton reactions (0.01% of trapped-proton dose behind 1 g/cm² Al, 0.3% behind 10, 3.6% behind 50); neutron sources are refused | nothing |
-| Files to download | **4** (list A) | **11** (lists A and B) |
+| Files to download | **4** (list A); none for the prebuilt one | **11** (lists A and B) |
 | Use it for | total ionising dose and electronics behind typical spacecraft shielding | neutron environments (albedo neutrons, RTGs), thick or hydrogen-rich shielding, habitats, neutron SEE / displacement damage |
 
 You can start with the charged-particle library and add neutrons later
@@ -69,14 +78,16 @@ General).
 **Linux:** browsers keep the `.tar.gz` as is. A server without a browser: download on any
 other computer and copy the files over (`scp`, USB drive), then pass `--downloads`.
 
-## 4. Run the installer, or carry on
+## 4. Run the build, or carry on
 
-If the installer is waiting, press Enter. Otherwise:
+If the installer or `srtc data add-material` is waiting, press Enter. Otherwise:
 
 ```bash
 ./scripts/fetch_physics_data.sh                 # charged-particle library
 ./scripts/fetch_physics_data.sh --neutrons      # full library
 ```
+
+(or the installer with `--neutrons` or `--from-source`, which runs the same script).
 
 It checks every file's SHA-256 first. A file that does not match (an interrupted download,
 or a new version JAEA has published since SRTC was pinned) is reported by name; download it

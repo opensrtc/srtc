@@ -278,58 +278,28 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libssl-dev libhdf5-dev ca-certificates wget
 
-      # The raw evaluations come from a PRIVATE store (scripts/ci_data.sh): JAEA
-      # refuses scripted downloads and SRTC redistributes no evaluated data, so the
-      # maintainer packs what CI needs into a private repository's release, pinned by
-      # SHA-256 in .github/ci-data.txt and read with the SRTC_CI_DATA_TOKEN secret.
-      # A fork's pull request has no secret and cannot run this tier; it says so
-      # rather than going red over a missing token.
-      #
-      # Cache it hard. The key hashes everything that changes what the libraries
-      # contain, so a cross-section code change invalidates it and forces a
-      # rebuild. ci_run_tests.sh is in it because its POINTWISE_MATERIALS /
-      # MG_MATERIALS lists decide what the cached libraries hold.
-      - name: Cache evaluated data and built libraries
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: endf-cache
-        with:
-          path: |
-            data/reference/endf
-            data/processed/jendl-5
-          key: endf-mg-v3-${{ hashFiles('srtc-data/src/**', 'data/manifests/**', 'data/compendium/**', 'data/reference/isotopes.csv', 'data/reference/stopping/**', 'data/reference/hadron_he/**', 'data/reference/ion_frag/**', '.github/ci-data.txt', 'data/evaluations.json', 'scripts/ci_run_tests.sh') }}
-
       - name: Build release binary
         run: cargo build --release --features geometry_3d
 
-      - name: Fetch the private CI evaluation store
-        if: steps.endf-cache.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.SRTC_CI_DATA_TOKEN }}
-        run: |
-          if [ -z "${GH_TOKEN}" ]; then
-            echo "::error::no SRTC_CI_DATA_TOKEN secret (a fork's pull request cannot read the private CI data store; the maintainer re-runs this tier)"
-            exit 1
-          fi
-          ./scripts/ci_data.sh fetch
-
-      # ci_run_tests.sh rebuilds whichever layer is behind its cross-section
-      # source, but treats an ABSENT library as "not stale" and leaves it alone --
-      # so a cold cache needs the library established here.
+      # The tier runs on the PUBLISHED library -- the prebuilt charged-particle
+      # library every new install downloads (scripts/publish_physics_data.sh),
+      # keyed by this code's xs_source_version. That needs no secret, so a fork's
+      # pull request runs it too. ci_run_tests.sh skips, by name, the tests that need
+      # neutron transport or the raw evaluations, and lists them at the end; the full
+      # tier runs on the maintainer's full library before a data change merges
+      # (validation ledger, docs/DEVELOPING.md).
       #
-      # The material lists come from the script rather than being repeated: a
-      # material the tier transports through and the library lacks is built on
-      # demand at run time, and that rebuild rewrites em_stopping.h5 while sibling
-      # tests are reading it. Two copies of this list is how that gap appears.
-      - name: Build physics libraries
-        if: steps.endf-cache.outputs.cache-hit != 'true'
+      # A pull request that changes cross-section code has a new version and no
+      # library yet: this step fails until the maintainer publishes one. That is
+      # deliberate -- merging it unpublished would break every install from main.
+      - name: Download the published physics library
         run: |
-          eval "$(./scripts/ci_run_tests.sh print-materials)"
-          echo "pointwise:  ${POINTWISE_MATERIALS}"
-          echo "multigroup: ${MG_MATERIALS}"
-          ./target/release/srtc data process-run \
-            --materials "${POINTWISE_MATERIALS}" --out "${SRTC_DATA_DIR}" --library jendl5
-          ./target/release/srtc data build-multigroup \
-            --materials "${MG_MATERIALS}" --out "${SRTC_DATA_DIR}"
+          rc=0
+          ./scripts/refresh_physics_data.sh --download --no-deploy --dir "${SRTC_DATA_DIR}" || rc=$?
+          if [ "$rc" = 3 ]; then
+            echo "::error::no physics library is published for this source version. A change to the cross-section sources needs one before it merges: build it and run scripts/publish_physics_data.sh (docs/DEVELOPING.md), then re-run this job."
+          fi
+          exit "$rc"
 
       # A library that is missing, or that reports itself as seed data, must stop
       # the job here rather than produce a green run over fixtures.
