@@ -255,6 +255,14 @@ export function shapePosition(s: UserShape): V3 {
   return s.center;
 }
 
+/// The name the backend gives the region built from each shape, in flatten
+/// order: the shape's own name, else `shape_<n+1>` (`viewer-server/src/shapes.rs`).
+/// Anything matching a scene region to a tree shape by name must use this, not
+/// `shape.name`: a shape added without a name has none on this side.
+export function shapeRegionNames(shapes: UserShape[]): string[] {
+  return shapes.map((s, i) => s.name ?? `shape_${i + 1}`);
+}
+
 // Update the N-th shape in depth-first (flatten) order — the backend names shape
 // regions `shape_<n+1>`, so a clicked shape region maps back to the tree this way.
 export function updateNthShape(

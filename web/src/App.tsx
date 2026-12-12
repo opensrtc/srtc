@@ -118,6 +118,7 @@ import {
   setMaterialInSubtree,
   setShapePosition,
   shapePosition,
+  shapeRegionNames,
   subtreeShapeIds,
   updateNthShape,
   updateShapeById,
@@ -1151,7 +1152,10 @@ function ViewerApp({ account }: { account: Account }) {
   // Void/world regions are excluded: the builder synthesizes them, they are
   // never tree nodes, and they are hidden by default.
   const orphanRegions = useMemo(() => {
-    const known = new Set(shapes.map((sh) => sh.name));
+    // By the backend's region name, not `sh.name`: an unnamed shape's region is
+    // `shape_N`, and comparing against `undefined` reported every unnamed box,
+    // sphere or cylinder as a region missing from the tree.
+    const known = new Set(shapeRegionNames(shapes));
     return (scene?.regions ?? []).filter(
       (r) => r.cell === null && !r.is_world && !r.is_void && !known.has(r.name),
     );
