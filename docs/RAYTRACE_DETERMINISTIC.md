@@ -66,44 +66,113 @@ Every mechanism is the expectation value of the corresponding
 Sources: the deck's `SPECTRUM` block(s) (proton, electron and `PARTICLE=ION Z=.. A=..`;
 multiple blocks propagate together). Requires `PHYSICS DATA_DIR=<data/processed>`.
 
-## Electron dose reads high (measured 2026-12-12)
+## Electron exit correction (2026-12-12)
 
-The engine carries electrons **straight ahead**: no scattering, no path-length
-detour. Electrons that would in reality scatter out or stop are transmitted, so
-the electron dose is an over-estimate that grows with the shield's atomic number
-and with depth. Against the Geant4 point rows under AE9 electrons
-(`geant4/sphere_dose/reference/point_ae9`: the centre of a sphere behind exactly
-R of shield, which is what a ray through R computes), deterministic ÷ Geant4:
+The march carries electrons **straight ahead**: no scattering, no path-length
+detour. Left at that, electrons that would scatter out or stop are transmitted
+and the electron dose reads 1.1× (polyethylene) to 11× (tungsten) Geant4 at
+0.2–3 mm, and 5–44× deeper (issue #79). `srtc raytrace` therefore runs the
+engine with the 1D `Spherical4Pi` exit correction on every ray
+(`DeterministicEngine::with_exit_geometry`, `physics::geometry::spherical_4pi`):
 
-| Shield | Depth (mm) | Ratio |
+- a **source electron** reaching the detector with energy E is weighted by the
+  electron transmission of the whole ray path at E: Gaussian angular acceptance
+  × range/detour factor, blended by the material-aware ramp s(X, Z_s) fitted to
+  the Geant4 point rows;
+- an **electron made in the shield** (a proton's δ-ray) is weighted the same way
+  for the path still ahead of it;
+- **photon-made electrons are kept out of the dose**: the photon response is
+  the kerma, which under charged-particle equilibrium already is the dose those
+  electrons deliver, and counting both counts it twice. They are still real
+  flux at the detector, so they are carried in a state of their own (with the
+  photon cone factor and the same transmission) and written into the electron
+  **spectrum** — which therefore folds to more than the electron dose reported
+  beside it;
+- an electron made in a substep is counted only if it is within its range of
+  the substep's end, min(1, R/Δτ). Without that, a 20 keV electron made
+  anywhere in the last substep was counted at the detector and the spectrum
+  below 0.1 MeV read 9–46× Geant4;
+- **photons** reaching the detector take the flat 0.35 cone factor.
+
+Protons, neutrons and ions are untouched. `DeterministicEngine::build` alone
+still gives the straight-ahead engine, which is what the parity tests against
+the straight-ahead 1D Monte Carlo use; `SRTC_RAYTRACE_STRAIGHT_AHEAD=1` gives it
+to `srtc raytrace` for diagnosis.
+
+Deterministic ÷ Geant4 under AE9 electrons, exact for a library (no random
+numbers). Point rows (`reference/point_ae9`, centre of a sphere behind R):
+
+| Shield | Depth (mm) | Corrected | Straight ahead |
+|---|---|---|---|
+| Polyethylene | 3 / 5 | 1.11 / 1.00 | 1.17 / 1.11 |
+| Aluminium | 0.5 / 1 / 2 / 3 | 1.01 / 0.97 / 0.86 / 1.13 | 1.46 / 1.76 / 1.74 / 2.62 |
+| Iron | 0.3 / 0.5 / 1 | 1.04 / 1.05 / 0.96 | 2.83 / 3.19 / 3.94 |
+| Copper | 0.3 / 0.5 / 1 | 1.03 / 0.98 / 1.10 | 3.09 / 3.34 / 5.50 |
+| Tungsten | 0.2 / 0.3 | 1.28 / 1.19 | 8.87 / 11.32 |
+
+Deeper, photon-carried, against the shell rows (`reference/shell_ae9`, a Si ball
+of radius R/10 behind R):
+
+| Shield | Depth (mm) | Corrected | Straight ahead |
+|---|---|---|---|
+| Aluminium | 8 | 1.32 | 7.7 |
+| Iron | 5 / 10 | 0.97 / 1.05 | 16.8 / 31.2 |
+| Copper | 5 | 1.01 | 18.4 |
+| Tungsten | 5 / 10 | 0.81 / 0.93 | 9.3 / 13.6 |
+| Tungsten | 1 / 2 | **0.48 / 0.53** | 16.6 / 4.8 |
+| Polyethylene | 20 / 50 | **2.00 / 1.85** | 5.8 / 10.4 |
+
+Open, and pinned in the gates:
+
+- **Tungsten 1–2 mm reads about half.** The photon flux there is 1.3–1.6×
+  Geant4's; what is missing is the electrons a tungsten wall feeds a silicon
+  detector, which a kerma response cannot see (and the march makes no
+  photoelectrons: its electron flux behind tungsten is 0.3–0.8 of Geant4's).
+- **Polyethylene 20–50 mm reads about double.** At 20 mm source electrons still
+  get through and are over-transmitted 2–4×; the 10–30 keV photon band, which
+  polyethylene barely absorbs, reads 1.5×.
+- **Source electrons near the end of their range** are over-transmitted (Al
+  8 mm electron flux 2–2.6× at 0.1–1 MeV): the march has no energy straggling.
+- Against the ball shell rows at 0.5–5 mm (where the ball is not a point) the
+  engine reads 1.3–2.1, as the 1D engine does (1.1–1.9).
+- With a soft spectrum (exponential, 0.4 MeV e-fold) behind W 1 mm it reads 1.13
+  of Geant4 (was 48×); behind Al 1 mm + Fe 1 mm + W 1 mm it reads 5.0e-5 rad/day
+  against a 3D forward run's 2.6e-5 ± 26% / 3.2e-5 ± 3% and the 3D adjoint's
+  4.4e-5 (was 2.9e-4).
+
+### Spectra at the detector
+
+Raytrace ÷ Geant4, flux in the detector by energy band, AE9 electrons (Geant4
+track-length spectra in the embedded ball of the solid-sphere runs; a one-off
+measurement, 2026-12-12, not a committed reference). Straight-ahead in brackets.
+
+| Shield | Photons 0.03–3 MeV | Electrons 0.1–3 MeV |
 |---|---|---|
-| Polyethylene | 3 / 5 | 1.17 / 1.11 |
-| Aluminium | 0.5 / 1 / 2 / 3 | 1.46 / 1.76 / 1.74 / 2.62 |
-| Iron | 0.3 / 0.5 / 1 | 2.83 / 3.19 / 3.94 |
-| Copper | 0.3 / 0.5 / 1 | 3.09 / 3.34 / 5.50 |
-| Tungsten | 0.2 / 0.3 | 8.87 / 11.32 |
+| Polyethylene 20 mm | 0.69–0.96 (2.0–2.7) | 2.4–3.8 (3.2–5.6) |
+| Aluminium 8 mm | 0.85–1.08 (2.4–3.1) | 0.90–2.6 (3.3–11) |
+| Iron 10 mm | 1.01–1.43 (2.9–4.1) | 0.91–1.05 (2.9–6.9) |
+| Tungsten 2 mm | 1.27–1.63 (3.6–4.7) | 0.37–0.47 (2.1–2.5) |
+| Tungsten 5 mm | 1.17–1.54 (3.3–4.4) | 0.69–0.80 (2.7–4.9) |
 
-Deeper, with a softer spectrum (exponential, 0.4 MeV e-fold), it reads 48× Geant4
-behind 1 mm of tungsten and about 10× a 3D forward run behind Al 1 mm + Fe 1 mm +
-W 1 mm.
+Below 0.1 MeV the electron spectrum reads 0.2–0.6 of Geant4 behind metal (an
+electron that crosses a substep boundary is entered at its birth energy, not
+its slowed one), and the photon spectrum below 30 keV behind iron and tungsten
+is statistics-limited in the reference.
 
-The 1D `Spherical4Pi` engine reads 0.89–1.17 on the same rows: it applies a
-material-aware correction fitted to them, and this engine does not. **Protons are
-not affected** (0.99 on the multilayer stack). Until the correction is ported,
-treat a raytrace electron dose as an upper bound, and use the 1D engine or a 3D
-run for an electron dose behind anything heavier than polyethylene.
-
-Gated by `electron_dose_vs_geant4_point_rows_is_pinned_high` (each row pinned at
-±10%); `electron_dose_vs_geant4_point_rows_target` is the `#[ignore]`d 0.85–1.22
-band to meet. The electron comparisons in the table above are against the 1D
-engine pinned to its own straight-path model, so they share this error and do not
-bound it.
+Gates in `tests/deterministic_raytrace.rs`:
+`electron_dose_matches_geant4_point_rows` (14 rows, 0.82–1.33),
+`deep_electron_dose_matches_geant4_shell_rows`, and
+`straight_ahead_electron_dose_overreads_geant4_point_rows`, which keeps the
+uncorrected error a measured number. The electron comparisons in the table above
+are of the straight-ahead engine against the 1D engine pinned to its own
+straight-path model: they check the march, not the dose.
 
 ## Known v1 approximations
 
 - **Straight-ahead** transport (no angular redistribution) — the same class of
   approximation as the 1D MC it mirrors and FASTRAD-style sector analysis. For
-  electrons this is not a small approximation: see the section above.
+  electrons this is not a small approximation; `srtc raytrace` corrects it at
+  the detector (section above).
 - **Neutrons** attenuate by removal but are not re-injected from their own
   reactions (the 1D MC transports them fully); scored with the detector
   material's kerma factor (`PhysicsTables::neutron_kerma`), the response the
@@ -124,7 +193,7 @@ bound it.
 | 1D forward MC, Al 1 mm + Fe 1 mm + W 1 mm | proton | 0.99 |
 | 1D forward MC, same stack | electron | 1.19 (brems-dominated) |
 | 3D MG adjoint, same shells (Si centre) | proton | 1.16–1.19 |
-| 3D MG adjoint, same shells | electron | ~17× pooled, single runs 8–170× (**the deterministic engine is the one that is high**, see below; the harness also scores only the electron-response pass) |
+| 3D MG adjoint, same shells | electron | ~17× pooled, single runs 8–170× (the STRAIGHT-AHEAD engine is the one that is high, see below; the harness also scores only the electron-response pass) |
 
 These ratios were measured before the 2026-11 data changes (database stopping
 powers, the >200 MeV proton tables) and have not been re-tabulated here; the

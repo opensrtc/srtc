@@ -504,19 +504,6 @@ export function RaytraceTab({
       </div>
 
       {rows.length > 0 && <RunBasisBlock basis={basis} />}
-      {rows.length > 0 && speciesToRun.includes("electron") && (
-        <div
-          className="save-err"
-          style={{ marginTop: 6 }}
-          title="docs/RAYTRACE_DETERMINISTIC.md, “Electron dose reads high”"
-        >
-          Electron dose here is an upper bound. The raytrace carries electrons straight ahead,
-          with no scattering, and reads high against Geant4: about 1.1–1.2× behind
-          polyethylene, 1.5–2.6× behind 0.5–3 mm of aluminium, 3–5× behind iron or copper and
-          9–11× behind tungsten. For an electron dose, use a 1D dose-depth curve generated with
-          the spherical 4π geometry, or an Adjoint MC run. Proton dose is not affected.
-        </div>
-      )}
       {rows.length > 0 && (
         <div className="spectrum-table-scroll" style={{ maxHeight: 260, marginTop: 8 }}>
           <table className="spectrum-table">

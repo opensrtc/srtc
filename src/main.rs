@@ -4092,6 +4092,24 @@ enum RaytraceOutput {
     Spectrum(Option<srtc_rs::physics::ParticleKind>),
 }
 
+/// Exit geometry of the raytrace's deterministic engine. A raytrace is a 4π
+/// fan from a detector inside its shielding, so electrons and photons take the
+/// 1D `Spherical4Pi` exit correction on every ray; without it electrons go
+/// straight ahead and read 1.1–44× Geant4 (issue #79,
+/// `docs/RAYTRACE_DETERMINISTIC.md`). `SRTC_RAYTRACE_STRAIGHT_AHEAD=1` restores
+/// the uncorrected engine, for diagnosis only.
+fn raytrace_exit_geometry() -> srtc_rs::io::TransportGeometry {
+    if std::env::var("SRTC_RAYTRACE_STRAIGHT_AHEAD").is_ok_and(|v| v == "1") {
+        eprintln!(
+            "srtc raytrace: SRTC_RAYTRACE_STRAIGHT_AHEAD=1 — electrons carried straight \
+             ahead with no scattering correction; electron dose is an over-estimate"
+        );
+        srtc_rs::io::TransportGeometry::StraightAhead
+    } else {
+        srtc_rs::io::TransportGeometry::Spherical4Pi
+    }
+}
+
 /// Deterministic spectrum-transport raytrace (`RAYTRACE … DETERMINISTIC=1`):
 /// per-ray material stacks × precomputed CSDA/attenuation tables → transmitted
 /// per-species spectra + thin-slab detector dose. The classic curve-lookup dose
@@ -4160,7 +4178,8 @@ fn run_deterministic_raytrace(
         detector_areal,
         cuts,
         sources,
-    )?;
+    )?
+    .with_exit_geometry(raytrace_exit_geometry());
     let fan = runner.run_deterministic(&engine)?;
     let averaged = &fan.averaged;
 
