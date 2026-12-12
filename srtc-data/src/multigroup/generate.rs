@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::compendium::load_compendium;
 use crate::endf_catalog::{EndfCatalog, LibrarySelection};
-use crate::hdf5::write_multigroup_coupled;
+use crate::hdf5::MultigroupWriter;
 use crate::multigroup::energy_spec::{
     EnergyGroupConfig, ParticleGroupKind, ResolvedEnergyGroupConfig, SpectrumEnergyCaps,
 };
@@ -42,6 +42,9 @@ pub struct MultigroupBuildConfig {
     pub jobs: usize,
     /// Which evaluated nuclear data library (or composite cascade) to use.
     pub library: LibrarySelection,
+    /// False builds a charged-particle library: no neutron evaluation is read and
+    /// the neutron block carries no interaction (`EndfCatalog::with_neutrons`).
+    pub neutrons: bool,
     /// Vestigial: stopping now always comes from `crate::stopping_db`, and no
     /// build path reads this field. Kept so existing callers still compile.
     pub stopping_dir: Option<PathBuf>,
@@ -61,6 +64,7 @@ impl MultigroupBuildConfig {
             l_max,
             jobs,
             library: LibrarySelection::default(),
+            neutrons: true,
             stopping_dir: None,
         }
     }
@@ -74,6 +78,7 @@ impl Default for MultigroupBuildConfig {
             l_max: 3,
             jobs: default_jobs(),
             library: LibrarySelection::default(),
+            neutrons: true,
             stopping_dir: None,
         }
     }
@@ -85,12 +90,12 @@ pub fn multigroup_covers_materials(
     material_ids: &[u16],
     cfg: &MultigroupBuildConfig,
 ) -> Result<bool> {
-    use crate::hdf5::read_multigroup_coupled;
-
     if !path.is_file() {
         return Ok(false);
     }
-    let loaded = read_multigroup_coupled(path)?;
+    // Ids and meshes only: decoding every matrix to answer this cost a 1D run
+    // 37 s and 6.7 GB on the 79-material library, twice.
+    let loaded = crate::hdf5::read_multigroup_headers(path)?;
     if loaded.is_empty() {
         return Ok(false);
     }
@@ -130,7 +135,7 @@ pub fn multigroup_covers_materials(
 pub fn energy_groups_from_library(path: &Path) -> Option<EnergyGroupConfig> {
     use crate::multigroup::energy_spec::EnergyGroupSpec;
 
-    let loaded = crate::hdf5::read_multigroup_coupled(path).ok()?;
+    let loaded = crate::hdf5::read_multigroup_headers(path).ok()?;
     let m = loaded.first()?;
     // eV in the file, MeV in the spec.
     let spec = |bounds: &[f64]| -> Option<EnergyGroupSpec> {
@@ -236,7 +241,7 @@ pub fn ensure_multigroup_materials_present_stamped(
     }
 
     let missing: Vec<u16> = {
-        let present = crate::hdf5::read_multigroup_coupled(&path).unwrap_or_default();
+        let present = crate::hdf5::read_multigroup_headers(&path).unwrap_or_default();
         material_ids
             .iter()
             .copied()
@@ -261,7 +266,9 @@ pub fn ensure_multigroup_materials_present_stamped(
     // wholesale, so these have to come along either way; the only question is
     // whether they are REUSED verbatim or rebuilt from the evaluations.
     let eg = &cfg.energy_groups;
-    let existing: Vec<MultigroupMatrices> = crate::hdf5::read_multigroup_coupled(&path)
+    // Headers only: which materials, on which mesh. The matrices are copied
+    // one at a time by the build, never all held at once.
+    let existing: Vec<MultigroupMatrices> = crate::hdf5::read_multigroup_headers(&path)
         .unwrap_or_default()
         .into_iter()
         .filter(|m| {
@@ -283,11 +290,11 @@ pub fn ensure_multigroup_materials_present_stamped(
     // cross-section code. Otherwise rebuild them too, so a library that predates
     // a physics change is brought fully up to date rather than left half-old.
     let reuse_ok = stamp_allows_reuse(out, expected_xs_version) && all_have_helium;
-    let (build_ids, reuse): (Vec<u16>, Vec<MultigroupMatrices>) = if reuse_ok {
+    let (build_ids, reuse): (Vec<u16>, Vec<u16>) = if reuse_ok {
         let mut ids = missing.clone();
         ids.sort_unstable();
         ids.dedup();
-        (ids, existing)
+        (ids, existing.iter().map(|m| m.material_id).collect())
     } else {
         let mut ids: Vec<u16> = material_ids.to_vec();
         for m in &existing {
@@ -327,7 +334,15 @@ pub fn ensure_multigroup_materials_present_stamped(
     staged_cfg.out = staging.clone();
     // Stopping tables live next to the real library, not in the staging dir.
     staged_cfg.stopping_dir = Some(out.to_path_buf());
-    let build = build_multigroup_incremental(repo, &build_ids, &reuse, &staged_cfg);
+    let build = build_multigroup_incremental(
+        repo,
+        &build_ids,
+        Some(MultigroupReuse {
+            from: &path,
+            ids: &reuse,
+        }),
+        &staged_cfg,
+    );
     let staged_file = staging.join("multigroup_coupled.h5");
     let result = build.and_then(|_| {
         std::fs::rename(&staged_file, &path).with_context(|| {
@@ -406,7 +421,7 @@ pub fn ensure_multigroup_libraries_for_ids(
     // test relies on (the file is fully rewritten by build_multigroup).
     let mut union_ids: Vec<u16> = material_ids.to_vec();
     if path.is_file() {
-        if let Ok(loaded) = crate::hdf5::read_multigroup_coupled(&path) {
+        if let Ok(loaded) = crate::hdf5::read_multigroup_headers(&path) {
             let eg = &cfg.energy_groups;
             for m in &loaded {
                 if m.n_h() == eg.expected_n_h()
@@ -443,11 +458,21 @@ pub fn build_multigroup(
     repo: &Path,
     material_ids: &[u16],
     cfg: &MultigroupBuildConfig,
-) -> Result<Vec<MultigroupMatrices>> {
-    build_multigroup_incremental(repo, material_ids, &[], cfg)
+) -> Result<Vec<u16>> {
+    build_multigroup_incremental(repo, material_ids, None, cfg)
+}
+
+/// Materials to carry over verbatim from an existing `multigroup_coupled.h5`.
+/// They are copied one at a time, so a merge never holds the old library in
+/// memory.
+#[derive(Debug, Clone, Copy)]
+pub struct MultigroupReuse<'a> {
+    pub from: &'a Path,
+    pub ids: &'a [u16],
 }
 
 /// Build only `material_ids`, then write them out together with `reuse`.
+/// Returns the material ids written, in file order.
 ///
 /// Adding one material used to cost a rebuild of every material already in the
 /// library — 71 s for a 13-material library on this machine, and growing with
@@ -464,18 +489,23 @@ pub fn build_multigroup(
 pub fn build_multigroup_incremental(
     repo: &Path,
     material_ids: &[u16],
-    reuse: &[MultigroupMatrices],
+    reuse: Option<MultigroupReuse<'_>>,
     cfg: &MultigroupBuildConfig,
-) -> Result<Vec<MultigroupMatrices>> {
+) -> Result<Vec<u16>> {
     let compendium_dir = repo.join("data/compendium");
     let (materials, elements) = load_compendium(
         &compendium_dir.join("materials.csv"),
         &compendium_dir.join("material_elements.csv"),
     )?;
-    let catalog = EndfCatalog::for_selection(repo, cfg.library);
+    let catalog = EndfCatalog::for_selection(repo, cfg.library).with_neutrons(cfg.neutrons);
     eprintln!(
-        "srtc-data: using nuclear data library: {}",
-        cfg.library.label()
+        "srtc-data: using nuclear data library: {}{}",
+        cfg.library.label(),
+        if cfg.neutrons {
+            ""
+        } else {
+            " (charged particles only: neutron data omitted)"
+        }
     );
 
     // Stopping powers from the database (`crate::stopping_db`): the compendium
@@ -517,68 +547,106 @@ pub fn build_multigroup_incremental(
     )?;
 
     // Each material's coupled matrices are fully independent, so build them in
-    // parallel across a fixed Rayon pool. The work items are mapped in input
-    // order and collected with `collect`, so the output ordering — and every
-    // numeric value — is identical regardless of `cfg.jobs` (determinism).
+    // parallel across a fixed Rayon pool — one batch of `jobs` materials at a
+    // time, each batch written to disk and dropped before the next starts.
+    // Holding every material until one final write cost ~260 MB per material
+    // (20.6 GB for the 79-material standard library; the 411-material full
+    // library could not be built on any ordinary machine). Batches are mapped
+    // in input order, so the file — and every numeric value — is identical
+    // for any `cfg.jobs` with the same batch boundaries (determinism of the
+    // values does not depend on them at all).
+    let jobs = cfg.jobs.max(1);
     let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(cfg.jobs.max(1))
+        .num_threads(jobs)
         .build()
         .context("building rayon thread pool for multigroup generation")?;
 
-    let built: Vec<Option<MultigroupMatrices>> = pool.install(|| {
-        material_ids
-            .par_iter()
-            .map(|&material_id| {
-                build_one_material(
-                    material_id,
-                    &materials,
-                    &elements,
-                    &catalog,
-                    &gs_e,
-                    &gs_g,
-                    &gs_h,
-                    &gs_n,
-                    &stopping,
-                    &hadron_stopping,
-                    &alpha_stopping,
-                    &ion_db,
-                    &hadron_he,
-                    cfg.l_max,
-                )
-            })
-            .collect::<Result<Vec<_>>>()
-    })?;
-    let mut out_matrices: Vec<MultigroupMatrices> = built.into_iter().flatten().collect();
-
-    // Carry the reused tables in, skipping any the build just produced (a caller
-    // that lists an id in both wins with the freshly built one).
-    let n_built = out_matrices.len();
-    for m in reuse {
-        if !out_matrices.iter().any(|b| b.material_id == m.material_id) {
-            out_matrices.push(m.clone());
-        }
-    }
-    out_matrices.sort_by_key(|m| m.material_id);
-
     std::fs::create_dir_all(&cfg.out).with_context(|| format!("creating {}", cfg.out.display()))?;
     let path = cfg.out.join("multigroup_coupled.h5");
-    write_multigroup_coupled(&path, &out_matrices)?;
-    if out_matrices.len() == n_built {
+    // Written beside the target and renamed over it: the reuse source is
+    // usually this same file, and a reader must never see half a library.
+    let partial = cfg.out.join("multigroup_coupled.h5.partial");
+    let writer = MultigroupWriter::create(&partial)?;
+    let mut written: Vec<u16> = Vec::new();
+
+    let mut ids: Vec<u16> = material_ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    let started = std::time::Instant::now();
+    for (k, batch) in ids.chunks(jobs).enumerate() {
+        let built: Vec<Option<MultigroupMatrices>> = pool.install(|| {
+            batch
+                .par_iter()
+                .map(|&material_id| {
+                    build_one_material(
+                        material_id,
+                        &materials,
+                        &elements,
+                        &catalog,
+                        &gs_e,
+                        &gs_g,
+                        &gs_h,
+                        &gs_n,
+                        &stopping,
+                        &hadron_stopping,
+                        &alpha_stopping,
+                        &ion_db,
+                        &hadron_he,
+                        cfg.l_max,
+                    )
+                })
+                .collect::<Result<Vec<_>>>()
+        })?;
+        for m in built.into_iter().flatten() {
+            writer.write(&m)?;
+            written.push(m.material_id);
+        }
+        if ids.len() > jobs {
+            eprintln!(
+                "srtc-data: multigroup batch {}/{}: {} of {} material(s) built ({:.0} s)",
+                k + 1,
+                ids.len().div_ceil(jobs),
+                written.len(),
+                ids.len(),
+                started.elapsed().as_secs_f64()
+            );
+        }
+    }
+    let n_built = written.len();
+
+    // Carry the reused tables in, one at a time, skipping any the build just
+    // produced (a caller that lists an id in both wins with the freshly built one).
+    if let Some(r) = reuse {
+        let mut carry: Vec<u16> = r
+            .ids
+            .iter()
+            .copied()
+            .filter(|id| !written.contains(id))
+            .collect();
+        carry.sort_unstable();
+        carry.dedup();
+        written.extend(writer.copy_from(r.from, &carry)?);
+    }
+    drop(writer);
+    std::fs::rename(&partial, &path)
+        .with_context(|| format!("installing {} -> {}", partial.display(), path.display()))?;
+
+    if written.len() == n_built {
         eprintln!(
             "srtc-data: wrote {} coupled multigroup material(s) to {}",
-            out_matrices.len(),
+            written.len(),
             path.display()
         );
     } else {
         eprintln!(
             "srtc-data: wrote {} coupled multigroup material(s) to {} ({n_built} built, \
              {} reused)",
-            out_matrices.len(),
+            written.len(),
             path.display(),
-            out_matrices.len() - n_built,
+            written.len() - n_built,
         );
     }
-    Ok(out_matrices)
+    Ok(written)
 }
 
 /// Build the coupled matrices for a single material, or `None` if the material

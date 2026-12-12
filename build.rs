@@ -12,6 +12,7 @@ fn main() {
     println!("cargo:rerun-if-changed=data/reference/stopping");
     println!("cargo:rerun-if-changed=data/reference/hadron_he");
     println!("cargo:rerun-if-changed=data/reference/ion_frag");
+    println!("cargo:rerun-if-changed=data/evaluations.json");
     println!("cargo:rerun-if-changed=srtc-data");
 
     println!("cargo:rerun-if-env-changed=SRTC_REQUIRE_DATA");

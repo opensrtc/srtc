@@ -49,9 +49,9 @@ const CASES: &[(&str, f64, f64, Option<(f64, f64)>)] = &[
     ("Tungsten", 183.84, 18.3, Some((0.94, 1.06))),
 ];
 
-/// The hosted physics job builds its library from the minimal JENDL-5 subset
-/// (`scripts/ci_fetch_endf_minimal.sh`), whose tungsten neutron data is W-184
-/// alone. Natural tungsten's 18.3 b is carried by W-182/183/186; W-184 by
+/// A store holding W-184 alone (the minimal JENDL-5 subset the hosted physics
+/// job used until 2026-12; it now unpacks every natural isotope, scripts/ci_data.sh)
+/// is still recognised here. Natural tungsten's 18.3 b is carried by W-182/183/186; W-184 by
 /// itself absorbs 1.7 b at 2200 m/s (Mughabghab, *Atlas*), so the reference
 /// follows the composition the library was actually built from.
 fn tungsten_reference(atomic_mass: f64, sigma_2200: f64) -> (f64, f64, &'static str) {

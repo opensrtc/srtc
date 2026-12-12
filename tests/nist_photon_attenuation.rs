@@ -67,7 +67,10 @@ fn data_available() -> bool {
 /// when the material is not present in the library.
 fn photon_sigma_total(material_id: u16, energy_mev: f64) -> Option<f64> {
     let path = Path::new(DATA_DIR).join("multigroup_coupled.h5");
-    let loaded = srtc_data::read_multigroup_coupled(&path).ok()?;
+    // Only this material: reading the whole file (every material's transfer
+    // matrices) per call, across parallel tests, peaked at 17.5 GB on the
+    // 79-material library -- past a hosted runner's 16 GB.
+    let loaded = srtc_data::read_multigroup_coupled_only(&path, &[material_id]).ok()?;
     let m = loaded.iter().find(|m| m.material_id == material_id)?;
 
     // Photon groups occupy [photon_base, photon_base + n_g) of the combined
@@ -199,7 +202,7 @@ fn photon_cross_sections_are_exactly_weight_additive() {
         return;
     }
     let path = Path::new(DATA_DIR).join("multigroup_coupled.h5");
-    let Ok(loaded) = srtc_data::read_multigroup_coupled(&path) else {
+    let Ok(loaded) = srtc_data::read_multigroup_headers(&path) else {
         srtc_rs::testsupport::note_skip(&format!("cannot read {}", path.display()));
         return;
     };

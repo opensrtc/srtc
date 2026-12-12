@@ -32,7 +32,8 @@ pub use evaluated::{
     resolve_run_material_ids,
 };
 pub use hdf5::{
-    load_libraries, load_stopping_library, read_multigroup_coupled, write_multigroup_coupled,
+    load_libraries, load_stopping_library, read_multigroup_coupled, read_multigroup_coupled_only,
+    read_multigroup_headers, write_multigroup_coupled,
 };
 pub use multigroup::energy_spec::{
     max_particle_energy_from_spectrum, parse_energy_group_line, EnergyGroupConfig, EnergyGroupSpec,
@@ -42,12 +43,12 @@ pub use multigroup::generate::{
     build_multigroup, build_multigroup_incremental, energy_groups_from_library,
     ensure_multigroup_libraries_for_ids, ensure_multigroup_materials_present,
     ensure_multigroup_materials_present_stamped, multigroup_covers_materials,
-    MultigroupBuildConfig,
+    MultigroupBuildConfig, MultigroupReuse,
 };
 pub use multigroup::groups::{GroupStructure, HadronGroupStructure};
 pub use pipeline::{
-    build_all, write_libraries_from_manifest, write_pointwise_provider_evaluated,
-    POINTWISE_PROVIDER_FILE, PROVIDER_SEED,
+    build_all, library_omits_neutrons, write_libraries_from_manifest,
+    write_pointwise_provider_evaluated, NEUTRON_DATA_KEY, POINTWISE_PROVIDER_FILE, PROVIDER_SEED,
 };
 pub use provenance::{
     material_provenance, summarize as summarize_provenance, write_csv as write_provenance_csv,

@@ -19,6 +19,14 @@ The images are multi-stage builds: the final layers contain **binaries, the web
 (and the registry packages, if desired) private is what actually gates access;
 the compose file itself is safe to hand out.
 
+> **The registry release and the offline bundle carry a built physics library**
+> (the `srtc-data` image holds `data/processed`, which is derived from JENDL-5 by
+> default). JENDL-5 has no explicit redistribution licence, so the SRTC project
+> publishes neither (see `THIRD_PARTY.md`). They are for deploying within your own
+> organisation from a library you built; do not post one publicly. Anyone else
+> builds their own library (`scripts/fetch_physics_data.sh`) and runs
+> `docker compose --profile init up data-init` to load it.
+
 Pick the **offline bundle** when the recipient should not need a registry
 account, a network connection, or any setup beyond installing Docker — it is one
 file plus one command. Pick the **registry release** when you want `docker pull`

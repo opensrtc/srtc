@@ -107,7 +107,7 @@ fn assert_neutron_bands(bands: &[NeutronBand]) {
     }
     // Fe pointwise tables build on demand from raw ENDF. Skip only when neither
     // the pre-built marker covers Fe (271) nor the Fe evaluations are present —
-    // CI fetches the Fe subset (ci_fetch_endf_minimal.sh) so it never skips.
+    // CI's evaluation store holds iron (scripts/ci_data.sh) so it never skips.
     let marker =
         std::fs::read_to_string(Path::new(DATA_HINT).join("run_materials.txt")).unwrap_or_default();
     let fe_built = marker.split(',').any(|t| t.trim() == "271");

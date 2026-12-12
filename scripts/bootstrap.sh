@@ -1,22 +1,57 @@
 #!/usr/bin/env bash
 # Bootstrap SRTC from a fresh clone on Linux or macOS: system packages, the Rust
-# toolchain, release binaries, a real physics library and (optionally) the web GUI.
+# toolchain, release binaries, the physics library and (optionally) the web GUI.
 #
-#   ./scripts/bootstrap.sh                 # packages + Rust + srtc + JENDL-5 library
+#   ./scripts/bootstrap.sh                 # packages + Rust + srtc + prebuilt library
 #   ./scripts/bootstrap.sh --viewer        # + web GUI (Node build + srtc-viewer)
+#   ./scripts/bootstrap.sh --neutrons      # BUILD the full library here (below)
+#   ./scripts/bootstrap.sh --from-source   # BUILD the charged-particle library here
+#   ./scripts/bootstrap.sh --full          # BUILD every compendium material (411)
+#   ./scripts/bootstrap.sh --materials Al,Si,Kapton   # BUILD just these materials
+#   ./scripts/bootstrap.sh --library endf-b-viii.1    # BUILD an EXPERIMENTAL library (below)
+#   ./scripts/bootstrap.sh --downloads DIR # where your browser saves downloads (default ~/Downloads)
 #   ./scripts/bootstrap.sh --no-data       # skip the physics library (see warning)
 #   ./scripts/bootstrap.sh --deps-only     # install packages + Rust, build nothing
 #
 # Supported: Debian/Ubuntu (apt), Fedora/RHEL (dnf/yum), Arch (pacman), macOS
 # (Homebrew; installed if missing), x86_64 and aarch64 — including Raspberry Pi 5.
-# Re-running is safe: installed packages are skipped and cargo only rebuilds what
-# changed.
+# Re-running is safe: installed packages are skipped, cargo only rebuilds what
+# changed, and data already downloaded is not downloaded again.
 #
-# The physics library is the evaluated JENDL-5 subset that
-# scripts/fetch_physics_data.sh downloads from the IAEA (a few MB) and builds into
-# data/processed/jendl-5 — the directory every example points at. Without it you
-# have a binary and NO USABLE LIBRARY: `cargo build` fills data/processed/ from the
-# CSV seeds in data/xs_sample/, an engineering fixture, not physics.
+# THE PHYSICS LIBRARY. By default the installer DOWNLOADS the prebuilt
+# charged-particle JENDL-5 library (the 79 standard materials; a GitHub release made
+# by scripts/publish_physics_data.sh for exactly this source version, SHA-256 and
+# stamp verified): no nuclear data to fetch, nothing to build. Charged-particle means
+# protons, electrons, photons and light ions; neutrons made by proton reactions are
+# not transported -- about 0.2% of trapped-proton dose behind 10 g/cm2 Al -- and
+# neutron sources are refused.
+#
+# Everything else is BUILT here by scripts/fetch_physics_data.sh, from raw evaluated
+# data you download from the evaluator (docs/DOWNLOADING_NUCLEAR_DATA.md):
+#   --neutrons      the full library, with neutron transport (11 JENDL-5 browser
+#                   downloads, one of 4.4 GB)
+#   --from-source   the charged-particle library, built rather than downloaded (4)
+#   --full / --materials / --set   another material set
+#   --library endf-b-viii.1 (NNDC) or tendl-2025: downloaded automatically, but
+#                   EXPERIMENTAL -- SRTC cannot yet read the R-matrix resonance format
+#                   several ENDF/B-VIII.1 neutron files use, and ENDF/B proton results
+#                   are off Geant4 by more than JENDL-5's. Use JENDL-5 for results.
+# JAEA's server refuses scripted downloads, so for JENDL-5 the installer stops,
+# lists the files to download in your browser, and carries on once they are in
+# ~/Downloads. A checkout with no published library for its source version (a
+# development branch that changes cross-section code) builds instead, the same way.
+# Without a library you have a binary and NO USABLE PHYSICS: `cargo build` fills
+# data/processed/ from the CSV seeds in data/xs_sample/, an engineering fixture.
+#
+# Building the standard set takes about 20 minutes on a 32-core workstation and
+# longer on a laptop (parallel jobs are capped by memory). Add a material later in
+# a minute or two: ./target/release/srtc data add-material --materials <name>
+# (the first one on a downloaded library asks for the 4 charged-particle downloads).
+#
+# The web GUI (--viewer) needs Node.js 20.19+ or 22.12+ (Vite 8). A system Node that
+# old or older -- Ubuntu 24.04 and Debian 12 ship 18 -- is left alone and the
+# official Node 22 build is unpacked, checksum-verified, under
+# ~/.local/share/srtc/node instead; no sudo, nothing else on the machine changes.
 #
 # Small machines: the build is memory-limited, so parallel jobs are capped when RAM
 # is under 8 GB. The STEP-import converter (srtc-cad, static OpenCASCADE) is never
@@ -29,18 +64,38 @@ cd "$ROOT"
 WITH_DATA=1
 WITH_VIEWER=0
 DEPS_ONLY=0
-for arg in "$@"; do
-  case "$arg" in
-    --viewer) WITH_VIEWER=1 ;;
-    --all) WITH_DATA=1; WITH_VIEWER=1 ;;
-    --no-data) WITH_DATA=0 ;;
-    --deps-only) DEPS_ONLY=1 ;;
-    # Old spellings: the library is now built by default.
-    --physics-data | --multigroup) WITH_DATA=1 ;;
-    -h|--help) sed -n '2,23p' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) echo "unknown option: $arg (see --help)" >&2; exit 1 ;;
+DATA_ARGS=()
+LIBRARY="jendl-5"
+# Download the prebuilt library unless something asks for a build.
+BUILD=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --viewer) WITH_VIEWER=1; shift ;;
+    --all) WITH_DATA=1; WITH_VIEWER=1; shift ;;
+    --no-data) WITH_DATA=0; shift ;;
+    --full) DATA_ARGS+=(--full); BUILD=1; shift ;;
+    --materials) DATA_ARGS+=(--materials "$2"); BUILD=1; shift 2 ;;
+    --neutrons) DATA_ARGS+=(--neutrons); BUILD=1; shift ;;
+    --set) DATA_ARGS+=(--set "$2"); BUILD=1; shift 2 ;;
+    --from-source) BUILD=1; shift ;;
+    --library) LIBRARY="$2"; shift 2 ;;
+    --downloads) DATA_ARGS+=(--downloads "$2"); shift 2 ;;
+    --no-wait) DATA_ARGS+=(--no-wait); shift ;;
+    --deps-only) DEPS_ONLY=1; shift ;;
+    # Old spellings: raw data is now always fetched, from the evaluators.
+    --endf|--no-endf|--physics-data|--multigroup) shift ;;
+    -h|--help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d'; exit 0 ;;
+    *) echo "unknown option: $1 (see --help)" >&2; exit 1 ;;
   esac
 done
+
+case "$LIBRARY" in
+  jendl5|jendl) LIBRARY="jendl-5" ;;
+  endf8|endf) LIBRARY="endf-b-viii.1" ;;
+  tendl2025|tendl) LIBRARY="tendl-2025" ;;
+esac
+# Only the charged-particle JENDL-5 library is published prebuilt.
+[[ "$LIBRARY" == jendl-5 ]] || BUILD=1
 
 say()  { printf '\n==> %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -60,14 +115,9 @@ if [[ "$OS" == "Linux" ]]; then
   fi
   if command -v apt-get >/dev/null 2>&1; then
     APT_PKGS=(build-essential pkg-config libssl-dev libhdf5-dev ca-certificates curl unzip git python3)
-    [[ "$WITH_VIEWER" == 1 ]] && APT_PKGS+=(nodejs npm)
-    # Only what is missing, so a provisioned machine never needs sudo. npm is
-    # skipped when a node install (e.g. nvm, NodeSource) already provides it.
+    # Only what is missing, so a provisioned machine never needs sudo.
     MISSING=()
     for p in "${APT_PKGS[@]}"; do
-      if [[ "$p" == nodejs || "$p" == npm ]] && command -v "${p/nodejs/node}" >/dev/null 2>&1; then
-        continue
-      fi
       dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || MISSING+=("$p")
     done
     if [[ ${#MISSING[@]} -gt 0 ]]; then
@@ -82,16 +132,13 @@ if [[ "$OS" == "Linux" ]]; then
     say "Installing packages (dnf)"
     $SUDO dnf install -y gcc gcc-c++ make pkgconf-pkg-config openssl-devel hdf5-devel \
       ca-certificates curl unzip git python3
-    [[ "$WITH_VIEWER" == 1 ]] && $SUDO dnf install -y nodejs npm
   elif command -v yum >/dev/null 2>&1; then
     say "Installing packages (yum)"
     $SUDO yum install -y gcc gcc-c++ make pkgconfig openssl-devel hdf5-devel \
       ca-certificates curl unzip git python3
-    [[ "$WITH_VIEWER" == 1 ]] && $SUDO yum install -y nodejs npm
   elif command -v pacman >/dev/null 2>&1; then
     say "Installing packages (pacman)"
     $SUDO pacman -Sy --needed --noconfirm base-devel pkgconf openssl hdf5 curl unzip git python
-    [[ "$WITH_VIEWER" == 1 ]] && $SUDO pacman -S --needed --noconfirm nodejs npm
   else
     echo "note: unknown package manager — install a C toolchain, pkg-config, OpenSSL and"
     echo "      HDF5 headers, curl, unzip, git and python3 yourself if the build fails"
@@ -172,36 +219,93 @@ else
   cargo build --release --features geometry_3d --bin srtc
 fi
 
-if [[ "$WITH_DATA" == 1 ]]; then
-  # First choice: the prebuilt library published for exactly this code version
-  # (GitHub release data-jendl-5-<xs_source_version>, ~60 MB, checksum- and
-  # stamp-verified). Fallback: build it from the evaluated JENDL-5 files on the
-  # IAEA's server — which since late 2026 sits behind a browser challenge that
-  # refuses scripted downloads, so the fallback may fail there.
-  say "Installing the JENDL-5 physics library (prebuilt release)"
-  if ./scripts/refresh_physics_data.sh --download --no-deploy; then
-    :
-  else
-    say "No prebuilt library for this version; building one from the IAEA's JENDL-5 files"
-    if ! ./scripts/fetch_physics_data.sh; then
-      cat >&2 <<'EOF'
+build_library() {
+  say "Building the $LIBRARY physics library on this machine"
+  if ! ./scripts/fetch_physics_data.sh --library "$LIBRARY" ${DATA_ARGS[@]+"${DATA_ARGS[@]}"}; then
+    cat >&2 <<EOF
 
-error: no physics library could be installed.
-  - The prebuilt download failed: is this a private repository (run 'gh auth login'),
-    or a commit whose cross-section code has no published library yet?
-  - The IAEA download failed: www-nds.iaea.org refuses scripted downloads behind a
-    browser challenge. Download the JENDL-5 zip files listed in
-    scripts/ci_fetch_endf_minimal.sh by hand into data/reference/endf/jendl-5/, then
-    re-run ./scripts/fetch_physics_data.sh.
+error: no physics library was built (the reason is above).
+  - Browser downloads still missing: download the files listed above, then re-run
+    this installer (nothing finished is repeated), or run
+    ./scripts/fetch_physics_data.sh --library $LIBRARY yourself.
+    Every file, step by step: docs/DOWNLOADING_NUCLEAR_DATA.md
+  - No network to the evaluator's server: retry later, or use another library
+    (--library endf-b-viii.1).
 The srtc binary itself is built: ./target/release/srtc
 EOF
-      exit 1
+    exit 1
+  fi
+}
+
+if [[ "$WITH_DATA" == 1 ]]; then
+  LIB_DIR="data/processed/$LIBRARY"
+  # A full library already here keeps its kind: rebuild it rather than replace it
+  # with the charged-particle download.
+  if [[ "$BUILD" == 0 && -f "$LIB_DIR/pointwise_provider.toml" ]] \
+     && grep -qE '^[[:space:]]*neutron_data[[:space:]]*=[[:space:]]*"evaluated"' "$LIB_DIR/pointwise_provider.toml"; then
+    say "$LIB_DIR is a full library (neutron transport); keeping its kind"
+    BUILD=1
+  fi
+  if [[ "$BUILD" == 1 ]]; then
+    build_library
+  else
+    say "Downloading the prebuilt charged-particle $LIBRARY library"
+    rc=0
+    ./scripts/refresh_physics_data.sh --download --no-deploy --dir "$LIB_DIR" || rc=$?
+    if [[ "$rc" == 3 ]]; then
+      say "No prebuilt library is published for this source version; building it here instead"
+      echo "    (normal on a development branch that changes cross-section code)"
+      build_library
+    elif [[ "$rc" != 0 ]]; then
+      die "the prebuilt library did not install (above). Retry, or build it here: re-run with --from-source"
     fi
   fi
 fi
 
+# Node.js for the web GUI: the one on PATH if it is new enough for Vite 8
+# (20.19+ or 22.12+), else the official Node 22 build under ~/.local/share/srtc.
+node_ok() {
+  command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 || return 1
+  local v maj min
+  v="$(node -v 2>/dev/null)"; v="${v#v}"; maj="${v%%.*}"; min="${v#*.}"; min="${min%%.*}"
+  [[ "$maj" =~ ^[0-9]+$ && "$min" =~ ^[0-9]+$ ]] || return 1
+  (( maj == 20 && min >= 19 )) || (( maj == 22 && min >= 12 )) || (( maj >= 23 ))
+}
+ensure_node() {
+  local home="${HOME}/.local/share/srtc/node"
+  [[ -x "$home/bin/node" ]] && export PATH="$home/bin:$PATH"
+  if node_ok; then echo "    node $(node -v)"; return 0; fi
+  if [[ "$OS" == "Darwin" ]]; then
+    brew install node >/dev/null && node_ok && { echo "    node $(node -v)"; return 0; }
+    die "Homebrew's node is not 20.19+/22.12+; run 'brew upgrade node' and re-run"
+  fi
+  local arch base sums file tmp
+  case "$(uname -m)" in
+    x86_64|amd64) arch=x64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) die "no official Node.js build for $(uname -m); install Node 22 yourself and re-run" ;;
+  esac
+  base="https://nodejs.org/dist/latest-v22.x"
+  say "Installing Node.js 22 (official build) under $home"
+  [[ -n "$(command -v node 2>/dev/null)" ]] && echo "    (the system node $(node -v) is too old for the GUI build; it is left in place)"
+  tmp="$(mktemp -d)"
+  sums="$(curl -fsSL --retry 3 "$base/SHASUMS256.txt")" || die "could not reach nodejs.org"
+  file="$(printf '%s\n' "$sums" | awk -v a="linux-${arch}.tar.gz" '$2 ~ a"$" {print $2; exit}')"
+  [[ -n "$file" ]] || die "no Node 22 build for linux-${arch} listed at $base"
+  curl -fsSL --retry 3 -o "$tmp/$file" "$base/$file" || die "Node.js download failed"
+  ( cd "$tmp" && printf '%s\n' "$sums" | grep "  $file\$" | sha256sum -c - >/dev/null ) \
+    || die "Node.js download failed its SHA-256 check"
+  rm -rf "$home" && mkdir -p "$home"
+  tar -xzf "$tmp/$file" -C "$home" --strip-components 1
+  rm -rf "$tmp"
+  export PATH="$home/bin:$PATH"
+  node_ok || die "the unpacked Node.js does not run"
+  echo "    node $(node -v) ($home/bin)"
+}
+
 if [[ "$WITH_VIEWER" == 1 ]]; then
   say "Building the web GUI (frontend + srtc-viewer)"
+  ensure_node
   ( cd web && npm ci && npm run build )
   cargo build --release -p viewer-server --bin srtc-viewer
 fi
@@ -226,7 +330,9 @@ else
   echo "  seed fixture, not physics. Build a real library with ./scripts/fetch_physics_data.sh"
 fi
 if [[ "$WITH_VIEWER" == 1 ]]; then
-  echo "  ./target/release/srtc-viewer --web-dir web/dist --data-dir data/processed/jendl-5"
+  [[ -x "${HOME}/.local/share/srtc/node/bin/node" ]] && \
+    echo "  export PATH=\"\${HOME}/.local/share/srtc/node/bin:\${PATH}\"   # Node, to rebuild the GUI yourself"
+  echo "  ./target/release/srtc-viewer --web-dir web/dist --data-dir data/processed/$LIBRARY"
   echo "      # then open http://localhost:8080"
 fi
 echo

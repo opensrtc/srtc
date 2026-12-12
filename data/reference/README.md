@@ -8,9 +8,40 @@ above 200 MeV, `geant4/hadron_tables`) and `ion_frag/` (ion reactions,
 `geant4/ion_tables`); see their READMEs. All are in the data digest
 (`scripts/data_version.sh`).
 
-## IAEA ENDF mirrors (evaluated nuclear data)
+## Raw evaluations (the usual way to get them)
 
-Download all four libraries from IAEA NDS into `data/reference/endf/`:
+`scripts/fetch_evaluations.py` downloads the evaluations a library build reads from each
+evaluator's own server, checks every file against the SHA-256 pinned in
+`data/evaluations.json`, and writes them here as `endf/<library>/<folder>/<folder>_<ZZZ>-<Sym>-<A>_<MAT>.zip`
+(one unmodified ENDF-6 file per zip; the layout `srtc-data`'s catalog reads). Only the
+`p` / `n` / `e` / `photo` sublibraries, and only naturally occurring isotopes
+(`isotopes.csv`), are written. SRTC re-hosts none of it.
+
+```bash
+./scripts/fetch_evaluations.py                          # JENDL-5 (browser step: it lists the files)
+./scripts/fetch_evaluations.py --library endf-b-viii.1  # NNDC + TENDL-2025, fully automatic
+./scripts/fetch_evaluations.py --downloads /media/usb   # where the JENDL-5 browser downloads are
+./scripts/fetch_evaluations.py --check                  # what the store covers
+```
+
+JENDL-5 cannot be fetched by a script (JAEA's and the IAEA's servers both answer with a
+bot challenge), so its base sublibraries and every published update are downloaded in a
+browser and picked up from `~/Downloads`; updates are applied newest first. A store this
+script fetched records its pins in `<library>/.fetch.json` and is fetched again when the
+pins change; a store copied here by hand (no marker) is only ever added to.
+`endf/SOURCES.md` records where each library came from and how to cite it.
+
+To a host with no network: carry the browser downloads (and, for ENDF/B-VIII.1 or
+TENDL-2025, the `endf/` tree itself) and pass `--downloads <dir>`.
+
+CI keeps no copy of the raw files: it runs on the published charged-particle library
+(`scripts/refresh_physics_data.sh --download`; docs/CI.md).
+
+## IAEA ENDF mirrors (complete libraries, for development)
+
+The IAEA's server has refused scripted downloads since late 2026, so these scripts now
+only work where that challenge does not apply. They mirror complete libraries into
+`data/reference/endf/`:
 
 | Directory | Upstream | Notes |
 |-----------|----------|-------|

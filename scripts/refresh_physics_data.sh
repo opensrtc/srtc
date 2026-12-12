@@ -29,15 +29,28 @@
 #   scripts/refresh_physics_data.sh --no-deploy      # rebuild locally, leave the stack alone
 #   scripts/refresh_physics_data.sh --dir data/processed/jendl-5 --materials Al,Si,Fe
 #   scripts/refresh_physics_data.sh --download       # fetch the published library instead
+#   scripts/refresh_physics_data.sh --download --force   # ... even when this one is current
+#   scripts/refresh_physics_data.sh --archive <srtc-data-....tar.gz>   # same, from a local file
 #
 # --download fetches the GitHub release `data-<lib>-<expected version>` (published by
-# scripts/publish_physics_data.sh) instead of rebuilding — the path for a host without
-# the raw ENDF/JENDL store, which a rebuild needs. It tries a plain HTTPS download
-# (public repository), then `gh` (a private one needs `gh auth login`). The repository
-# is SRTC_GITHUB_REPO, else this checkout's GitHub origin, else opensrtc/srtc. The archive's SHA-256
-# is verified, and the unpacked library must read `current` with matching content
-# digests under THIS binary before it replaces anything; the old directory is kept
-# beside it as <dir>.replaced-<timestamp>.
+# scripts/publish_physics_data.sh) instead of rebuilding: the prebuilt CHARGED-PARTICLE
+# library of the standard materials, which is what the installers give a new user.
+# It needs no raw evaluations. It tries a plain HTTPS download (public repository),
+# then `gh` (a private one needs `gh auth login`). The repository is SRTC_GITHUB_REPO,
+# else this checkout's GitHub origin, else opensrtc/srtc. The archive's SHA-256 is
+# verified, and the unpacked library must read `current` with matching content digests
+# under THIS binary before it replaces anything; the old directory is kept beside it
+# as <dir>.replaced-<timestamp>. A library that is current is not downloaded again
+# unless --force is given. There is no prebuilt FULL library (neutron transport):
+# build that yourself, docs/DOWNLOADING_NUCLEAR_DATA.md.
+#
+# --archive <file> installs a release archive already on disk (with its .sha256
+# beside it), for a host with no network. The same checks apply, and the archive
+# must be for this binary's version.
+#
+# Rebuilding (no --download) reads the raw evaluations in data/reference/endf; fetch
+# them first with scripts/fetch_evaluations.py (scripts/fetch_physics_data.sh does
+# both, and is the way to build a library from scratch).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,15 +62,23 @@ MATERIALS_GIVEN=0
 CHECK_ONLY=0
 DEPLOY=1
 DOWNLOAD=0
+FORCE=0
+ARCHIVE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --check) CHECK_ONLY=1; shift ;;
     --no-deploy) DEPLOY=0; shift ;;
     --download) DOWNLOAD=1; shift ;;
+    --force) FORCE=1; shift ;;
+    --full)
+      echo "--full: there is no prebuilt full library; build one with" >&2
+      echo "    ./scripts/fetch_physics_data.sh --full [--neutrons]   (see its --help)" >&2
+      exit 2 ;;
+    --archive) DOWNLOAD=1; ARCHIVE="$2"; shift 2 ;;
     --dir) DIR="$2"; shift 2 ;;
     --materials) MATERIALS="$2"; MATERIALS_GIVEN=1; shift 2 ;;
-    -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -134,6 +155,17 @@ github_repos() {
   return 0
 }
 
+# One release asset into a directory: plain HTTPS first (a public repository needs
+# nothing installed), then gh, which also reads a private one when authenticated.
+fetch_asset() {
+  local repo="$1" tag="$2" name="$3" dir="$4"
+  curl -fsSL --retry 3 -o "$dir/$name" \
+      "https://github.com/${repo}/releases/download/${tag}/${name}" && return 0
+  rm -f "$dir/$name"
+  command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 \
+    && gh release download "$tag" -R "$repo" --pattern "$name" --dir "$dir" --clobber
+}
+
 download_library() {
   local version lib tag asset parent work repo
   version="$(python3 -c 'import json,os; print(json.loads(os.environ["SRTC_STATUS_JSON"])["expected_version"])')"
@@ -147,27 +179,33 @@ download_library() {
   DL_WORK="$work"
   trap 'rm -rf "${DL_WORK:-}"' EXIT
   local got="" tried=""
-  for repo in $(github_repos); do
+  if [[ -n "$ARCHIVE" ]]; then
+    [[ "$(basename "$ARCHIVE")" == "$asset" ]] \
+      || { echo "$ARCHIVE is not $asset (the archive for this binary's version $version)" >&2; exit 1; }
+    [[ -f "$ARCHIVE" && -f "$ARCHIVE.sha256" ]] \
+      || { echo "need $ARCHIVE and $ARCHIVE.sha256" >&2; exit 1; }
+    cp "$ARCHIVE" "$ARCHIVE.sha256" "$work/"
+    got="local file"
+  fi
+  for repo in $( [[ -n "$got" ]] || github_repos ); do
     echo "==> downloading $tag from $repo"
     # Plain HTTPS first (works for a public repository, needs nothing installed);
     # then gh, which also reads a private one when authenticated.
-    local url="https://github.com/${repo}/releases/download/${tag}"
-    if curl -fsSL --retry 3 -o "$work/$asset" "$url/$asset" \
-       && curl -fsSL --retry 3 -o "$work/$asset.sha256" "$url/$asset.sha256"; then
-      got="$repo"; break
-    elif command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 \
-       && gh release download "$tag" -R "$repo" --pattern "$asset" --pattern "$asset.sha256" \
-            --dir "$work" --clobber; then
+    if fetch_asset "$repo" "$tag" "$asset" "$work" \
+       && fetch_asset "$repo" "$tag" "$asset.sha256" "$work"; then
       got="$repo"; break
     fi
     tried="${tried:+$tried, }$repo"
   done
   if [[ -z "$got" ]]; then
     echo "could not download release $tag (tried: $tried)." >&2
-    echo "  - no library published for version $version? publish one from a host that" >&2
-    echo "    can build it: scripts/publish_physics_data.sh" >&2
+    echo "  - no library published for version $version? A checkout whose cross-section" >&2
+    echo "    sources differ from a published one (a development branch) has none: build" >&2
+    echo "    it with ./scripts/fetch_physics_data.sh, or publish one with" >&2
+    echo "    scripts/publish_physics_data.sh" >&2
     echo "  - private repository? install gh and run 'gh auth login' first" >&2
-    exit 1
+    # 3 = nothing to download (the installer falls back to building); 1 = anything else.
+    exit 3
   fi
   # sha256sum on Linux, shasum on macOS; same check-file format.
   if command -v sha256sum >/dev/null 2>&1; then
@@ -197,7 +235,7 @@ PY
 }
 
 if [[ "$DOWNLOAD" == 1 ]]; then
-  if [[ -z "$STALE_LAYERS" ]]; then
+  if [[ -z "$STALE_LAYERS" && "$FORCE" == 0 ]]; then
     echo "==> --download: library already current; not downloading"
   else
     download_library

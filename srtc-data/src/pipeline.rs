@@ -292,8 +292,37 @@ fn write_pointwise_provider(out: &Path, manifest: &DataManifest) {
 /// Called by the `srtc data process-run` path, which never goes through a
 /// manifest. Without this, a real library would carry no provider file and be
 /// reported as unknown -- i.e. warned about exactly like a seed build.
-pub fn write_pointwise_provider_evaluated(out: &Path, library_label: &str) {
+pub fn write_pointwise_provider_evaluated(out: &Path, library_label: &str, neutrons: bool) {
     write_pointwise_provider_raw(out, "evaluated", library_label);
+    let path = out.join(POINTWISE_PROVIDER_FILE);
+    if let Ok(mut body) = std::fs::read_to_string(&path) {
+        body.push_str(&format!(
+            "# \"evaluated\": neutrons are transported on evaluated data. \"omitted\": a\n\
+             # charged-particle library -- neutrons are produced but not transported, so\n\
+             # their dose is not counted, and neutron sources are refused.\n\
+             {NEUTRON_DATA_KEY} = \"{}\"\n",
+            if neutrons { "evaluated" } else { "omitted" }
+        ));
+        let _ = std::fs::write(&path, body);
+    }
+}
+
+/// Key in [`POINTWISE_PROVIDER_FILE`] recording whether the library carries
+/// neutron data. Absent (any library built before it existed) means evaluated.
+pub const NEUTRON_DATA_KEY: &str = "neutron_data";
+
+/// Whether the library in `dir` was built WITHOUT neutron data. Absent provider
+/// file or key reads as false: every library before this existed had neutrons.
+pub fn library_omits_neutrons(dir: &Path) -> bool {
+    std::fs::read_to_string(dir.join(POINTWISE_PROVIDER_FILE))
+        .ok()
+        .and_then(|body| {
+            body.lines().find_map(|l| {
+                let (k, v) = l.split_once('=')?;
+                (k.trim() == NEUTRON_DATA_KEY).then(|| v.trim().trim_matches('"') == "omitted")
+            })
+        })
+        .unwrap_or(false)
 }
 
 fn write_pointwise_provider_raw(out: &Path, provider: &str, detail: &str) {
@@ -344,3 +373,28 @@ fn processed_output_dir(repo: &Path, manifest: &DataManifest) -> PathBuf {
 }
 
 use std::path::PathBuf;
+
+#[cfg(test)]
+mod neutron_data_key_tests {
+    use super::*;
+
+    #[test]
+    fn provider_file_records_whether_neutrons_were_omitted() {
+        let dir = std::env::temp_dir().join(format!("srtc-provider-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // No provider file: every library before the key existed had neutrons.
+        assert!(!library_omits_neutrons(&dir));
+        write_pointwise_provider_evaluated(&dir, "JENDL-5", false);
+        assert!(library_omits_neutrons(&dir));
+        write_pointwise_provider_evaluated(&dir, "JENDL-5", true);
+        assert!(!library_omits_neutrons(&dir));
+        // A provider file without the key (an older library) reads as full.
+        std::fs::write(
+            dir.join(POINTWISE_PROVIDER_FILE),
+            "pointwise_provider = \"evaluated\"\npointwise_source = \"JENDL-5\"\n",
+        )
+        .unwrap();
+        assert!(!library_omits_neutrons(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

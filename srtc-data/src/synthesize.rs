@@ -136,16 +136,38 @@ fn sample_material_id(name: &str) -> u16 {
 
 /// The short label channel names carry (`proton_Al_misc`, `proton_Al_g4he`):
 /// the historical seed alias where one matches, otherwise the compendium slug.
+/// The compendium material each short label belongs to. Exactly one per label.
+const LABEL_SLUGS: &[(&str, &str)] = &[
+    ("Al", "aluminum"),
+    ("Si", "silicon"),
+    ("PE", "polyethylene_non_borated"),
+    ("Fe", "iron"),
+    ("W", "tungsten"),
+    ("Water", "water_liquid"),
+];
+
+/// The label a material's hadronic channels are named with (`proton_<label>_...`).
+///
+/// It must be unique per material: the products, MF6 yields and emission spectra
+/// in `hadronic.h5` are keyed by channel name alone, so two materials sharing a
+/// label share -- and stack -- each other's secondaries. Until 2026-12-09 this
+/// matched aliases by SUBSTRING (`slug.contains("al")`), so every slug containing
+/// "al" (each aluminium alloy, Boral, salt water, crystals...) was labelled `Al`
+/// and every one containing "si" `Si`. A library holding only Al and Si never
+/// showed it; the 79-material standard library put 18 materials' aluminium
+/// channels on pure aluminium and read the README's 1D dose behind 1 g/cm2 Al
+/// 24% high (neutron dose x17). The short labels now go to one material each;
+/// every other material is labelled by its slug, which is unique.
 pub fn material_label(material: &CompendiumMaterial) -> String {
-    for (alias, name) in SAMPLE_ALIASES {
-        if material.slug.contains(&name.to_ascii_lowercase())
-            || material.name.eq_ignore_ascii_case(name)
-        {
+    for (alias, slug) in LABEL_SLUGS {
+        if material.slug == *slug {
             return (*alias).to_string();
         }
     }
-    if material.slug.contains("water") {
-        return "Water".to_string();
+    for (alias, name) in SAMPLE_ALIASES {
+        if material.name.eq_ignore_ascii_case(name) {
+            return (*alias).to_string();
+        }
     }
     material.slug.clone()
 }
@@ -323,4 +345,42 @@ pub fn merge_reactions(base: &mut Vec<ReactionRow>, parsed: Vec<ReactionRow>) {
         base.retain(|row| !replaced.contains(&(row.target_id, row.projectile.clone())));
     }
     base.extend(parsed);
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+
+    fn mat(id: u16, name: &str, slug: &str) -> CompendiumMaterial {
+        CompendiumMaterial {
+            id,
+            name: name.to_string(),
+            slug: slug.to_string(),
+            density_g_cm3: 1.0,
+            atomic_mass_g_mol: 1.0,
+            effective_z: 1.0,
+            aliases: String::new(),
+        }
+    }
+
+    #[test]
+    fn material_labels_are_unique_per_material() {
+        assert_eq!(material_label(&mat(1, "Aluminum", "aluminum")), "Al");
+        assert_eq!(material_label(&mat(2, "Silicon", "silicon")), "Si");
+        assert_eq!(
+            material_label(&mat(3, "Water, Liquid", "water_liquid")),
+            "Water"
+        );
+        // These all used to be labelled Al / Si / Water by substring.
+        for (name, slug) in [
+            ("Aluminum Alloy 6061-O", "aluminum_alloy_6061_o"),
+            ("Aluminum Oxide", "aluminum_oxide"),
+            ("Salt Water", "salt_water_t_20_c"),
+            ("Silicon Dioxide", "silicon_dioxide_silica"),
+            ("Water, Vapor", "water_vapor"),
+            ("Glass, Borosilicate", "glass_borosilicate_pyrex_glass"),
+        ] {
+            assert_eq!(material_label(&mat(9, name, slug)), slug, "{name}");
+        }
+    }
 }

@@ -54,7 +54,7 @@ pub fn process_run_libraries(
     material_ids: &[u16],
     out: &std::path::Path,
 ) -> Result<()> {
-    process_run_libraries_with_selection(repo, material_ids, out, LibrarySelection::default())
+    process_run_libraries_with_selection(repo, material_ids, out, LibrarySelection::default(), true)
 }
 
 pub fn process_run_libraries_with_selection(
@@ -62,14 +62,23 @@ pub fn process_run_libraries_with_selection(
     material_ids: &[u16],
     out: &std::path::Path,
     library: LibrarySelection,
+    neutrons: bool,
 ) -> Result<()> {
     let compendium_dir = repo.join("data/compendium");
     let (materials, elements) = load_compendium(
         &compendium_dir.join("materials.csv"),
         &compendium_dir.join("material_elements.csv"),
     )?;
-    let catalog = EndfCatalog::for_selection(repo, library);
-    eprintln!("srtc-data: using nuclear data library: {}", library.label());
+    let catalog = EndfCatalog::for_selection(repo, library).with_neutrons(neutrons);
+    eprintln!(
+        "srtc-data: using nuclear data library: {}{}",
+        library.label(),
+        if neutrons {
+            ""
+        } else {
+            " (charged particles only: neutron data omitted)"
+        }
+    );
 
     // Stopping for every compendium material (and any user material asked for)
     // from the database; see `crate::stopping_db`.
@@ -103,57 +112,94 @@ pub fn process_run_libraries_with_selection(
     // hadronic data below come from the evaluated (ENDF) files for each run
     // material and nothing else.
 
-    for &material_id in material_ids {
-        let Some(material) = materials.iter().find(|row| row.id == material_id) else {
-            continue;
-        };
-        let fractions: Vec<_> = elements
-            .iter()
-            .filter(|row| row.material_id == material_id)
-            .collect();
-        let label = material_label(material);
-        for projectile in EVALUATED_PROJECTILES {
-            if *projectile == "photon" {
-                let rows = build_photon_rows(&catalog, material, &fractions)?;
-                merge_photons(&mut photons, rows);
-                continue;
+    // Each material's rows depend only on its own composition and the shared,
+    // read-only inputs, so they are computed in parallel and then applied in
+    // input order: the merge below is exactly the serial loop's, so the
+    // library is byte-for-byte what a serial build writes. Serial, the 1D
+    // layer took 42 min for the 79-material standard library (~4 h for all
+    // 411), which is what made adding one material cost tens of minutes.
+    let ion_projectiles = ions.projectiles();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(pointwise_jobs())
+        .build()
+        .context("building the thread pool for the pointwise build")?;
+    let per_material: Vec<Option<Vec<MaterialOp>>> = pool.install(|| {
+        use rayon::prelude::*;
+        material_ids
+            .par_iter()
+            .map(|&material_id| -> Result<Option<Vec<MaterialOp>>> {
+                let Some(material) = materials.iter().find(|row| row.id == material_id) else {
+                    return Ok(None);
+                };
+                let fractions: Vec<_> = elements
+                    .iter()
+                    .filter(|row| row.material_id == material_id)
+                    .collect();
+                let label = material_label(material);
+                let mut ops = Vec::new();
+                for projectile in EVALUATED_PROJECTILES {
+                    if *projectile == "photon" {
+                        ops.push(MaterialOp::Photons(build_photon_rows(
+                            &catalog, material, &fractions,
+                        )?));
+                        continue;
+                    }
+                    ops.push(MaterialOp::Hadronic(hadronic_projectile_rows(
+                        &catalog,
+                        material,
+                        &fractions,
+                        &label,
+                        projectile,
+                        &high_energy,
+                    )?));
+                }
+                ops.push(MaterialOp::Kerma(build_neutron_kerma_rows(
+                    &catalog,
+                    material,
+                    &fractions,
+                    &label,
+                    &high_energy,
+                )?));
+                for projectile in &ion_projectiles {
+                    ops.push(MaterialOp::Ion(ions.material_rows(
+                        projectile,
+                        material.id,
+                        &label,
+                        &fractions,
+                    )));
+                }
+                ops.push(MaterialOp::ElectronScatter(
+                    material.id,
+                    build_electron_scatter_rows(&catalog, material, &fractions),
+                ));
+                Ok(Some(ops))
+            })
+            .collect::<Result<Vec<_>>>()
+    })?;
+
+    for op in per_material.into_iter().flatten().flatten() {
+        match op {
+            MaterialOp::Photons(rows) => merge_photons(&mut photons, rows),
+            MaterialOp::Hadronic(r) => {
+                merge_reactions(&mut reactions, r.evaluated_reactions);
+                // Appended, not merged: merge_reactions replaces every row of this
+                // (material, projectile) pair, which would drop the evaluated channels.
+                reactions.extend(r.high_energy_reactions);
+                products.extend(r.products);
+                mf6.extend(r.yields);
+                mf6_spectra.extend(r.spectra);
+                evaluated_channels.extend(r.evaluated_channels);
             }
-            let r = hadronic_projectile_rows(
-                &catalog,
-                material,
-                &fractions,
-                &label,
-                projectile,
-                &high_energy,
-            )?;
-            merge_reactions(&mut reactions, r.evaluated_reactions);
-            // Appended, not merged: merge_reactions replaces every row of this
-            // (material, projectile) pair, which would drop the evaluated channels.
-            reactions.extend(r.high_energy_reactions);
-            products.extend(r.products);
-            mf6.extend(r.yields);
-            mf6_spectra.extend(r.spectra);
-            evaluated_channels.extend(r.evaluated_channels);
-        }
-        stopping.extend(build_neutron_kerma_rows(
-            &catalog,
-            material,
-            &fractions,
-            &label,
-            &high_energy,
-        )?);
-        for projectile in ions.projectiles() {
-            let r = ions.material_rows(&projectile, material.id, &label, &fractions);
-            reactions.extend(r.reactions);
-            products.extend(r.products);
-            mf6.extend(r.yields);
-            mf6_spectra.extend(r.spectra);
-        }
-        match build_electron_scatter_rows(&catalog, material, &fractions) {
-            Ok(rows) => electron_scatter.extend(rows),
-            Err(err) => eprintln!(
-                "srtc-data: electron transport data unavailable for material {} ({err:#})",
-                material.id
+            MaterialOp::Kerma(rows) => stopping.extend(rows),
+            MaterialOp::Ion(r) => {
+                reactions.extend(r.reactions);
+                products.extend(r.products);
+                mf6.extend(r.yields);
+                mf6_spectra.extend(r.spectra);
+            }
+            MaterialOp::ElectronScatter(_, Ok(rows)) => electron_scatter.extend(rows),
+            MaterialOp::ElectronScatter(id, Err(err)) => eprintln!(
+                "srtc-data: electron transport data unavailable for material {id} ({err:#})"
             ),
         }
     }
@@ -184,7 +230,7 @@ pub fn process_run_libraries_with_selection(
         fragmentation: crate::synthesize::build_fragmentation_models(),
     };
     crate::hdf5::write_libraries(out, &bundle)?;
-    crate::pipeline::write_pointwise_provider_evaluated(out, library.label());
+    crate::pipeline::write_pointwise_provider_evaluated(out, library.label(), neutrons);
     write_run_materials_marker(out, material_ids)?;
     eprintln!(
         "srtc-data: wrote evaluated pointwise library for {} run material(s) to {}",
@@ -192,6 +238,32 @@ pub fn process_run_libraries_with_selection(
         out.display()
     );
     Ok(())
+}
+
+/// One material's contribution to the pointwise library, in the order the
+/// serial build applied it.
+enum MaterialOp {
+    Photons(Vec<PhotonRow>),
+    Hadronic(HadronicProjectileRows),
+    Kerma(Vec<crate::types::StoppingRow>),
+    Ion(crate::hadron_he::MaterialRows),
+    ElectronScatter(u16, Result<Vec<ElectronScatterRow>>),
+}
+
+/// Worker threads for the pointwise build: `SRTC_DATA_JOBS`, else every core
+/// up to 32. Each in-flight material holds its own evaluations and rows, so
+/// the cap keeps a many-core host's peak memory near a laptop's.
+fn pointwise_jobs() -> usize {
+    std::env::var("SRTC_DATA_JOBS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1)
+                .min(32)
+        })
 }
 
 /// Path of the sidecar recording which material ids were built from real ENDF.
