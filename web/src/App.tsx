@@ -369,6 +369,15 @@ export interface Account {
  * the viewer still mounted behind it — re-authenticating must not throw away the
  * geometry someone is halfway through building.
  */
+/// The shipped AP9 / AE9 examples are one day of the environment, so they load
+/// as a per-day flux: their dose is a rate (rad/day) with a mission dose beside
+/// it. An uploaded spectrum still starts as a fluence until the user says so.
+const SHIPPED_EXAMPLE_BASIS = {
+  quantity: "flux",
+  timeUnit: "days",
+  timeMultiplier: 1,
+} as const;
+
 /// The shipped example environment has no upload name; give it one that says
 /// what it is, so a result never reads "unnamed spectrum".
 function shippedName(file: string | undefined): string {
@@ -1841,6 +1850,7 @@ function ViewerApp({ account }: { account: Account }) {
                     id: nextSourceId.current++,
                     meta: {
                       ...defaultSpectrumMeta(),
+                      ...SHIPPED_EXAMPLE_BASIS,
                       rawPoints: s.proton,
                       sourceFileName: shippedName(s.proton_file),
                     },
@@ -1854,6 +1864,7 @@ function ViewerApp({ account }: { account: Account }) {
                     id: nextSourceId.current++,
                     meta: {
                       ...defaultSpectrumMeta(),
+                      ...SHIPPED_EXAMPLE_BASIS,
                       rawPoints: s.electron,
                       sourceFileName: shippedName(s.electron_file),
                     },

@@ -935,8 +935,9 @@ against several missions. Selecting a mission fills all of it in.
   profile, each environment file and how it was read (flux or fluence, time base,
   the factor applied), the mission duration, whether the dose is a rate or a
   total, and the mission time multiplier, or why none was applied. The shipped
-  example spectra are loaded as **fluence**, so their dose reads `rad` with no
-  multiplier until you mark them as a flux.
+  example spectra load as a **per-day flux** and a new mission lasts **5 years**,
+  so an untouched session reports rad/day with the 1825-day mission dose beside
+  it. A spectrum you upload starts as a fluence until you say otherwise.
 
 Anything an import cannot honour is reported rather than silently dropped: an
 environment file this server does not have, or species the file lacks (a BON2020

@@ -47,10 +47,16 @@ export function missionDurationDays(value: number, unit: SpectrumTimeUnit): numb
   return (value * SECONDS_PER_UNIT[unit]) / SECONDS_PER_DAY;
 }
 
+/** What a saved record with no duration means: the default when it was written. */
+export const LEGACY_DURATION = { value: 1, unit: "days" as SpectrumTimeUnit };
+
 export function emptyMissionSettings(): MissionSettings {
   return {
-    durationValue: 1,
-    durationUnit: "days",
+    // Five years: a typical mission, and long enough that a mission dose is
+    // visibly not the daily rate. A saved record that carries no duration was
+    // written when this was 1 day and still reads as that (`LEGACY_DURATION`).
+    durationValue: 5,
+    durationUnit: "years",
     heavyIon: emptyHeavyIonSettings(),
     doseDepth: emptyDoseDepthSettings(),
     charging: emptyChargingSettings(),
@@ -91,7 +97,7 @@ function hydrate(stored: unknown): MissionSettings {
         ? s.durationValue
         : typeof s.durationDays === "number"
           ? s.durationDays
-          : base.durationValue,
+          : LEGACY_DURATION.value,
     durationUnit:
       typeof s.durationValue === "number" && s.durationUnit ? s.durationUnit : "days",
     heavyIon: { ...base.heavyIon, ...(s.heavyIon ?? {}) },
@@ -108,10 +114,12 @@ function initial(): MissionSettings {
     // Fall through to the legacy read, then to defaults.
   }
   const base = emptyMissionSettings();
+  const legacyDays = readLegacy<number | null>(LEGACY.durationDays, null);
   return {
     ...base,
-    durationValue: readLegacy(LEGACY.durationDays, base.durationValue),
-    durationUnit: "days",
+    // A legacy key is a number of days; with none this is a first visit and the
+    // default (in its own unit) stands.
+    ...(legacyDays === null ? {} : { durationValue: legacyDays, durationUnit: "days" as const }),
     charging: {
       on: readLegacy(LEGACY.on, base.charging.on),
       eminMev: readLegacy(LEGACY.eminMev, base.charging.eminMev),

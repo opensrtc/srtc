@@ -13,7 +13,7 @@ import type { HeavyIonSettings } from "../HeavyIonPanel";
 import type { DoseDepthSettings } from "../TransportTab";
 import type { Species, SpectrumSourceMeta, SpectrumTimeUnit } from "../spectrumUnits";
 import { SECONDS_PER_UNIT } from "../spectrumUnits";
-import { emptyMissionSettings, type MissionSettings } from "./useMission";
+import { emptyMissionSettings, LEGACY_DURATION, type MissionSettings } from "./useMission";
 
 export const MISSION_KIND = "srtc.mission";
 export const MISSION_VERSION = 1;
@@ -259,7 +259,7 @@ function parseDuration(
   if (typeof o.durationDays === "number") {
     return { value: num(o.durationDays, "durationDays"), unit: "days" };
   }
-  return { value: base.durationValue, unit: base.durationUnit };
+  return { ...LEGACY_DURATION };
 }
 
 function parseResults(v: unknown): MissionResults | undefined {

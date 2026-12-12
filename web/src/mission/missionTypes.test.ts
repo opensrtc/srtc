@@ -11,7 +11,11 @@ import {
   settingsFromMission,
   type MissionProfile,
 } from "./missionTypes";
-import { emptyMissionSettings, missionDurationDays } from "./useMission";
+import {
+  emptyMissionSettings,
+  LEGACY_DURATION,
+  missionDurationDays,
+} from "./useMission";
 
 /// A complete, valid profile — the baseline every "reject" case mutates.
 function valid(): MissionProfile {
@@ -46,9 +50,17 @@ function valid(): MissionProfile {
         minEnergyMevPerNucleon: 10,
       },
     },
-    damage: { nielOn: true, nielProton: [{ energy_mev: 1, value: 2e-3 }], nielElectron: [] },
+    damage: {
+      nielOn: true,
+      nielProton: [{ energy_mev: 1, value: 2e-3 }],
+      nielElectron: [],
+    },
     analyses: {
-      doseDepth: { ...emptyMissionSettings().doseDepth, depths: [0, 1, 5], materialSlug: "aluminum" },
+      doseDepth: {
+        ...emptyMissionSettings().doseDepth,
+        depths: [0, 1, 5],
+        materialSlug: "aluminum",
+      },
       charging: { on: true, eminMev: 0.1 },
     },
   };
@@ -68,7 +80,9 @@ describe("parseMission", () => {
   it("preserves a hand-edited depth ladder exactly", () => {
     const m = valid();
     m.analyses.doseDepth.depths = [0, 0.37, 1.5, 12.25];
-    expect(roundTrip(m).analyses.doseDepth.depths).toEqual([0, 0.37, 1.5, 12.25]);
+    expect(roundTrip(m).analyses.doseDepth.depths).toEqual([
+      0, 0.37, 1.5, 12.25,
+    ]);
   });
 
   it("keeps raw spectrum points, so unit conversion is reproduced not baked in", () => {
@@ -81,7 +95,9 @@ describe("parseMission", () => {
   });
 
   it("rejects a project file (wrong kind)", () => {
-    expect(() => parseMission({ version: 3, tree: {}, sources: {} })).toThrow(/kind/);
+    expect(() => parseMission({ version: 3, tree: {}, sources: {} })).toThrow(
+      /kind/,
+    );
   });
 
   it("names the version when the file is from a newer build", () => {
@@ -103,7 +119,7 @@ describe("parseMission", () => {
 
   it("rejects garbage and truncated payloads", () => {
     expect(() => parseMission(null)).toThrow(/not an object/);
-    expect(() => parseMission("{\"kind\":")).toThrow(/not an object/);
+    expect(() => parseMission('{"kind":')).toThrow(/not an object/);
     expect(() => parseMission([])).toThrow(/not an object/);
     // A mission missing the section that defines the analyses is not runnable.
     const m = valid() as unknown as Record<string, unknown>;
@@ -126,7 +142,9 @@ describe("parseMission", () => {
   it("falls back to the default ladder rather than importing an unrunnable one", () => {
     const m = valid();
     m.analyses.doseDepth.depths = [];
-    expect(roundTrip(m).analyses.doseDepth.depths).toEqual(emptyMissionSettings().doseDepth.depths);
+    expect(roundTrip(m).analyses.doseDepth.depths).toEqual(
+      emptyMissionSettings().doseDepth.depths,
+    );
   });
 
   it("tolerates a profile with no damage, heavy ions or results", () => {
@@ -134,14 +152,24 @@ describe("parseMission", () => {
     delete m.damage;
     (m.environment as any).heavyIon = null;
     const got = parseMission(JSON.parse(JSON.stringify(m)));
-    expect(got.damage).toEqual({ nielOn: false, nielProton: [], nielElectron: [] });
+    expect(got.damage).toEqual({
+      nielOn: false,
+      nielProton: [],
+      nielElectron: [],
+    });
     expect(got.environment.heavyIon).toBeNull();
     expect(got.results).toBeUndefined();
   });
 
   it("validates embedded results series", () => {
     const m = valid() as any;
-    m.results = { doseDepth: { name: "c", x_label: "mm", series: [{ label: "total", points: [[0, 1]] }] } };
+    m.results = {
+      doseDepth: {
+        name: "c",
+        x_label: "mm",
+        series: [{ label: "total", points: [[0, 1]] }],
+      },
+    };
     expect(roundTrip(m).results?.doseDepth?.series[0].points).toEqual([[0, 1]]);
     m.results.doseDepth.series[0].points = [[0]];
     expect(() => roundTrip(m)).toThrow(/\[x, y\] pair/);
@@ -171,13 +199,17 @@ describe("settingsFromMission", () => {
   });
 
   it("falls back to empty heavy-ion settings when the mission has none", () => {
-    expect(heavyIonSettingsFromMission(null)).toEqual(emptyMissionSettings().heavyIon);
+    expect(heavyIonSettingsFromMission(null)).toEqual(
+      emptyMissionSettings().heavyIon,
+    );
   });
 });
 
 describe("missionFileName", () => {
   it("sanitizes the name into a filename", () => {
-    expect(missionFileName("LEO 600 km / 5 yr")).toBe("LEO_600_km_5_yr.srtcmission.json");
+    expect(missionFileName("LEO 600 km / 5 yr")).toBe(
+      "LEO_600_km_5_yr.srtcmission.json",
+    );
     expect(missionFileName("   ")).toBe("mission.srtcmission.json");
   });
 });
@@ -206,13 +238,17 @@ describe("embeddedHeavyIonName", () => {
   });
 
   it("falls back to a usable stem and extension", () => {
-    expect(embeddedHeavyIonName("...", "x")).toMatch(/^hi_env__[0-9a-f]{8}\.dat$/);
+    expect(embeddedHeavyIonName("...", "x")).toMatch(
+      /^hi_env__[0-9a-f]{8}\.dat$/,
+    );
     expect(embeddedHeavyIonName("gcr", "x")).toMatch(/^gcr__[0-9a-f]{8}\.dat$/);
   });
 
   it("rewrites an extension the server's upload would reject", () => {
     // sanitize_hi_env_name allows .dat/.txt/.flx only; a .csv would 400.
-    expect(embeddedHeavyIonName("gcr.csv", "x")).toMatch(/^gcr__[0-9a-f]{8}\.dat$/);
+    expect(embeddedHeavyIonName("gcr.csv", "x")).toMatch(
+      /^gcr__[0-9a-f]{8}\.dat$/,
+    );
     expect(embeddedHeavyIonName("gcr.txt", "x")).toMatch(/\.txt$/);
   });
 });
@@ -274,5 +310,14 @@ describe("missionDurationDays", () => {
     expect(missionDurationDays(1, "days")).toBe(1);
     expect(missionDurationDays(86400, "seconds")).toBe(1);
     expect(missionDurationDays(1440, "minutes")).toBe(1);
+  });
+
+  it("defaults a new mission to five years, and reads a record with no duration as the 1 day it was written under", () => {
+    const fresh = emptyMissionSettings();
+    expect([fresh.durationValue, fresh.durationUnit]).toEqual([5, "years"]);
+    expect(missionDurationDays(fresh.durationValue, fresh.durationUnit)).toBe(
+      1825,
+    );
+    expect(LEGACY_DURATION).toEqual({ value: 1, unit: "days" });
   });
 });
