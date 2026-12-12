@@ -47,6 +47,9 @@ interface Props {
   onTogglePanel: (p: DockPanel) => void;
   /// "2 Materials" opens the user-material builder dialog (not a dock panel).
   onOpenMaterials: () => void;
+  /** Discard the current session (after confirming, when there is work to
+   *  lose) and start blank. */
+  onNewSession: () => void;
   onToggleLoad: () => void;
   loadOpen: boolean;
   onExportReport: () => void;
@@ -99,6 +102,7 @@ export function MenuBar({
   activePanel,
   onTogglePanel,
   onOpenMaterials,
+  onNewSession,
   onToggleLoad,
   loadOpen,
   onExportReport,
@@ -119,6 +123,10 @@ export function MenuBar({
       {accountSlot}
 
       <DropMenu label="File">
+        <button className="menubar-dropitem" onClick={onNewSession}>
+          New session
+        </button>
+        <div className="xmenu-sep" />
         <button className="menubar-dropitem" onClick={onToggleLoad}>
           {loadOpen ? "Hide load bar" : "Load deck…"}
         </button>

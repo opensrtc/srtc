@@ -2218,6 +2218,21 @@ function ViewerApp({ account }: { account: Account }) {
         activeMission={activeMission?.name ?? null}
         onTogglePanel={(p) => setDockPanel((cur) => (cur === p ? null : p))}
         onOpenMaterials={() => openMaterialBuilder()}
+        onNewSession={() => {
+          // One click from the menu bar, so ask first when there is something
+          // to lose. The session is autosaved, but "New" is what discards that.
+          const n = shapes.length;
+          const hasWork = n > 0 || (scene?.detectors?.length ?? 0) > 0 || base !== null;
+          if (
+            !hasWork ||
+            window.confirm(
+              "Start a new session? The current geometry, detectors and material " +
+                "assignments are discarded unless you have saved the project.",
+            )
+          ) {
+            newProject();
+          }
+        }}
         onToggleLoad={() => setLoadBarOpen((v) => !v)}
         loadOpen={loadBarOpen}
         onExportReport={exportReport}
