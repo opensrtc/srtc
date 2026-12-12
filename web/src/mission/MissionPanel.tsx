@@ -301,8 +301,9 @@ export function MissionPanel({
         />
       </div>
       <div className="rayhint" style={{ marginTop: -2 }}>
-        Used as the charging window for fluence sources. It does <b>not</b> rescale any
-        spectrum.
+        Multiplies a flux source's dose rate into the mission dose shown beside it, and is
+        the charging window for fluence sources. It does <b>not</b> rescale any spectrum, and
+        a fluence source's dose is never multiplied by it.
       </div>
 
       <MissionContentsBlock contents={contents} curve={curveNameFor(doseDepth)} />

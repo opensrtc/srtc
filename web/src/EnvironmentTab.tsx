@@ -15,7 +15,7 @@ import type {
   SpectrumSourceMeta,
   SpectrumTimeUnit,
 } from "./spectrumUnits";
-import { fluxTimeScale } from "./spectrumUnits";
+import { fluxTimeScale, TIME_UNITS } from "./spectrumUnits";
 import { DELIMITER_LABELS, parseSpectrumFile } from "./spectrumImport";
 export type { Species } from "./spectrumUnits";
 
@@ -59,7 +59,6 @@ export function parseSpectrumCsv(text: string): SpectrumPoint[] {
   return parseSpectrumFile(text, "auto").points;
 }
 
-const TIME_UNITS: SpectrumTimeUnit[] = ["seconds", "minutes", "days", "months", "years"];
 
 // One uploaded spectrum source's editor: file loader + quantity/form/time-unit
 // controls (each source keeps its own unit convention, so a plasma spectrum

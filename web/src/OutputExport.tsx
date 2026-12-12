@@ -13,6 +13,9 @@ interface Props {
   /// when it's a not-yet-called provider.
   hasSpectrum: boolean;
   defaultFolder: string;
+  /// What the doses are doses of (mission, environment, time multiplier):
+  /// written as `#` lines at the head of each file.
+  notes?: string[];
 }
 
 // Writes a completed run's per-detector results to disk under a user-named
@@ -20,7 +23,7 @@ interface Props {
 // DetectorSpectrum.txt when spectra were tallied) — a persistent,
 // script-friendly counterpart to the in-browser results table. Shared between
 // the Raytrace and Adjoint MC tabs.
-export function OutputExport({ dose, spectrum, hasSpectrum, defaultFolder }: Props) {
+export function OutputExport({ dose, spectrum, hasSpectrum, defaultFolder, notes }: Props) {
   const [folder, setFolder] = useState(defaultFolder);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ dir: string; files: string[] } | null>(null);
@@ -34,7 +37,7 @@ export function OutputExport({ dose, spectrum, hasSpectrum, defaultFolder }: Pro
     setResult(null);
     try {
       const rows = typeof spectrum === "function" ? await spectrum() : spectrum;
-      const r = await exportDetectorOutputs(folder, dose, rows);
+      const r = await exportDetectorOutputs(folder, dose, rows, notes ?? []);
       setResult(r);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

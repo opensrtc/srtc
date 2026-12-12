@@ -331,9 +331,9 @@ choices is a silent-wrong-answer if it is guessed:
 | Control | Options | Why it matters |
 |---|---|---|
 | **column delimiter** | auto-detect, comma, tab, space, semicolon, any whitespace | A space-delimited export read as comma-delimited yields **zero** points and looks like an empty file. Auto-detect picks whichever delimiter parses the most rows. |
-| **quantity** | fluence (already time-integrated) / flux (rate) | A flux is scaled to SRTC's per-day convention and its dose is reported as **rad/day**; a fluence is a one-shot exposure and its dose is **rad**. |
+| **quantity** | fluence (already time-integrated) / flux (rate) | A flux is scaled to SRTC's per-day convention and its dose is reported as **rad/day**, with the same rate in the flux's own time base (rad/s for a per-second flux) and the **mission dose** (rate × mission duration) beside it; a fluence is a one-shot exposure and its dose is **rad**. |
 | **form** | differential (/cm²/MeV) / integral above each energy (/cm²) | An integral table read as differential is wrong by the bin width at every energy. |
-| **per N ⟨unit⟩** (flux only) | seconds…years | Shown with the exact scale factor applied, e.g. `× 8.640e4 → /day`. |
+| **per N ⟨unit⟩** (flux only) | seconds, minutes, hours, days, months, years | Shown with the exact scale factor applied, e.g. `× 8.640e4 → /day`. |
 
 The dialog shows the **first lines of the file as split** under the current delimiter,
 the point count and energy span, and every line it could not use with the reason
@@ -926,7 +926,17 @@ against several missions. Selecting a mission fills all of it in.
   your own file of the same name and makes importing twice a no-op.
 - **Mission duration** supplies the charging averaging window for time-integrated
   (fluence) spectra. It does **not** rescale any spectrum — if every source is a
-  per-day flux, the dose curve is still `rad/day` whatever the duration says.
+  per-day flux, the dose curve is still `rad/day` whatever the duration says. It
+  is also what turns a flux source's dose rate into the **mission dose** shown
+  beside it (rate × duration), in the raytrace table and the results popup.
+- **Every dose result prints what it is a dose of**: a "what this dose is" block
+  above the numbers (raytrace table and results popup), repeated as `#` lines at
+  the head of `DetectorDose.txt` / `DetectorSpectrum.txt`. It names the mission
+  profile, each environment file and how it was read (flux or fluence, time base,
+  the factor applied), the mission duration, whether the dose is a rate or a
+  total, and the mission time multiplier, or why none was applied. The shipped
+  example spectra are loaded as **fluence**, so their dose reads `rad` with no
+  multiplier until you mark them as a flux.
 
 Anything an import cannot honour is reported rather than silently dropped: an
 environment file this server does not have, or species the file lacks (a BON2020

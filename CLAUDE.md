@@ -314,7 +314,8 @@ heavy-ion environment's own text, so it opens on a machine that has never seen i
 Two non-obvious rules: an imported environment lands under a **content-derived**
 name (`<stem>__<tag>.<ext>`) so it can never overwrite the importer's own file of
 the same name, and `durationDays` is a charging **averaging window, not a scale
-factor** on any spectrum. `sources` and the NIEL curves live in BOTH blobs, so
+factor** on any spectrum (it does multiply a flux source's displayed dose rate into
+the mission dose shown beside it, `spectrumUnits.ts::doseFigures`). `sources` and the NIEL curves live in BOTH blobs, so
 loading a project after a mission overwrites them — reported, never silent. Schema
 and contract: `docs/MISSION_PROFILES.md`.
 

@@ -14,7 +14,7 @@ export type Species = "proton" | "electron";
 
 export type SpectrumQuantity = "flux" | "fluence";
 export type SpectrumForm = "differential" | "integral";
-export type SpectrumTimeUnit = "seconds" | "minutes" | "days" | "months" | "years";
+export type SpectrumTimeUnit = "seconds" | "minutes" | "hours" | "days" | "months" | "years";
 
 // A flux rate is scaled to SRTC's per-day convention as if it were a count per
 // `timeMultiplier × timeUnit` — i.e. "this value is a per-1-second rate" is
@@ -24,12 +24,32 @@ export type SpectrumTimeUnit = "seconds" | "minutes" | "days" | "months" | "year
 export const SECONDS_PER_UNIT: Record<SpectrumTimeUnit, number> = {
   seconds: 1,
   minutes: 60,
+  hours: 3600,
   days: 86400,
   months: 30 * 86400,
   years: 365 * 86400,
 };
 
 export const SECONDS_PER_DAY = 86400;
+
+/// Every time unit, in the order the unit pickers list them.
+export const TIME_UNITS: SpectrumTimeUnit[] = [
+  "seconds",
+  "minutes",
+  "hours",
+  "days",
+  "months",
+  "years",
+];
+
+const TIME_UNIT_ABBREV: Record<SpectrumTimeUnit, string> = {
+  seconds: "s",
+  minutes: "min",
+  hours: "h",
+  days: "day",
+  months: "month",
+  years: "yr",
+};
 
 export interface SpectrumSourceMeta {
   quantity: SpectrumQuantity;
@@ -158,4 +178,76 @@ export function normalizeSpectrum(meta: SpectrumSourceMeta): NormalizedSpectrum 
   }
 
   return { points: pairs.map(([energy_mev, value]) => ({ energy_mev, value })) };
+}
+
+/// One way of stating a dose computed from flux (rate) sources.
+export interface DoseFigure {
+  value: number;
+  unit: string;
+  /// Short heading: "per second", "mission dose (5 years)".
+  label: string;
+  /// What it is and where it came from, for a tooltip.
+  title: string;
+}
+
+/// "rad/s", "rad/day", "rad/(10 s)" for a flux stated per `multiplier × unit`.
+export function rateUnitLabel(unit: SpectrumTimeUnit, multiplier: number): string {
+  const abbrev = TIME_UNIT_ABBREV[unit];
+  return multiplier === 1 ? `rad/${abbrev}` : `rad/(${Number(multiplier.toPrecision(6))} ${abbrev})`;
+}
+
+/// The other ways to read a dose RATE that the engine reports in rad/day.
+///
+/// A flux source is entered per second, per hour or per year, and converted to
+/// SRTC's per-day convention on the way in. Reporting only rad/day left the
+/// user to convert back to the unit their own environment is stated in, and to
+/// multiply out the mission themselves; reading rad/day as the mission total
+/// was an easy mistake. So, for a result whose sources are ALL fluxes:
+///
+///  - the rate in the sources' own time base, when they share one and it is not
+///    a plain day (two sources on different bases have no single "input unit");
+///  - the mission dose, the rate times the mission duration.
+///
+/// Empty when any contributing source is a fluence: such a result is already a
+/// total ("rad", see `doseUnitLabel`), there is no rate to restate, and its
+/// accumulation span is not known, so it cannot be scaled to a mission either.
+export function doseFigures(
+  radPerDay: number,
+  metas: Pick<SpectrumSourceMeta, "quantity" | "timeUnit" | "timeMultiplier">[],
+  mission: { value: number; unit: SpectrumTimeUnit },
+): DoseFigure[] {
+  if (!Number.isFinite(radPerDay) || metas.length === 0) return [];
+  if (!metas.every((m) => m.quantity === "flux")) return [];
+  const out: DoseFigure[] = [];
+  const first = metas[0];
+  const shared = metas.every(
+    (m) => m.timeUnit === first.timeUnit && m.timeMultiplier === first.timeMultiplier,
+  );
+  const perDay = first.timeUnit === "days" && first.timeMultiplier === 1;
+  if (shared && !perDay && first.timeMultiplier > 0) {
+    const unit = rateUnitLabel(first.timeUnit, first.timeMultiplier);
+    out.push({
+      value: radPerDay / fluxTimeScale(first.timeUnit, first.timeMultiplier),
+      unit,
+      label:
+        first.timeMultiplier === 1
+          ? `per ${first.timeUnit.replace(/s$/, "")}`
+          : `per ${Number(first.timeMultiplier.toPrecision(6))} ${first.timeUnit}`,
+      title: `dose rate in the time base the source flux was entered in (${unit})`,
+    });
+  }
+  const days = (mission.value * SECONDS_PER_UNIT[mission.unit]) / SECONDS_PER_DAY;
+  if (days > 0) {
+    const span = `${mission.value} ${mission.value === 1 ? mission.unit.replace(/s$/, "") : mission.unit}`;
+    out.push({
+      value: radPerDay * days,
+      unit: "rad",
+      label: `mission dose (${span})`,
+      title:
+        `the dose rate times the mission duration of ${span}` +
+        (mission.unit === "days" ? "" : ` (${Number(days.toPrecision(6))} days)`) +
+        "; set the duration under File → Mission profiles",
+    });
+  }
+  return out;
 }

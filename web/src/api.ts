@@ -522,6 +522,9 @@ export async function getCurveSpectrum(
 export async function getDefaultSpectra(): Promise<{
   proton: SpectrumPoint[];
   electron: SpectrumPoint[];
+  /** File names of the shipped examples, for labelling results. */
+  proton_file?: string;
+  electron_file?: string;
 }> {
   return getJson("/api/default-spectra");
 }
@@ -1082,11 +1085,13 @@ export async function exportDetectorOutputs(
   folder: string,
   dose: DetectorDoseRow[],
   spectrum: DetectorSpectrumRow[],
+  notes: string[] = [],
 ): Promise<ExportDetectorOutputsResult> {
   return postJson<ExportDetectorOutputsResult>("/api/export/detector-outputs", {
     folder,
     dose,
     spectrum,
+    notes,
   });
 }
 

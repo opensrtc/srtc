@@ -98,6 +98,12 @@ accumulation span of its own, so scaling it would be a guess; a flux is already
 a rate, so scaling it would be a physics change. If every loaded source is a
 flux, the dose curve is still `rad/day` no matter what the duration says.
 
+It does multiply one thing, and only for display: a result whose sources are all
+fluxes is a dose **rate**, and the raytrace table and the results popup show the
+**mission dose** beside it, the rate times this duration. The spectra and the
+run are untouched. A result with a fluence source gets no mission dose: it is
+already a total, over a span the file does not state.
+
 Stored as `{value, unit}` in the unit the user stated, not pre-converted, so
 "5 years" survives a round trip as 5 years rather than 1825.0000001 days.
 `missionDurationDays()` is the single place it becomes days. The unit list is

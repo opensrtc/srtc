@@ -23,8 +23,10 @@ import { DetectorMaterialMap, deckMaterialWarnings, runProblems, shieldingVerdic
 import { SpectrumPlot } from "./SpectrumPlot";
 import { SpectrumViewer } from "./SpectrumViewer";
 import type { RawSpectrum } from "./spectra";
-import type { Species, SpectrumSourceMeta } from "./spectrumUnits";
-import { doseUnitLabel } from "./spectrumUnits";
+import type { Species } from "./spectrumUnits";
+import { describeRunBasis, type RunBasis } from "./runBasis";
+import { RunBasisBlock } from "./RunBasisBlock";
+import type { NormalizedSpectrumSource, SpectrumTimeUnit } from "./spectrumUnits";
 import type { DoseDepthSettings } from "./TransportTab";
 import { usePersisted } from "./usePersisted";
 
@@ -96,7 +98,12 @@ interface Props {
   electron: SpectrumPoint[];
   /** Heavy-ion environment selected on the Environment tab, if any. */
   heavyIon: HeavyIonSelection | null;
-  meta: Record<Species, SpectrumSourceMeta>;
+  /** Every loaded source. The raytrace transports the FIRST of each species. */
+  sources: Record<Species, NormalizedSpectrumSource[]>;
+  /** Loaded mission profile's name, if any. */
+  missionName: string | null;
+  /** Mission duration: turns a dose rate into the mission dose beside it. */
+  duration: { value: number; unit: SpectrumTimeUnit };
   /** The applied mission's dose-depth settings — scopes the curve picker to it. */
   doseDepth: DoseDepthSettings;
   onReport?: (r: { particle: string; curve: string; rows: Row[] }) => void;
@@ -124,7 +131,9 @@ export function RaytraceTab({
   proton,
   electron,
   heavyIon,
-  meta,
+  sources,
+  missionName,
+  duration,
   doseDepth,
   onReport,
 }: Props) {
@@ -158,6 +167,9 @@ export function RaytraceTab({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
+  // The basis as it stood when the rows on screen were computed: they must keep
+  // describing the spectra they came from if the Environment tab changes after.
+  const [ranBasis, setRanBasis] = useState<RunBasis | null>(null);
   const [prog, setProg] = useState<{ done: number; total: number; name: string } | null>(null);
 
   useEffect(() => {
@@ -201,10 +213,28 @@ export function RaytraceTab({
     return [particle];
   }, [combine, proton, electron, particle]);
   const bothLoaded = proton.length >= 2 && electron.length >= 2;
-  const doseUnit = useMemo(
-    () => doseUnitLabel(speciesToRun.map((sp) => meta[sp].quantity)),
-    [speciesToRun, meta],
+  // What the doses below are doses of. The raytrace reads `proton` / `electron`,
+  // which are the first loaded source of each species, so that is what is named.
+  const liveBasis = useMemo(
+    () =>
+      describeRunBasis({
+        sources: Object.fromEntries(speciesToRun.map((sp) => [sp, sources[sp].slice(0, 1)])),
+        heavyIon: ionsOn
+          ? {
+              file: heavyIon!.file,
+              nSpecies: heavyIon!.species.length,
+              minEnergyMevPerNucleon: heavyIon!.minEnergyMevPerNucleon,
+            }
+          : null,
+        missionName,
+        duration,
+      }),
+    [speciesToRun, sources, ionsOn, heavyIon, missionName, duration],
   );
+  const basis = ranBasis ?? liveBasis;
+  const doseUnit = useMemo(() => ({ unit: basis.unit, title: basis.unitTitle }), [basis]);
+  const figuresFor = basis.figures;
+  const figureHeads = useMemo(() => figuresFor(1), [figuresFor]);
 
   // Full reason list for the run button: shared scene problems plus the
   // mode-specific input requirements, so a blocked button always says why.
@@ -228,6 +258,7 @@ export function RaytraceTab({
     setBusy(true);
     setStatus(null);
     setRows([]);
+    setRanBasis(liveBasis);
     try {
       const chosen = pointDetectors.filter((d) => sel.selected.has(d.id));
       if (chosen.length === 0) throw new Error("select at least one detector");
@@ -472,6 +503,7 @@ export function RaytraceTab({
         {status && <div className={status.startsWith("error") ? "save-err" : "rayhint"}>{status}</div>}
       </div>
 
+      {rows.length > 0 && <RunBasisBlock basis={basis} />}
       {rows.length > 0 && (
         <div className="spectrum-table-scroll" style={{ maxHeight: 260, marginTop: 8 }}>
           <table className="spectrum-table">
@@ -479,6 +511,11 @@ export function RaytraceTab({
               <tr>
                 <th style={{ textAlign: "left" }}>detector</th>
                 <th title={doseUnit.title}>dose [{doseUnit.unit}]</th>
+                {figureHeads.map((f) => (
+                  <th key={f.label} title={f.title}>
+                    {f.label} [{f.unit}]
+                  </th>
+                ))}
                 {rows.some((r) => r.ionDose !== undefined) && <th>of which ions</th>}
                 {rows.some((r) => r.curveDose !== undefined) && <th>curve dose</th>}
                 <th>mean depth [g/cm²]</th>
@@ -490,6 +527,11 @@ export function RaytraceTab({
                 <tr key={i}>
                   <td style={{ textAlign: "left" }}>{r.name}</td>
                   <td title={doseUnit.title}>{r.dose.toExponential(3)}</td>
+                  {figuresFor(r.dose).map((f) => (
+                    <td key={f.label} title={f.title}>
+                      {f.value.toExponential(3)}
+                    </td>
+                  ))}
                   {rows.some((x) => x.ionDose !== undefined) && (
                     <td title="heavy-ion contribution, already included in the dose column">
                       {r.ionDose !== undefined ? r.ionDose.toExponential(3) : "—"}
@@ -529,6 +571,7 @@ export function RaytraceTab({
         spectrum={exportSpectrum}
         hasSpectrum={exportSpectrum.length > 0}
         defaultFolder={`raytrace_${speciesToRun.join("_")}`}
+        notes={basis.lines}
       />
     </CollapsibleSection>
   );
