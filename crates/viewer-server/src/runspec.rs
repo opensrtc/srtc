@@ -574,6 +574,50 @@ fn default_forward_histories() -> usize {
     100
 }
 
+/// Refuse a source spectrum a run cannot mean anything with, saying which
+/// species and why.
+///
+/// The 3D routes used to replace an empty or one-point spectrum with an
+/// invented flat one (1, 10, 100 MeV at fluence 1) and report the resulting
+/// dose as the user's; unsorted energies gave a dose of 1e-134 or 0, and a
+/// spectrum whose positive points were too few failed later as "needs at least
+/// two points" for a table that had two.
+pub fn check_source_spectrum(spectrum: &[SpectrumPoint], species: &str) -> Result<()> {
+    let what = format!("the {species} source spectrum");
+    if spectrum.len() < 2 {
+        anyhow::bail!("{what} needs at least 2 points, got {}", spectrum.len());
+    }
+    for (i, p) in spectrum.iter().enumerate() {
+        if !p.energy_mev.is_finite() || !p.value.is_finite() {
+            anyhow::bail!("{what} has a non-numeric entry at row {}", i + 1);
+        }
+        if p.energy_mev <= 0.0 {
+            anyhow::bail!(
+                "{what} has a non-positive energy at row {} ({} MeV)",
+                i + 1,
+                p.energy_mev
+            );
+        }
+        if p.value < 0.0 {
+            anyhow::bail!("{what} has a negative value at row {} ({})", i + 1, p.value);
+        }
+        if i > 0 && p.energy_mev <= spectrum[i - 1].energy_mev {
+            anyhow::bail!(
+                "{what} must be sorted by increasing energy with no repeats: row {} ({} MeV) \
+                 does not follow row {} ({} MeV)",
+                i + 1,
+                p.energy_mev,
+                i,
+                spectrum[i - 1].energy_mev
+            );
+        }
+    }
+    if spectrum.iter().filter(|p| p.value > 0.0).count() < 2 {
+        anyhow::bail!("{what} needs at least 2 points with a positive value");
+    }
+    Ok(())
+}
+
 /// Write an IRENE-format fluence file (`source.csv`) from a spectrum: an
 /// `Energy levels (MeV):` header + one data row whose first 4 fields
 /// (datetime,posx,posy,posz) are skipped, then one fluence per energy.
@@ -584,21 +628,19 @@ fn write_irene_fluence(dir: &Path, spectrum: &[SpectrumPoint]) -> Result<()> {
 /// As [`write_irene_fluence`], to a named file — one per species when several
 /// environments share a run.
 fn write_irene_fluence_as(dir: &Path, spectrum: &[SpectrumPoint], name: &str) -> Result<()> {
-    let pts: Vec<&SpectrumPoint> = if spectrum.len() >= 2 {
-        spectrum.iter().collect()
-    } else {
-        Vec::new()
-    };
-    let energies: Vec<String> = if pts.is_empty() {
-        vec!["1.0".into(), "10.0".into(), "100.0".into()]
-    } else {
-        pts.iter().map(|p| format!("{:.6}", p.energy_mev)).collect()
-    };
-    let fluences: Vec<String> = if pts.is_empty() {
-        vec!["1.0".into(), "1.0".into(), "1.0".into()]
-    } else {
-        pts.iter().map(|p| format!("{:.6e}", p.value)).collect()
-    };
+    let species = name
+        .strip_prefix("source_")
+        .and_then(|n| n.strip_suffix(".csv"))
+        .unwrap_or("environment");
+    check_source_spectrum(spectrum, species)?;
+    let energies: Vec<String> = spectrum
+        .iter()
+        .map(|p| format!("{:.6}", p.energy_mev))
+        .collect();
+    let fluences: Vec<String> = spectrum
+        .iter()
+        .map(|p| format!("{:.6e}", p.value))
+        .collect();
     let mut csv = String::new();
     writeln!(csv, "# Energy levels (MeV): {}", energies.join(" "))?;
     writeln!(csv, "# datetime(mjd),posx,posy,posz,fluence…")?;
@@ -1376,6 +1418,37 @@ fn write_geometry(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_spectra_are_checked_not_replaced() {
+        let pts = |v: &[(f64, f64)]| -> Vec<SpectrumPoint> {
+            v.iter()
+                .map(|&(energy_mev, value)| SpectrumPoint { energy_mev, value })
+                .collect()
+        };
+        let err = |v: &[(f64, f64)]| {
+            check_source_spectrum(&pts(v), "proton")
+                .unwrap_err()
+                .to_string()
+        };
+        assert!(check_source_spectrum(&pts(&[(1.0, 1e6), (10.0, 1e5)]), "proton").is_ok());
+        assert!(
+            check_source_spectrum(&pts(&[(1.0, 0.0), (10.0, 1e5), (100.0, 1.0)]), "proton").is_ok()
+        );
+        assert!(err(&[]).contains("needs at least 2 points, got 0"));
+        assert!(err(&[(1.0, 1.0)]).contains("got 1"));
+        assert!(err(&[(-1.0, 5.0), (10.0, 3.0)]).contains("non-positive energy at row 1"));
+        assert!(err(&[(1.0, 5.0), (10.0, -3.0)]).contains("negative value at row 2"));
+        assert!(err(&[(10.0, 5.0), (1.0, 3.0)]).contains("sorted by increasing energy"));
+        assert!(err(&[(1.0, 5.0), (1.0, 3.0)]).contains("no repeats"));
+        assert!(err(&[(1.0, 0.0), (10.0, 3.0)]).contains("positive value"));
+        assert!(err(&[(1.0, f64::NAN), (10.0, 3.0)]).contains("non-numeric"));
+
+        // The writer no longer invents a flat 1 / 10 / 100 MeV spectrum.
+        let dir = tempfile::tempdir().unwrap();
+        assert!(write_irene_fluence(dir.path(), &[]).is_err());
+        assert!(!dir.path().join("source.csv").exists());
+    }
 
     const DECK: &str = "1 SO 5\n2 SO 10\n10 1 -1.0 -1 imp=1.0\n20 0 1 -2 imp=1.0\n30 0 2 imp=0.0\n";
 

@@ -83,11 +83,30 @@ fn store_path(user: &CurrentUser, table: &str) -> PathBuf {
     user.home().join(".srtc").join(format!("{table}.json"))
 }
 
-fn load_file_store(path: &Path) -> FileStore {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+/// A missing file is an empty store. One that exists and cannot be read is an
+/// error, never an empty store: reading it as "no records" showed the user an
+/// empty list, and their next save then overwrote every project or mission
+/// profile the file still held.
+fn load_file_store(path: &Path) -> Result<FileStore, ApiError> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(FileStore::default()),
+        Err(e) => return Err(io_err("reading saved records")(e)),
+    };
+    serde_json::from_str(&text).map_err(|e| {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("records");
+        ApiError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!(
+                "the saved-records file .srtc/{name} is damaged ({e}). It has been left as it \
+                 is and nothing was saved; restore it from a backup or move it aside to start \
+                 an empty list."
+            ),
+        )
+    })
 }
 
 fn save_file_store(path: &Path, store: &FileStore) -> Result<(), ApiError> {
@@ -117,7 +136,7 @@ async fn list_records(
             .await
             .map_err(db_err("listing saved records")),
         _ => {
-            let store = load_file_store(&store_path(user, table.name()));
+            let store = load_file_store(&store_path(user, table.name()))?;
             let mut out: Vec<RecordSummary> = store
                 .records
                 .iter()
@@ -153,7 +172,7 @@ async fn get_record(
                 data: r.data,
             })),
         _ => {
-            let store = load_file_store(&store_path(user, table.name()));
+            let store = load_file_store(&store_path(user, table.name()))?;
             Ok(store
                 .records
                 .into_iter()
@@ -204,7 +223,7 @@ async fn save_record(
         }
         _ => {
             let path = store_path(user, table.name());
-            let mut store = load_file_store(&path);
+            let mut store = load_file_store(&path)?;
             // Saving twice under one name overwrites, matching the database's
             // upsert on (user, name) — "save" means what it means in an editor.
             let existing = store.records.iter().position(|r| r.name == name);
@@ -247,7 +266,7 @@ async fn delete_record(
             .map_err(db_err("deleting the record")),
         _ => {
             let path = store_path(user, table.name());
-            let mut store = load_file_store(&path);
+            let mut store = load_file_store(&path)?;
             let before = store.records.len();
             store.records.retain(|r| r.id != id);
             if store.records.len() == before {
@@ -284,7 +303,7 @@ async fn rename_record(
         },
         _ => {
             let path = store_path(user, table.name());
-            let mut store = load_file_store(&path);
+            let mut store = load_file_store(&path)?;
             if store
                 .records
                 .iter()
@@ -612,6 +631,18 @@ pub async fn delete_path(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_store_is_an_error_not_an_empty_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("projects.json");
+        assert!(load_file_store(&path).unwrap().records.is_empty());
+        std::fs::write(&path, "garbage").unwrap();
+        let e = load_file_store(&path).unwrap_err();
+        assert!(e.1.contains(".srtc/projects.json is damaged"), "{}", e.1);
+        // Left as it was, for the user to recover.
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "garbage");
+    }
 
     fn user(home: &Path) -> CurrentUser {
         CurrentUser::local(home)
