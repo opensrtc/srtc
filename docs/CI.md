@@ -19,23 +19,6 @@ Two more are conditional:
 
 Branch protection on `main` requires **lint**, **unit**, **web** and **physics**.
 
-**Evaluated data in CI.** JENDL-5 cannot be fetched by a script, so the physics,
-nightly and JENDL-5 install jobs use the **published** charged-particle library, the
-one users download (`scripts/refresh_physics_data.sh --download`, a public GitHub
-release keyed by the code's `xs_source_version`). No secret is involved, so a fork's
-pull request runs every job. Two consequences:
-
-- `ci_run_tests.sh physics` sees a charged-particle library with no raw evaluations
-  on disk, skips **by name** the 18 tests that need neutron transport and the 4 that
-  read the raw evaluations, and lists them at the end of the log. They run on the
-  maintainer's full library, and the validation ledger records that run
-  ([DEVELOPING.md](DEVELOPING.md) §5–6).
-- A pull request that changes the cross-section sources has a new version, and no
-  library exists for it until the maintainer publishes one
-  (`scripts/publish_physics_data.sh`; [DEVELOPING.md](DEVELOPING.md) §7). Until then
-  its physics and JENDL-5 install jobs fail at "Download the published physics
-  library", which stops a change merging before users can install it.
-
 ### When physics is skipped
 
 A pull request that changes only files the physics job neither compiles nor
