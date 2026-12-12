@@ -14,9 +14,9 @@ import {
   normalizeSpectrum,
   type SpectrumSourceMeta,
   type SpectrumTimeUnit,
+  TIME_UNITS,
 } from "./spectrumUnits";
 
-const TIME_UNITS: SpectrumTimeUnit[] = ["seconds", "minutes", "days", "months", "years"];
 const DELIMITERS: Delimiter[] = ["auto", "comma", "tab", "space", "semicolon", "whitespace"];
 
 interface Props {

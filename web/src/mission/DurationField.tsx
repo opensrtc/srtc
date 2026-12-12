@@ -2,10 +2,10 @@ import { NumField } from "../NumField";
 import {
   SECONDS_PER_UNIT,
   type SpectrumTimeUnit,
+  TIME_UNITS,
 } from "../spectrumUnits";
 import { missionDurationDays } from "./useMission";
 
-const UNITS: SpectrumTimeUnit[] = ["seconds", "minutes", "days", "months", "years"];
 
 interface Props {
   value: number;
@@ -44,7 +44,7 @@ export function DurationField({
         onCommit={(v) => onChange({ value: v })}
         style={{ width: 84 }}
         disabled={disabled}
-        title="How long the mission lasts. Supplies the averaging window when a time-integrated (fluence) spectrum is folded into a charging current. It does NOT rescale any spectrum: a fluence carries no span of its own to correct, and a per-day flux is already a rate."
+        title="How long the mission lasts. A dose rate from flux sources is multiplied by it to give the mission dose shown beside the rate. It also supplies the averaging window when a time-integrated (fluence) spectrum is folded into a charging current. It does NOT rescale any spectrum: a fluence carries no span of its own to correct, and a per-day flux is already a rate."
       />
       <select
         value={unit}
@@ -52,7 +52,7 @@ export function DurationField({
         onChange={(e) => onChange({ unit: e.target.value as SpectrumTimeUnit })}
         title="calendar averages, matching a flux source's time base: 30-day month, 365-day year"
       >
-        {UNITS.map((u) => (
+        {TIME_UNITS.map((u) => (
           <option key={u} value={u}>
             {u}
           </option>

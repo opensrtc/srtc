@@ -2649,6 +2649,19 @@ struct ExportDetectorOutputsRequest {
     dose: Vec<DetectorDoseRow>,
     #[serde(default)]
     spectrum: Vec<DetectorSpectrumRow>,
+    /// What the doses are doses of: mission, environment files and how each was
+    /// read, the mission time multiplier. Written as `#` lines above the table.
+    #[serde(default)]
+    notes: Vec<String>,
+}
+
+/// `#`-prefixed header for an exported results file. A note is one line: any
+/// line break inside it would start an uncommented row in a tab-separated file.
+fn export_header(notes: &[String]) -> String {
+    notes
+        .iter()
+        .map(|n| format!("# {}\n", n.replace(['\r', '\n'], " ")))
+        .collect()
 }
 
 /// Writes a completed run's per-detector results into `<outputs_dir>/<folder>/`
@@ -2701,7 +2714,8 @@ async fn export_detector_outputs(
     let mut files: Vec<String> = Vec::new();
 
     if !req.dose.is_empty() {
-        let mut s = String::from("Detector\tParticle\tDose\tUnit\tMeanDepth_g_cm2\tNRays\n");
+        let mut s = export_header(&req.notes);
+        s.push_str("Detector\tParticle\tDose\tUnit\tMeanDepth_g_cm2\tNRays\n");
         for r in &req.dose {
             s.push_str(&format!(
                 "{}\t{}\t{:.6e}\t{}\t{}\t{}\n",
@@ -2726,7 +2740,8 @@ async fn export_detector_outputs(
     }
 
     if !req.spectrum.is_empty() {
-        let mut s = String::from("Detector\tParticle\tBinLow_MeV\tBinHigh_MeV\tFluence\n");
+        let mut s = export_header(&req.notes);
+        s.push_str("Detector\tParticle\tBinLow_MeV\tBinHigh_MeV\tFluence\n");
         for r in &req.spectrum {
             s.push_str(&format!(
                 "{}\t{}\t{:.6e}\t{:.6e}\t{:.6e}\n",
@@ -2752,7 +2767,13 @@ async fn export_detector_outputs(
 async fn default_spectra(State(state): State<AppState>) -> Json<serde_json::Value> {
     let proton = spectra::parse_auto(&state.default_proton_csv);
     let electron = spectra::parse_auto(&state.default_electron_csv);
-    Json(serde_json::json!({ "proton": proton, "electron": electron }))
+    let name = |p: &std::path::Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
+    Json(serde_json::json!({
+        "proton": proton,
+        "electron": electron,
+        "proton_file": name(&state.default_proton_csv),
+        "electron_file": name(&state.default_electron_csv),
+    }))
 }
 
 /// Where user-uploaded heavy-ion environments live. Kept in the work dir (a
@@ -5599,6 +5620,16 @@ mod data_stamp_tests {
 
 #[cfg(test)]
 mod project_tests {
+    #[test]
+    fn export_notes_stay_comment_lines() {
+        let notes = vec!["mission profile: GEO".to_string(), "a\nb\r\nc".to_string()];
+        assert_eq!(
+            super::export_header(&notes),
+            "# mission profile: GEO\n# a b  c\n"
+        );
+        assert_eq!(super::export_header(&[]), "");
+    }
+
     use super::*;
 
     /// The single local user of an auth-off server, homed at `work_dir` — the

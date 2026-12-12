@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { describeRunBasis, type RunBasis } from "./runBasis";
 import {
   getDefaultSpectra,
   listCurves,
@@ -369,6 +370,21 @@ export interface Account {
  * the viewer still mounted behind it — re-authenticating must not throw away the
  * geometry someone is halfway through building.
  */
+/// The shipped AP9 / AE9 examples are one day of the environment, so they load
+/// as a per-day flux: their dose is a rate (rad/day) with a mission dose beside
+/// it. An uploaded spectrum still starts as a fluence until the user says so.
+const SHIPPED_EXAMPLE_BASIS = {
+  quantity: "flux",
+  timeUnit: "days",
+  timeMultiplier: 1,
+} as const;
+
+/// The shipped example environment has no upload name; give it one that says
+/// what it is, so a result never reads "unnamed spectrum".
+function shippedName(file: string | undefined): string {
+  return file ? `${file} (shipped example)` : "shipped example spectrum";
+}
+
 export function App() {
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [me, setMe] = useState<Me | null>(null);
@@ -603,13 +619,6 @@ function ViewerApp({ account }: { account: Account }) {
   // Adjoint MC's per-source sampling instead — see EnvironmentTab/AdjointTab.
   const proton = normalizedSources.proton[0]?.points ?? [];
   const electron = normalizedSources.electron[0]?.points ?? [];
-  const spectrumMeta = useMemo<Record<Species, SpectrumSourceMeta>>(
-    () => ({
-      proton: sources.proton[0]?.meta ?? defaultSpectrumMeta(),
-      electron: sources.electron[0]?.meta ?? defaultSpectrumMeta(),
-    }),
-    [sources],
-  );
   // Heavy-ion (GCR) environment chosen on the Environment tab. Kept as ONE
   // multi-species object rather than widening `Species` (a record key threaded
   // through this file, AdjointTab and project save/load): ion species arrive as a
@@ -691,6 +700,10 @@ function ViewerApp({ account }: { account: Account }) {
   // fetcher (point-detector mode's is an extra transport pass, not a job re-read) —
   // both feed ResultsPopup's on-demand, discard-on-close spectrum panels.
   const [runJobId, setRunJobId] = useState<string | undefined>(undefined);
+  // The environment and mission as they stood when `runResult` arrived. The
+  // popup stays open while the user edits the Environment tab, and a result must
+  // keep describing the spectra it was computed from, not the ones loaded since.
+  const [runBasis, setRunBasis] = useState<RunBasis | null>(null);
   const [runSpectrumFetcher, setRunSpectrumFetcher] = useState<SpectrumFetcher | undefined>(
     undefined,
   );
@@ -1515,6 +1528,18 @@ function ViewerApp({ account }: { account: Account }) {
   // (`applyProject` would otherwise be rebuilt on every mission change, and
   // "add to mission" needs the current one without re-creating its callback).
   const activeMissionRef = useRef<ActiveMission | null>(null);
+  // What a dose computed right now would be a dose of (see runBasis.ts).
+  const liveBasis = useMemo(
+    () =>
+      describeRunBasis({
+        sources: normalizedSources,
+        missionName: activeMission?.name ?? null,
+        duration: { value: mission.durationValue, unit: mission.durationUnit },
+      }),
+    [normalizedSources, activeMission, mission.durationValue, mission.durationUnit],
+  );
+  const liveBasisRef = useRef(liveBasis);
+  liveBasisRef.current = liveBasis;
   const noteMissionApplied = useCallback((m: ActiveMission | null) => {
     activeMissionRef.current = m;
     setActiveMission(m);
@@ -1824,11 +1849,31 @@ function ViewerApp({ account }: { account: Account }) {
         setSources({
           proton:
             s.proton.length > 1
-              ? [{ id: nextSourceId.current++, meta: { ...defaultSpectrumMeta(), rawPoints: s.proton } }]
+              ? [
+                  {
+                    id: nextSourceId.current++,
+                    meta: {
+                      ...defaultSpectrumMeta(),
+                      ...SHIPPED_EXAMPLE_BASIS,
+                      rawPoints: s.proton,
+                      sourceFileName: shippedName(s.proton_file),
+                    },
+                  },
+                ]
               : [],
           electron:
             s.electron.length > 1
-              ? [{ id: nextSourceId.current++, meta: { ...defaultSpectrumMeta(), rawPoints: s.electron } }]
+              ? [
+                  {
+                    id: nextSourceId.current++,
+                    meta: {
+                      ...defaultSpectrumMeta(),
+                      ...SHIPPED_EXAMPLE_BASIS,
+                      rawPoints: s.electron,
+                      sourceFileName: shippedName(s.electron_file),
+                    },
+                  },
+                ]
               : [],
         });
       })
@@ -2395,6 +2440,7 @@ function ViewerApp({ account }: { account: Account }) {
                 addTracks={addTracks}
                 onResult={(r, jobId) => {
                   setRunResult(r);
+                  if (jobId !== runJobId || !runBasis) setRunBasis(liveBasisRef.current);
                   setRunJobId(jobId);
                   setRunSpectrumFetcher(() => undefined);
                   setResultsOpen(true);
@@ -2477,6 +2523,7 @@ function ViewerApp({ account }: { account: Account }) {
                 clearTracks={clearTracks}
                 onResult={(r, jobId, spectrumFetcher) => {
                   setRunResult(r);
+                  if (jobId !== runJobId || !runBasis) setRunBasis(liveBasisRef.current);
                   setRunJobId(jobId);
                   setRunSpectrumFetcher(() => spectrumFetcher);
                   setResultsOpen(true);
@@ -2495,7 +2542,9 @@ function ViewerApp({ account }: { account: Account }) {
                   proton={proton}
                   electron={electron}
                   heavyIon={heavyIon}
-                  meta={spectrumMeta}
+                  sources={normalizedSources}
+                  missionName={activeMission?.name ?? null}
+                  duration={{ value: mission.durationValue, unit: mission.durationUnit }}
                   doseDepth={mission.doseDepth}
                   onReport={(r) => {
                     setRaytraceReport(r);
@@ -2697,7 +2746,7 @@ function ViewerApp({ account }: { account: Account }) {
       {resultsOpen && runResult && (
         <ResultsPopup
           result={runResult}
-          meta={spectrumMeta}
+          basis={runBasis ?? liveBasis}
           jobId={runJobId}
           pointSpectrumFetcher={runSpectrumFetcher}
           onClose={() => setResultsOpen(false)}

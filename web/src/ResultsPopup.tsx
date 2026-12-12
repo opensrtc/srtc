@@ -4,8 +4,8 @@ import { getJobSpectrum } from "./api";
 import { DetectorSpectrumPanel, SpectrumProgress } from "./DetectorSpectrumPanel";
 import { OutputExport } from "./OutputExport";
 import { fluxBySpecies } from "./spectra";
-import type { Species, SpectrumSourceMeta } from "./spectrumUnits";
-import { doseUnitLabel } from "./spectrumUnits";
+import type { RunBasis } from "./runBasis";
+import { RunBasisBlock } from "./RunBasisBlock";
 
 interface Detector {
   detector_id: number;
@@ -51,7 +51,8 @@ interface Props {
   result: any;
   /// Missing for the surface→volume adjoint mode, which doesn't take a
   /// loaded environment spectrum — that mode's dose is always a plain rate.
-  meta?: Record<Species, SpectrumSourceMeta>;
+  /** What the doses are doses of: mission, environment, time multiplier. */
+  basis?: RunBasis;
   /// The job backing `result`, used to fetch spectra on demand via
   /// `GET /api/jobs/:id/spectrum`. Ignored when `pointSpectrumFetcher` is given.
   jobId?: string;
@@ -69,7 +70,13 @@ type View = "normal" | "min" | "max";
 
 // Results panel: per-detector dose + the transported spectrum, broken down by particle
 // species (electron / photon / proton) and computed from the run — no user input.
-export function ResultsPopup({ result, meta, jobId, pointSpectrumFetcher, onClose }: Props) {
+export function ResultsPopup({
+  result,
+  basis,
+  jobId,
+  pointSpectrumFetcher,
+  onClose,
+}: Props) {
   const [view, setView] = useState<View>("normal");
   const detectors: Detector[] = result?.detectors ?? [];
   const groups = result?.groups ?? undefined;
@@ -99,25 +106,12 @@ export function ResultsPopup({ result, meta, jobId, pointSpectrumFetcher, onClos
     return out;
   }, []);
 
-  // Which loaded species actually contributed dose to this run, for the dose UNIT
-  // (rad vs rad/day comes from the SOURCE spectrum's quantity). Must come from the
-  // source-species split: a proton source can deposit almost all of its dose in the
-  // neutron block, which would leave a per_species-based check empty and silently
-  // fall back to "rad/day". The surface→volume mode sets no per-source breakdown,
-  // so this comes up empty there and the fallback is correct.
-  const contributingSpecies = useMemo(
-    () =>
-      (["proton", "electron"] as Species[]).filter((sp) =>
-        detectors.some((d) => (perSourceSpecies(d)?.[sp] ?? 0) > 0),
-      ),
-    [detectors, perSourceSpecies],
-  );
+  // rad vs rad/day comes from the SOURCE spectra's quantity, which the basis
+  // carries for every loaded source (not only the first of each species).
   const doseUnit = useMemo(
     () =>
-      meta && contributingSpecies.length > 0
-        ? doseUnitLabel(contributingSpecies.map((sp) => meta[sp].quantity))
-        : { unit: "rad/day", title: "" },
-    [meta, contributingSpecies],
+      basis ? { unit: basis.unit, title: basis.unitTitle } : { unit: "rad/day", title: "" },
+    [basis],
   );
 
   const exportDose: DetectorDoseRow[] = useMemo(
@@ -206,6 +200,7 @@ export function ResultsPopup({ result, meta, jobId, pointSpectrumFetcher, onClos
               ⚠ {w}
             </div>
           ))}
+          {basis && <RunBasisBlock basis={basis} />}
           {detectors.length === 0 && <div className="rayhint">No detector results.</div>}
           {detectors.map((d) => (
             <div key={d.detector_id}>
@@ -218,6 +213,16 @@ export function ResultsPopup({ result, meta, jobId, pointSpectrumFetcher, onClos
                   {d.dose_unc != null ? ` ± ${Number(d.dose_unc).toExponential(1)}` : ""}
                 </span>
               </div>
+              {/* A rate, restated: in the flux's own time base, and over the mission. */}
+              {d.dose != null &&
+                basis?.figures(Number(d.dose)).map((f) => (
+                  <div className="info-row" key={f.label} style={{ paddingLeft: 12 }} title={f.title}>
+                    <span className="k">
+                      {f.label} [{f.unit}]
+                    </span>
+                    <span className="v">{f.value.toExponential(3)}</span>
+                  </div>
+                ))}
               {d.flux_total != null && (
                 <div
                   className="info-row"
@@ -356,6 +361,7 @@ export function ResultsPopup({ result, meta, jobId, pointSpectrumFetcher, onClos
             spectrum={exportSpectrum}
             hasSpectrum={!!fetchSpectrum && spectrumDetectors.length > 0}
             defaultFolder="adjoint_run"
+            notes={basis?.lines}
           />
         </>
       )}
