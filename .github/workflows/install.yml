@@ -8,13 +8,21 @@ name: Install
 #
 # The other workflows build with a warm cache, pre-installed packages and a
 # library they build themselves. None of them would notice a bootstrap that
-# forgot a package, a script that only runs under GNU tools, or a published
-# library that does not hold the material the README's demo uses. This one
-# does, because it starts from nothing and downloads the published library.
+# forgot a package, a script that only runs under GNU tools, or a library build
+# that does not hold the material the README's demo uses. This one does, because
+# it starts from nothing and builds the library the way a user does.
 #
-# So it needs that library to exist: a change to the cross-section sources
-# (scripts/data_version.sh) fails here until scripts/publish_physics_data.sh has
-# been run for the new version, which is the same thing a user would hit.
+# The two library paths a user can take:
+#   - JENDL-5 legs (Linux, macOS): the DEFAULT install, which downloads the prebuilt
+#     charged-particle library published for this source version
+#     (scripts/publish_physics_data.sh) -- all 79 standard materials. A change to
+#     the cross-section sources fails here until its library is published, which is
+#     what keeps main installable.
+#   - the ENDF/B-VIII.1 leg: BUILDS the library from raw evaluations fetched from
+#     NNDC and TENDL, exactly as a user's `--library endf-b-viii.1` install does, so
+#     the from-source path is exercised end to end (data/library_sets/install-test.txt,
+#     to fit a runner's time budget). The JENDL-5 from-source build cannot run here:
+#     its files are browser downloads.
 on:
   pull_request:
     paths:
@@ -32,8 +40,8 @@ on:
   push:
     branches: [main]
   schedule:
-    # Mondays 07:00 UTC, with the add-material step: the release assets, Homebrew
-    # and the runner images all change without a commit here.
+    # Mondays 07:00 UTC, with the add-material step: the evaluators' servers,
+    # Homebrew and the runner images all change without a commit here.
     - cron: "0 7 * * 1"
   workflow_dispatch:
     inputs:
@@ -53,35 +61,43 @@ jobs:
   fresh-install:
     name: Clean install (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-24.04
-            name: Linux x86_64
+            name: Linux x86_64, JENDL-5 prebuilt
+            library: jendl-5
           - os: macos-15
-            name: macOS arm64
-    env:
-      # Where the prebuilt library and the raw-data release are downloaded from.
-      # A fork publishes its own and tests its own.
-      SRTC_GITHUB_REPO: ${{ github.repository }}
+            name: macOS arm64, JENDL-5 prebuilt
+            library: jendl-5
+          - os: ubuntu-24.04
+            name: Linux x86_64, ENDF/B-VIII.1 built from source (experimental)
+            library: endf-b-viii.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # the test clones this checkout; a shallow source is fragile
       - name: Clean install and checks
         env:
-          # Scheduled runs add a material the standard library does not hold.
+          # Scheduled runs add a material the install-test set does not hold.
           ADD_MATERIAL: ${{ github.event_name == 'schedule' && 'diesel_fuel' || inputs.add_material }}
         run: |
-          args=(--dir "$RUNNER_TEMP/srtc-fresh" --keep --viewer)
-          if [ -n "${ADD_MATERIAL:-}" ]; then args+=(--add-material "$ADD_MATERIAL"); fi
+          args=(--dir "$RUNNER_TEMP/srtc-fresh" --keep --viewer --library "${{ matrix.library }}")
+          # The default JENDL-5 install downloads the standard set; a build needs
+          # a set small enough for the runner.
+          if [ "${{ matrix.library }}" != jendl-5 ]; then args+=(--set install-test); fi
+          # Adding a material needs raw evaluations, which only the from-source
+          # leg has (JENDL-5's are browser downloads).
+          if [ -n "${ADD_MATERIAL:-}" ] && [ "${{ matrix.library }}" != jendl-5 ]; then
+            args+=(--add-material "$ADD_MATERIAL")
+          fi
           ./scripts/fresh_install_test.sh "${args[@]}"
       - name: Upload the step logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: install-logs-${{ matrix.os }}
+          name: install-logs-${{ matrix.os }}-${{ matrix.library }}
           path: ${{ runner.temp }}/srtc-fresh/logs
           if-no-files-found: ignore

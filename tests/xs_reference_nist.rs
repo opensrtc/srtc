@@ -222,7 +222,7 @@ fn measure_all(t: &PhysicsTables) -> Vec<(String, usize, f64, f64)> {
         }
     }
     // --- photons, multigroup ----------------------------------------------------
-    let mg = srtc_data::read_multigroup_coupled(&Path::new(DATA_DIR).join("multigroup_coupled.h5"))
+    let mg = srtc_data::read_multigroup_headers(&Path::new(DATA_DIR).join("multigroup_coupled.h5"))
         .expect("multigroup");
     for &(label, name) in MATERIALS {
         let id = material(name).id();

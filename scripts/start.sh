@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Start SRTC from this checkout with Docker. Docker is the only prerequisite: no
-# Rust, HDF5 or nuclear data on the host.
+# Start SRTC from this checkout with Docker.
 #
 #   ./scripts/start.sh            # first run: fetch the physics library, build, start
 #   ./scripts/start.sh --stop     # stop (accounts, runs and data are kept)
@@ -11,9 +10,11 @@
 #
 # What it does (each step is skipped when already done):
 #   1. Checks Docker and the Compose plugin are installed and running.
-#   2. Downloads the prebuilt JENDL-5 physics library that matches this code from
-#      the GitHub release data-jendl-5-<version>, checks its SHA-256 and version
-#      stamp, and unpacks it into data/processed/jendl-5.
+#   2. Checks data/processed/jendl-5 is a physics library for this code. Get one
+#      first with ./scripts/bootstrap.sh, which builds srtc and downloads the
+#      prebuilt charged-particle library (or, with srtc already built,
+#      ./scripts/refresh_physics_data.sh --download --no-deploy; to build one with
+#      neutron transport, ./scripts/fetch_physics_data.sh --neutrons).
 #   3. Loads it into the stack's physics-data volume.
 #   4. Asks for a password for SRTC's internal database (Enter generates one) and
 #      saves it to .env; plain `docker compose up` fails without it. Then runs
@@ -30,7 +31,6 @@ trap 'echo "error: scripts/start.sh stopped at line $LINENO (exit $?)" >&2' ERR
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-REPO="${SRTC_GITHUB_REPO:-opensrtc/srtc}"
 LIB_DIR="data/processed/jendl-5"
 
 say() { printf '\n==> %s\n' "$*"; }
@@ -93,30 +93,12 @@ stamp_of() { sed -n 's/^xs_source_version = "\(.*\)"$/\1/p' "$1/data_version.tom
 if [[ "$(stamp_of "$LIB_DIR")" == "$XS" ]]; then
   say "Physics library is current ($XS)"
 else
-  TAG="data-jendl-5-${XS}"
-  ASSET="srtc-data-jendl-5-${XS}.tar.gz"
-  URL="https://github.com/${REPO}/releases/download/${TAG}/${ASSET}"
-  say "Downloading the physics library $XS (~70 MB)"
-  TMP="$(mktemp -d "${ROOT}/data/.srtc-dl.XXXXXX")"
-  cleanup_tmp() { rm -rf "$TMP"; }
-  trap 'cleanup_tmp; rm -rf "${SHIM:-}"' EXIT
-  curl -fL --progress-bar -o "$TMP/$ASSET" "$URL" \
-    || die "no physics library is published for version $XS at
-       $URL
-       (the maintainer publishes it with scripts/publish_physics_data.sh; or build it
-       from the raw nuclear data with scripts/bootstrap.sh)"
-  want="$(curl -fsSL "$URL.sha256" | cut -d' ' -f1)" || die "could not fetch $URL.sha256"
-  got="$(sha256sum "$TMP/$ASSET" | cut -d' ' -f1)"
-  [[ -n "$want" && "$got" == "$want" ]] || die "checksum mismatch for $ASSET (got $got, want $want)"
-  echo "    SHA-256 ok: $got"
-  tar -C "$TMP" -xzf "$TMP/$ASSET"
-  [[ "$(stamp_of "$TMP/jendl-5")" == "$XS" ]] || die "the downloaded library is not stamped $XS"
-  mkdir -p data/processed
-  rm -rf "$LIB_DIR.old"
-  [[ -e "$LIB_DIR" ]] && mv "$LIB_DIR" "$LIB_DIR.old"
-  mv "$TMP/jendl-5" "$LIB_DIR"
-  rm -rf "$LIB_DIR.old"
-  echo "    installed $LIB_DIR"
+  die "no physics library built for this code ($XS) in $LIB_DIR.
+       Get one, then run this again:
+         ./scripts/bootstrap.sh                  # Rust, HDF5, srtc and the prebuilt library
+       or, with srtc already built:
+         ./scripts/refresh_physics_data.sh --download --no-deploy
+       (to build one with neutron transport instead: ./scripts/fetch_physics_data.sh --neutrons)"
 fi
 
 # --- Database password ---------------------------------------------------------

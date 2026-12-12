@@ -370,6 +370,15 @@ fn note_nuclear_data(dir: &Path) {
             }
         });
     eprintln!("[data] nuclear data: {source} — cite: {citation}");
+    if srtc_data::library_omits_neutrons(dir) {
+        eprintln!(
+            "[data] CHARGED-PARTICLE LIBRARY: no neutron data. Neutrons made by proton \
+             reactions are not transported and their dose is NOT included (about 0.2% of \
+             trapped-proton dose behind 10 g/cm² Al, 2.5% behind 50). For neutron \
+             environments, thick shielding or neutron SEE/DDD, build the full library: \
+             ./scripts/fetch_physics_data.sh --neutrons"
+        );
+    }
     if let Some(fallbacks) = read_stamp_key(&body, "fallback_evaluations") {
         let list = fallbacks.trim_matches(|c| c == '[' || c == ']').trim();
         if !list.is_empty() {

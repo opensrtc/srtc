@@ -1116,8 +1116,15 @@ enum DataCommand {
         /// Options: jendl5, jeff40, tendl2025, endf8, composite.
         /// composite cascades JENDL-5 → JEFF-4.0 → ENDF-B-VIII.1 → TENDL-2025,
         /// using the first library that has data for each nuclide.
-        #[arg(long, default_value = "jendl5")]
-        library: String,
+        /// Default: the library `--out` was built from, else jendl5.
+        #[arg(long)]
+        library: Option<String>,
+        /// Charged particles only: build without the neutron sublibrary
+        /// (`fetch_physics_data.sh` default). Neutrons made by proton reactions
+        /// are not transported and their dose is not counted; neutron sources
+        /// are refused. Default: what `--out` was built as, else with neutrons.
+        #[arg(long)]
+        charged_only: bool,
         /// Write ONLY the listed materials. By default the materials already in
         /// `<out>/run_materials.txt` are rebuilt alongside them: the pointwise
         /// files are rewritten wholesale, so without the union "add one material"
@@ -1138,12 +1145,19 @@ enum DataCommand {
         materials: Vec<String>,
         #[arg(long, default_value = "data/processed/jendl-5")]
         out: PathBuf,
-        #[arg(long, default_value = "jendl5")]
-        library: String,
+        /// Default: the library `--out` was built from, else jendl5.
+        #[arg(long)]
+        library: Option<String>,
+        /// Charged particles only: build without the neutron sublibrary
+        /// (`fetch_physics_data.sh` default). Neutrons made by proton reactions
+        /// are not transported and their dose is not counted; neutron sources
+        /// are refused. Default: what `--out` was built as, else with neutrons.
+        #[arg(long)]
+        charged_only: bool,
     },
-    /// Add materials to a library that was downloaded rather than built here:
-    /// fetch the raw evaluations their elements need
-    /// (`scripts/fetch_endf_elements.sh`, checksum-verified), then
+    /// Make sure the raw evaluations are on this machine
+    /// (`scripts/fetch_evaluations.py`, from each evaluator's own server,
+    /// checksum-verified; a no-op when they already are), then
     /// `build-material`. The one `srtc` command that goes online, and only
     /// when asked: a transport run never does.
     #[command(
@@ -1156,8 +1170,16 @@ enum DataCommand {
         materials: Vec<String>,
         #[arg(long, default_value = "data/processed/jendl-5")]
         out: PathBuf,
-        /// Read the raw-data release from this folder instead of the network
-        /// (as `scripts/data_transfer.sh export` writes it).
+        /// Default: the library `--out` was built from, else jendl5.
+        #[arg(long)]
+        library: Option<String>,
+        /// Charged particles only: build without the neutron sublibrary
+        /// (`fetch_physics_data.sh` default). Neutrons made by proton reactions
+        /// are not transported and their dose is not counted; neutron sources
+        /// are refused. Default: what `--out` was built as, else with neutrons.
+        #[arg(long)]
+        charged_only: bool,
+        /// Folder holding browser downloads of JENDL-5 (default ~/Downloads).
         #[arg(long)]
         from_dir: Option<PathBuf>,
         /// Fetch the raw data and stop, without building.
@@ -1200,8 +1222,15 @@ enum DataCommand {
         /// Options: jendl5, jeff40, tendl2025, endf8, composite.
         /// composite cascades JENDL-5 → JEFF-4.0 → ENDF-B-VIII.1 → TENDL-2025,
         /// using the first library that has data for each nuclide.
-        #[arg(long, default_value = "jendl5")]
-        library: String,
+        /// Default: the library `--out` was built from, else jendl5.
+        #[arg(long)]
+        library: Option<String>,
+        /// Charged particles only: build without the neutron sublibrary
+        /// (`fetch_physics_data.sh` default). Neutrons made by proton reactions
+        /// are not transported and their dose is not counted; neutron sources
+        /// are refused. Default: what `--out` was built as, else with neutrons.
+        #[arg(long)]
+        charged_only: bool,
         /// Keep the materials already present in the output HDF5 (with a
         /// compatible group mesh) instead of overwriting the file with only the
         /// requested set. This is the default; the flag is kept so existing
@@ -2179,9 +2208,8 @@ fn require_physics_library(xs_path: &Path, config_path: &Path) -> Result<()> {
     };
     anyhow::bail!(
         "no physics library at {}: {} not found.{relative_note} Run from the directory the \
-         path is relative to, or point xs_path at a library. To get one: \
-         `./scripts/fetch_physics_data.sh`, or `./scripts/refresh_physics_data.sh --download` \
-         for the prebuilt one.",
+         path is relative to, or point xs_path at a library. To build one on this machine: \
+         `./scripts/fetch_physics_data.sh` (see its --help).",
         looked_in.display(),
         missing.join(" and "),
     )
@@ -2216,8 +2244,8 @@ fn main() -> Result<()> {
     result
 }
 
-/// What to do when a build stopped for want of raw evaluated data, which is
-/// the normal state of a library that was downloaded rather than built here.
+/// What to do when a build stopped for want of raw evaluated data: the raw
+/// store was removed, or the library was copied here from another machine.
 fn missing_raw_data_hint(err: &anyhow::Error) -> Option<String> {
     let needs_raw = err.chain().any(|cause| {
         let text = cause.to_string();
@@ -2228,8 +2256,7 @@ fn missing_raw_data_hint(err: &anyhow::Error) -> Option<String> {
         "srtc: that material is not in the installed library, and this machine does not have \
          the raw evaluated data to build it.\n\
          \x20     Add it with:      srtc data add-material --materials <name or id>\n\
-         \x20     Or get them all:  ./scripts/refresh_physics_data.sh --download --full\n\
-         \x20     Both download data; see docs/user-manual.md."
+         \x20     (fetches the raw data from the evaluator first; see docs/user-manual.md)"
             .to_string()
     })
 }
@@ -4804,6 +4831,25 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
         }
     }
 
+    // A charged-particle library has no neutron interaction at all: a neutron
+    // source (an albedo-neutron environment, say) would cross every material and
+    // score nothing, which reads as "no dose" rather than "no data". Refuse it.
+    if srtc_data::library_omits_neutrons(&config.xs_path) {
+        if let Some(fwd) = config.forward_source.as_ref() {
+            if std::iter::once(fwd.particle)
+                .chain(fwd.extra.iter().map(|e| e.particle))
+                .any(|p| p == srtc_rs::mc3d::ParticleType::Neutron)
+            {
+                anyhow::bail!(
+                    "this run has a neutron source, but {} is a charged-particle library \
+                     (built without neutron data). Build the full library: \
+                     ./scripts/fetch_physics_data.sh --neutrons",
+                    config.xs_path.display()
+                );
+            }
+        }
+    }
+
     // Light ions (alpha, He-3, d, t) in the 3D ADJOINT: not transported. Their
     // environments are taken out of the adjoint source and the adjoint
     // light-ion operator stays off; their dose is a 1D dose-depth curve read
@@ -6063,14 +6109,17 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             materials,
             out,
             library,
+            charged_only,
         } => {
             if materials.is_empty() {
                 anyhow::bail!("build-material requires --materials");
             }
             let list = materials.join(",");
             let out_s = out.display().to_string();
+            let library = library_for(&out, library.as_deref())?;
+            let neutrons = neutrons_for(&out, charged_only)?;
             for sub in ["process-run", "build-multigroup"] {
-                let argv = [
+                let mut argv = vec![
                     "srtc",
                     "data",
                     sub,
@@ -6081,6 +6130,9 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     "--library",
                     &library,
                 ];
+                if !neutrons {
+                    argv.push("--charged-only");
+                }
                 let cli = Cli::try_parse_from(argv)
                     .with_context(|| format!("building the {sub} step"))?;
                 let Some(Command::Data { command }) = cli.command else {
@@ -6093,43 +6145,43 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
         DataCommand::AddMaterial {
             materials,
             out,
+            library,
+            charged_only,
             from_dir,
             fetch_only,
         } => {
             let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
-            let script = repo.join("scripts/fetch_endf_elements.sh");
+            let script = repo.join("scripts/fetch_evaluations.py");
             if !script.is_file() {
                 anyhow::bail!(
                     "add-material needs a source checkout: {} is not there",
                     script.display()
                 );
             }
-            // The pointwise layer is rewritten whole, so every material already
-            // in the library is rebuilt with the new ones and needs its raw
-            // data here too. Ids, because the script takes them and a name with
-            // a comma in it would not survive the list.
+            // Fail on a bad name before anything is downloaded.
             let names: Vec<&str> = materials.iter().map(String::as_str).collect();
-            let mut ids = srtc_data::resolve_run_material_ids(repo, &names)?;
-            for id in existing_run_material_ids(&out) {
-                if !ids.contains(&id) {
-                    ids.push(id);
-                }
+            srtc_data::resolve_run_material_ids(repo, &names)?;
+            let library = library_for(&out, library.as_deref())?;
+            let store_name = library_store_name(&library)?;
+            let neutrons = neutrons_for(&out, charged_only)?;
+            let mut fetch = std::process::Command::new("python3");
+            fetch
+                .current_dir(repo)
+                .arg(&script)
+                .arg("--library")
+                .arg(store_name);
+            if !neutrons {
+                fetch.arg("--charged-only");
             }
-            let list = ids.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
-            let mut fetch = std::process::Command::new(&script);
-            fetch.current_dir(repo).arg("--materials").arg(&list);
             if let Some(dir) = &from_dir {
-                fetch.arg("--from-dir").arg(dir);
+                fetch.arg("--downloads").arg(dir);
             }
-            eprintln!(
-                "add-material: fetching raw evaluations for {} material(s) ({} new)",
-                ids.len(),
-                names.len()
-            );
+            eprintln!("add-material: making sure the raw {store_name} evaluations are here");
             let status = fetch
                 .status()
                 .with_context(|| format!("running {}", script.display()))?;
-            if !status.success() {
+            // 4 = some nuclide is in no library: reported, and not fatal.
+            if !status.success() && status.code() != Some(4) {
                 anyhow::bail!(
                     "the raw evaluations could not be fetched (see above); nothing was built"
                 );
@@ -6139,7 +6191,8 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     DataCommand::BuildMaterial {
                         materials,
                         out,
-                        library: "jendl5".to_string(),
+                        library: Some(library),
+                        charged_only: !neutrons,
                     },
                     jobs,
                 )?;
@@ -6149,6 +6202,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             materials,
             out,
             library,
+            charged_only,
             replace,
         } => {
             let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -6158,6 +6212,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     "process-run requires at least one material name (--materials Al,Si)"
                 );
             }
+            let library = library_for(&out, library.as_deref())?;
             let lib_sel = library
                 .parse::<srtc_data::LibrarySelection>()
                 .with_context(|| format!("invalid --library value {:?}", library))?;
@@ -6180,7 +6235,14 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     out.display()
                 );
             }
-            srtc_data::process_run_libraries_with_selection(repo, &material_ids, &out, lib_sel)?;
+            let neutrons = neutrons_for(&out, charged_only)?;
+            srtc_data::process_run_libraries_with_selection(
+                repo,
+                &material_ids,
+                &out,
+                lib_sel,
+                neutrons,
+            )?;
             srtc_rs::provenance::write_data_stamp_layer(
                 &out,
                 srtc_rs::provenance::DataLayer::Pointwise,
@@ -6205,6 +6267,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             e_max_h,
             l_max,
             library,
+            charged_only,
             merge,
             no_merge,
         } => {
@@ -6218,6 +6281,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     "build-multigroup requires at least one material (--materials Al,Si)"
                 );
             }
+            let library = library_for(&out, library.as_deref())?;
             let lib_sel = library
                 .parse::<srtc_data::LibrarySelection>()
                 .with_context(|| format!("invalid --library value {:?}", library))?;
@@ -6248,6 +6312,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 jobs,
             );
             cfg.library = lib_sel;
+            cfg.neutrons = neutrons_for(&out, charged_only)?;
             let mut build_ids = material_ids.clone();
             // Mesh-compatible materials already in the file. `build_multigroup`
             // rewrites the file wholesale, so under `--merge` these have to come
@@ -6255,11 +6320,13 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             // rebuilt from the evaluations. Reusing turns "add one material"
             // from O(library) into O(1) — measured 71 s → 30 s on a 13-material
             // library, and flat rather than growing as materials accumulate.
-            let mut reuse: Vec<srtc_data::MultigroupMatrices> = Vec::new();
+            // Headers only (ids and mesh); the build copies each reused
+            // material's matrices one at a time instead of holding them all.
+            let mut reuse: Vec<u16> = Vec::new();
+            let existing = out.join("multigroup_coupled.h5");
             if merge {
-                let existing = out.join("multigroup_coupled.h5");
                 if existing.is_file() {
-                    if let Ok(loaded) = srtc_data::read_multigroup_coupled(&existing) {
+                    if let Ok(loaded) = srtc_data::read_multigroup_headers(&existing) {
                         let eg = &cfg.energy_groups;
                         // Reuse only when the stamp says the existing tables came
                         // from THIS cross-section code; a mismatch means mixing
@@ -6295,7 +6362,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                                 && m.n_deuteron() == eg.expected_n_h()
                                 && m.n_triton() == eg.expected_n_h();
                             if stamp_ok && current_schema {
-                                reuse.push(m);
+                                reuse.push(m.material_id);
                             } else {
                                 build_ids.push(m.material_id);
                             }
@@ -6307,8 +6374,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 // Destructive path: say out loud what is about to be lost. Silence
                 // here is what let a 47-material library become a 4-material one
                 // with an exit code of 0.
-                let existing = out.join("multigroup_coupled.h5");
-                if let Ok(loaded) = srtc_data::read_multigroup_coupled(&existing) {
+                if let Ok(loaded) = srtc_data::read_multigroup_headers(&existing) {
                     let dropped: Vec<u16> = loaded
                         .iter()
                         .map(|m| m.material_id)
@@ -6326,10 +6392,18 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     }
                 }
             }
-            let built = srtc_data::build_multigroup_incremental(repo, &build_ids, &reuse, &cfg)?;
-            // Confirm the file loads back.
+            let built = srtc_data::build_multigroup_incremental(
+                repo,
+                &build_ids,
+                (!reuse.is_empty()).then_some(srtc_data::MultigroupReuse {
+                    from: &existing,
+                    ids: &reuse,
+                }),
+                &cfg,
+            )?;
+            // Confirm the file reads back (headers: every material present).
             let path = out.join("multigroup_coupled.h5");
-            let loaded = srtc_data::read_multigroup_coupled(&path)?;
+            let loaded = srtc_data::read_multigroup_headers(&path)?;
             srtc_rs::provenance::write_data_stamp_layer(
                 &out,
                 srtc_rs::provenance::DataLayer::Multigroup,
@@ -6528,10 +6602,29 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             // Testing only the compendium reported a checkout without the ENDF
             // store as able to rebuild, and the job then failed.
             let has_compendium = repo.join("data/compendium/materials.csv").is_file();
-            let endf_dir = repo.join("data/reference/endf/jendl-5");
-            let has_endf = ["photo", "e", "p", "n"]
-                .iter()
-                .all(|sub| endf_dir.join(sub).is_dir());
+            // The raw files of the library THIS directory was built from; each
+            // sublibrary may come from any library in its search order (TENDL-2025
+            // takes electrons and photons from ENDF/B-VIII.1).
+            let library = library_for(&data_dir, None).unwrap_or_else(|_| "jendl5".into());
+            let selection = library
+                .parse::<srtc_data::LibrarySelection>()
+                .unwrap_or_default();
+            let store_name = selection.search_order()[0];
+            let endf_root = repo.join("data/reference/endf");
+            let endf_dir = endf_root.join(store_name);
+            // A charged-particle library is rebuilt without the neutron sublibrary.
+            let omits_neutrons = srtc_data::library_omits_neutrons(&data_dir);
+            let subs: &[&str] = if omits_neutrons {
+                &["photo", "e", "p"]
+            } else {
+                &["photo", "e", "p", "n"]
+            };
+            let has_endf = subs.iter().all(|sub| {
+                selection
+                    .search_order()
+                    .iter()
+                    .any(|lib| endf_root.join(lib).join(sub).is_dir())
+            });
             let can_rebuild = has_compendium && has_endf;
             let cannot_rebuild_reason = if !has_compendium {
                 Some(format!(
@@ -6541,9 +6634,15 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 ))
             } else if !has_endf {
                 Some(format!(
-                    "no raw JENDL-5 evaluations under {} (photo/e/p/n); fetch them with \
-                     scripts/download_iaea_endf_libraries.sh",
-                    endf_dir.display()
+                    "no raw {store_name} evaluations under {} ({}); fetch them with \
+                     scripts/fetch_evaluations.py --library {store_name}{}",
+                    endf_dir.display(),
+                    subs.join("/"),
+                    if omits_neutrons {
+                        " --charged-only"
+                    } else {
+                        ""
+                    }
                 ))
             } else {
                 None
@@ -6555,6 +6654,8 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 "expected_version": expected,
                 "can_rebuild": can_rebuild,
                 "cannot_rebuild_reason": cannot_rebuild_reason,
+                // "evaluated", or "omitted" for a charged-particle library.
+                "neutron_data": if omits_neutrons { "omitted" } else { "evaluated" },
                 "source_repo": repo.display().to_string(),
                 "srtc_commit": srtc_rs::provenance::git_commit(),
             });
@@ -7418,6 +7519,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn neutrons_for_keeps_a_library_one_kind() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path();
+        // No library yet: the flag decides.
+        assert!(neutrons_for(out, false).unwrap());
+        assert!(!neutrons_for(out, true).unwrap());
+        // A charged-only library stays charged-only, flag or not.
+        srtc_data::write_pointwise_provider_evaluated(out, "JENDL-5", false);
+        assert!(!neutrons_for(out, false).unwrap());
+        assert!(!neutrons_for(out, true).unwrap());
+        // A full library refuses --charged-only rather than mixing the two.
+        srtc_data::write_pointwise_provider_evaluated(out, "JENDL-5", true);
+        assert!(neutrons_for(out, false).unwrap());
+        let err = neutrons_for(out, true).unwrap_err().to_string();
+        assert!(err.contains("mix"), "{err}");
+    }
+
+    #[test]
     fn dose_depth_deck_leaves_layers_empty_so_depth_is_driven() {
         // The critical property: no fixed layers, so each run's shield depth comes
         // from `shield_depth_g_cm2` (see TransportEngine::layers_for_request).
@@ -7603,6 +7722,92 @@ mod tests {
 
 /// Compendium ids in `<dir>/run_materials.txt`, the pointwise library's run set
 /// (empty when there is no library there yet).
+/// The evaluated library to build `out` from, so that adding a material never
+/// mixes two libraries in one directory: `--library` when given, else what
+/// `<out>/pointwise_provider.toml` records, else the directory's own name
+/// (`data/processed/endf-b-viii.1`), else JENDL-5. A `--library` that
+/// contradicts what the directory was built from is refused.
+fn library_for(out: &Path, given: Option<&str>) -> Result<String> {
+    let recorded = std::fs::read_to_string(out.join("pointwise_provider.toml"))
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .filter_map(|l| l.split_once('='))
+                .find(|(k, _)| k.trim() == "pointwise_source")
+                .map(|(_, v)| v.trim().trim_matches('"').to_ascii_lowercase())
+        })
+        .filter(|label| !label.is_empty())
+        .map(|label| {
+            if label.starts_with("composite") {
+                "composite".to_string()
+            } else {
+                label
+            }
+        })
+        .and_then(|label| {
+            label
+                .parse::<srtc_data::LibrarySelection>()
+                .ok()
+                .map(|sel| (label, sel))
+        });
+    let by_name = out.file_name().and_then(|n| n.to_str()).and_then(|n| {
+        n.parse::<srtc_data::LibrarySelection>()
+            .ok()
+            .map(|s| (n.to_string(), s))
+    });
+    match (given, recorded) {
+        (Some(g), Some((label, sel))) => {
+            let want = g
+                .parse::<srtc_data::LibrarySelection>()
+                .with_context(|| format!("invalid --library value {g:?}"))?;
+            if want != sel {
+                anyhow::bail!(
+                    "{} was built from {} (pointwise_provider.toml); building it from {g} \
+                     would mix two libraries in one directory. Use another --out for {g}.",
+                    out.display(),
+                    label
+                );
+            }
+            Ok(g.to_string())
+        }
+        (Some(g), None) => Ok(g.to_string()),
+        (None, Some((label, _))) => Ok(label),
+        (None, None) => Ok(by_name.map(|(n, _)| n).unwrap_or_else(|| "jendl5".into())),
+    }
+}
+
+/// Whether to build `out` with neutron data, so adding a material never mixes a
+/// charged-particle library with a full one: a library that records
+/// `neutron_data = "omitted"` stays charged-only; one built with neutrons
+/// (including every library from before the key existed) refuses
+/// `--charged-only`; a directory with no library yet follows the flag.
+fn neutrons_for(out: &Path, charged_only: bool) -> Result<bool> {
+    let provider = out.join(srtc_data::POINTWISE_PROVIDER_FILE);
+    if !provider.is_file() {
+        return Ok(!charged_only);
+    }
+    if srtc_data::library_omits_neutrons(out) {
+        return Ok(false);
+    }
+    if charged_only {
+        anyhow::bail!(
+            "{} was built with neutron data; building into it --charged-only would mix the \
+             two in one library. Use another --out for a charged-particle library.",
+            out.display()
+        );
+    }
+    Ok(true)
+}
+
+/// The `data/reference/endf/<name>` store (and `scripts/fetch_evaluations.py
+/// --library` name) of a library selection.
+fn library_store_name(library: &str) -> Result<&'static str> {
+    let sel = library
+        .parse::<srtc_data::LibrarySelection>()
+        .with_context(|| format!("invalid --library value {library:?}"))?;
+    Ok(sel.search_order()[0])
+}
+
 fn existing_run_material_ids(dir: &Path) -> Vec<u16> {
     std::fs::read_to_string(dir.join("run_materials.txt"))
         .unwrap_or_default()

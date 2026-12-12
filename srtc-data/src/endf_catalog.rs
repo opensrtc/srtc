@@ -154,6 +154,12 @@ pub struct EndfCatalog {
     root: PathBuf,
     /// Ordered list of library directory names to try for each nuclide.
     libraries: Vec<String>,
+    /// False for a charged-particle ("light") library: the neutron sublibrary is
+    /// deliberately absent, every element resolves to NO neutron evaluation, and
+    /// the tables built from it carry no neutron interaction at all. Neutrons are
+    /// still produced (by proton reactions, from the `p` sublibrary) and leave
+    /// without depositing; the library says so (`neutron_data = "omitted"`).
+    neutrons: bool,
 }
 
 /// One nuclide's contribution to an element, as resolved by
@@ -298,7 +304,19 @@ impl EndfCatalog {
         Self {
             root: root.as_ref().to_path_buf(),
             libraries: libraries.into_iter().map(Into::into).collect(),
+            neutrons: true,
         }
+    }
+
+    /// `false` builds a charged-particle library: see the `neutrons` field.
+    pub fn with_neutrons(mut self, neutrons: bool) -> Self {
+        self.neutrons = neutrons;
+        self
+    }
+
+    /// Whether neutron evaluations are read at all (see [`Self::with_neutrons`]).
+    pub fn has_neutrons(&self) -> bool {
+        self.neutrons
     }
 
     /// Backward-compatible constructor: JENDL-5 primary, ENDF-B-VIII.1 fallback.
@@ -335,6 +353,9 @@ impl EndfCatalog {
     /// - `atom_share` for per-collision averages (mean cosine, reaction yields),
     ///   which weight by how often a collision lands on each nuclide.
     pub fn resolve_element(&self, folder: &str, z: u32) -> Result<Vec<NuclideShare>> {
+        if folder == "n" && !self.neutrons {
+            return Ok(Vec::new());
+        }
         // Elemental sublibraries: a real A=0 evaluation exists.
         if let Some(path) = self.find_exact(folder, z, 0)? {
             return Ok(vec![NuclideShare {
@@ -370,7 +391,7 @@ impl EndfCatalog {
             anyhow::bail!(
                 "no {folder} evaluation for any naturally occurring isotope of Z={z} \
                  (tried A = {}) in [{}] under {}; fetch them with \
-                 `scripts/fetch_endf_elements.sh --elements {}`",
+                 `scripts/fetch_evaluations.py --library <library>` (element {})",
                 composition
                     .iter()
                     .map(|n| n.a.to_string())
@@ -429,6 +450,12 @@ impl EndfCatalog {
     /// different nuclide when the requested one is absent, which is how the
     /// multigroup build silently ended up on Al-26 and Fe-54.
     pub fn resolve_zip(&self, folder: &str, z: u32, mass_number: u32) -> Result<PathBuf> {
+        if folder == "n" && !self.neutrons {
+            anyhow::bail!(
+                "neutron evaluations are omitted from this (charged-particle) library; \
+                 Z={z} A={mass_number} has none by design"
+            );
+        }
         for (rank, library) in self.libraries.iter().enumerate() {
             if let Some(path) = self.find_in_library(library, folder, z, mass_number)? {
                 if rank > 0 {
@@ -528,5 +555,39 @@ pub fn projectile_folder(projectile: &str) -> Option<&'static str> {
         "electron" => Some("e"),
         "photon" => Some("photo"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod neutron_mode_tests {
+    use super::*;
+
+    fn empty_root(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("srtc-catalog-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_charged_only_catalog_resolves_no_neutron_evaluation_by_design() {
+        let root = empty_root("charged");
+        let catalog = EndfCatalog::new(&root, ["jendl-5"]).with_neutrons(false);
+        assert!(!catalog.has_neutrons());
+        // Empty, not an error: the builders then write no neutron interaction.
+        assert!(catalog.resolve_element("n", 26).unwrap().is_empty());
+        // A direct lookup names the reason instead of "not found".
+        let err = catalog.resolve_zip("n", 26, 56).unwrap_err().to_string();
+        assert!(err.contains("omitted"), "{err}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_full_catalog_still_requires_neutron_evaluations() {
+        let root = empty_root("full");
+        let catalog = EndfCatalog::new(&root, ["jendl-5"]);
+        assert!(catalog.has_neutrons());
+        // Nothing on disk: a full library must fail, never come back empty.
+        assert!(catalog.resolve_element("n", 26).is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

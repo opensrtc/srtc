@@ -1,0 +1,12 @@
+# The CI library: every material the physics tier and the clean-install test read.
+water_liquid
+copper
+silicon
+steel_stainless_304
+aluminum
+polyethylene_non_borated
+tungsten
+iron
+carbon_graphite_reactor_grade
+oxygen
+hydrogen

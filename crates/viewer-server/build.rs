@@ -55,6 +55,7 @@ fn xs_source_version() -> String {
     println!("cargo:rerun-if-changed=../../data/reference/stopping");
     println!("cargo:rerun-if-changed=../../data/reference/hadron_he");
     println!("cargo:rerun-if-changed=../../data/reference/ion_frag");
+    println!("cargo:rerun-if-changed=../../data/evaluations.json");
 
     if let Ok(explicit) = std::env::var("SRTC_XS_SOURCE_VERSION") {
         let explicit = explicit.trim();

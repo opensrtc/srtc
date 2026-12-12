@@ -74,8 +74,11 @@ cd web && npx license-checker --summary        # JavaScript
 > **The physics libraries are built, not committed.** `data/processed/` is
 > gitignored. SRTC's `srtc-data` crate is a *builder* that reads evaluated data
 > (JENDL-5, below) and synthesises the HDF5 tables the transport stacks read. The
-> repository commits only small, auditable inputs and fixtures; the built library
-> and a minimal JENDL-5 file set are kept as private release assets (below).
+> repository commits only small, auditable inputs and fixtures. **SRTC re-hosts no
+> raw evaluated files.** It publishes ONE processed library as GitHub releases (the
+> charged-particle JENDL-5 standard set, below), which the installers download;
+> anyone who needs more builds it on their own machine from raw evaluations they
+> download from the publisher.
 
 ### Committed inputs
 
@@ -92,7 +95,7 @@ cd web && npx license-checker --summary        # JavaScript
 
 ### The evaluated library SRTC uses: JENDL-5
 
-**Every production physics library SRTC builds or publishes is built from JENDL-5**,
+**By default every physics library SRTC builds is built from JENDL-5**,
 the Japanese Evaluated Nuclear Data Library version 5, evaluated and published by the
 Nuclear Data Center of the **Japan Atomic Energy Agency (JAEA)**
 (<https://wwwndc.jaea.go.jp/jendl/j5/j5.html>). `data/processed/jendl-5/` is named for
@@ -124,10 +127,11 @@ no evaluation for a nuclide in a sublibrary, the build takes it from **ENDF/B-VI
 (the TALYS-based Evaluated Nuclear Data Library, PSI / IAEA) — never from another
 material or a scaled substitute. TENDL-2025 evaluates every stable nuclide, so every
 element of every compendium material is represented by its full natural isotopic
-mixture (`tests/xs_provenance.rs`). For the materials in the published `jendl-5`
-library (water, copper, silicon, stainless steel 304, aluminium, polyethylene,
-tungsten, iron, reactor-grade graphite, oxygen, hydrogen) that happens in three
-places, checked against the data on disk on 2026-12-02:
+mixture (`tests/xs_provenance.rs`). Over the whole compendium that is 49 proton
+evaluations (3 ENDF/B-VIII.1, 46 TENDL-2025); for the CI library's materials
+(water, copper, silicon, stainless steel 304, aluminium, polyethylene, tungsten,
+iron, reactor-grade graphite, oxygen, hydrogen) it happens in three places, checked
+against the data on disk on 2026-12-02:
 
 - **Proton reactions on boron** (1 ppm by weight, only in reactor-grade graphite):
   JENDL-5 has no proton sublibrary file for boron; B-10 is ENDF/B-VIII.1's and
@@ -143,26 +147,46 @@ ESTAR tables (`data/reference/stopping`, above), as are proton/neutron reactions
 
 ### Getting the evaluated data
 
-`scripts/fetch_physics_data.sh` / `scripts/ci_fetch_endf_minimal.sh` download the
-JENDL-5 files SRTC needs from the **IAEA Nuclear Data Services** mirror of JENDL-5
-(<https://www-nds.iaea.org/public/download-endf/JENDL-5/>) into
-`data/reference/endf/jendl-5/` (gitignored); `scripts/download_iaea_endf_libraries.sh`
-mirrors complete libraries. Because the IAEA server now refuses scripted downloads,
-the project also keeps, as **private GitHub release assets** of this repository:
+SRTC does not re-host raw evaluated files; the one processed library it publishes is
+described below. To build a library, `scripts/fetch_evaluations.py` (run by
+`scripts/fetch_physics_data.sh`, and by the installers when they build) downloads each file from the organisation that publishes it, checks it
+against the SHA-256 pinned in `data/evaluations.json`, and unpacks it into
+`data/reference/endf/` (gitignored). The ENDF-6 text of every file is stored
+unmodified; only the wrapper (one zip per nuclide) and the file name are SRTC's. It
+writes `data/reference/endf/SOURCES.md`, recording each library's source, terms and
+citation.
 
-| Release | Contents |
-|---|---|
-| `endf-jendl-5-minimal-<hash>` | the 40 unmodified JENDL-5 evaluation files listed in `scripts/ci_fetch_endf_minimal.sh`, as published by the IAEA (fallback for that script) |
-| `data-jendl-5-<xs_source_version>` | the processed `jendl-5` library (HDF5 tables derived from JENDL-5 by `srtc-data`) for one code version (`scripts/refresh_physics_data.sh --download`) |
+| Library | Fetched from | How | Terms |
+|---|---|---|---|
+| **JENDL-5** (default) | JAEA, <https://wwwndc.jaea.go.jp/jendl/j5/j5.html> — the base sublibraries `p`, `n`, `e` (electro-atomic), `photo` (photo-atomic) and every published update to them | **in a web browser**: JAEA's server refuses scripted downloads, so the installer lists the files and waits for them in `~/Downloads` | © JAEA. As of 2026-12-10 JAEA's pages state the copyright and a citation request but no explicit licence. SRTC does not re-host any raw JENDL-5 file; it publishes one processed library (below). Questions: jendl@jaea.go.jp |
+| **ENDF/B-VIII.1** | NNDC, Brookhaven National Laboratory, <https://www.nndc.bnl.gov/endf-releases/> | automatic (per-sublibrary tarballs; NNDC's published SHA-1 also matches) | as stated in each sublibrary's `LICENSE` file, which asks users to cite the release |
+| **TENDL-2025** | Imperial College London, <https://tendl.imperial.ac.uk/tendl_2025/tendl2025.html> | automatic (one file per nuclide) | CC-BY-4.0, stated in every file's header |
 
-Both carry the JENDL-5 citation above. JAEA's pages give the citation request and
-copyright, but no explicit redistribution terms; these assets are kept private
-for that reason, and should only be made public once JAEA's redistribution policy
-has been confirmed.
+A charged-particle library (the installer's default) reads only `p`, `e` and `photo`;
+`n` is fetched only for a full library (`--neutrons`). A JENDL-5 install also fetches the 3 ENDF/B-VIII.1 and 46 TENDL-2025 proton
+evaluations JENDL-5 lacks.
 
-Other libraries `srtc-data` can build from, if you select them explicitly
-(`--library`): **ENDF/B-VIII.1** (CSEWG / BNL), **JEFF-4.0** (OECD-NEA),
-**TENDL-2025** (TENDL project). **Cite the evaluation you actually ran.**
+**The prebuilt library.** SRTC publishes the charged-particle JENDL-5 library of the
+79 standard materials as GitHub releases on opensrtc/srtc, tagged
+`data-jendl-5-<source version>` (`scripts/publish_physics_data.sh`). The installers
+and CI download it, so most users never fetch raw data. It holds HDF5 tables processed
+from JENDL-5 (with the ENDF/B-VIII.1 and TENDL-2025 evaluations listed below), not
+JENDL-5's own files, and no neutron sublibrary data. Since JAEA states a copyright and
+a citation request but no licence, this is a **good-faith redistribution of processed
+data with full attribution**: every release names JENDL-5, JAEA's copyright and the
+citation, and it will be withdrawn if the copyright holder asks (open an issue, or
+write to the maintainer). The full library, with neutron transport, is never
+published; it is built by whoever needs it.
+
+**Cite the evaluation you ran:** JENDL-5 as above; ENDF/B-VIII.1 as G.P.A. Nobre et
+al., *Nuclear Data Sheets* **210**, 1–224 (2026),
+doi:[10.1016/j.nds.2026.04.001](https://doi.org/10.1016/j.nds.2026.04.001);
+TENDL-2025 as A.J. Koning et al., *Nuclear Data Sheets* **155**, 1–55 (2019).
+
+Libraries the installer can build from (`--library`): **JENDL-5**, **ENDF/B-VIII.1**,
+**TENDL-2025**. `srtc-data` can also read **JEFF-4.0** (OECD-NEA) if you place it in
+the store yourself. **Cite the evaluation you actually ran** — every run prints it
+(`[data] nuclear data: …`).
 `srtc data status` and the `data_version.toml` stamp beside every built library tell
 you which code built which layer, and `tests/xs_provenance.rs` pins which nuclide
 evaluation backs each material.
