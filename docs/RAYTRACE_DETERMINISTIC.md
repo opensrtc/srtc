@@ -66,10 +66,44 @@ Every mechanism is the expectation value of the corresponding
 Sources: the deck's `SPECTRUM` block(s) (proton, electron and `PARTICLE=ION Z=.. A=..`;
 multiple blocks propagate together). Requires `PHYSICS DATA_DIR=<data/processed>`.
 
+## Electron dose reads high (measured 2026-12-12)
+
+The engine carries electrons **straight ahead**: no scattering, no path-length
+detour. Electrons that would in reality scatter out or stop are transmitted, so
+the electron dose is an over-estimate that grows with the shield's atomic number
+and with depth. Against the Geant4 point rows under AE9 electrons
+(`geant4/sphere_dose/reference/point_ae9`: the centre of a sphere behind exactly
+R of shield, which is what a ray through R computes), deterministic ÷ Geant4:
+
+| Shield | Depth (mm) | Ratio |
+|---|---|---|
+| Polyethylene | 3 / 5 | 1.17 / 1.11 |
+| Aluminium | 0.5 / 1 / 2 / 3 | 1.46 / 1.76 / 1.74 / 2.62 |
+| Iron | 0.3 / 0.5 / 1 | 2.83 / 3.19 / 3.94 |
+| Copper | 0.3 / 0.5 / 1 | 3.09 / 3.34 / 5.50 |
+| Tungsten | 0.2 / 0.3 | 8.87 / 11.32 |
+
+Deeper, with a softer spectrum (exponential, 0.4 MeV e-fold), it reads 48× Geant4
+behind 1 mm of tungsten and about 10× a 3D forward run behind Al 1 mm + Fe 1 mm +
+W 1 mm.
+
+The 1D `Spherical4Pi` engine reads 0.89–1.17 on the same rows: it applies a
+material-aware correction fitted to them, and this engine does not. **Protons are
+not affected** (0.99 on the multilayer stack). Until the correction is ported,
+treat a raytrace electron dose as an upper bound, and use the 1D engine or a 3D
+run for an electron dose behind anything heavier than polyethylene.
+
+Gated by `electron_dose_vs_geant4_point_rows_is_pinned_high` (each row pinned at
+±10%); `electron_dose_vs_geant4_point_rows_target` is the `#[ignore]`d 0.85–1.22
+band to meet. The electron comparisons in the table above are against the 1D
+engine pinned to its own straight-path model, so they share this error and do not
+bound it.
+
 ## Known v1 approximations
 
 - **Straight-ahead** transport (no angular redistribution) — the same class of
-  approximation as the 1D MC it mirrors and FASTRAD-style sector analysis.
+  approximation as the 1D MC it mirrors and FASTRAD-style sector analysis. For
+  electrons this is not a small approximation: see the section above.
 - **Neutrons** attenuate by removal but are not re-injected from their own
   reactions (the 1D MC transports them fully); scored with the detector
   material's kerma factor (`PhysicsTables::neutron_kerma`), the response the
@@ -90,7 +124,7 @@ multiple blocks propagate together). Requires `PHYSICS DATA_DIR=<data/processed>
 | 1D forward MC, Al 1 mm + Fe 1 mm + W 1 mm | proton | 0.99 |
 | 1D forward MC, same stack | electron | 1.19 (brems-dominated) |
 | 3D MG adjoint, same shells (Si centre) | proton | 1.16–1.19 |
-| 3D MG adjoint, same shells | electron | ~20× (KNOWN deep-electron adjoint deficit — pinned band + `#[ignore]` tight target) |
+| 3D MG adjoint, same shells | electron | ~17× pooled, single runs 8–170× (**the deterministic engine is the one that is high**, see below; the harness also scores only the electron-response pass) |
 
 These ratios were measured before the 2026-11 data changes (database stopping
 powers, the >200 MeV proton tables) and have not been re-tabulated here; the

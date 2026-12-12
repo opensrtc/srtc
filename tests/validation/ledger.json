@@ -213,11 +213,11 @@
    ]
   },
   "deterministic_raytrace": {
-   "key": "44fab6b25b445473",
+   "key": "0c00d81f42ecc545",
    "components": {
     "engine": "1ce8742e23a29f96",
     "data": "59851ae4d8407be7",
-    "suite": "9119d9442013c4fc"
+    "suite": "aea3cf8f25917978"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -226,16 +226,130 @@
     "physics": "19290c31b12818ba"
    },
    "inputs": [
+    "geant4/sphere_dose/spectra/ae9_electron.txt",
     "tests/deterministic_raytrace.rs"
    ],
-   "recorded_at": "2026-12-11T00:05:34Z",
-   "commit": "d85371f",
+   "recorded_at": "2026-12-12T21:12:58Z",
+   "commit": "7b51dc5",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 2.5,
-   "passed": 4,
-   "ignored": 1,
-   "results": []
+   "threads": 96,
+   "duration_s": 3.9,
+   "passed": 5,
+   "ignored": 2,
+   "results": [
+    {
+     "case": "deterministic e- al 0.5 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 1675.391985781814,
+     "reference": 1146.763,
+     "ratio": 1.4609749231373999,
+     "lo": 1.314,
+     "hi": 1.606
+    },
+    {
+     "case": "deterministic e- al 1 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 546.4109398777138,
+     "reference": 311.2549,
+     "ratio": 1.7555095192966077,
+     "lo": 1.584,
+     "hi": 1.9360000000000002
+    },
+    {
+     "case": "deterministic e- al 2 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 114.43475383989461,
+     "reference": 65.8256,
+     "ratio": 1.738453638704313,
+     "lo": 1.566,
+     "hi": 1.9140000000000001
+    },
+    {
+     "case": "deterministic e- al 3 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 44.96613945382541,
+     "reference": 17.1752,
+     "ratio": 2.6180853471182526,
+     "lo": 2.358,
+     "hi": 2.8820000000000006
+    },
+    {
+     "case": "deterministic e- cu 0.3 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 761.7926653411383,
+     "reference": 246.2908,
+     "ratio": 3.093061800689016,
+     "lo": 2.781,
+     "hi": 3.399
+    },
+    {
+     "case": "deterministic e- cu 0.5 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 267.15152681852425,
+     "reference": 80.05589,
+     "ratio": 3.337062729781959,
+     "lo": 3.006,
+     "hi": 3.674
+    },
+    {
+     "case": "deterministic e- cu 1 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 44.74728997148347,
+     "reference": 8.134233,
+     "ratio": 5.501107476449651,
+     "lo": 4.95,
+     "hi": 6.050000000000001
+    },
+    {
+     "case": "deterministic e- fe 0.3 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 868.3661116243935,
+     "reference": 306.7575,
+     "ratio": 2.8307901571253957,
+     "lo": 2.547,
+     "hi": 3.1130000000000004
+    },
+    {
+     "case": "deterministic e- fe 0.5 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 330.69027534229497,
+     "reference": 103.6284,
+     "ratio": 3.1911162899581096,
+     "lo": 2.871,
+     "hi": 3.5090000000000003
+    },
+    {
+     "case": "deterministic e- fe 1 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 58.322734859403575,
+     "reference": 14.81401,
+     "ratio": 3.936998480452192,
+     "lo": 3.546,
+     "hi": 4.3340000000000005
+    },
+    {
+     "case": "deterministic e- pe 3 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 273.31265473910355,
+     "reference": 233.2383,
+     "ratio": 1.1718172132926006,
+     "lo": 1.053,
+     "hi": 1.287
+    },
+    {
+     "case": "deterministic e- pe 5 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 84.66025847441196,
+     "reference": 76.38587,
+     "ratio": 1.1083235482480198,
+     "lo": 0.9990000000000001,
+     "hi": 1.2210000000000003
+    },
+    {
+     "case": "deterministic e- w 0.2 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 561.4982619411657,
+     "reference": 63.31793,
+     "ratio": 8.867918801849108,
+     "lo": 7.983,
+     "hi": 9.757
+    },
+    {
+     "case": "deterministic e- w 0.3 mm, vs Geant4 point (pinned known-high)",
+     "srtc": 226.334169351847,
+     "reference": 19.98625,
+     "ratio": 11.324494057256716,
+     "lo": 10.188,
+     "hi": 12.452000000000002
+    }
+   ]
   },
   "discrete_brems_toy": {
    "key": "91dd79b202c95507",

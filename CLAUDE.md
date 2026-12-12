@@ -398,6 +398,14 @@ Notable known gaps (not regressions):
   (was 1.04–1.15) and 0.98 / 1.01 / 0.93 at Fe 0.5 / 1 / 2 mm (gated:
   `reference_fe_w_forward_3d`); deep photon-carried Fe reads high (10 mm 1.76 ± 0.49, matching the
   adjoint's 1.38–1.49 direction) and W 0.5 / 1 mm reads 1.18 / 1.43 (log M15)
+- Deterministic raytrace ELECTRON dose reads high (2026-12-12): straight-ahead electrons,
+  no scattering or detour. Against the Geant4 point rows under AE9: PE 1.1–1.2, Al
+  1.5–2.6 (0.5–3 mm), Fe 2.8–3.9, Cu 3.1–5.5 (0.3–1 mm), W 8.9–11.3 (0.2–0.3 mm); 48×
+  Geant4 behind W 1 mm for a soft spectrum. Pinned per row
+  (`electron_dose_vs_geant4_point_rows_is_pinned_high`); the 1D `Spherical4Pi` ramp that
+  fixes this in the 1D engine is not in the raytrace. Protons unaffected. The old
+  "20× deep-electron adjoint deficit" on the Al/Fe/W multilayer was this, not the adjoint
+  (`docs/RAYTRACE_DETERMINISTIC.md`; issue #79)
 - Shield2Dose reads high, not SRTC low: its export is `Spherical4pi` / Silicon (a detector
   behind exactly R, like the 1D), yet it sits 9–11% above the shell-geometry Geant4 AP9 rows
   and 18–49% above the shell AE9 rows (it tracks the embedded-ball "solid" rows), while

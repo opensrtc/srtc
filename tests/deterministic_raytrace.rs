@@ -360,6 +360,14 @@ const ADJOINT_PROTON_BAND: (f64, f64) = (0.89, 1.11);
 // 8–45 band was read on a stale July library.) A band wide enough to hold
 // those runs (~0.3–300) would gate nothing; the gate for this is the tight
 // #[ignore]d target below, which needs a lower-variance adjoint estimator.
+// CORRECTION 2026-12-12: this ratio is not an adjoint deficit. A 3D FORWARD run
+// of the same shells reads 2.6e-5 ± 26% rad/day (3.2e-5 ± 3% from photon flux x
+// response), against 2.91e-4 here from the deterministic engine and 4.4e-5 from
+// the adjoint with both response passes (this harness runs only the electron
+// one: 1.7e-5 ± 33% pooled over 5 x 32k, so det/adjoint ~17; the photon-response
+// pass adds 2.7e-5 ± 25%). Behind W 1 mm alone Geant4 reads 6.54e-5 ± 1%, the 3D
+// forward 7.7e-5 and the deterministic engine 3.14e-3. The deterministic
+// electron leg is what is high: see `electron_dose_vs_geant4_point_rows_is_pinned_high`.
 const ADJOINT_ELECTRON_TIGHT_BAND: (f64, f64) = (0.5, 2.0);
 
 /// Deterministic/adjoint dose ratio through the Al/Fe/W shells for one
@@ -525,6 +533,162 @@ fn electron_sphere_matches_1d_transport() {
             (ELECTRON_BAND.0..=ELECTRON_BAND.1).contains(&ratio),
             "electron dose ratio at {} g/cm² out of band: {ratio:.3}",
             row.depth_g_cm2
+        );
+    }
+}
+
+/// Deterministic electron dose behind one material against the Geant4 POINT
+/// rows under AE9 (`geant4/sphere_dose/reference/point_ae9`: centre of a
+/// sphere behind exactly R of shield, the quantity a ray through R computes).
+/// Returns `(label, deterministic, geant4)` per row, or None without a library.
+///
+/// PE 7 mm is left out for the reason the 1D gate leaves it out: that row's
+/// extrapolation to r = 0 runs the wrong way (header of `ae9_electron_pe.csv`).
+fn electron_point_rows() -> Option<Vec<(String, f64, f64)>> {
+    use std::str::FromStr;
+    // Five materials, so the standard library: the build-written root that
+    // `data_dir()` falls back to holds only the seed materials. Same directory
+    // as the 1D point gate in `dose_depth_materials.rs`.
+    let dir = std::env::var("SRTC_DATA_DIR").unwrap_or_else(|_| "data/processed/jendl-5".into());
+    if !std::path::Path::new(&dir).join("em_stopping.h5").is_file() {
+        srtc_rs::testsupport::note_skip(&format!("physics libraries ({dir}) unavailable"));
+        return None;
+    }
+    let tables = PhysicsTables::load(&dir).expect("physics tables load");
+    let cuts = ParticleCuts::from_transport(&srtc_rs::io::TransportConfig::default());
+    let text = std::fs::read_to_string("geant4/sphere_dose/spectra/ae9_electron.txt")
+        .expect("AE9 electron spectrum");
+    let points: Vec<(f64, f64)> = text
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .filter_map(|l| {
+            let mut it = l.split_whitespace();
+            Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
+        })
+        .collect();
+    let spectrum = Spectrum::from_points(points);
+    // The 0.01 mm Si slab of the 1D point gate (`point_e_1d_matches_geant4_point_rows`).
+    let detector_areal = 0.001 * MaterialKind::Si.density_g_cm3();
+    let mut out = Vec::new();
+    for (slug, tag, density) in [
+        ("polyethylene", "pe", 0.94),
+        ("aluminum", "al", 2.699),
+        ("iron", "fe", 7.874),
+        ("copper", "cu", 8.96),
+        ("tungsten", "w", 19.3),
+    ] {
+        let material = MaterialKind::from_str(slug).expect("material");
+        let rows = std::fs::read_to_string(format!(
+            "geant4/sphere_dose/reference/point_ae9/ae9_electron_{tag}.csv"
+        ))
+        .expect("Geant4 point rows");
+        for line in rows.lines().filter(|l| l.starts_with("e-,")) {
+            let cols: Vec<&str> = line.split(',').collect();
+            let mm: f64 = cols[1].parse().expect("shield_mm");
+            let geant4: f64 = cols[2].parse().expect("geant4_point_rad_day");
+            if tag == "pe" && (mm - 7.0).abs() < 1e-9 {
+                continue;
+            }
+            let source = SourceCharacteristics::from_spectrum(
+                &spectrum,
+                srtc_rs::physics::ParticleKind::Electron,
+                512,
+            )
+            .expect("source characteristics");
+            let engine = DeterministicEngine::build(
+                &tables,
+                &[material],
+                MaterialKind::Si,
+                detector_areal,
+                cuts,
+                vec![source],
+            )
+            .expect("deterministic engine");
+            let det = engine
+                .propagate_segments(&[MaterialSegment {
+                    material,
+                    thickness_g_cm2: mm * density / 10.0,
+                }])
+                .expect("propagate");
+            out.push((format!("{tag} {mm} mm"), det.dose_rad_day, geant4));
+        }
+    }
+    Some(out)
+}
+
+/// PINNED KNOWN-HIGH: the deterministic engine carries electrons straight
+/// ahead, with no scattering and no path-length detour, so it over-transmits
+/// them, more with shield Z and with depth. Measured 2026-12-12 against the
+/// Geant4 point rows (the engine has no random numbers, so these are exact for
+/// a given library):
+///
+///   PE 3 / 5 mm            1.17 / 1.11
+///   Al 0.5 / 1 / 2 / 3 mm  1.46 / 1.76 / 1.74 / 2.62
+///   Fe 0.3 / 0.5 / 1 mm    2.83 / 3.19 / 3.94
+///   Cu 0.3 / 0.5 / 1 mm    3.09 / 3.34 / 5.50
+///   W 0.2 / 0.3 mm         8.87 / 11.32
+///
+/// The 1D `Spherical4Pi` engine reads 0.89–1.17 on the same rows because it
+/// applies a material-aware correction the raytrace does not have. Until this
+/// test, the raytrace's electron leg was only ever compared with the 1D engine
+/// pinned to its own straight-path model, which shares the error. Each row is
+/// pinned at ±10% so a change in either direction is seen; the target below is
+/// the band to meet.
+#[test]
+fn electron_dose_vs_geant4_point_rows_is_pinned_high() {
+    let Some(rows) = electron_point_rows() else {
+        return;
+    };
+    let measured: [(&str, f64); 14] = [
+        ("pe 3 mm", 1.17),
+        ("pe 5 mm", 1.11),
+        ("al 0.5 mm", 1.46),
+        ("al 1 mm", 1.76),
+        ("al 2 mm", 1.74),
+        ("al 3 mm", 2.62),
+        ("fe 0.3 mm", 2.83),
+        ("fe 0.5 mm", 3.19),
+        ("fe 1 mm", 3.94),
+        ("cu 0.3 mm", 3.09),
+        ("cu 0.5 mm", 3.34),
+        ("cu 1 mm", 5.50),
+        ("w 0.2 mm", 8.87),
+        ("w 0.3 mm", 11.32),
+    ];
+    assert_eq!(rows.len(), measured.len(), "Geant4 point rows changed");
+    for ((label, det, geant4), (expect_label, pinned)) in rows.iter().zip(measured) {
+        assert_eq!(label, expect_label, "Geant4 point rows changed order");
+        let (lo, hi) = (pinned * 0.9, pinned * 1.1);
+        let ratio = det / geant4;
+        srtc_rs::testsupport::record_comparison(
+            &format!("deterministic e- {label}, vs Geant4 point (pinned known-high)"),
+            *det,
+            *geant4,
+            lo,
+            hi,
+        );
+        eprintln!("deterministic e- {label}: {det:.4e} / Geant4 {geant4:.4e} = {ratio:.2}");
+        assert!(
+            (lo..=hi).contains(&ratio),
+            "deterministic e- {label}: ratio {ratio:.2} left its pinned band {lo:.2}-{hi:.2}"
+        );
+    }
+}
+
+/// Flip-green target: the band the 1D point gate holds on the same rows.
+/// Remove `#[ignore]` and retire the pin above when the raytrace's electron
+/// leg gets the 1D engine's material-aware correction.
+#[test]
+#[ignore = "OPEN (issue #79): straight-ahead electrons in the deterministic raytrace read 1.1-11x Geant4"]
+fn electron_dose_vs_geant4_point_rows_target() {
+    let Some(rows) = electron_point_rows() else {
+        return;
+    };
+    for (label, det, geant4) in rows {
+        let ratio = det / geant4;
+        assert!(
+            (0.85..=1.22).contains(&ratio),
+            "deterministic e- {label}: {ratio:.2} outside 0.85-1.22"
         );
     }
 }
