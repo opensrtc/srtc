@@ -614,7 +614,24 @@ run_physics() {
     adjoint_point_reconciliation
     raytrace_spectrum_per_material
     spherical_adjoint_debug
+    # Three targets no tier named until 2026-12-12, so they ran nowhere: every
+    # material is transported at its own cell density; `srtc mc3d` refuses a
+    # config whose xs_path holds no library (issue #34); and the streaming
+    # writer the library build uses. A second each.
+    mc3d_cell_density
+    mc3d_missing_library
+    multigroup_streaming_writer
   )
+  # Heavier gates that were also unnamed: absolute forward <-> adjoint
+  # consistency of 3D electron transport, and the curve-mode raytrace against
+  # the 3D point adjoint on cubes and spheres. 143 s and 96 s on 96 cores, so
+  # tens of minutes on a 4-core hosted runner: the nightly job and a release
+  # run set SRTC_CI_SLOW=1; a pull request does not pay for them.
+  if [[ "${SRTC_CI_SLOW:-0}" == "1" ]]; then
+    tests+=(reciprocity_absolute_3d raytrace_vs_adjoint_shapes)
+  else
+    echo "==> [physics] reciprocity_absolute_3d, raytrace_vs_adjoint_shapes: not run (set SRTC_CI_SLOW=1)"
+  fi
 
   # Build every binary first in one cargo call, so cargo compiles and links
   # them in parallel; the loop below then only runs them.
