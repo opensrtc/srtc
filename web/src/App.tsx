@@ -118,6 +118,7 @@ import {
   setMaterialInSubtree,
   setShapePosition,
   shapePosition,
+  shapeRegionNames,
   subtreeShapeIds,
   updateNthShape,
   updateShapeById,
@@ -1151,7 +1152,10 @@ function ViewerApp({ account }: { account: Account }) {
   // Void/world regions are excluded: the builder synthesizes them, they are
   // never tree nodes, and they are hidden by default.
   const orphanRegions = useMemo(() => {
-    const known = new Set(shapes.map((sh) => sh.name));
+    // By the backend's region name, not `sh.name`: an unnamed shape's region is
+    // `shape_N`, and comparing against `undefined` reported every unnamed box,
+    // sphere or cylinder as a region missing from the tree.
+    const known = new Set(shapeRegionNames(shapes));
     return (scene?.regions ?? []).filter(
       (r) => r.cell === null && !r.is_world && !r.is_void && !known.has(r.name),
     );
@@ -2214,6 +2218,21 @@ function ViewerApp({ account }: { account: Account }) {
         activeMission={activeMission?.name ?? null}
         onTogglePanel={(p) => setDockPanel((cur) => (cur === p ? null : p))}
         onOpenMaterials={() => openMaterialBuilder()}
+        onNewSession={() => {
+          // One click from the menu bar, so ask first when there is something
+          // to lose. The session is autosaved, but "New" is what discards that.
+          const n = shapes.length;
+          const hasWork = n > 0 || (scene?.detectors?.length ?? 0) > 0 || base !== null;
+          if (
+            !hasWork ||
+            window.confirm(
+              "Start a new session? The current geometry, detectors and material " +
+                "assignments are discarded unless you have saved the project.",
+            )
+          ) {
+            newProject();
+          }
+        }}
         onToggleLoad={() => setLoadBarOpen((v) => !v)}
         loadOpen={loadBarOpen}
         onExportReport={exportReport}
