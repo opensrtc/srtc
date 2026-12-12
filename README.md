@@ -47,6 +47,30 @@ give a physical dose.
 [Building the physics library yourself](#building-the-physics-library-yourself) below,
 and [docs/DEVELOPING.md](docs/DEVELOPING.md) for the developer setup.
 
+SRTC is two things to install: the **code**, and a **physics library** built from
+evaluated nuclear data. The code does not run physics without the library. Pick a row:
+
+| You want | Do this | Physics library you get |
+|---|---|---|
+| The current code, built on your machine | [One command](#one-command-linux-and-macos) | prebuilt, downloaded: charged particles, 79 standard materials |
+| A tagged release, or the GUI with nothing to compile | [A released version](#a-released-version) | the one built for that release |
+| Neutron transport, every material, or another evaluated library | the installer with `--neutrons`, `--full` or `--library` ([details](#building-the-physics-library-yourself)) | built on your machine from raw data you download |
+| Every step by hand | [Step by step](#step-by-step-by-hand) | your choice: download the prebuilt one or build it |
+| The GUI in Docker from a clone | [From source with Docker](#from-source-with-docker--the-web-gui-in-one-command) | prebuilt, downloaded |
+
+Which library is right:
+
+| Library | Transports | Materials | Files you download by hand | Time |
+|---|---|---|---|---|
+| **Prebuilt** (default) | protons, electrons, photons, light ions | 79 standard | none | one download |
+| Charged-particle, built here (`--from-source`) | the same | 79, or `--full` for all 411 | 4 JENDL-5 files | ~20 min (32 cores) |
+| **Full** (`--neutrons`) | the same, plus neutrons | 79, or `--full` for all 411 | 11 JENDL-5 files, one of 4.4 GB | longer; `--full` ~80 min |
+| ENDF/B-VIII.1 or TENDL-2025 (`--library`) | experimental, not validated | 79 | none, fetched automatically | a build, as above |
+
+`./scripts/fetch_physics_data.sh --check` says which library a checkout has, and
+`./target/release/srtc data status --data-dir data/processed/jendl-5` says whether it
+matches the code.
+
 ### One command (Linux and macOS)
 
 On **Linux** (Debian/Ubuntu, Fedora/RHEL, Arch, Raspberry Pi OS 64-bit; x86_64 or aarch64):
@@ -127,6 +151,44 @@ runs it on clean Ubuntu and macOS machines for every pull request that touches t
 install path, and weekly (`.github/workflows/install.yml`): the default install on both,
 plus an ENDF/B-VIII.1 library built from source on Linux.
 
+### A released version
+
+Releases are listed at
+[github.com/opensrtc/srtc/releases](https://github.com/opensrtc/srtc/releases). The
+entries named `SRTC v…` are code releases; the `Physics library …` and `Raw nuclear
+data …` entries are data the installers fetch for you, not something to download by
+hand. There are two ways to install a code release.
+
+**Build that release from source.** Give the installer the tag:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/opensrtc/srtc/main/scripts/install_linux.sh \
+    | bash -s -- --ref <tag>          # install_mac.sh on a Mac
+```
+
+It checks out the tag, builds it, and downloads the prebuilt physics library published
+for that tag's cross-section code. Every other option in the table above works with
+`--ref`. This needs a release that contains the installers: v0.1.6-beta and earlier
+predate them, so for those use the bundle below, or install `main`.
+
+**Run the offline bundle: the GUI, nothing to compile.** Each code release carries
+`srtc-<tag>-amd64.tar.gz` (Intel/AMD) and `srtc-<tag>-arm64.tar.gz` (Apple Silicon,
+ARM), with `SHA256SUMS.txt`. A bundle holds Docker images with the binaries, the web
+GUI **and the physics library**, so it needs Docker and nothing else: no source, no
+nuclear data, no network after the download.
+
+```bash
+grep "$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" SHA256SUMS.txt | shasum -a 256 -c   # checks the one you downloaded
+tar xzf srtc-<tag>-<arch>.tar.gz
+cd srtc-<tag>-<arch>
+./install.sh                                         # → http://localhost:8080
+```
+
+`./install.sh --stop`, `--start`, `--status`, `--port N` and `--uninstall` manage it;
+`--multi-user` adds accounts for a shared machine. The bundle's library is fixed: to
+add a material or neutron transport, install from source instead. See
+[docs/DEPLOY_DOCKER.md](docs/DEPLOY_DOCKER.md).
+
 ### From source with Docker — the web GUI in one command
 
 If you have Docker (Docker Desktop on macOS):
@@ -182,15 +244,44 @@ ENDF/B proton results sit further from Geant4 than JENDL-5's. Use JENDL-5 for re
 layers into `data/processed/<library>`. `data/reference/endf/SOURCES.md`, written by
 the fetch, records where each file came from and how to cite it.
 
-**A plain `cargo build` has no physics library to give you.** Without one it fills
-`data/processed/` from the CSV **seed tables** in `data/xs_sample/` — an engineering
-fixture, **not physics**; `srtc` prints an unmissable banner before transporting on
-one. By hand, the build needs a Rust toolchain and HDF5 (Debian/Ubuntu:
-`sudo apt-get install build-essential pkg-config libssl-dev libhdf5-dev`; macOS:
-`brew install hdf5 pkg-config` and `export HDF5_DIR="$(brew --prefix hdf5)"`), then
-`cargo build --release --features geometry_3d` and either
-`./scripts/refresh_physics_data.sh --download --no-deploy` (the prebuilt library) or
-`./scripts/fetch_physics_data.sh` (build it).
+### Step by step, by hand
+
+What the installers do, for when you want to run each step yourself.
+
+1. **Install the build dependencies**: a Rust toolchain ([rustup.rs](https://rustup.rs))
+   and HDF5.
+
+   ```bash
+   # Debian / Ubuntu
+   sudo apt-get install build-essential pkg-config libssl-dev libhdf5-dev
+   # macOS
+   brew install hdf5 pkg-config && export HDF5_DIR="$(brew --prefix hdf5)"
+   ```
+
+2. **Get the code and build it.**
+
+   ```bash
+   git clone https://github.com/opensrtc/srtc.git && cd srtc     # add: git checkout <tag>
+   cargo build --release --features geometry_3d
+   ```
+
+3. **Get a physics library.** This step is not optional. One of:
+
+   ```bash
+   ./scripts/refresh_physics_data.sh --download --no-deploy   # the prebuilt library
+   ./scripts/fetch_physics_data.sh                            # build it here (add --neutrons, --full, …)
+   ```
+
+4. **Check it.**
+
+   ```bash
+   ./scripts/install_check.sh
+   ```
+
+**A plain `cargo build` has no physics library to give you.** Stop after step 2 and
+`data/processed/` holds only the CSV **seed tables** from `data/xs_sample/` — an
+engineering fixture, **not physics**; `srtc` prints an unmissable banner before
+transporting on one.
 
 ### The nuclear data
 
