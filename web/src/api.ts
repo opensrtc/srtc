@@ -26,6 +26,29 @@ function checkAuth(res: Response): Response {
   return res;
 }
 
+/// The message to show for a failed response: the server's own `error` text
+/// when it sent one (every `/api/` error does), else the body, else the status.
+/// Every caller goes through this. Reading the body only on POST used to turn
+/// each GET failure into a bare "HTTP 422", however well the server explained it.
+export async function errorMessage(res: Response): Promise<string> {
+  let text = "";
+  try {
+    text = (await res.text()).trim();
+  } catch {
+    /* no body */
+  }
+  if (text) {
+    try {
+      const b = JSON.parse(text);
+      if (typeof b?.error === "string" && b.error) return b.error;
+    } catch {
+      /* not JSON */
+    }
+    if (text.length <= 300 && !text.startsWith("<")) return text;
+  }
+  return `HTTP ${res.status}`;
+}
+
 async function postJson<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(apiUrl(path), {
     method: "POST",
@@ -34,14 +57,7 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   });
   checkAuth(res);
   if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
-    try {
-      const b = await res.json();
-      if (b?.error) msg = b.error;
-    } catch {
-      /* ignore */
-    }
-    throw new Error(msg);
+    throw new Error(await errorMessage(res));
   }
   return res.json();
 }
@@ -51,7 +67,7 @@ async function getJson<T>(path: string, timeoutMs?: number): Promise<T> {
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
   try {
     const res = checkAuth(await fetch(apiUrl(path), { signal: controller?.signal }));
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw new Error(await errorMessage(res));
     return await res.json();
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") {
@@ -237,14 +253,7 @@ export async function traceRays(req: RaysRequest): Promise<RaysModel> {
   });
   checkAuth(res);
   if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
-    try {
-      const body = await res.json();
-      if (body?.error) msg = body.error;
-    } catch {
-      /* ignore */
-    }
-    throw new Error(msg);
+    throw new Error(await errorMessage(res));
   }
   return res.json();
 }
@@ -319,14 +328,7 @@ export async function saveDeck(req: SaveRequest): Promise<SaveResponse> {
   });
   checkAuth(res);
   if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
-    try {
-      const body = await res.json();
-      if (body?.error) msg = body.error;
-    } catch {
-      /* ignore */
-    }
-    throw new Error(msg);
+    throw new Error(await errorMessage(res));
   }
   return res.json();
 }
@@ -437,7 +439,7 @@ export async function deleteMaterial(id: number): Promise<void> {
   // Was a bare path, ignoring API_BASE — broken for a split-origin frontend.
   const res = await fetch(apiUrl(`/api/materials/${id}`), { method: "DELETE" });
   checkAuth(res);
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw new Error(await errorMessage(res));
 }
 
 /// Kick off a `build-multigroup --merge` job so `materialId` becomes adjoint-ready.
@@ -695,14 +697,7 @@ export async function uploadHiEnvironment(file: File): Promise<{ file: string; b
   );
   checkAuth(res);
   if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
-    try {
-      const b = await res.json();
-      if (b?.error) msg = b.error;
-    } catch {
-      /* ignore */
-    }
-    throw new Error(msg);
+    throw new Error(await errorMessage(res));
   }
   return res.json();
 }
@@ -970,14 +965,7 @@ export async function uploadStep(file: File): Promise<{ path: string; bytes: num
   });
   checkAuth(res);
   if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
-    try {
-      const b = await res.json();
-      if (b?.error) msg = b.error;
-    } catch {
-      /* ignore */
-    }
-    throw new Error(msg);
+    throw new Error(await errorMessage(res));
   }
   return res.json();
 }
@@ -1175,14 +1163,7 @@ export async function fetchResultFile(
   const res = await fetch(resultFileUrl(id, relPath, maxBytes));
   checkAuth(res);
   if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
-    try {
-      const b = await res.json();
-      if (b?.error) msg = b.error;
-    } catch {
-      /* ignore */
-    }
-    throw new Error(msg);
+    throw new Error(await errorMessage(res));
   }
   return {
     text: await res.text(),
@@ -1194,7 +1175,7 @@ export async function fetchResultFile(
 export async function deleteResult(id: string): Promise<{ removed_bytes: number }> {
   const res = await fetch(apiUrl(`/api/results/${encodeURIComponent(id)}`), { method: "DELETE" });
   checkAuth(res);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(await errorMessage(res));
   return res.json();
 }
 
@@ -1395,5 +1376,5 @@ export async function deleteMissionProfile(id: string): Promise<void> {
     method: "DELETE",
   });
   checkAuth(res);
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw new Error(await errorMessage(res));
 }

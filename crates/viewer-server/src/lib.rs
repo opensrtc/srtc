@@ -599,6 +599,11 @@ pub fn app(state: AppState, web_dir: Option<&Path>) -> Router {
         .route("/api/results/:id/file", get(get_result_file))
         // STEP uploads are large; the 2 MB axum default is far too small.
         .layer(axum::extract::DefaultBodyLimit::max(1 << 30))
+        // One error format. A handler's own errors are `{"error": …}`, but a
+        // rejected extractor (missing field, malformed JSON, bad query or id)
+        // answered in plain text and 405 / 413 with nothing, each of which the
+        // browser could only show as "HTTP 422".
+        .layer(axum::middleware::from_fn(json_errors))
         // Identity resolution wraps every route above. Applied here — inside
         // CORS, outside the body limit — so a 401 still carries CORS headers and
         // an unauthenticated request is rejected before a gigabyte of upload is
@@ -711,6 +716,79 @@ async fn auth_register(
     Json(req): Json<auth::LoginRequest>,
 ) -> Result<axum::response::Response, ApiError> {
     auth::register(&state, req, &headers).await
+}
+
+/// Rewrite a non-JSON error response from an `/api/` route as `{"error": …}`.
+async fn json_errors(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let is_api = req.uri().path().starts_with("/api/");
+    let res = next.run(req).await;
+    let status = res.status();
+    if !is_api || !(status.is_client_error() || status.is_server_error()) {
+        return res;
+    }
+    let is_json = res
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/json"));
+    if is_json {
+        return res;
+    }
+    let (mut parts, body) = res.into_parts();
+    let bytes = axum::body::to_bytes(body, 64 << 10)
+        .await
+        .unwrap_or_default();
+    let message = plain_error_message(status, String::from_utf8_lossy(&bytes).trim());
+    let json = Json(serde_json::json!({ "error": message })).into_response();
+    let (json_parts, json_body) = json.into_parts();
+    parts.headers.remove(axum::http::header::CONTENT_LENGTH);
+    parts.headers.extend(json_parts.headers);
+    axum::response::Response::from_parts(parts, json_body)
+}
+
+/// A sentence for an error the framework produced, from its status and its
+/// plain-text body. Strips what only describes the server's internals (the
+/// "target type", the byte position in the body) and keeps what the caller
+/// got wrong.
+fn plain_error_message(status: StatusCode, text: &str) -> String {
+    let no_position = |t: &str| match t.rfind(" at line ") {
+        Some(i) => t[..i].to_string(),
+        None => t.to_string(),
+    };
+    for (prefix, lead) in [
+        (
+            "Failed to deserialize the JSON body into the target type: ",
+            "invalid request: ",
+        ),
+        (
+            "Failed to parse the request body as JSON: ",
+            "request body is not valid JSON: ",
+        ),
+        ("Failed to deserialize query string: ", "invalid request: "),
+        ("Failed to deserialize form body: ", "invalid request: "),
+        ("Invalid URL: ", "invalid address: "),
+    ] {
+        if let Some(rest) = text.strip_prefix(prefix) {
+            return format!("{lead}{}", no_position(rest));
+        }
+    }
+    if !text.is_empty() {
+        return text.to_string();
+    }
+    match status {
+        StatusCode::METHOD_NOT_ALLOWED => "this address does not accept that request method".into(),
+        StatusCode::PAYLOAD_TOO_LARGE => {
+            "the upload is larger than the server accepts (1 GiB)".into()
+        }
+        StatusCode::NOT_FOUND => "no such API route".into(),
+        other => other
+            .canonical_reason()
+            .unwrap_or("request failed")
+            .to_lowercase(),
+    }
 }
 
 /// Deserialize a JSON body from a request the handler already took apart.
@@ -1246,22 +1324,12 @@ impl IntoResponse for ApiError {
 
 async fn load_geometry(
     State(state): State<AppState>,
+    user: auth::CurrentUser,
     Json(req): Json<LoadRequest>,
 ) -> Result<Json<SceneModel>, ApiError> {
     // MESH cards in a path-loaded deck resolve relative to the deck's dir.
-    let base_dir = req
-        .path
-        .as_deref()
-        .and_then(|p| std::path::Path::new(p).parent().map(|d| d.to_path_buf()));
-    let base_text: Option<String> = match (req.deck_text, req.path) {
-        (Some(text), _) => Some(text),
-        (None, Some(path)) => Some(
-            std::fs::read_to_string(&path)
-                .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("reading {path}: {e}")))?,
-        ),
-        // No base deck: build a scene from GUI shapes alone.
-        (None, None) => None,
-    };
+    check_shapes(&req.shapes)?;
+    let (base_text, base_dir) = read_base_deck(&user, req.deck_text, req.path)?;
     let grid = req.grid.unwrap_or(state.grid);
     let scene = scene::build_scene_model_with_token(
         base_text.as_deref(),
@@ -1319,9 +1387,11 @@ struct SetMaterialRequest {
 }
 
 async fn set_material(
+    user: auth::CurrentUser,
     Json(req): Json<SetMaterialRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let base = resolve_base(req.deck_text, req.path)?
+    let base = read_base_deck(&user, req.deck_text, req.path)?
+        .0
         .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "no base deck to modify".into()))?;
     let deck = deck::set_cell_material(&base, req.cell, req.material_id, req.density);
     Ok(Json(serde_json::json!({ "deck_text": deck })))
@@ -1331,14 +1401,8 @@ async fn save_geometry(
     user: auth::CurrentUser,
     Json(req): Json<SaveRequest>,
 ) -> Result<Json<SaveResponse>, ApiError> {
-    let base_text: Option<String> = match (req.deck_text, req.path) {
-        (Some(text), _) => Some(text),
-        (None, Some(path)) => Some(
-            std::fs::read_to_string(&path)
-                .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("reading {path}: {e}")))?,
-        ),
-        (None, None) => None,
-    };
+    check_shapes(&req.shapes)?;
+    let (base_text, _) = read_base_deck(&user, req.deck_text, req.path)?;
 
     let deck = deck::emit_deck_with_detectors(
         base_text.as_deref(),
@@ -1514,18 +1578,8 @@ async fn trace_rays(
         _ => None,
     };
     // MESH cards in a path-loaded deck resolve relative to the deck's dir.
-    let base_dir = req
-        .path
-        .as_deref()
-        .and_then(|p| std::path::Path::new(p).parent().map(|d| d.to_path_buf()));
-    let base_text: Option<String> = match (req.deck_text, req.path) {
-        (Some(text), _) => Some(text),
-        (None, Some(path)) => Some(
-            std::fs::read_to_string(&path)
-                .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("reading {path}: {e}")))?,
-        ),
-        (None, None) => None,
-    };
+    check_shapes(&req.shapes)?;
+    let (base_text, base_dir) = read_base_deck(&user, req.deck_text, req.path)?;
     let model = rays::trace_rays(
         base_text.as_deref(),
         base_dir.as_deref(),
@@ -1561,20 +1615,12 @@ struct IntegrityRequest {
 }
 
 async fn check_integrity(
+    user: auth::CurrentUser,
     Json(req): Json<IntegrityRequest>,
 ) -> Result<Json<integrity::IntegrityModel>, ApiError> {
-    let base_dir = req
-        .path
-        .as_deref()
-        .and_then(|p| std::path::Path::new(p).parent().map(|d| d.to_path_buf()));
-    let base_text: Option<String> = match (req.deck_text, req.path) {
-        (Some(text), _) => Some(text),
-        (None, Some(path)) => Some(
-            std::fs::read_to_string(&path)
-                .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("reading {path}: {e}")))?,
-        ),
-        (None, None) => None,
-    };
+    // MESH cards in a path-loaded deck resolve relative to the deck's dir.
+    check_shapes(&req.shapes)?;
+    let (base_text, base_dir) = read_base_deck(&user, req.deck_text, req.path)?;
     let model = integrity::check_integrity(
         base_text.as_deref(),
         base_dir.as_deref(),
@@ -1936,9 +1982,24 @@ async fn get_niel_curves(
         ));
     }
     let cache = user.home().join("niel_cache").join(&slug);
-    let p_csv = cache.join(format!("{slug}_proton.csv"));
-    let e_csv = cache.join(format!("{slug}_electron.csv"));
-    if !(p_csv.is_file() && e_csv.is_file()) {
+    // `build-niel` names its files after ITS tag for the material, which is not
+    // always the slug it was asked for: `silicon` writes `si_proton.csv` and
+    // `gallium_arsenide` `gaas_proton.csv`. Looking for `<slug>_proton.csv`
+    // returned empty curves for exactly those two, and rebuilt on every call.
+    // The cache directory holds one material, so the suffix identifies the file.
+    let find = |suffix: &str| -> Option<PathBuf> {
+        std::fs::read_dir(&cache)
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| {
+                p.is_file()
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.ends_with(suffix))
+            })
+    };
+    if find("_proton.csv").is_none() || find("_electron.csv").is_none() {
         let srtc = abs(&state.srtc_bin)
             .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
         let mut cmd = std::process::Command::new(&srtc);
@@ -1978,6 +2039,12 @@ async fn get_niel_curves(
                 Some(serde_json::json!({"energy_mev": e, "value": v}))
             })
             .collect()
+    };
+    let (Some(p_csv), Some(e_csv)) = (find("_proton.csv"), find("_electron.csv")) else {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("build-niel wrote no NIEL curves for '{slug}'"),
+        ));
     };
     Ok(Json(serde_json::json!({
         "material": slug,
@@ -3748,19 +3815,19 @@ async fn start_raytrace(
     Json(req): Json<RaytraceJobRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_current_data(&state)?;
-    let base_text = resolve_base(req.deck_text, req.path)?;
+    check_shapes(&req.shapes)?;
+    let base_text = read_base_deck(&user, req.deck_text, req.path)?.0;
+    check_runnable_scene(base_text.as_deref(), &req.shapes)?;
     // The raytrace's dose is always the per-material transport (`srtc raytrace`
     // no longer has a curve-lookup dose); `deterministic` in an older client's
     // request is accepted and ignored.
     let _ = req.deterministic;
-    if req.spectrum.len() < 2 {
-        return Err(ApiError(
+    runspec::check_source_spectrum(&req.spectrum, &req.particle).map_err(|e| {
+        ApiError(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "the raytrace needs a source spectrum with at least 2 points \
-             (set one on the Environment tab)"
-                .into(),
-        ));
-    }
+            format!("{e}; see the Environment tab"),
+        )
+    })?;
     let dir = new_job_dir(user.home())?;
     let srtc = abs(&state.srtc_bin)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
@@ -3811,7 +3878,7 @@ async fn start_raytrace(
         &spec,
         req.omit_deck_point_detectors,
     )
-    .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    .map_err(|e| refuse_job(&dir, e))?;
 
     let out = dir.join("out.csv");
     let spectra_out = dir.join("out.spectra.csv");
@@ -3889,7 +3956,9 @@ async fn start_adjoint(
     Json(req): Json<AdjointJobRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_current_data(&state)?;
-    let base_text = resolve_base(req.deck_text, req.path)?;
+    check_shapes(&req.shapes)?;
+    let base_text = read_base_deck(&user, req.deck_text, req.path)?.0;
+    check_runnable_scene(base_text.as_deref(), &req.shapes)?;
     let dir = new_job_dir(user.home())?;
     let srtc = abs(&state.srtc_bin)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
@@ -3915,7 +3984,7 @@ async fn start_adjoint(
         &spec,
         req.omit_deck_point_detectors,
     )
-    .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    .map_err(|e| refuse_job(&dir, e))?;
 
     let per_type = req.tracks_per_type.unwrap_or(100);
     let tally = dir.join("tally.json");
@@ -4019,7 +4088,9 @@ async fn start_forward_tracks(
     Json(req): Json<ForwardTracksJobRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_current_data(&state)?;
-    let base_text = resolve_base(req.deck_text, req.path)?;
+    check_shapes(&req.shapes)?;
+    let base_text = read_base_deck(&user, req.deck_text, req.path)?.0;
+    check_runnable_scene(base_text.as_deref(), &req.shapes)?;
     let dir = new_job_dir(user.home())?;
     let srtc = abs(&state.srtc_bin)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
@@ -4045,7 +4116,7 @@ async fn start_forward_tracks(
         &spec,
         omit_deck_points,
     )
-    .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    .map_err(|e| refuse_job(&dir, e))?;
 
     let tracks_path = dir.join("tracks.json");
     let tally_path = dir.join("tally.json");
@@ -4132,7 +4203,9 @@ async fn start_forward_3d(
     Json(req): Json<Forward3dJobRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_current_data(&state)?;
-    let base_text = resolve_base(req.deck_text, req.path)?;
+    check_shapes(&req.shapes)?;
+    let base_text = read_base_deck(&user, req.deck_text, req.path)?.0;
+    check_runnable_scene(base_text.as_deref(), &req.shapes)?;
     let dir = new_job_dir(user.home())?;
     let srtc = abs(&state.srtc_bin)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
@@ -4148,7 +4221,7 @@ async fn start_forward_3d(
         &req.spec,
         req.omit_deck_point_detectors,
     )
-    .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    .map_err(|e| refuse_job(&dir, e))?;
 
     let tally_path = dir.join("tally.json");
     let tally_for_spectra = tally_path.clone();
@@ -4323,7 +4396,9 @@ async fn start_adjoint_point(
     Json(req): Json<AdjointPointJobRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_current_data(&state)?;
-    let base_text = resolve_base(req.deck_text, req.path)?;
+    check_shapes(&req.shapes)?;
+    let base_text = read_base_deck(&user, req.deck_text, req.path)?.0;
+    check_runnable_scene(base_text.as_deref(), &req.shapes)?;
     let dir = new_job_dir(user.home())?;
 
     // The detector, resolved once for every engine below: the shared slab
@@ -4445,7 +4520,7 @@ async fn start_adjoint_point(
         &spec,
         req.omit_deck_point_detectors,
     )
-    .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    .map_err(|e| refuse_job(&dir, e))?;
 
     let per_type = req.tracks_per_type.unwrap_or(100);
     let tally = dir.join("tally.json");
@@ -4796,16 +4871,128 @@ async fn list_step_imports(user: auth::CurrentUser) -> Result<Json<serde_json::V
     Ok(Json(serde_json::json!({ "imports": imports })))
 }
 
-fn resolve_base(
+/// 422 with [`shapes::validate`]'s reason: called by every handler that builds
+/// geometry from request shapes, before anything is read, written or started.
+fn check_shapes(shapes: &[shapes::UserShape]) -> Result<(), ApiError> {
+    shapes::validate(shapes, false).map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e))
+}
+
+/// A run needs shapes it can write a deck for, and something to transport
+/// through. With no deck and no shapes the
+/// engines either reported the free-space dose as an ordinary result or failed
+/// on a message about a deck's void region.
+fn check_runnable_scene(
+    base_text: Option<&str>,
+    shapes: &[shapes::UserShape],
+) -> Result<(), ApiError> {
+    shapes::validate(shapes, true).map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e))?;
+    if shapes.is_empty() && base_text.is_none_or(|t| t.trim().is_empty()) {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "the scene is empty: add a shape (Insert → Shape) or load a deck before running".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// A run refused while its inputs were being written: 422 with the reason, and
+/// the job folder removed. The folder is created first because the inputs are
+/// written into it, and one left behind is listed in run history as an empty run.
+fn refuse_job(dir: &std::path::Path, e: anyhow::Error) -> ApiError {
+    let _ = std::fs::remove_dir_all(dir);
+    ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string())
+}
+
+/// Directories a base deck named by `path` may be read from, besides the
+/// user's own home: the examples and test geometries shipped with the server.
+/// Relative to the server's working directory, which is the repository root
+/// for a native run and `/app` in the container image.
+const SHIPPED_DECK_DIRS: [&str; 2] = ["examples", "test_geometry"];
+
+/// Resolve a deck `path` from a request to a file the caller may read.
+///
+/// A deck path used to go straight to `read_to_string`, so a request could name
+/// any file the server process can read and get its text back in the response
+/// (`/api/geometry/save` echoes it as `deck_text`). It is now confined, with
+/// symlinks followed, to the user's home (where uploads and saved decks live)
+/// and the shipped example directories. A relative path is tried under the
+/// home first, then under the server's working directory; an absolute path is
+/// accepted when it lies inside one of those roots, because the server itself
+/// hands such paths back (`written_path`, STEP imports).
+fn resolve_deck_path(user: &auth::CurrentUser, requested: &str) -> Result<PathBuf, ApiError> {
+    let requested = requested.trim();
+    let refuse = || {
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            format!(
+                "deck path '{requested}' is not under your work directory or the shipped \
+                 examples; upload the deck, or give a path such as examples/step/as1_scene.mcnp"
+            ),
+        )
+    };
+    if requested.is_empty() {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "deck path is empty".into(),
+        ));
+    }
+    let cwd = std::env::current_dir()
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let shipped: Vec<PathBuf> = SHIPPED_DECK_DIRS.iter().map(|d| cwd.join(d)).collect();
+    let allowed = |p: &std::path::Path| {
+        is_under(user.home(), p)
+            || shipped
+                .iter()
+                .any(|root| root.is_dir() && is_under(root, p))
+    };
+    let rel = std::path::Path::new(requested);
+    let candidates: Vec<PathBuf> = if rel.is_absolute() {
+        vec![rel.to_path_buf()]
+    } else {
+        let home = abs(user.home())
+            .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        vec![home.join(rel), cwd.join(rel)]
+    };
+    let ok: Vec<&PathBuf> = candidates.iter().filter(|p| allowed(p)).collect();
+    // Prefer a candidate that exists, so `examples/x.mcnp` finds the shipped
+    // file when the user's home has none of that name.
+    ok.iter()
+        .find(|p| p.is_file())
+        .or(ok.first())
+        .map(|p| (*p).clone())
+        .ok_or_else(refuse)
+}
+
+/// The base deck of a request: its inline `deck_text`, else the file at `path`,
+/// else none (a scene built from GUI shapes alone). Also returns the directory
+/// MESH cards in the deck resolve against, when `path` names a readable place.
+fn read_base_deck(
+    user: &auth::CurrentUser,
     deck_text: Option<String>,
     path: Option<String>,
-) -> Result<Option<String>, ApiError> {
+) -> Result<(Option<String>, Option<PathBuf>), ApiError> {
+    let path = path.filter(|p| !p.trim().is_empty());
     match (deck_text, path) {
-        (Some(t), _) => Ok(Some(t)),
-        (None, Some(p)) => std::fs::read_to_string(&p)
-            .map(Some)
-            .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("reading {p}: {e}"))),
-        (None, None) => Ok(None),
+        // The text came with the request; `path` only says where its MESH
+        // files live. A path the caller may not read gives no such directory.
+        (Some(text), path) => {
+            let dir = path
+                .and_then(|p| resolve_deck_path(user, &p).ok())
+                .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+            Ok((Some(text), dir))
+        }
+        (None, Some(p)) => {
+            let file = resolve_deck_path(user, &p)?;
+            let text = std::fs::read_to_string(&file).map_err(|e| {
+                let (code, why) = match e.kind() {
+                    std::io::ErrorKind::NotFound => (StatusCode::NOT_FOUND, "no such file".into()),
+                    _ => (StatusCode::BAD_REQUEST, e.to_string()),
+                };
+                ApiError(code, format!("reading deck '{}': {why}", p.trim()))
+            })?;
+            Ok((Some(text), file.parent().map(|d| d.to_path_buf())))
+        }
+        (None, None) => Ok((None, None)),
     }
 }
 
@@ -5631,6 +5818,100 @@ mod project_tests {
     /// `/api/step/upload` handed the browser), so it cannot use `resolve_under`
     /// — but it must still refuse a path that is not actually inside the work
     /// dir, or any readable file on the host is an importable "STEP file".
+    /// `path` on the geometry and job routes used to be read as given, so
+    /// `{"path":"/etc/hostname"}` came back as `deck_text`.
+    #[test]
+    fn deck_paths_are_confined_to_the_home_and_shipped_examples() {
+        let home = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let user = test_user(home.path());
+        std::fs::create_dir_all(home.path().join("saved")).unwrap();
+        std::fs::write(home.path().join("saved/mine.mcnp"), "c mine\n").unwrap();
+        std::fs::write(outside.path().join("secret.txt"), "secret\n").unwrap();
+
+        // Relative to the home, and the absolute form the server hands back.
+        let (text, dir) = read_base_deck(&user, None, Some("saved/mine.mcnp".into())).unwrap();
+        assert_eq!(text.as_deref(), Some("c mine\n"));
+        assert!(dir.unwrap().ends_with("saved"));
+        let abs_inside = home.path().join("saved/mine.mcnp");
+        assert!(read_base_deck(&user, None, Some(abs_inside.to_string_lossy().into())).is_ok());
+
+        // Outside: absolute, traversal, and a symlink out of the home.
+        for bad in [
+            "/etc/hostname".to_string(),
+            outside
+                .path()
+                .join("secret.txt")
+                .to_string_lossy()
+                .into_owned(),
+            "../secret.txt".to_string(),
+            "saved/../../secret.txt".to_string(),
+        ] {
+            let e = read_base_deck(&user, None, Some(bad.clone())).unwrap_err();
+            assert_eq!(e.0, StatusCode::BAD_REQUEST, "{bad}: {}", e.1);
+            assert!(e.1.contains("not under your work directory"), "{}", e.1);
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(
+                outside.path().join("secret.txt"),
+                home.path().join("saved/link.mcnp"),
+            )
+            .unwrap();
+            assert!(read_base_deck(&user, None, Some("saved/link.mcnp".into())).is_err());
+        }
+
+        // A missing deck inside the home is a 404 that names what was asked for,
+        // not the server's absolute path.
+        let e = read_base_deck(&user, None, Some("saved/nope.mcnp".into())).unwrap_err();
+        assert_eq!(e.0, StatusCode::NOT_FOUND);
+        assert_eq!(e.1, "reading deck 'saved/nope.mcnp': no such file");
+
+        // Inline text wins, and an unreadable `path` beside it is not an error:
+        // it only loses the directory MESH cards would resolve against.
+        let (text, dir) = read_base_deck(
+            &user,
+            Some("c inline\n".into()),
+            Some("/etc/hostname".into()),
+        )
+        .unwrap();
+        assert_eq!(text.as_deref(), Some("c inline\n"));
+        assert!(dir.is_none());
+        assert!(matches!(
+            read_base_deck(&user, None, None),
+            Ok((None, None))
+        ));
+    }
+
+    #[test]
+    fn framework_errors_become_sentences() {
+        let m = plain_error_message;
+        assert_eq!(
+            m(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Failed to deserialize the JSON body into the target type: missing field `path` at line 1 column 2"
+            ),
+            "invalid request: missing field `path`"
+        );
+        assert!(m(
+            StatusCode::BAD_REQUEST,
+            "Failed to parse the request body as JSON: expected value at line 1 column 1"
+        )
+        .starts_with("request body is not valid JSON: expected value"));
+        assert_eq!(
+            m(StatusCode::METHOD_NOT_ALLOWED, ""),
+            "this address does not accept that request method"
+        );
+        assert_eq!(m(StatusCode::BAD_REQUEST, "plain reason"), "plain reason");
+    }
+
+    #[test]
+    fn an_empty_scene_is_refused_before_a_run() {
+        assert!(check_runnable_scene(None, &[]).is_err());
+        assert!(check_runnable_scene(Some("  \n"), &[]).is_err());
+        assert!(check_runnable_scene(Some("c a deck\n"), &[]).is_ok());
+    }
+
     #[test]
     fn is_under_confines_absolute_paths() {
         let root = tempfile::tempdir().unwrap();
