@@ -89,6 +89,119 @@ fn default_scale() -> f64 {
     1.0
 }
 
+/// Refuse shapes that cannot be the solid the user meant, naming the shape and
+/// the field. None of this was checked: a negative radius reached the deck as a
+/// surface card and was transported as a solid ball, a zero-size box gave the
+/// unshielded dose, and a density of -2.7 a negative mass, each as an ordinary
+/// result. A material with a density of 0 fails later as an MCNP card error
+/// ("bad density '-0'") about a deck the user never wrote.
+///
+/// A shape with `material_id` 0 is void and its density is ignored.
+///
+/// `for_run` also refuses a density of exactly 0 on a shape with a material.
+/// The scene view accepts that (the shape is drawn while its density is still
+/// being typed), but the deck a run is written from has no density to give it.
+pub fn validate(shapes: &[UserShape], for_run: bool) -> Result<(), String> {
+    for (i, shape) in shapes.iter().enumerate() {
+        let label = match shape.name() {
+            Some(n) => format!("shape '{n}'"),
+            None => format!("shape {} ({})", i + 1, shape.kind()),
+        };
+        let bad = |what: String| Err(format!("{label}: {what}"));
+        let finite = |v: &[f64]| v.iter().all(|x| x.is_finite());
+        // A wall as thick as the shape or thicker is a solid (see `surfaces`);
+        // only a negative or non-finite one has no meaning.
+        let wall = |thickness: f64| -> Result<(), String> {
+            if !thickness.is_finite() || thickness < 0.0 {
+                return Err(format!(
+                    "wall thickness must be 0 (solid) or positive, got {thickness} cm"
+                ));
+            }
+            Ok(())
+        };
+        match shape {
+            UserShape::Box {
+                center,
+                size,
+                rotation,
+                thickness,
+                ..
+            } => {
+                if !finite(center) || !finite(size) || !rotation.is_none_or(|r| finite(&r)) {
+                    return bad("position, size and rotation must be finite numbers".into());
+                }
+                if size.iter().any(|&v| v <= 0.0) {
+                    return bad(format!("every size must be positive, got {size:?} cm"));
+                }
+                if let Err(e) = wall(*thickness) {
+                    return bad(e);
+                }
+            }
+            UserShape::Cylinder {
+                base,
+                axis,
+                radius,
+                thickness,
+                ..
+            } => {
+                if !finite(base) || !finite(axis) || !radius.is_finite() {
+                    return bad("position, axis and radius must be finite numbers".into());
+                }
+                if *radius <= 0.0 {
+                    return bad(format!("radius must be positive, got {radius} cm"));
+                }
+                if axis.iter().map(|v| v * v).sum::<f64>() <= 0.0 {
+                    return bad("the axis has zero length".into());
+                }
+                if let Err(e) = wall(*thickness) {
+                    return bad(e);
+                }
+            }
+            UserShape::Sphere {
+                center,
+                radius,
+                thickness,
+                ..
+            } => {
+                if !finite(center) || !radius.is_finite() {
+                    return bad("position and radius must be finite numbers".into());
+                }
+                if *radius <= 0.0 {
+                    return bad(format!("radius must be positive, got {radius} cm"));
+                }
+                if let Err(e) = wall(*thickness) {
+                    return bad(e);
+                }
+            }
+            UserShape::MeshPart {
+                scale,
+                offset,
+                rotation,
+                ..
+            } => {
+                if !finite(offset) || !rotation.is_none_or(|r| finite(&r)) {
+                    return bad("offset and rotation must be finite numbers".into());
+                }
+                if !scale.is_finite() || *scale <= 0.0 {
+                    return bad(format!("scale must be positive, got {scale}"));
+                }
+            }
+        }
+        let density = shape.density();
+        if shape.material_id() != 0 {
+            if !density.is_finite() || density < 0.0 {
+                return bad(format!("density must be positive, got {density} g/cm³"));
+            }
+            if for_run && density == 0.0 {
+                return bad(
+                    "has a material but a density of 0; set its density before running".into(),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Per-appended-region metadata for the scene/info panel.
 pub struct ShapeMeta {
     pub material_id: usize,
@@ -110,6 +223,14 @@ impl UserShape {
             | UserShape::Cylinder { density, .. }
             | UserShape::Sphere { density, .. }
             | UserShape::MeshPart { density, .. } => *density,
+        }
+    }
+    fn kind(&self) -> &'static str {
+        match self {
+            UserShape::Box { .. } => "box",
+            UserShape::Cylinder { .. } => "cylinder",
+            UserShape::Sphere { .. } => "sphere",
+            UserShape::MeshPart { .. } => "imported part",
         }
     }
     fn name(&self) -> Option<&str> {
@@ -334,6 +455,66 @@ pub fn empty_geometry() -> Geometry {
 mod tests {
     use super::*;
     use glam::DVec3;
+
+    fn sphere(radius: f64, thickness: f64, material_id: usize, density: f64) -> UserShape {
+        UserShape::Sphere {
+            center: [0.0; 3],
+            radius,
+            thickness,
+            material_id,
+            density,
+            name: None,
+        }
+    }
+
+    #[test]
+    fn validate_refuses_shapes_that_are_not_solids() {
+        assert!(validate(&[sphere(5.0, 0.5, 182, 2.7)], true).is_ok());
+        // Thicker than the radius is a solid, as `surfaces` builds it.
+        assert!(validate(&[sphere(5.0, 9.0, 182, 2.7)], true).is_ok());
+        // Void: density is not read.
+        assert!(validate(&[sphere(5.0, 0.0, 0, 0.0)], true).is_ok());
+
+        let err = |s: UserShape| validate(&[s], true).unwrap_err();
+        assert!(err(sphere(-5.0, 0.5, 182, 2.7)).contains("radius must be positive"));
+        assert!(err(sphere(0.0, 0.0, 182, 2.7)).contains("radius must be positive"));
+        assert!(err(sphere(5.0, -1.0, 182, 2.7)).contains("wall thickness"));
+        assert!(err(sphere(5.0, 0.0, 182, 0.0)).contains("density of 0"));
+        // Drawing a shape whose density is not typed yet is fine; running it is not.
+        assert!(validate(&[sphere(5.0, 0.0, 182, 0.0)], false).is_ok());
+        assert!(validate(&[sphere(5.0, 0.0, 182, -2.7)], false).is_err());
+        assert!(err(sphere(5.0, 0.0, 182, -2.7)).contains("density must be positive"));
+        assert!(err(sphere(f64::NAN, 0.0, 182, 2.7)).contains("finite"));
+        let flat = UserShape::Box {
+            center: [0.0; 3],
+            size: [0.0, 10.0, -3.0],
+            rotation: None,
+            thickness: 0.0,
+            material_id: 182,
+            density: 2.7,
+            name: Some("lid".into()),
+        };
+        let e = err(flat);
+        assert!(
+            e.starts_with("shape 'lid':") && e.contains("every size must be positive"),
+            "{e}"
+        );
+        let stub = UserShape::Cylinder {
+            base: [0.0; 3],
+            axis: [0.0; 3],
+            radius: 1.0,
+            thickness: 0.0,
+            material_id: 182,
+            density: 2.7,
+            name: None,
+        };
+        // The second shape is the bad one, and the message says which.
+        let e = validate(&[sphere(1.0, 0.0, 0, 0.0), stub], false).unwrap_err();
+        assert!(
+            e.starts_with("shape 2 (cylinder):") && e.contains("zero length"),
+            "{e}"
+        );
+    }
 
     #[test]
     fn solid_sphere_shape_appends_region() {
