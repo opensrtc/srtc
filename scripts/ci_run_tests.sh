@@ -5,6 +5,9 @@
 #   ./scripts/ci_run_tests.sh fast          # compile + unit/rustino tests (no ENDF)
 #   ./scripts/ci_run_tests.sh physics       # requires ENDF + multigroup; production regressions
 #   ./scripts/ci_run_tests.sh all           # fast then physics
+#
+# SRTC_CI_SHARD=K/N runs only shard K of the physics tier (hosted CI runs the N
+# shards as parallel jobs; see `shard_of` below). Unset, the tier runs whole.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -353,7 +356,67 @@ raw_data_test() {
   fi
 }
 
+# ---- Physics shards -------------------------------------------------------
+#
+# Hosted CI runs the physics tier as PHYSICS_SHARDS parallel jobs, because one
+# 4-core runner took 87 of its 90 minutes to run the targets one after another
+# (2026-12-12) and the next test added timed the job out. Nothing is dropped and
+# no statistics are lowered: every target runs in exactly one shard, at the same
+# histories as before.
+#
+# A target not named here lands in the LAST shard, so a new test runs without
+# anyone remembering this table. Name one here only to rebalance. Measured on
+# ubuntu-24.04 (4 cores), seconds:
+#
+#   1  reference_thin_cell_ddd 1041                                   ~17 min
+#   2  reference_fe_w_dose_depth 707, adjoint_csd_toy 142,
+#      reference_mono_spectra 118                                     ~16 min
+#   3  dose_depth_materials 495, helium_3d 93, adjoint_escape_fold 89,
+#      reference_fe_w_forward_3d 83, species_production 82,
+#      dose_depth_thin_shield 74, reference_adjoint_dose 73,
+#      photon_electron_production_3d 73                               ~18 min
+#   4  the other 54 targets (none over 50 s) and the backscatter guard ~13 min
+PHYSICS_SHARDS=4
+shard_of() {
+  case "$1" in
+    reference_thin_cell_ddd) echo 1 ;;
+    reference_fe_w_dose_depth | adjoint_csd_toy | reference_mono_spectra) echo 2 ;;
+    dose_depth_materials | helium_3d | adjoint_escape_fold | reference_fe_w_forward_3d \
+      | species_production | dose_depth_thin_shield | reference_adjoint_dose \
+      | photon_electron_production_3d) echo 3 ;;
+    *) echo "$PHYSICS_SHARDS" ;;
+  esac
+}
+
+# SHARD is 0 for the whole tier, else the shard to run. The N in K/N must be this
+# script's own count: a workflow still asking for the old number of shards would
+# otherwise leave one unrun and go green.
+SHARD=0
+if [[ -n "${SRTC_CI_SHARD:-}" ]]; then
+  if [[ ! "${SRTC_CI_SHARD}" =~ ^([0-9]+)/([0-9]+)$ ]]; then
+    echo "error: SRTC_CI_SHARD must be K/N, got '${SRTC_CI_SHARD}'" >&2
+    exit 1
+  fi
+  SHARD="${BASH_REMATCH[1]}"
+  if [[ "${BASH_REMATCH[2]}" != "$PHYSICS_SHARDS" ]]; then
+    echo "error: SRTC_CI_SHARD=${SRTC_CI_SHARD}, but the physics tier has ${PHYSICS_SHARDS} shards." >&2
+    echo "Update the shard matrix in .github/workflows/ci.yml to match." >&2
+    exit 1
+  fi
+  if (( SHARD < 1 || SHARD > PHYSICS_SHARDS )); then
+    echo "error: SRTC_CI_SHARD=${SRTC_CI_SHARD}: no such shard" >&2
+    exit 1
+  fi
+fi
+
+# True when the steps that belong to no test target (the raw-data pipeline tests,
+# the backscatter guard) run here: the whole tier, or its last shard.
+in_last_shard() { [[ "$SHARD" == 0 || "$SHARD" == "$PHYSICS_SHARDS" ]]; }
+
 run_physics() {
+  if [[ "$SHARD" != 0 ]]; then
+    echo "==> [physics] shard ${SHARD} of ${PHYSICS_SHARDS}"
+  fi
   # Each test binary loads the physics libraries once instead of once per test
   # (~8 s a test); keyed on the files' size and mtime, so never stale.
   export SRTC_LIBRARY_CACHE=1
@@ -375,22 +438,28 @@ run_physics() {
   # in the fast tier would mean silently asserting nothing. This is the ONLY
   # coverage of hadron mixing for compounds: every other hadron test uses a pure
   # element, where atom and weight fractions coincide.
-  echo "==> [physics] hadron mixing Bragg-additivity"
-  raw_data_test hadron_mixing_additivity
+  if in_last_shard; then
+    echo "==> [physics] hadron mixing Bragg-additivity"
+    raw_data_test hadron_mixing_additivity
+  fi
 
   # MF2 resolved-resonance reconstruction, checked against the 2200 m/s capture
   # cross sections. Inside the resonance region MF3 is only a background (often
   # negative), so reading it alone gave ~zero cross section — aluminium read
   # 1.4e-4 barn from 1 to 90 keV. Needs the raw ENDF tree.
-  echo "==> [physics] MF2 resonance reconstruction vs literature"
-  raw_data_test resonance_reconstruction
+  if in_last_shard; then
+    echo "==> [physics] MF2 resonance reconstruction vs literature"
+    raw_data_test resonance_reconstruction
+  fi
 
   # Build-time physics must read the evaluation's own grid. A point cap applied
   # before the collapse (rather than at the HDF5 storage boundary) moved Fe-56
   # capture 380% in a group; the reconstruction grid is built from MF3 MT1, so
   # capping the total starves elastic and capture as well. Needs the raw ENDF.
-  echo "==> [physics] TAB1 grid fidelity (no decimation before the collapse)"
-  raw_data_test tab1_grid_fidelity
+  if in_last_shard; then
+    echo "==> [physics] TAB1 grid fidelity (no decimation before the collapse)"
+    raw_data_test tab1_grid_fidelity
+  fi
 
   # Existing integration targets exercised on the minimal (Al/Si) multigroup build.
   # The 1D-deterministic-adjoint targets were removed with that solver; their
@@ -633,6 +702,19 @@ run_physics() {
     echo "==> [physics] reciprocity_absolute_3d, raytrace_vs_adjoint_shapes: not run (set SRTC_CI_SLOW=1)"
   fi
 
+  # Keep only this shard's targets (all of them when the tier runs whole).
+  if [[ "$SHARD" != 0 ]]; then
+    local all=("${tests[@]}") t
+    tests=()
+    for t in "${all[@]}"; do
+      [[ "$(shard_of "$t")" == "$SHARD" ]] && tests+=("$t")
+    done
+    if [[ ${#tests[@]} -eq 0 ]]; then
+      echo "error: shard ${SHARD} holds no test target; fix shard_of" >&2
+      exit 1
+    fi
+  fi
+
   # Build every binary first in one cargo call, so cargo compiles and links
   # them in parallel; the loop below then only runs them.
   echo "==> [physics] building ${#tests[@]} integration test binaries"
@@ -662,9 +744,11 @@ run_physics() {
   # The production-config electron backscatter guard (would have caught the
   # matrix_csd=true diagnostic artifact). Run ONLY the asserting test — the rest of
   # this target is slow, non-asserting --nocapture diagnostics.
-  echo "==> [physics] production electron backscatter is physical"
-  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test electron_backscatter \
-    production_electron_backscatter_is_physical
+  if in_last_shard; then
+    echo "==> [physics] production electron backscatter is physical"
+    $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test electron_backscatter \
+      production_electron_backscatter_is_physical
+  fi
 
   if [[ ${#SKIPPED[@]} -gt 0 ]]; then
     echo "==> [physics] NOT RUN on this library (run them on a full library with the raw"
@@ -677,6 +761,13 @@ case "$MODE" in
   # Shell-eval'able material lists, so the CI job that establishes a library on a
   # cold cache uses the SAME sets this script expects rather than a second copy
   # that drifts. See .github/workflows/ci.yml.
+  # The targets shard $2 runs, one per line, for checking the split by hand.
+  print-shard)
+    SRTC_CI_SHARD="${2:?usage: $0 print-shard K}/${PHYSICS_SHARDS}"
+    sed -n '/^  local tests=(/,/^  )/p' "$0" | grep -E '^    [a-z0-9_]+$' | tr -d ' ' \
+      | while IFS= read -r t; do [[ "$(shard_of "$t")" == "$2" ]] && echo "$t"; done
+    exit 0
+    ;;
   print-materials)
     printf 'POINTWISE_MATERIALS=%q\n' "$POINTWISE_MATERIALS"
     printf 'MG_MATERIALS=%q\n' "$MG_MATERIALS"
@@ -689,7 +780,7 @@ case "$MODE" in
     run_physics
     ;;
   *)
-    echo "Usage: $0 {fast|physics|all|print-materials}" >&2
+    echo "Usage: $0 {fast|physics|all|print-materials|print-shard K}" >&2
     exit 1
     ;;
 esac
