@@ -25,7 +25,21 @@
 //! the line energy — a 0.1% bin for the 1D engine, the energy group that
 //! contains the line for the multigroup adjoint.
 //!
-//! The gate covers the trapped spectra. The lines are written to the site CSV
+//! A third source is the environment that carries the dose under 1 - 100 um:
+//! the worst-case geostationary bi-Maxwellian plasma of ECSS-E-ST-10-04C
+//! Table 8-1 from 1 keV (`thin_al_plasma.csv`; electrons to 200 um, protons
+//! 0.1 - 2 um, since 5 um of aluminium stops 450 keV). At 1 um it is 2300 times
+//! the AE9 electron dose, at 100 um 180 times. Its legs differ from the trapped
+//! ones in two ways. The transport floor is 1 keV. And the shell is not thin
+//! beside the particle range, so the ball's size matters: the field enters a
+//! ball of radius r behind a shell t along slant paths up to sqrt(2 r t), which
+//! the 1D engine and the raytrace are given as eight path lengths
+//! ([`shell_paths_um`]) -- what `srtc raytrace` does with rays. Without that
+//! fold they read the plasma protons 1.3 - 3.7 times high at 0.1 - 2 um.
+//!
+//! A third engine runs on every row: the deterministic raytrace.
+//!
+//! The gates cover the trapped spectra and the plasma. The lines are written to the site CSV
 //! by `emit_site_csv` and not gated: a line whose range is close to the shield
 //! thickness measures the last few percent of a range, which neither a point
 //! detector (1D) nor a 6–16% wide energy group (adjoint) resolves.
@@ -38,11 +52,14 @@ use std::str::FromStr;
 use srtc_rs::adjoint::MultigroupData;
 use srtc_rs::io::{
     GeometryConfig, HistorySamplingMode, PhysicsConfig, ScoringConfig, ShieldLayer,
-    SimulationConfig, SourceConfig, SpectrumPoint, TransportConfig, TransportGeometry,
+    SimulationConfig, SourceConfig, Spectrum, SpectrumPoint, TransportConfig, TransportGeometry,
 };
 use srtc_rs::mc3d::{spherical_run::spherical_adjoint_dose_ball_cm, ParticleType};
+use srtc_rs::physics::cuts::ParticleCuts;
 use srtc_rs::physics::PhysicsTables;
 use srtc_rs::physics::{MaterialKind, ParticleKind};
+use srtc_rs::raytrace::deterministic::{DeterministicEngine, SourceCharacteristics};
+use srtc_rs::raytrace::MaterialSegment;
 use srtc_rs::transport::{RunRequest, TransportEngine};
 use srtc_rs::validation::mono_forward_1d_3d_compare::monoenergetic_fluence;
 use srtc_rs::validation::mono_forward_1d_3d_compare::monoenergetic_fluence_in_group;
@@ -50,6 +67,7 @@ use srtc_rs::validation::mono_forward_1d_3d_compare::monoenergetic_fluence_in_gr
 const DATA_DIR: &str = "data/processed/jendl-5";
 const SPECTRA_DIR: &str = "geant4/sphere_dose/spectra";
 const REFERENCE: &str = "geant4/sphere_dose/reference/thin_al_dose/thin_al_dose.csv";
+const REFERENCE_PLASMA: &str = "geant4/sphere_dose/reference/thin_al_dose/thin_al_plasma.csv";
 const AL_DENSITY_G_CM3: f64 = 2.699;
 
 fn env_u64(name: &str, default: u64) -> u64 {
@@ -72,8 +90,12 @@ struct Row {
 }
 
 fn reference() -> Vec<Row> {
-    std::fs::read_to_string(REFERENCE)
-        .unwrap_or_else(|e| panic!("{REFERENCE}: {e}"))
+    reference_file(REFERENCE)
+}
+
+fn reference_file(path: &str) -> Vec<Row> {
+    std::fs::read_to_string(path)
+        .unwrap_or_else(|e| panic!("{path}: {e}"))
         .lines()
         .filter(|l| !l.starts_with('#') && !l.starts_with("source") && !l.trim().is_empty())
         .map(|l| {
@@ -97,6 +119,8 @@ fn spectrum_file(source: &str) -> &'static str {
     match source {
         "ap9" => "ap9_proton.txt",
         "ae9" => "ae9_electron.txt",
+        "plasma_e" => "plasma_geo_electron.txt",
+        "plasma_p" => "plasma_geo_proton.txt",
         "e_10kev" => "mono_e0p01.txt",
         "e_30kev" => "mono_e0p03.txt",
         "e_100kev" => "mono_e0p1.txt",
@@ -158,6 +182,28 @@ fn forward_dose(
     histories: u64,
     seed: u64,
 ) -> f64 {
+    forward_dose_from(
+        particle,
+        spectrum,
+        shell_um,
+        detector_um,
+        histories,
+        seed,
+        TransportConfig::default().min_energy_mev,
+    )
+}
+
+/// [`forward_dose`] with the transport floor given: a plasma spectrum lies
+/// almost wholly under the default 0.1 MeV (docs/PLASMA_SPECTRA.md).
+fn forward_dose_from(
+    particle: ParticleKind,
+    spectrum: &[SpectrumPoint],
+    shell_um: f64,
+    detector_um: f64,
+    histories: u64,
+    seed: u64,
+    min_energy_mev: f64,
+) -> f64 {
     let material = MaterialKind::from_str("aluminum").expect("aluminum");
     let mut densities: HashMap<String, f64> = HashMap::new();
     densities.insert("aluminum".to_string(), AL_DENSITY_G_CM3);
@@ -192,6 +238,7 @@ fn forward_dose(
         },
         transport: TransportConfig {
             geometry: TransportGeometry::Spherical4Pi,
+            min_energy_mev,
             ..TransportConfig::default()
         },
         energy_groups: Default::default(),
@@ -210,6 +257,42 @@ fn forward_dose(
         ))
         .unwrap_or_else(|e| panic!("{particle:?} at {shell_um} um: {e}"))
         .dose_rad_day
+}
+
+/// Deterministic raytrace dose (what `srtc raytrace` computes on each ray, with
+/// its spherical exit correction) behind `shell_um` of aluminium in a silicon
+/// slab of `detector_um`.
+fn raytrace_dose(
+    tables: &PhysicsTables,
+    particle: ParticleKind,
+    spectrum: &[SpectrumPoint],
+    shell_um: f64,
+    detector_um: f64,
+    min_energy_mev: f64,
+) -> f64 {
+    let spectrum =
+        Spectrum::from_points(spectrum.iter().map(|p| (p.energy_mev, p.value)).collect());
+    let source = SourceCharacteristics::from_spectrum(&spectrum, particle, 512).expect("source");
+    let cuts = ParticleCuts::from_transport(&TransportConfig {
+        min_energy_mev,
+        ..TransportConfig::default()
+    });
+    DeterministicEngine::build(
+        tables,
+        &[MaterialKind::Al],
+        MaterialKind::Si,
+        detector_um * 1e-4 * MaterialKind::Si.density_g_cm3(),
+        cuts,
+        vec![source],
+    )
+    .expect("deterministic engine")
+    .with_exit_geometry(TransportGeometry::Spherical4Pi)
+    .propagate_segments(&[MaterialSegment {
+        material: MaterialKind::Al,
+        thickness_g_cm2: shell_um * 1e-4 * AL_DENSITY_G_CM3,
+    }])
+    .expect("propagate")
+    .dose_rad_day
 }
 
 /// 3D adjoint dose averaged over a silicon ball of `ball_um` behind `shell_um`
@@ -430,4 +513,255 @@ fn emit_site_csv() {
     }
     std::fs::write(&out, rows).expect("writing the site CSV");
     eprintln!("wrote {}", out.display());
+}
+
+/// The deterministic raytrace behind every trapped-spectrum row, 1 um - 1 mm,
+/// in the 1D leg's convention (the shell thickness, a slab of the ball's mean
+/// chord). It has no statistical error, so it runs all ten depths. Measured
+/// 2026-12-12, 1 / 2 / 5 / 10 / 20 / 50 / 100 / 200 / 500 / 1000 um:
+///
+/// * AP9 protons 0.97 / 0.99 / 1.00 / 0.99 / 0.97 / 0.95 / 0.95 / 0.96 / 0.97 /
+///   0.93: gated as agreement.
+/// * AE9 electrons 0.97 / 0.98 / 1.06 / 1.21 / 1.34 / 1.20 / 1.12 / 1.14 / 1.12 /
+///   1.20: PINNED, the same over-read as the 1D leg where electrons under
+///   about 100 keV carry the dose.
+#[test]
+fn raytrace_trapped_spectra_match_geant4_behind_thin_aluminium() {
+    if !prerequisites_present() {
+        return;
+    }
+    const ELECTRON_BANDS: [(f64, f64); 10] = [
+        (0.90, 1.04),
+        (0.92, 1.05),
+        (0.98, 1.13),
+        (1.13, 1.30),
+        (1.25, 1.44),
+        (1.11, 1.28),
+        (1.04, 1.20),
+        (1.06, 1.22),
+        (1.04, 1.20),
+        (1.10, 1.30),
+    ];
+    let tables = PhysicsTables::load(Path::new(DATA_DIR)).expect("physics tables");
+    let floor = TransportConfig::default().min_energy_mev;
+    let mut failures = Vec::new();
+    let mut seen = [0usize; 2];
+    for row in reference() {
+        if row.unit != "rad_per_day" {
+            continue;
+        }
+        let proton = row.particle == "proton";
+        let kind = if proton {
+            ParticleKind::Proton
+        } else {
+            ParticleKind::Electron
+        };
+        let index = &mut seen[usize::from(!proton)];
+        let (lo, hi) = if proton {
+            (0.88, 1.04)
+        } else {
+            ELECTRON_BANDS[*index]
+        };
+        *index += 1;
+        let value = raytrace_dose(
+            &tables,
+            kind,
+            &srtc_source(&row),
+            row.shell_um,
+            4.0 / 3.0 * row.det_radius_um,
+            floor,
+        );
+        let label = format!(
+            "{} behind {} um Al, Si dose: raytrace / Geant4",
+            row.source, row.shell_um
+        );
+        srtc_rs::testsupport::record_comparison(&label, value, row.dose, lo, hi);
+        let r = value / row.dose;
+        println!("{label}: {r:.3}");
+        if !(lo..=hi).contains(&r) {
+            failures.push(format!("{label}: {r:.3} outside [{lo}, {hi}]"));
+        }
+    }
+    assert_eq!(seen, [10, 10], "ten depths for each trapped spectrum");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Shell path lengths [um] seen by the field entering a ball of `ball_um`
+/// behind a shell of `shell_um`, as `(path, weight)` with weights summing to 1.
+///
+/// An isotropic field crosses the ball's surface with the cosine law, weight
+/// 2 mu d(mu) in mu = cos(angle to the normal); such a ray has come through
+/// sqrt(R2^2 - R1^2 (1 - mu^2)) - R1 mu of shell. A ball much smaller than the
+/// shell sees the shell thickness; one much larger sees a slab under isotropic
+/// incidence, up to sqrt(2 R1 t) of it. Midpoints in mu^2, so the weights are
+/// equal.
+fn shell_paths_um(shell_um: f64, ball_um: f64, n: usize) -> Vec<(f64, f64)> {
+    let (r1, r2) = (ball_um, ball_um + shell_um);
+    (0..n)
+        .map(|i| {
+            let mu2 = (i as f64 + 0.5) / n as f64;
+            let path = (r2 * r2 - r1 * r1 * (1.0 - mu2)).sqrt() - r1 * mu2.sqrt();
+            (path, 1.0 / n as f64)
+        })
+        .collect()
+}
+
+/// The plasma legs, as `(leg, name, SRTC dose)` for one reference row.
+///
+/// The 1D leg costs eight Monte Carlo runs a row, so it runs on `ONE_D_UM`
+/// only; the raytrace and the adjoint run on every row.
+fn plasma_legs(
+    row: &Row,
+    mg: &MultigroupData,
+    tables: &PhysicsTables,
+    seed: u64,
+) -> Vec<(&'static str, &'static str, f64)> {
+    const FLOOR_MEV: f64 = 1.0e-3;
+    const PATHS: usize = 8;
+    /// Shell depths the 1D leg runs [um]: the ends and middle of each ladder.
+    const ONE_D_UM: [f64; 4] = [0.1, 1.0, 10.0, 100.0];
+    let spectrum = srtc_source(row);
+    let (pk, pt, adj_hist) = if row.particle == "proton" {
+        (ParticleKind::Proton, ParticleType::Proton, 30_000)
+    } else {
+        (ParticleKind::Electron, ParticleType::Electron, 2_000)
+    };
+    let chord_um = 4.0 / 3.0 * row.det_radius_um;
+    let paths = shell_paths_um(row.shell_um, row.det_radius_um, PATHS);
+    let mut legs = Vec::new();
+    let raytrace: f64 = paths
+        .iter()
+        .map(|&(l, w)| w * raytrace_dose(tables, pk, &spectrum, l, chord_um, FLOOR_MEV))
+        .sum();
+    legs.push(("raytrace", "raytrace", raytrace));
+    if ONE_D_UM.contains(&row.shell_um) {
+        let hist = env_u64("SRTC_REF_HIST", 1_500);
+        let forward: f64 = paths
+            .iter()
+            .map(|&(l, w)| w * forward_dose_from(pk, &spectrum, l, chord_um, hist, seed, FLOOR_MEV))
+            .sum();
+        legs.push(("1d", "1D", forward));
+    }
+    let adjoint = spherical_adjoint_dose_ball_cm(
+        MaterialKind::Al,
+        row.shell_um * 1e-4,
+        row.det_radius_um * 1e-4,
+        &spectrum,
+        pt,
+        mg,
+        tables,
+        Path::new(DATA_DIR),
+        0.0,
+        env_u64("SRTC_REF_ADJ_HIST", adj_hist) as usize,
+        seed * 1_000,
+    )
+    .expect("adjoint run")
+    .dose_rad_day;
+    legs.push(("adjoint", "3D adjoint", adjoint));
+    legs
+}
+
+/// Band on SRTC / Geant4 for a plasma row, from four seeds at the gate's
+/// history counts (2026-12-12; the raytrace is deterministic).
+///
+/// Protons, 0.1 / 0.2 / 0.5 / 1 / 2 um, are gated as AGREEMENT: raytrace
+/// 1.03 / 1.03 / 1.00 / 0.99 / 1.02, 1D 1.08 (0.1 um) and 1.04 (1 um), adjoint
+/// 0.99-1.02 / 1.00-1.05 / 0.96-1.00 / 0.92-1.04 / 1.11-1.16 (the 2 um row is
+/// +-4.7% in the reference).
+///
+/// Electrons, 1 / 2 / 5 / 10 / 20 / 50 / 100 / 200 um, are PINNED at a known
+/// over-read that grows with depth:
+///
+/// | leg | SRTC / Geant4 |
+/// |---|---|
+/// | raytrace | 1.11 / 1.14 / 1.21 / 1.29 / 1.43 / 1.82 / 2.44 / 4.35 |
+/// | 1D (1, 10, 100 um) | 1.19 / 1.39 / 2.71 |
+/// | 3D adjoint | 1.11-1.24 / 1.16-1.27 / 1.19-1.34 / 1.26-1.48 / 1.38-1.56 / 1.66-1.82 / 1.34-1.63 / 1.12-1.48 |
+///
+/// The hot population is a 27.5 keV Maxwellian, so what crosses 100 um of
+/// aluminium is its far tail and the dose falls 50-fold from 1 to 100 um: a few
+/// percent of electron range is tens of percent of dose. The 1D engine and the
+/// raytrace share the continuous-slowing-down transmission model and read
+/// alike; the adjoint, which scatters electrons, reads closer. The 200 um
+/// reference row is +-13%. A band that moves here is a change in soft-electron
+/// transport, in either direction.
+fn plasma_band(particle: &str, leg: &str, shell_um: f64) -> (f64, f64) {
+    let at = |depths: &[f64], bands: &[(f64, f64)]| {
+        let i = depths
+            .iter()
+            .position(|&d| d == shell_um)
+            .unwrap_or_else(|| panic!("no {particle} {leg} band at {shell_um} um"));
+        bands[i]
+    };
+    const E_UM: [f64; 8] = [1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0];
+    match (particle, leg) {
+        ("proton", "raytrace") => (0.90, 1.10),
+        ("proton", "1d") => (0.95, 1.15),
+        ("proton", _) => (0.85, 1.25),
+        ("electron", "raytrace") => at(
+            &E_UM,
+            &[
+                (1.03, 1.19),
+                (1.06, 1.22),
+                (1.12, 1.29),
+                (1.20, 1.38),
+                (1.33, 1.53),
+                (1.69, 1.95),
+                (2.15, 2.75),
+                (3.30, 5.60),
+            ],
+        ),
+        ("electron", "1d") => at(
+            &[1.0, 10.0, 100.0],
+            &[(1.10, 1.28), (1.29, 1.50), (2.40, 3.05)],
+        ),
+        ("electron", _) => at(
+            &E_UM,
+            &[
+                (1.00, 1.35),
+                (1.04, 1.39),
+                (1.07, 1.47),
+                (1.13, 1.62),
+                (1.24, 1.72),
+                (1.49, 2.00),
+                (1.15, 1.85),
+                (0.90, 1.75),
+            ],
+        ),
+        other => panic!("no band for {other:?}"),
+    }
+}
+
+/// The worst-case geostationary plasma (ECSS-E-ST-10-04C Table 8-1) behind
+/// 0.1 um - 200 um of aluminium: every SRTC leg inside its band of the Geant4
+/// row. This is the environment that carries the dose under 1 - 100 um; the
+/// trapped spectra above hold none of it.
+#[test]
+fn plasma_matches_geant4_behind_thin_aluminium() {
+    if !prerequisites_present() {
+        return;
+    }
+    let mg = MultigroupData::load(Path::new(DATA_DIR)).expect("multigroup library");
+    let tables = PhysicsTables::load(Path::new(DATA_DIR)).expect("physics tables");
+    let seed = env_u64("SRTC_REF_SEED", 1);
+    let mut failures = Vec::new();
+    let mut checked = 0;
+    for row in reference_file(REFERENCE_PLASMA) {
+        for (leg, name, value) in plasma_legs(&row, &mg, &tables, seed) {
+            let (lo, hi) = plasma_band(&row.particle, leg, row.shell_um);
+            let label = format!(
+                "{} behind {} um Al, Si dose: {name} / Geant4",
+                row.source, row.shell_um
+            );
+            srtc_rs::testsupport::record_comparison(&label, value, row.dose, lo, hi);
+            let r = value / row.dose;
+            println!("{label}: {r:.3}");
+            if !(lo..=hi).contains(&r) {
+                failures.push(format!("{label}: {r:.3} outside [{lo}, {hi}]"));
+            }
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 31, "13 rows x raytrace and adjoint, 5 rows x 1D");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

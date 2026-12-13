@@ -373,16 +373,16 @@ raw_data_test() {
 #      reference_mono_spectra 118                                     ~16 min
 #   3  dose_depth_materials 495, helium_3d 93, adjoint_escape_fold 89,
 #      reference_fe_w_forward_3d 83, species_production 82,
-#      dose_depth_thin_shield 74, reference_adjoint_dose 73,
-#      photon_electron_production_3d 73                               ~18 min
-#   4  the other 54 targets (none over 50 s) and the backscatter guard ~13 min
+#      reference_adjoint_dose 73, photon_electron_production_3d 73    ~17 min
+#   4  the other 55 targets: dose_depth_thin_shield ~5 min (its plasma
+#      rows), none of the rest over 50 s; and the backscatter guard    ~18 min
 PHYSICS_SHARDS=4
 shard_of() {
   case "$1" in
     reference_thin_cell_ddd) echo 1 ;;
     reference_fe_w_dose_depth | adjoint_csd_toy | reference_mono_spectra) echo 2 ;;
     dose_depth_materials | helium_3d | adjoint_escape_fold | reference_fe_w_forward_3d \
-      | species_production | dose_depth_thin_shield | reference_adjoint_dose \
+      | species_production | reference_adjoint_dose \
       | photon_electron_production_3d) echo 3 ;;
     *) echo "$PHYSICS_SHARDS" ;;
   esac

@@ -1,0 +1,28 @@
+TITLE WORST-CASE GEO PLASMA BEHIND MICROMETRES OF ALUMINIUM
+
+! The worst-case geostationary bi-Maxwellian plasma of ECSS-E-ST-10-04C Table 8-1
+! (electrons 0.2 cm-3 at 0.4 keV + 1.2 cm-3 at 27.5 keV; protons 0.6 cm-3 at
+! 0.2 keV + 1.3 cm-3 at 28 keV), tabulated from 1 keV by
+! geant4/sphere_dose/scripts/make_plasma_spectra.py. It carries the dose under
+! roughly 1 - 100 um of aluminium, where the trapped belts (AE9 / AP9) are
+! orders of magnitude smaller. Run it at micrometre depths, e.g. 10 um of
+! aluminium is `--depth-g-cm2 0.0027`.
+!
+! Two settings matter for a plasma source (docs/PLASMA_SPECTRA.md):
+!   EMIN_MEV=0.001      the default 0.1 MeV floor would drop nearly all of it
+!   THICKNESS_CM        the detector depth the dose is averaged over; keV
+!                       particles stop in the first micrometres of it
+
+MATERIAL NAME=AL Z=13 A=26.9815385 DENSITY_G_CM3=2.699
+MATERIAL NAME=SI Z=14 A=28.085 DENSITY_G_CM3=2.33
+
+SPECTRUM PARTICLE=ELECTRON FILE=../../test_spectrums/geo_worst_case_plasma_electron.csv FORM=DIFFERENTIAL INTERP=LOG_LINEAR UNIT=PER_DAY_CM2_MEV
+SPECTRUM PARTICLE=PROTON FILE=../../test_spectrums/geo_worst_case_plasma_proton.csv FORM=DIFFERENTIAL INTERP=LOG_LINEAR UNIT=PER_DAY_CM2_MEV
+
+SHIELD MATERIAL=AL
+DETECTOR MATERIAL=SI THICKNESS_CM=0.00333 AREA_CM2=1.0
+
+PHYSICS DATA_DIR=../../data/processed PROVIDER=SAMPLE STOPPING=TOTAL EFFECTIVE_CHARGE_SCALING=NO
+TRANSPORT EMIN_MEV=0.001 MAX_STEPS=10000000 STEP_FRACTION=0.03 GEOMETRY=SPHERICAL_4PI
+
+END

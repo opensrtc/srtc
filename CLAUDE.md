@@ -422,6 +422,14 @@ Notable known gaps (not regressions):
   behind R → compare with shell rows; the 3D forward/surface-coupled harnesses model the
   embedded ball → solid rows. The old solid AP9 Fe/W rows were also 2×10⁵-event noise
   (±25%); with shell rows 1D Fe/W/Cu protons read 0.92–1.00
+- Plasma under micrometres of Al (2026-12-12): the repo carries the ECSS-E-ST-10-04C worst-case
+  GEO bi-Maxwellian (`test_spectrums/geo_worst_case_plasma_*.csv`) and a Geant4 reference for
+  it (`reference/thin_al_dose/thin_al_plasma.csv`), gated in `dose_depth_thin_shield`. Protons
+  agree at 0.1–2 µm (raytrace 0.99–1.03, 1D 1.04–1.08, adjoint 0.92–1.16). Electrons read HIGH
+  and are pinned: raytrace 1.11 at 1 µm → 1.29 at 10 → 2.44 at 100 → 4.35 at 200 µm (1D the
+  same or worse), adjoint 1.1–1.8. The 1D and raytrace legs need the ball's slant paths folded
+  in (`shell_paths_um`); a point behind the shell thickness reads plasma protons 1.3–3.7× high
+  (`docs/PLASMA_SPECTRA.md`)
 - Electron 1D `Spherical4Pi` (2026-12-01): the correction ramp has a material term (the
   shield's scattering charge Z_s = Σ w Z(Z+1)/A ÷ Σ w Z/A − 1) and is fitted to the Geant4
   POINT rows (`reference/point_ae9/`: shell geometry, detector radius extrapolated to 0 —
