@@ -201,7 +201,26 @@ function sourceOnlyLeftovers(md) {
 
 // ------------------------------------------------------------------ rendering
 
-const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const esc = (s) =>
+  s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+// Text with every tag removed. One pass of the tag pattern is not enough: removing
+// the inner tag of `<scr<b>ipt>` leaves a new one behind, so repeat until nothing
+// changes, then drop any angle bracket that is left over.
+function stripTags(html) {
+  let out = html;
+  for (;;) {
+    const next = out.replace(/<[^>]*>/g, "");
+    if (next === out) break;
+    out = next;
+  }
+  return out.replace(/[<>]/g, "");
+}
 
 function slugify(text) {
   return text
@@ -219,7 +238,7 @@ function render(md) {
   const renderer = new marked.Renderer();
   renderer.heading = function ({ tokens, depth }) {
     const text = this.parser.parseInline(tokens);
-    const plain = text.replace(/<[^>]+>/g, "");
+    const plain = stripTags(text);
     let id = slugify(plain) || `s${toc.length}`;
     if (seen.has(id)) {
       const n = seen.get(id) + 1;

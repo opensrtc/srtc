@@ -315,7 +315,7 @@ impl AppState {
     /// another user after a root-owned container run — otherwise fails later as
     /// a confusing EACCES on the first upload rather than here at startup.
     pub async fn from_cli(cli: &Cli) -> Result<Self> {
-        let work_dir = abs(&cli.work_dir)
+        let work_dir = auth::check_root(&cli.work_dir)
             .with_context(|| format!("resolving work dir {}", cli.work_dir.display()))?;
         std::fs::create_dir_all(&work_dir)
             .with_context(|| format!("creating work dir {}", work_dir.display()))?;
@@ -430,7 +430,7 @@ pub fn init_tracing() {
 pub async fn dispatch(cli: Cli) -> Result<()> {
     match cli.command {
         Some(Command::Admin { action }) => {
-            let work_dir = abs(&cli.work_dir)?;
+            let work_dir = auth::check_root(&cli.work_dir)?;
             admin::run(action, cli.database_url.as_deref(), &work_dir).await
         }
         None => run(cli).await,
@@ -1981,6 +1981,19 @@ async fn get_niel_curves(
             "bad material slug".into(),
         ));
     }
+    // The slug must name a material this server knows (the compendium or one of
+    // the caller's own). What goes on the helper's command line and into the cache
+    // path below is that material's slug from the server's list, not the text of
+    // the request.
+    let mut known = materials::load_materials(&state.materials_csv)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    known.extend(materials::load_user_materials(user.home()));
+    let Some(slug) = known.into_iter().map(|m| m.slug).find(|s| *s == slug) else {
+        return Err(ApiError(
+            StatusCode::NOT_FOUND,
+            format!("no material with slug '{slug}'"),
+        ));
+    };
     let cache = user.home().join("niel_cache").join(&slug);
     // `build-niel` names its files after ITS tag for the material, which is not
     // always the slug it was asked for: `silicon` writes `si_proton.csv` and

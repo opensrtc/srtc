@@ -28,6 +28,13 @@ SRTC_AUTH=off  →  home = <work_dir>
 SRTC_AUTH=on   →  home = <work_dir>/users/<uuid>
 ```
 
+The work dir is made absolute and its `.` / `..` components are resolved at startup,
+so a home is always an absolute, normalised path. The server refuses to start on a
+work dir whose path is not valid UTF-8 or has `..` inside a directory name (such as
+`my..work`), and `CurrentUser::home` re-checks both every time it is read: every file
+a request touches is opened under that path, and it is passed to the `srtc` helper as
+an argument.
+
 A home mirrors the old work-dir layout — `job-*/`, `step/`, `hi_env/`,
 `niel_cache/`, `curves/`, `outputs/`, `user_materials.csv` — so run history,
 materials and uploads are per-user without any of those subsystems knowing that
