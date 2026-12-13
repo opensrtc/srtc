@@ -2647,11 +2647,11 @@
    "results": []
   },
   "raytrace_sphere_parity": {
-   "key": "a30753df8e222640",
+   "key": "ea72ff850d4303fc",
    "components": {
     "engine": "e86d620ea927b93b",
     "data": "59851ae4d8407be7",
-    "suite": "20501f7dda97e1ba"
+    "suite": "a3bce6dbe65d79c9"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -2662,13 +2662,13 @@
    "inputs": [
     "tests/raytrace_sphere_parity.rs"
    ],
-   "recorded_at": "2026-12-12T22:36:48Z",
-   "commit": "c1583d3",
+   "recorded_at": "2026-12-13T01:38:07Z",
+   "commit": "ca04a39",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 0.0,
-   "passed": 2,
-   "ignored": 1,
+   "threads": 96,
+   "duration_s": 1.7,
+   "passed": 3,
+   "ignored": 0,
    "results": []
   },
   "raytrace_vs_adjoint_shapes": {

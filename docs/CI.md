@@ -7,7 +7,7 @@ Four gates run on **every push and pull request**, in rising cost:
 | **lint** | `cargo fmt --check`, and `clippy -D warnings` for every feature combination that ships | ~5–10 min |
 | **unit** | release build (1D and `geometry_3d`), `srtc-data` / `geometry` unit tests, analytic adjoint reciprocity (no nuclear data at all), the viewer's HTTP contract, and the committed-examples gate | ~15–25 min |
 | **web** | viewer frontend: typecheck, unit tests, production build | ~5–10 min |
-| **physics** | the reference-curve regressions, against a real evaluated library | ~25–45 min |
+| **physics** | the reference-curve regressions, against a real evaluated library, as six parallel jobs behind one required check | ~20–25 min |
 
 Two more are conditional:
 
@@ -19,11 +19,46 @@ Two more are conditional:
 
 Branch protection on `main` requires **lint**, **unit**, **web** and **physics**.
 
+### How physics is split
+
+Run end to end on one 4-core runner the tier took 87 of its 90 minutes
+(2026-12-12): 20 in the Python engine tests, 37 in three Rust targets, 26 in the
+other 63. It now runs as six jobs side by side, and takes as long as the slowest:
+
+| Job | Runs | Measured |
+|---|---|---|
+| Physics (shard 1 of 4) | `reference_thin_cell_ddd` | ~17 min |
+| Physics (shard 2 of 4) | `reference_fe_w_dose_depth`, `adjoint_csd_toy`, `reference_mono_spectra` | ~16 min |
+| Physics (shard 3 of 4) | `dose_depth_materials` and seven more targets of 70–95 s | ~18 min |
+| Physics (shard 4 of 4) | every other target, and the backscatter guard | ~13 min |
+| Physics (Python, docs examples) | `python/tests/test_docs.py` | ~10 min |
+| Physics (Python, engine) | the rest of `python/tests` | ~10 min |
+
+Each also pays about 3 minutes of setup (`.github/actions/physics-setup`:
+toolchain, dependency cache, release build, library download).
+
+Nothing was dropped and no statistics were lowered. The split is `shard_of` in
+`scripts/ci_run_tests.sh`; a target it does not name runs in the last shard, and
+a Python test file nobody names runs in the engine job, so a new test is never
+left out. `./scripts/ci_run_tests.sh print-shard K` lists a shard's targets, and
+`SRTC_CI_SHARD=K/4 ./scripts/ci_run_tests.sh physics` runs one locally. Without
+that variable the tier runs whole, as before. Rebalance when a shard passes
+about 25 minutes; its job fails at 45.
+
+**Physics validation** is the one job branch protection requires for all of
+them. It is green when every physics job passed, or when the tier was not needed
+and none ran, and red otherwise.
+
+A newer push to a pull request cancels the run before it, physics jobs included.
+(They used to be uncancellable -- their condition contained `always()` -- so
+every push waited out the previous run's physics job, up to 90 minutes.) A push
+to `main` is never cancelled or queued behind another.
+
 ### When physics is skipped
 
 A pull request that changes only files the physics job neither compiles nor
 reads skips it: the web app, `docs/`, top-level Markdown, the Dockerfiles and
-compose files, `.github/` other than `ci.yml`, `packaging/` and
+compose files, `.github/` other than `ci.yml` and `actions/physics-setup/`, `packaging/` and
 `crates/viewer-server/`. A dependency update confined to `web/` is the common
 case. The rule is `scripts/ci_needs_physics.sh`, which lists what is safe and
 runs physics for everything else, so a path nobody considered is validated
@@ -77,7 +112,7 @@ tested in two places:
 - **Python package (unit)** — no engine. Deck writing, spectrum and result
   parsing, response folding, and a check that `docs/python/reference.md`
   matches the docstrings (`python/tools/make_reference.py --check`).
-- A step of **Physics validation** — with the release binary and the CI
+- The two **Physics (Python, …)** jobs — with the release binary and the CI
   library: every run function, each script under `examples/python/`, and
   checks that a scripted run reproduces the engine's own report.
   `SRTC_REQUIRE_ENGINE=1` makes a missing engine a failure rather than a skip.

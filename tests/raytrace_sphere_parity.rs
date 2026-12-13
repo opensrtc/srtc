@@ -89,13 +89,15 @@ fn cosine_grid_solid_angle_weights_sum_to_four_pi() {
     assert!((sum - 4.0 * std::f64::consts::PI).abs() < 1e-10);
 }
 
+// Not #[ignore]d: it skips by itself without a library, and takes 2 s with one.
+// Until 2026-12-12 it looked for `multigroup.h5`, a file name no library has had
+// since the coupled format, so even `--ignored` skipped it and reported `ok`.
 #[test]
-#[ignore = "requires processed multigroup data; run with --ignored"]
 fn sphere_raytrace_agrees_with_spherical4pi_forward_mc() {
     let depth_mm = 1.0;
     let depth_g_cm2 = depth_mm * AL_DENSITY_G_CM3 / 10.0;
     let data_dir = std::path::Path::new("data/processed/jendl-5");
-    if !data_dir.join("multigroup.h5").exists() {
+    if !data_dir.join("multigroup_coupled.h5").exists() {
         eprintln!("skipping: missing {}", data_dir.display());
         return;
     }

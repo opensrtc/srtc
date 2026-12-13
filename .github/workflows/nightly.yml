@@ -77,6 +77,8 @@ jobs:
         env:
           SRTC_REF_HIST: ${{ github.event.inputs.histories || '20000' }}
           SRTC_REF_ADJ_HIST: ${{ github.event.inputs.histories || '20000' }}
+          # Adds the two heavy gates a pull request does not run.
+          SRTC_CI_SLOW: "1"
         run: ./scripts/ci_run_tests.sh physics
 
       # The known-bad pins carry an #[ignore]d tight target that flips green when
@@ -91,6 +93,8 @@ jobs:
             --test reference_dose_depth --test reference_adjoint_dose \
             --test reference_fe_w_dose_depth --test dose_depth_materials \
             --test reference_oltaris_spectra --test deterministic_raytrace \
+            --test adjoint_regression --test reproducibility \
+            --test raytrace_cube_3d_parity --test heavy_ion_oltaris_fe_w \
             -- --ignored || true
           echo "::endgroup::"
 

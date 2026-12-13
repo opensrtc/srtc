@@ -16,7 +16,9 @@ name: CI
 #   web       the viewer frontend, which carries the geometry transform math
 #   physics   the reference-curve regressions, against a real evaluated library
 #
-# `physics` is skipped on a pull request that changes only files it neither
+# `physics` runs as six parallel jobs (four shards of the Rust targets, two of
+# the Python engine tests) behind one required check, `Physics validation`.
+# It is skipped on a pull request that changes only files it neither
 # compiles nor reads (the web app, Dockerfiles, workflows, documentation); the
 # rule is scripts/ci_needs_physics.sh, and every push to main still runs it.
 #
@@ -35,9 +37,13 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request replaces the run in progress. A push to main
+# does not, and is not queued behind another either (its group is its own
+# commit): every commit on main gets a complete run, which is the guarantee the
+# pull-request physics skip rests on (docs/CI.md).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -235,17 +241,37 @@ jobs:
           fi
           echo "physics=${physics}" >> "$GITHUB_OUTPUT"
 
-  # Skipped only when `changes` says, in so many words, that nothing this job
-  # reads has changed. Any other outcome of `changes` -- including its failure --
-  # runs the job, because a skipped job counts as passing the required check.
-  physics:
-    name: Physics validation
+  # ---- Physics validation -----------------------------------------------------
+  #
+  # The physics tier, as parallel jobs. One 4-core runner took 87 of its 90
+  # minutes to run it end to end (2026-12-12): 20 in the Python engine tests, 37
+  # in three Rust targets, 26 in the other 63. Split across six runners it takes
+  # as long as its slowest part, about 20 minutes, with every test still run at
+  # the same statistics. The split of the Rust targets is `shard_of` in
+  # scripts/ci_run_tests.sh; a target nobody placed runs in the last shard.
+  #
+  # Both jobs are skipped only when `changes` says, in so many words, that
+  # nothing they read has changed. Any other outcome of `changes` -- including
+  # its failure -- runs them.
+  #
+  # `!cancelled()`, not `always()`: a job whose condition contains always()
+  # cannot be cancelled, so a superseded run kept its physics job for the full
+  # 90 minutes and the next push to the same pull request queued behind it.
+  physics-rust:
+    name: Physics (shard ${{ matrix.shard }} of 4)
     runs-on: ubuntu-24.04
     needs: [changes, unit]
-    if: ${{ always() && needs.unit.result == 'success' && needs.changes.outputs.physics != 'false' }}
-    timeout-minutes: 90
+    if: ${{ !cancelled() && needs.unit.result == 'success' && needs.changes.outputs.physics != 'false' }}
+    timeout-minutes: 45
+    strategy:
+      # A failure in one shard says nothing about the others; let them report.
+      fail-fast: false
+      matrix:
+        # Must match PHYSICS_SHARDS in scripts/ci_run_tests.sh, which refuses a
+        # shard count that is not its own.
+        shard: [1, 2, 3, 4]
     env:
-      # Scoped to THIS job, which is the only one that builds a library. A
+      # Scoped to the physics jobs, the only ones that have a library. A
       # physics test that cannot find its data must fail here rather than print
       # "skip" and pass -- a green gate that ran nothing is worse than a red one.
       #
@@ -256,76 +282,53 @@ jobs:
       SRTC_REQUIRE_DATA: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # One source of truth for the toolchain: rust-toolchain.toml. The action
-      # cannot read that file, so the channel is lifted out of it rather than
-      # repeated here -- writing `toolchain: stable` instead looks like a pin and
-      # is not, because rustup honours the file on the first cargo call and
-      # installs the pinned version anyway, leaving the action's toolchain unused.
-      - id: toolchain
-        run: |
-          channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
-          : "${channel:?could not read channel from rust-toolchain.toml}"
-          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+      - uses: ./.github/actions/physics-setup
         with:
-          toolchain: ${{ steps.toolchain.outputs.channel }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+          save-cache: ${{ matrix.shard == 4 }}
+
+      - name: Reference-curve regressions
+        env:
+          SRTC_CI_SHARD: ${{ matrix.shard }}/4
+        run: ./scripts/ci_run_tests.sh physics
+
+      # The measured ratios, not just pass/fail, so a run's actual agreement with
+      # Geant4 / PHITS / OLTARIS / Shield2Dose is recoverable after the fact.
+      - name: Upload validation measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          key: physics
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config libssl-dev libhdf5-dev ca-certificates wget
+          name: validation-measurements-shard-${{ matrix.shard }}
+          path: |
+            tests/comparisons/**/*.json
+            tests/comparisons/**/*.csv
+          if-no-files-found: ignore
+          retention-days: 30
 
-      - name: Build release binary
-        run: cargo build --release --features geometry_3d
-
-      # The tier runs on the PUBLISHED library -- the prebuilt charged-particle
-      # library every new install downloads (scripts/publish_physics_data.sh),
-      # keyed by this code's xs_source_version. That needs no secret, so a fork's
-      # pull request runs it too. ci_run_tests.sh skips, by name, the tests that need
-      # neutron transport or the raw evaluations, and lists them at the end; the full
-      # tier runs on the maintainer's full library before a data change merges
-      # (validation ledger, docs/DEVELOPING.md).
-      #
-      # A pull request that changes cross-section code has a new version and no
-      # library yet: this step fails until the maintainer publishes one. That is
-      # deliberate -- merging it unpublished would break every install from main.
-      - name: Download the published physics library
-        run: |
-          rc=0
-          ./scripts/refresh_physics_data.sh --download --no-deploy --dir "${SRTC_DATA_DIR}" || rc=$?
-          if [ "$rc" = 3 ]; then
-            echo "::error::no physics library is published for this source version. A change to the cross-section sources needs one before it merges: build it and run scripts/publish_physics_data.sh (docs/DEVELOPING.md), then re-run this job."
-          fi
-          exit "$rc"
-
-      # A library that is missing, or that reports itself as seed data, must stop
-      # the job here rather than produce a green run over fixtures.
-      - name: Verify the library is real
-        run: |
-          test -f "${SRTC_DATA_DIR}/multigroup_coupled.h5" \
-            || { echo "::error::no multigroup library"; exit 1; }
-          test -f "${SRTC_DATA_DIR}/hadronic.h5" \
-            || { echo "::error::no pointwise library"; exit 1; }
-          # Match the ASSIGNMENT. The marker documents every provider value in
-          # its own comment block, so grepping for the bare string matches the
-          # legend and rejects every library, evaluated ones included.
-          if grep -qE '^[[:space:]]*pointwise_provider[[:space:]]*=[[:space:]]*"xs_sample_seed"' \
-               "${SRTC_DATA_DIR}/pointwise_provider.toml" 2>/dev/null; then
-            echo "::error::library is seed data, not evaluated nuclear data"
-            exit 1
-          fi
-          grep -E '^[[:space:]]*pointwise_(provider|source)' \
-            "${SRTC_DATA_DIR}/pointwise_provider.toml" || true
-          ./target/release/srtc data status --data-dir "${SRTC_DATA_DIR}"
-
-      # The Python package against the real engine and library: every run
-      # function, the docs' example scripts, and the checks that a scripted run
-      # reproduces the engine's own report. SRTC_REQUIRE_ENGINE turns "no engine
-      # found" from a skip into a failure, as SRTC_REQUIRE_DATA does for the
-      # Rust tier. Minutes; it runs first so a broken interface fails early.
+  # The Python package against the real engine and library: every run
+  # function, the docs' example scripts, and the checks that a scripted run
+  # reproduces the engine's own report. SRTC_REQUIRE_ENGINE turns "no engine
+  # found" from a skip into a failure, as SRTC_REQUIRE_DATA does for the
+  # Rust tier. The docs examples are half the time, so they get their own
+  # runner; a new test file runs in `engine` without being named here.
+  physics-python:
+    name: Physics (Python, ${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    needs: [changes, unit]
+    if: ${{ !cancelled() && needs.unit.result == 'success' && needs.changes.outputs.physics != 'false' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: docs examples
+            pytest: python/tests/test_docs.py
+          - part: engine
+            pytest: python/tests --ignore=python/tests/test_docs.py
+    env:
+      SRTC_REQUIRE_DATA: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/physics-setup
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -336,20 +339,36 @@ jobs:
           SRTC_REQUIRE_ENGINE: "1"
         run: |
           python -m pip install "./python[test]"
-          python -m pytest python/tests
+          python -m pytest ${{ matrix.pytest }}
 
-      - name: Reference-curve regressions
-        run: ./scripts/ci_run_tests.sh physics
-
-      # The measured ratios, not just pass/fail, so a run's actual agreement with
-      # Geant4 / PHITS / OLTARIS / Shield2Dose is recoverable after the fact.
-      - name: Upload validation measurements
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: validation-measurements
-          path: |
-            tests/comparisons/**/*.json
-            tests/comparisons/**/*.csv
-          if-no-files-found: ignore
-          retention-days: 30
+  # The one check branch protection requires for the whole tier, under the name
+  # it has always had. Green when every physics job passed, or when `changes`
+  # said the tier was not needed and none ran; red for anything else, a failed
+  # `unit` included -- a required check that is merely skipped counts as passed.
+  physics:
+    name: Physics validation
+    runs-on: ubuntu-24.04
+    needs: [changes, unit, physics-rust, physics-python]
+    if: ${{ !cancelled() }}
+    timeout-minutes: 5
+    steps:
+      - env:
+          NEEDED: ${{ needs.changes.outputs.physics }}
+          UNIT: ${{ needs.unit.result }}
+          RUST: ${{ needs.physics-rust.result }}
+          PYTHON: ${{ needs.physics-python.result }}
+        run: |
+          echo "physics needed: '${NEEDED}'  unit: ${UNIT}  rust shards: ${RUST}  python: ${PYTHON}"
+          if [ "${UNIT}" != success ]; then
+            echo "::error::Build and unit tests did not pass, so the physics tier did not run"
+            exit 1
+          fi
+          if [ "${NEEDED}" = false ] && [ "${RUST}" = skipped ] && [ "${PYTHON}" = skipped ]; then
+            echo "Nothing the physics tier reads has changed (scripts/ci_needs_physics.sh): not run."
+            exit 0
+          fi
+          if [ "${RUST}" = success ] && [ "${PYTHON}" = success ]; then
+            exit 0
+          fi
+          echo "::error::a physics job did not pass (rust shards: ${RUST}, python: ${PYTHON})"
+          exit 1
