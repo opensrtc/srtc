@@ -457,11 +457,11 @@
    "results": []
   },
   "dose_depth_materials": {
-   "key": "7022738fb8cb9ce9",
+   "key": "a80fcf8a7c83331b",
    "components": {
     "engine": "e86d620ea927b93b",
     "data": "59851ae4d8407be7",
-    "suite": "bf4aab89741375b2"
+    "suite": "9a72443547e02c97"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -478,11 +478,11 @@
     "tests/comparisons/site_plots/materials_dose_depth.csv",
     "tests/dose_depth_materials.rs"
    ],
-   "recorded_at": "2026-12-12T22:35:41Z",
-   "commit": "c1583d3",
+   "recorded_at": "2026-12-13T03:10:38Z",
+   "commit": "ce6a979",
    "cores": 96,
    "threads": 24,
-   "duration_s": 138.2,
+   "duration_s": 118.4,
    "passed": 13,
    "ignored": 3,
    "results": [
@@ -1049,11 +1049,11 @@
    ]
   },
   "dose_depth_thin_shield": {
-   "key": "9d0a8bd78dbafa20",
+   "key": "556526ddd0d20afa",
    "components": {
     "engine": "e86d620ea927b93b",
     "data": "59851ae4d8407be7",
-    "suite": "2a93926af804c401"
+    "suite": "3d114a04c55de228"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -1064,17 +1064,19 @@
    "inputs": [
     "geant4/sphere_dose/reference/thin_al_dose",
     "geant4/sphere_dose/reference/thin_al_dose/thin_al_dose.csv",
+    "geant4/sphere_dose/reference/thin_al_dose/thin_al_plasma.csv",
+    "geant4/sphere_dose/reference/thin_al_dose/thin_al_slab.csv",
     "geant4/sphere_dose/spectra",
     "tests/comparisons/site_plots/thin_al_dose.csv",
     "tests/dose_depth_thin_shield.rs"
    ],
-   "recorded_at": "2026-12-13T02:31:04Z",
-   "commit": "2f7f3e4",
+   "recorded_at": "2026-12-13T03:11:35Z",
+   "commit": "ce6a979",
    "cores": 96,
    "threads": 24,
-   "duration_s": 46.4,
-   "passed": 3,
-   "ignored": 1,
+   "duration_s": 76.3,
+   "passed": 4,
+   "ignored": 2,
    "results": [
     {
      "case": "ae9 behind 1 um Al, Si dose: 1D / Geant4",
@@ -1221,6 +1223,86 @@
      "hi": 1.2
     },
     {
+     "case": "ae9 behind a flat 1 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 10166.010373469127,
+     "reference": 11836.3,
+     "ratio": 0.8588841422969279,
+     "lo": 0.7979481732467072,
+     "hi": 0.9200518267532928
+    },
+    {
+     "case": "ae9 behind a flat 10 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 8587.369189990963,
+     "reference": 7432.72,
+     "ratio": 1.155346789599361,
+     "lo": 1.0730218396495497,
+     "hi": 1.2369781603504506
+    },
+    {
+     "case": "ae9 behind a flat 100 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 1707.6824108040666,
+     "reference": 1136.68,
+     "ratio": 1.5023422694197721,
+     "lo": 1.390078615617412,
+     "hi": 1.613921384382588
+    },
+    {
+     "case": "ae9 behind a flat 1000 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 45.40010142144638,
+     "reference": 26.5481,
+     "ratio": 1.710107368190054,
+     "lo": 1.559163534490227,
+     "hi": 1.860836465509773
+    },
+    {
+     "case": "ae9 behind a flat 2 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 10096.440051517076,
+     "reference": 11442.6,
+     "ratio": 0.8823554132379945,
+     "lo": 0.8190973194903256,
+     "hi": 0.9449026805096744
+    },
+    {
+     "case": "ae9 behind a flat 20 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 6053.25874476379,
+     "reference": 4557.36,
+     "ratio": 1.3282380028709144,
+     "lo": 1.232594015482648,
+     "hi": 1.4234059845173523
+    },
+    {
+     "case": "ae9 behind a flat 200 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 818.8295121102777,
+     "reference": 507.79,
+     "ratio": 1.6125357177381943,
+     "lo": 1.4928729693377183,
+     "hi": 1.7331270306622817
+    },
+    {
+     "case": "ae9 behind a flat 5 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 9688.268763464557,
+     "reference": 9943.23,
+     "ratio": 0.9743583084636036,
+     "lo": 0.904699578165244,
+     "hi": 1.043300421834756
+    },
+    {
+     "case": "ae9 behind a flat 50 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 3026.625160374246,
+     "reference": 2155.7,
+     "ratio": 1.4040103726744197,
+     "lo": 1.301246895208053,
+     "hi": 1.5067531047919467
+    },
+    {
+     "case": "ae9 behind a flat 500 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 199.8769053082333,
+     "reference": 117.42,
+     "ratio": 1.7022390164216767,
+     "lo": 1.5652775949582693,
+     "hi": 1.8387224050417303
+    },
+    {
      "case": "ap9 behind 1 um Al, Si dose: 1D / Geant4",
      "srtc": 589.586014983781,
      "reference": 604.633,
@@ -1363,6 +1445,86 @@
      "ratio": 0.9703419213517617,
      "lo": 0.88,
      "hi": 1.04
+    },
+    {
+     "case": "ap9 behind a flat 1 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 186.44983969482874,
+     "reference": 206.141,
+     "ratio": 0.904477225272162,
+     "lo": 0.8397841667596452,
+     "hi": 0.9682158332403549
+    },
+    {
+     "case": "ap9 behind a flat 10 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 83.43992358450507,
+     "reference": 92.4717,
+     "ratio": 0.9023292919293694,
+     "lo": 0.8369239594600294,
+     "hi": 0.9670760405399706
+    },
+    {
+     "case": "ap9 behind a flat 100 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 14.25843553722118,
+     "reference": 15.2378,
+     "ratio": 0.935727961859401,
+     "lo": 0.8677207355392511,
+     "hi": 1.004279264460749
+    },
+    {
+     "case": "ap9 behind a flat 1000 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 1.3744350624193984,
+     "reference": 1.36262,
+     "ratio": 1.0086708417749617,
+     "lo": 0.9292812841437817,
+     "hi": 1.0887187158562182
+    },
+    {
+     "case": "ap9 behind a flat 2 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 160.6367322435348,
+     "reference": 177.823,
+     "ratio": 0.9033518287484453,
+     "lo": 0.8386758685321921,
+     "hi": 0.9673241314678079
+    },
+    {
+     "case": "ap9 behind a flat 20 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 56.01365508969112,
+     "reference": 61.6955,
+     "ratio": 0.9079050350461723,
+     "lo": 0.8420840317365125,
+     "hi": 0.9739159682634876
+    },
+    {
+     "case": "ap9 behind a flat 200 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 6.40444492799303,
+     "reference": 6.70179,
+     "ratio": 0.9556319920488452,
+     "lo": 0.885587965782276,
+     "hi": 1.0264120342177239
+    },
+    {
+     "case": "ap9 behind a flat 5 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 116.55983977660429,
+     "reference": 129.295,
+     "ratio": 0.9015030726370262,
+     "lo": 0.8374159070343015,
+     "hi": 0.9665840929656986
+    },
+    {
+     "case": "ap9 behind a flat 50 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 28.050946492764467,
+     "reference": 30.4215,
+     "ratio": 0.9220763766666491,
+     "lo": 0.8549675101490721,
+     "hi": 0.989032489850928
+    },
+    {
+     "case": "ap9 behind a flat 500 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 2.3797928108437287,
+     "reference": 2.43044,
+     "ratio": 0.9791613085876338,
+     "lo": 0.9044963614818715,
+     "hi": 1.0535036385181284
     },
     {
      "case": "plasma_e behind 1 um Al, Si dose: 1D / Geant4",
@@ -1517,6 +1679,70 @@
      "hi": 1.95
     },
     {
+     "case": "plasma_e behind a flat 1 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 30172056.138964344,
+     "reference": 31680200.0,
+     "ratio": 0.9523947493691436,
+     "lo": 0.8844386573317088,
+     "hi": 1.0195613426682912
+    },
+    {
+     "case": "plasma_e behind a flat 10 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 14798399.157705365,
+     "reference": 11841200.0,
+     "ratio": 1.2497381310766953,
+     "lo": 1.1595125494037766,
+     "hi": 1.3404874505962234
+    },
+    {
+     "case": "plasma_e behind a flat 100 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 433571.52493290906,
+     "reference": 131836.0,
+     "ratio": 3.2887187485429554,
+     "lo": 2.971752554082345,
+     "hi": 3.606247445917655
+    },
+    {
+     "case": "plasma_e behind a flat 2 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 27331325.14451837,
+     "reference": 27427100.0,
+     "ratio": 0.996508021063779,
+     "lo": 0.9260598572579675,
+     "hi": 1.0679401427420325
+    },
+    {
+     "case": "plasma_e behind a flat 20 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 8318535.54211563,
+     "reference": 5520960.0,
+     "ratio": 1.506719038376592,
+     "lo": 1.3945822809076682,
+     "hi": 1.6194177190923318
+    },
+    {
+     "case": "plasma_e behind a flat 200 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 32166.95468604525,
+     "reference": 5582.03,
+     "ratio": 5.7625907933216505,
+     "lo": 4.692440128000028,
+     "hi": 6.833559871999972
+    },
+    {
+     "case": "plasma_e behind a flat 5 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 21117112.71141875,
+     "reference": 19138400.0,
+     "ratio": 1.103389662219347,
+     "lo": 1.023874284997701,
+     "hi": 1.182125715002299
+    },
+    {
+     "case": "plasma_e behind a flat 50 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 2252361.765846116,
+     "reference": 1035910.0,
+     "ratio": 2.174283254188217,
+     "lo": 2.0036457956772304,
+     "hi": 2.344354204322769
+    },
+    {
      "case": "plasma_p behind 0.1 um Al, Si dose: 1D / Geant4",
      "srtc": 7997071.093616331,
      "reference": 7421860.0,
@@ -1611,6 +1837,86 @@
      "ratio": 1.0224293773644995,
      "lo": 0.9,
      "hi": 1.1
+    },
+    {
+     "case": "plasma_p behind a flat 0.1 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 1873837.5701470238,
+     "reference": 1835120.0,
+     "ratio": 1.0210981135549848,
+     "lo": 0.9483627422729848,
+     "hi": 1.093637257727015
+    },
+    {
+     "case": "plasma_p behind a flat 0.1 um Al sheet, Si dose: raytrace (point-detector convention) / Geant4",
+     "srtc": 2946427.856638254,
+     "reference": 1835120.0,
+     "ratio": 1.60557775875052,
+     "lo": 1.4917439413226383,
+     "hi": 1.7202560586773619
+    },
+    {
+     "case": "plasma_p behind a flat 0.2 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 1233229.3613601688,
+     "reference": 1201820.0,
+     "ratio": 1.026134829974679,
+     "lo": 0.952641623204806,
+     "hi": 1.099358376795194
+    },
+    {
+     "case": "plasma_p behind a flat 0.2 um Al sheet, Si dose: raytrace (point-detector convention) / Geant4",
+     "srtc": 1771610.1666739595,
+     "reference": 1201820.0,
+     "ratio": 1.4741060780099844,
+     "lo": 1.368609895325423,
+     "hi": 1.5793901046745769
+    },
+    {
+     "case": "plasma_p behind a flat 0.5 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 345370.0267412583,
+     "reference": 345787.0,
+     "ratio": 0.9987941326344203,
+     "lo": 0.9263652603770529,
+     "hi": 1.071634739622947
+    },
+    {
+     "case": "plasma_p behind a flat 0.5 um Al sheet, Si dose: raytrace (point-detector convention) / Geant4",
+     "srtc": 440335.7021209215,
+     "reference": 345787.0,
+     "ratio": 1.2734304705524544,
+     "lo": 1.1804434198798681,
+     "hi": 1.3655565801201317
+    },
+    {
+     "case": "plasma_p behind a flat 1 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 46677.032688630374,
+     "reference": 47500.6,
+     "ratio": 0.9826619598200944,
+     "lo": 0.9072201006724125,
+     "hi": 1.0587798993275874
+    },
+    {
+     "case": "plasma_p behind a flat 1 um Al sheet, Si dose: raytrace (point-detector convention) / Geant4",
+     "srtc": 55376.975098355055,
+     "reference": 47500.6,
+     "ratio": 1.1658163286012189,
+     "lo": 1.0761125507467273,
+     "hi": 1.2558874492532726
+    },
+    {
+     "case": "plasma_p behind a flat 2 um Al sheet, Si dose: raytrace (planar detector) / Geant4",
+     "srtc": 1397.2204928982153,
+     "reference": 1416.83,
+     "ratio": 0.9861595907047531,
+     "lo": 0.867388757578538,
+     "hi": 1.104611242421462
+    },
+    {
+     "case": "plasma_p behind a flat 2 um Al sheet, Si dose: raytrace (point-detector convention) / Geant4",
+     "srtc": 1571.388599368902,
+     "reference": 1416.83,
+     "ratio": 1.1090876106299994,
+     "lo": 0.9755924261202825,
+     "hi": 1.2424075738797176
     }
    ]
   },
@@ -3147,11 +3453,11 @@
    ]
   },
   "reciprocity_absolute_3d": {
-   "key": "3ca52ccd4113e6e9",
+   "key": "1ba011103ee1cf64",
    "components": {
     "engine": "e86d620ea927b93b",
     "data": "59851ae4d8407be7",
-    "suite": "6c0581e4b6382ef8"
+    "suite": "299213497fb444aa"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -3167,11 +3473,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt",
     "tests/reciprocity_absolute_3d.rs"
    ],
-   "recorded_at": "2026-12-13T02:32:49Z",
-   "commit": "2f7f3e4",
+   "recorded_at": "2026-12-13T03:11:31Z",
+   "commit": "ce6a979",
    "cores": 96,
    "threads": 24,
-   "duration_s": 151.7,
+   "duration_s": 171.4,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -3666,11 +3972,11 @@
    "results": []
   },
   "reference_mono_spectra": {
-   "key": "ae58358fea4fb2eb",
+   "key": "88158b6c474d65c5",
    "components": {
     "engine": "e86d620ea927b93b",
     "data": "59851ae4d8407be7",
-    "suite": "7cbb51105bc9d324"
+    "suite": "8b9e38f0e29ecc65"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -3688,11 +3994,11 @@
     "geant4/sphere_dose/reference/mono_p30",
     "tests/reference_mono_spectra.rs"
    ],
-   "recorded_at": "2026-12-13T02:31:22Z",
-   "commit": "2f7f3e4",
+   "recorded_at": "2026-12-13T03:09:51Z",
+   "commit": "ce6a979",
    "cores": 96,
    "threads": 24,
-   "duration_s": 64.6,
+   "duration_s": 71.3,
    "passed": 6,
    "ignored": 0,
    "results": [
@@ -5270,11 +5576,11 @@
    "results": []
   },
   "reference_slab_species_shape": {
-   "key": "467bd109ce05f5f9",
+   "key": "c9e38e750b2d1bf1",
    "components": {
     "engine": "e86d620ea927b93b",
     "data": "59851ae4d8407be7",
-    "suite": "19d85bedecf2e260"
+    "suite": "26c5b9ac02d89a41"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -5290,11 +5596,11 @@
     "geant4/sphere_dose/reference/slab_p100",
     "tests/reference_slab_species_shape.rs"
    ],
-   "recorded_at": "2026-12-13T02:30:37Z",
-   "commit": "2f7f3e4",
+   "recorded_at": "2026-12-13T03:10:59Z",
+   "commit": "ce6a979",
    "cores": 96,
    "threads": 24,
-   "duration_s": 20.3,
+   "duration_s": 20.7,
    "passed": 4,
    "ignored": 0,
    "results": [
@@ -5669,11 +5975,11 @@
    ]
   },
   "reference_slab_spectra": {
-   "key": "5af3cd76cb9e2519",
+   "key": "2def73805d9b5532",
    "components": {
     "engine": "e86d620ea927b93b",
     "data": "59851ae4d8407be7",
-    "suite": "36cc51ec6b5f4c0e"
+    "suite": "c34ffe507a6e5842"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -5685,8 +5991,8 @@
     "geant4/sphere_dose/reference",
     "tests/reference_slab_spectra.rs"
    ],
-   "recorded_at": "2026-12-13T02:30:46Z",
-   "commit": "2f7f3e4",
+   "recorded_at": "2026-12-13T03:11:07Z",
+   "commit": "ce6a979",
    "cores": 96,
    "threads": 24,
    "duration_s": 8.3,
@@ -5816,11 +6122,11 @@
    ]
   },
   "reference_thin_cell_ddd": {
-   "key": "7e35dbb9111057c2",
+   "key": "f4a5ecd17e82cca7",
    "components": {
     "engine": "e86d620ea927b93b",
     "data": "59851ae4d8407be7",
-    "suite": "0d941850eef21770"
+    "suite": "51d5826f8a53b48a"
    },
    "engine_parts": {
     "transport_1d": "36f603b84ab775ad",
@@ -5837,11 +6143,11 @@
     "geant4/sphere_dose/spectra/ap9_proton.txt",
     "tests/reference_thin_cell_ddd.rs"
    ],
-   "recorded_at": "2026-12-12T22:37:07Z",
-   "commit": "c1583d3",
+   "recorded_at": "2026-12-13T03:10:19Z",
+   "commit": "ce6a979",
    "cores": 96,
    "threads": 24,
-   "duration_s": 106.0,
+   "duration_s": 98.9,
    "passed": 1,
    "ignored": 4,
    "results": [
@@ -7197,6 +7503,225 @@
    "passed": 2,
    "ignored": 0,
    "results": []
+  },
+  "thin_slab_point_detector": {
+   "key": "606c018b4d7c2aaa",
+   "components": {
+    "engine": "e86d620ea927b93b",
+    "data": "59851ae4d8407be7",
+    "suite": "d8b5821399ce61e4"
+   },
+   "engine_parts": {
+    "transport_1d": "36f603b84ab775ad",
+    "mc3d": "8a4525a93f01d59d",
+    "geometry": "e440021ccbace689",
+    "physics": "d94816e38a0c5b29"
+   },
+   "inputs": [
+    "geant4/sphere_dose/spectra",
+    "tests/thin_slab_point_detector.rs"
+   ],
+   "recorded_at": "2026-12-13T03:13:21Z",
+   "commit": "ce6a979",
+   "cores": 96,
+   "threads": 24,
+   "duration_s": 210.4,
+   "passed": 2,
+   "ignored": 0,
+   "results": [
+    {
+     "case": "AE9 electrons, point 0.2 um under the top face: 3D adjoint / srtc raytrace",
+     "srtc": 22249.00354782777,
+     "reference": 22135.36,
+     "ratio": 1.0051340275390945,
+     "lo": 0.93,
+     "hi": 1.1
+    },
+    {
+     "case": "AE9 electrons, point 0.2 um under the top face: srtc raytrace / closed form",
+     "srtc": 22135.36,
+     "reference": 22090.912842369013,
+     "ratio": 1.0020120109091075,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "AE9 electrons, point 1 um from a side face: 3D adjoint / srtc raytrace",
+     "srtc": 22340.599915613657,
+     "reference": 22152.66,
+     "ratio": 1.0084838532083125,
+     "lo": 0.93,
+     "hi": 1.1
+    },
+    {
+     "case": "AE9 electrons, point 1 um from a side face: srtc raytrace / closed form",
+     "srtc": 22152.66,
+     "reference": 22144.537871274217,
+     "ratio": 1.000366777973557,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "AE9 electrons, point centre: 3D adjoint / srtc raytrace",
+     "srtc": 22320.637384119047,
+     "reference": 22131.43,
+     "ratio": 1.0085492615759148,
+     "lo": 0.93,
+     "hi": 1.1
+    },
+    {
+     "case": "AE9 electrons, point centre: srtc raytrace / closed form",
+     "srtc": 22131.43,
+     "reference": 22114.402063348116,
+     "ratio": 1.0007699930842853,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "AP9 protons, point 0.2 um under the top face: 3D adjoint / srtc raytrace",
+     "srtc": 612.9748057449968,
+     "reference": 553.3471,
+     "ratio": 1.1077582330240763,
+     "lo": 1.03,
+     "hi": 1.2
+    },
+    {
+     "case": "AP9 protons, point 0.2 um under the top face: srtc raytrace / closed form",
+     "srtc": 553.3471,
+     "reference": 553.0027278581601,
+     "ratio": 1.0006227313618752,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "AP9 protons, point 1 um from a side face: 3D adjoint / srtc raytrace",
+     "srtc": 626.9442948564918,
+     "reference": 563.7253,
+     "ratio": 1.1121450374082764,
+     "lo": 1.03,
+     "hi": 1.2
+    },
+    {
+     "case": "AP9 protons, point 1 um from a side face: srtc raytrace / closed form",
+     "srtc": 563.7253,
+     "reference": 563.59673706334,
+     "ratio": 1.0002281115702156,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "AP9 protons, point centre: 3D adjoint / srtc raytrace",
+     "srtc": 609.6032663835297,
+     "reference": 545.3099,
+     "ratio": 1.1179024374645128,
+     "lo": 1.03,
+     "hi": 1.2
+    },
+    {
+     "case": "AP9 protons, point centre: srtc raytrace / closed form",
+     "srtc": 545.3099,
+     "reference": 545.027783385371,
+     "ratio": 1.0005176187769302,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "plasma electrons, point 0.2 um under the top face: 3D adjoint / srtc raytrace",
+     "srtc": 83145799.6433699,
+     "reference": 81119980.0,
+     "ratio": 1.0249731279934968,
+     "lo": 0.93,
+     "hi": 1.1
+    },
+    {
+     "case": "plasma electrons, point 0.2 um under the top face: srtc raytrace / closed form",
+     "srtc": 81119980.0,
+     "reference": 81050501.2402201,
+     "ratio": 1.0008572280086705,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "plasma electrons, point 1 um from a side face: 3D adjoint / srtc raytrace",
+     "srtc": 84789743.59418094,
+     "reference": 82639830.0,
+     "ratio": 1.0260154648694333,
+     "lo": 0.93,
+     "hi": 1.1
+    },
+    {
+     "case": "plasma electrons, point 1 um from a side face: srtc raytrace / closed form",
+     "srtc": 82639830.0,
+     "reference": 82624543.22907901,
+     "ratio": 1.0001850148917448,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "plasma electrons, point centre: 3D adjoint / srtc raytrace",
+     "srtc": 82769270.58154461,
+     "reference": 80655800.0,
+     "ratio": 1.026203578435086,
+     "lo": 0.93,
+     "hi": 1.1
+    },
+    {
+     "case": "plasma electrons, point centre: srtc raytrace / closed form",
+     "srtc": 80655800.0,
+     "reference": 80624488.68687692,
+     "ratio": 1.000388359834996,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "plasma protons, point 0.2 um under the top face: 3D adjoint / srtc raytrace",
+     "srtc": 1906105.8231758524,
+     "reference": 1894760.0,
+     "ratio": 1.0059880001561423,
+     "lo": 0.93,
+     "hi": 1.1
+    },
+    {
+     "case": "plasma protons, point 0.2 um under the top face: srtc raytrace / closed form",
+     "srtc": 1894760.0,
+     "reference": 1894929.02060115,
+     "ratio": 0.9999108037296845,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "plasma protons, point 1 um from a side face: 3D adjoint / srtc raytrace",
+     "srtc": 925588.9014988744,
+     "reference": 914100.5,
+     "ratio": 1.0125679851382583,
+     "lo": 0.93,
+     "hi": 1.1
+    },
+    {
+     "case": "plasma protons, point 1 um from a side face: srtc raytrace / closed form",
+     "srtc": 914100.5,
+     "reference": 914417.5431747253,
+     "ratio": 0.9996532840198751,
+     "lo": 0.98,
+     "hi": 1.02
+    },
+    {
+     "case": "plasma protons, point centre: 3D adjoint / srtc raytrace",
+     "srtc": 900490.3010129068,
+     "reference": 880919.6,
+     "ratio": 1.0222162170224238,
+     "lo": 0.93,
+     "hi": 1.1
+    },
+    {
+     "case": "plasma protons, point centre: srtc raytrace / closed form",
+     "srtc": 880919.6,
+     "reference": 881208.308285122,
+     "ratio": 0.9996723722615781,
+     "lo": 0.98,
+     "hi": 1.02
+    }
+   ]
   },
   "tracker_rates_all_species": {
    "key": "3362efb67c36aeff",

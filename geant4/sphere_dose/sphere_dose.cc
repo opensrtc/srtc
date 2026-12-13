@@ -29,6 +29,10 @@
 //   N_EVENTS           primaries                     (default 100000)
 //   PHYSLIST           Geant4 physics list           (default FTFP_BERT_EMZ)
 //   SEED               RNG seed                       (default 1)
+//   SOURCE_ANGULAR     cosine (GEOMETRY=box only): cosine-law incidence on the slab
+//                      front face, i.e. an isotropic field on one side -- the
+//                      finite-slab geometry of a sheet such as a solar cell.
+//                      Default: normal incidence.
 //   SOURCE_SAMPLING    loguniform: draw primary energies log-uniformly over the
 //                      spectrum table with weight f(E) E ln(Emax/Emin) / Phi
 //                      (all geometries). Default: analog sampling of the spectrum.
@@ -371,7 +375,20 @@ public:
       // Slab: normal-incidence pencil at the Al front face (z = 0), on axis,
       // matching the SRTC slab source (one primary per history, +z).
       fGun->SetParticlePosition(G4ThreeVector(0, 0, -1e-3 * mm));
-      fGun->SetParticleMomentumDirection(G4ThreeVector(0, 0, 1));
+      // SOURCE_ANGULAR=cosine: the current an isotropic field drives through
+      // the front face (cosine law about +z). On a laterally infinite slab a
+      // pencil at one point scores, over the whole detector plane, what a
+      // uniform illumination scores per unit area: with J = Phi/4 primaries
+      // per cm2, dose = (edep / N) (Phi / 4) / (rho d).
+      static const bool cosine = envs("SOURCE_ANGULAR", "") == "cosine";
+      if (cosine) {
+        double ct = std::sqrt(G4UniformRand()), st = std::sqrt(1 - ct * ct);
+        double ph = twopi * G4UniformRand();
+        fGun->SetParticleMomentumDirection(
+            G4ThreeVector(st * std::cos(ph), st * std::sin(ph), ct));
+      } else {
+        fGun->SetParticleMomentumDirection(G4ThreeVector(0, 0, 1));
+      }
       static const bool logu = envs("SOURCE_SAMPLING", "") == "loguniform";
       double w = 1.0;
       fGun->SetParticleEnergy((logu ? fSpec->sample_loguniform(w) : fSpec->sample()) * MeV);

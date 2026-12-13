@@ -1,0 +1,48 @@
+# Geant4 thin-sheet ionising dose reference, FINITE-SLAB geometry: an
+# aluminium sheet, 10 um of silicon behind it, vacuum behind that;
+# laterally infinite; isotropic field on the aluminium side only
+# (GEOMETRY=box, SOURCE_ANGULAR=cosine). Dose in the silicon layer.
+# unit rad_per_day: the spectrum as tabulated, with Phi its 4-pi fluence
+#   (the one-sided field drives a current Phi/4 through the sheet).
+# physics list FTFP_BERT_EMZ; production cut 1 um; 16 chunks (seeds 1..);
+# se = chunk-to-chunk standard error; nonzero_chunks = chunks with any deposit
+# Geant4 11.4.0. Not resolved by this analog run, and not gated: plasma_e at
+#   500 and 1000 um (11 and 3 of 16 chunks scored), plasma_p at 5 um (no deposit).
+# command: python3 scripts/run_thin_slab_dose.py --app build/sphere_dose --out-dir reference/thin_al_dose --jobs 56
+source,particle,shell_um,det_thick_um,n_events,dose,se,unit,nonzero_chunks
+plasma_e,electron,1,10,4000000,3.16802e+07,1.533e+04,rad_per_day,16
+plasma_e,electron,2,10,4000000,2.74271e+07,1.582e+04,rad_per_day,16
+plasma_e,electron,5,10,4000000,1.91384e+07,1.662e+04,rad_per_day,16
+plasma_e,electron,10,10,4000000,1.18412e+07,1.415e+04,rad_per_day,16
+plasma_e,electron,20,10,4000000,5.52096e+06,1.269e+04,rad_per_day,16
+plasma_e,electron,50,10,4000000,1.03591e+06,4.330e+03,rad_per_day,16
+plasma_e,electron,100,10,4000000,1.31836e+05,1.744e+03,rad_per_day,16
+plasma_e,electron,200,10,4000000,5.58203e+03,3.231e+02,rad_per_day,16
+plasma_e,electron,500,10,4000000,1.42587e+02,3.995e+01,rad_per_day,11
+plasma_e,electron,1000,10,4000000,1.70460e+01,1.041e+01,rad_per_day,3
+plasma_p,proton,0.1,10,4000000,1.83512e+06,1.049e+03,rad_per_day,16
+plasma_p,proton,0.2,10,4000000,1.20182e+06,9.010e+02,rad_per_day,16
+plasma_p,proton,0.5,10,4000000,3.45787e+05,4.681e+02,rad_per_day,16
+plasma_p,proton,1,10,4000000,4.75006e+04,1.684e+02,rad_per_day,16
+plasma_p,proton,2,10,4000000,1.41683e+03,3.563e+01,rad_per_day,16
+plasma_p,proton,5,10,4000000,0.00000e+00,0.000e+00,rad_per_day,0
+ae9,electron,1,10,4000000,1.18363e+04,6.351e+00,rad_per_day,16
+ae9,electron,2,10,4000000,1.14426e+04,7.542e+00,rad_per_day,16
+ae9,electron,5,10,4000000,9.94323e+03,5.719e+00,rad_per_day,16
+ae9,electron,10,10,4000000,7.43272e+03,3.630e+00,rad_per_day,16
+ae9,electron,20,10,4000000,4.55736e+03,4.197e+00,rad_per_day,16
+ae9,electron,50,10,4000000,2.15570e+03,3.434e+00,rad_per_day,16
+ae9,electron,100,10,4000000,1.13668e+03,2.566e+00,rad_per_day,16
+ae9,electron,200,10,4000000,5.07790e+02,1.136e+00,rad_per_day,16
+ae9,electron,500,10,4000000,1.17420e+02,6.065e-01,rad_per_day,16
+ae9,electron,1000,10,4000000,2.65481e+01,2.417e-01,rad_per_day,16
+ap9,proton,1,10,4000000,2.06141e+02,1.067e-01,rad_per_day,16
+ap9,proton,2,10,4000000,1.77823e+02,1.097e-01,rad_per_day,16
+ap9,proton,5,10,4000000,1.29295e+02,1.035e-01,rad_per_day,16
+ap9,proton,10,10,4000000,9.24717e+01,9.924e-02,rad_per_day,16
+ap9,proton,20,10,4000000,6.16955e+01,8.004e-02,rad_per_day,16
+ap9,proton,50,10,4000000,3.04215e+01,4.112e-02,rad_per_day,16
+ap9,proton,100,10,4000000,1.52378e+01,2.246e-02,rad_per_day,16
+ap9,proton,200,10,4000000,6.70179e+00,1.224e-02,rad_per_day,16
+ap9,proton,500,10,4000000,2.43044e+00,7.415e-03,rad_per_day,16
+ap9,proton,1000,10,4000000,1.36262e+00,6.137e-03,rad_per_day,16

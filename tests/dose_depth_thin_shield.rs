@@ -39,6 +39,13 @@
 //!
 //! A third engine runs on every row: the deterministic raytrace.
 //!
+//! A second geometry is the FINITE SLAB (`thin_al_slab.csv`,
+//! `scripts/run_thin_slab_dose.py`): a flat aluminium sheet over 10 um of
+//! silicon, the field on the sheet side only -- a solar cell under its cover.
+//! The raytrace is gated there (`raytrace_matches_geant4_behind_a_flat_thin_sheet`).
+//! Production runs with point detectors inside a thin sheet are gated in
+//! `thin_slab_point_detector.rs`.
+//!
 //! The gates cover the trapped spectra and the plasma. The lines are written to the site CSV
 //! by `emit_site_csv` and not gated: a line whose range is close to the shield
 //! thickness measures the last few percent of a range, which neither a point
@@ -68,6 +75,7 @@ const DATA_DIR: &str = "data/processed/jendl-5";
 const SPECTRA_DIR: &str = "geant4/sphere_dose/spectra";
 const REFERENCE: &str = "geant4/sphere_dose/reference/thin_al_dose/thin_al_dose.csv";
 const REFERENCE_PLASMA: &str = "geant4/sphere_dose/reference/thin_al_dose/thin_al_plasma.csv";
+const REFERENCE_SLAB: &str = "geant4/sphere_dose/reference/thin_al_dose/thin_al_slab.csv";
 const AL_DENSITY_G_CM3: f64 = 2.699;
 
 fn env_u64(name: &str, default: u64) -> u64 {
@@ -204,6 +212,30 @@ fn forward_dose_from(
     seed: u64,
     min_energy_mev: f64,
 ) -> f64 {
+    forward_dose_in(
+        particle,
+        spectrum,
+        shell_um,
+        detector_um,
+        histories,
+        seed,
+        min_energy_mev,
+        TransportGeometry::Spherical4Pi,
+    )
+}
+
+/// [`forward_dose_from`] in a given 1D geometry.
+#[allow(clippy::too_many_arguments)]
+fn forward_dose_in(
+    particle: ParticleKind,
+    spectrum: &[SpectrumPoint],
+    shell_um: f64,
+    detector_um: f64,
+    histories: u64,
+    seed: u64,
+    min_energy_mev: f64,
+    geometry: TransportGeometry,
+) -> f64 {
     let material = MaterialKind::from_str("aluminum").expect("aluminum");
     let mut densities: HashMap<String, f64> = HashMap::new();
     densities.insert("aluminum".to_string(), AL_DENSITY_G_CM3);
@@ -237,7 +269,7 @@ fn forward_dose_from(
             allow_effective_charge_scaling: false,
         },
         transport: TransportConfig {
-            geometry: TransportGeometry::Spherical4Pi,
+            geometry,
             min_energy_mev,
             ..TransportConfig::default()
         },
@@ -764,4 +796,228 @@ fn plasma_matches_geant4_behind_thin_aluminium() {
     }
     assert_eq!(checked, 31, "13 rows x raytrace and adjoint, 5 rows x 1D");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Raytrace dose behind a flat sheet of `shell_um` with `detector_um` of
+/// silicon behind it, field on the sheet side only: the rays of the front
+/// hemisphere, each through shell / mu of aluminium.
+///
+/// `slant_detector` chooses what a ray sees of the detector. `true` is the
+/// planar layer the reference has, detector / mu along the ray. `false` is the
+/// point-detector convention every `srtc raytrace` and point-adjoint run uses:
+/// one detector thickness in all directions, which is right for a compact
+/// detector and over-counts particles that STOP in a flat one (a stopped
+/// particle leaves its whole energy whatever the angle, but the fixed chord
+/// weights the grazing rays as if they crossed more silicon).
+fn slab_raytrace_dose(
+    tables: &PhysicsTables,
+    particle: ParticleKind,
+    spectrum: &[SpectrumPoint],
+    shell_um: f64,
+    detector_um: f64,
+    min_energy_mev: f64,
+    slant_detector: bool,
+) -> f64 {
+    const N: usize = 24;
+    let sum: f64 = (0..N)
+        .map(|i| {
+            let mu = (i as f64 + 0.5) / N as f64;
+            let chord = if slant_detector {
+                detector_um / mu
+            } else {
+                detector_um
+            };
+            raytrace_dose(
+                tables,
+                particle,
+                spectrum,
+                shell_um / mu,
+                chord,
+                min_energy_mev,
+            )
+        })
+        .sum();
+    // Half of 4 pi: nothing arrives from behind.
+    0.5 * sum / N as f64
+}
+
+/// SRTC / Geant4 for a finite-slab row, measured 2026-12-12, as
+/// `(planar detector, point-detector convention)`; `None` where the row is not
+/// gated. The raytrace is deterministic, so the tolerance is the reference's.
+///
+/// What the numbers say:
+///
+/// * **Protons agree** with a planar detector: plasma 0.98-1.03, AP9 0.90-1.01
+///   (10% low under a few micrometres, where grazing protons that scatter into
+///   the detector are not modelled by straight rays).
+/// * **Electrons are PINNED at an over-read that grows with depth**, larger
+///   than behind a shell: the electron exit correction is fitted to a point at
+///   the centre of a sphere. Plasma 0.95 at 1 um, 1.25 at 10 um, 3.3 at 100 um;
+///   AE9 0.86 at 1 um, 1.16 at 10 um, 1.50 at 100 um, 1.71 at 1 mm.
+/// * **The point-detector convention over-reads a flat detector** wherever the
+///   particles stop in it: plasma protons 1.61 at 0.1 um falling to 1.11 at
+///   2 um, against 1.02 and 0.99 with the planar detector. Pinned for the
+///   plasma protons, as the documented size of that effect.
+fn slab_expected(source: &str, shell_um: f64) -> Option<(f64, Option<f64>)> {
+    let rows: &[(f64, f64, Option<f64>)] = match source {
+        "plasma_p" => &[
+            (0.1, 1.021, Some(1.606)),
+            (0.2, 1.026, Some(1.474)),
+            (0.5, 0.999, Some(1.273)),
+            (1.0, 0.983, Some(1.166)),
+            (2.0, 0.986, Some(1.109)),
+        ],
+        "plasma_e" => &[
+            (1.0, 0.952, None),
+            (2.0, 0.997, None),
+            (5.0, 1.103, None),
+            (10.0, 1.250, None),
+            (20.0, 1.507, None),
+            (50.0, 2.174, None),
+            (100.0, 3.289, None),
+            (200.0, 5.763, None),
+        ],
+        "ae9" => &[
+            (1.0, 0.859, None),
+            (2.0, 0.882, None),
+            (5.0, 0.974, None),
+            (10.0, 1.155, None),
+            (20.0, 1.328, None),
+            (50.0, 1.404, None),
+            (100.0, 1.502, None),
+            (200.0, 1.613, None),
+            (500.0, 1.702, None),
+            (1000.0, 1.710, None),
+        ],
+        "ap9" => &[
+            (1.0, 0.904, None),
+            (2.0, 0.903, None),
+            (5.0, 0.902, None),
+            (10.0, 0.902, None),
+            (20.0, 0.908, None),
+            (50.0, 0.922, None),
+            (100.0, 0.936, None),
+            (200.0, 0.956, None),
+            (500.0, 0.979, None),
+            (1000.0, 1.009, None),
+        ],
+        other => panic!("unknown slab source {other}"),
+    };
+    rows.iter()
+        .find(|r| r.0 == shell_um)
+        .map(|&(_, planar, point)| (planar, point))
+}
+
+/// The finite-slab geometry: a flat aluminium sheet over 10 um of silicon, an
+/// isotropic field on the sheet side only -- the top of a solar cell under its
+/// cover. Plasma and trapped spectra, 0.1 um - 1 mm, against Geant4
+/// (`thin_al_slab.csv`). See [`slab_expected`] for what is agreement and what
+/// is pinned.
+#[test]
+fn raytrace_matches_geant4_behind_a_flat_thin_sheet() {
+    if !prerequisites_present() {
+        return;
+    }
+    let tables = PhysicsTables::load(Path::new(DATA_DIR)).expect("physics tables");
+    let mut failures = Vec::new();
+    let mut checked = 0;
+    for row in reference_file(REFERENCE_SLAB) {
+        let Some((planar, point)) = slab_expected(&row.source, row.shell_um) else {
+            continue; // rows the analog reference does not resolve
+        };
+        let spectrum = srtc_source(&row);
+        let floor = if row.source.starts_with("plasma") {
+            1.0e-3
+        } else {
+            TransportConfig::default().min_energy_mev
+        };
+        let kind = if row.particle == "proton" {
+            ParticleKind::Proton
+        } else {
+            ParticleKind::Electron
+        };
+        // The slab file's fourth column is the silicon thickness.
+        let detector_um = row.det_radius_um;
+        let tolerance = 0.07 + 2.0 * row.se / row.dose;
+        let legs = [
+            ("planar detector", Some(planar), true),
+            ("point-detector convention", point, false),
+        ];
+        for (name, expected, slant) in legs {
+            let Some(expected) = expected else { continue };
+            let value = slab_raytrace_dose(
+                &tables,
+                kind,
+                &spectrum,
+                row.shell_um,
+                detector_um,
+                floor,
+                slant,
+            );
+            let (lo, hi) = (expected * (1.0 - tolerance), expected * (1.0 + tolerance));
+            let label = format!(
+                "{} behind a flat {} um Al sheet, Si dose: raytrace ({name}) / Geant4",
+                row.source, row.shell_um
+            );
+            srtc_rs::testsupport::record_comparison(&label, value, row.dose, lo, hi);
+            let r = value / row.dose;
+            println!("{label}: {r:.3}");
+            if !(lo..=hi).contains(&r) {
+                failures.push(format!("{label}: {r:.3} outside [{lo:.3}, {hi:.3}]"));
+            }
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 38, "33 gated rows, 5 of them in both conventions");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// MEASURE the slab legs against every row of the slab reference.
+#[test]
+#[ignore = "diagnostic: slab legs against every finite-slab row"]
+fn measure_slab_legs() {
+    let tables = PhysicsTables::load(Path::new(DATA_DIR)).expect("physics tables");
+    for row in reference_file(REFERENCE_SLAB) {
+        if row.dose <= 0.0 {
+            continue;
+        }
+        let spectrum = srtc_source(&row);
+        let floor = if row.source.starts_with("plasma") {
+            1.0e-3
+        } else {
+            0.1
+        };
+        let pk = if row.particle == "proton" {
+            ParticleKind::Proton
+        } else {
+            ParticleKind::Electron
+        };
+        let d_um = row.det_radius_um; // the slab file's det_thick_um column
+        let slant = slab_raytrace_dose(&tables, pk, &spectrum, row.shell_um, d_um, floor, true);
+        let fixed = slab_raytrace_dose(&tables, pk, &spectrum, row.shell_um, d_um, floor, false);
+        let one_d = if std::env::var("SRTC_MEASURE_1D").is_ok() {
+            forward_dose_in(
+                pk,
+                &spectrum,
+                row.shell_um,
+                d_um,
+                1_500,
+                1,
+                floor,
+                TransportGeometry::InfiniteSlab,
+            )
+        } else {
+            f64::NAN
+        };
+        println!(
+            "SLAB {:9} {:6} um  g4 {:10.4e} (se {:4.1}%)  rt_slant {:6.3}  rt_fixed {:6.3}  1d_slab {:6.3}",
+            row.source,
+            row.shell_um,
+            row.dose,
+            100.0 * row.se / row.dose,
+            slant / row.dose,
+            fixed / row.dose,
+            one_d / row.dose
+        );
+    }
 }

@@ -74,6 +74,47 @@ paths up to √(2rt), not t. The 1D engine and a single raytrace path model a po
 behind t and read the protons 1.3–3.7 times high until the slant paths are folded
 in, which is what `srtc raytrace` does with its rays over a real geometry.
 
+## Flat sheets: solar cells, covers, blankets (2026-12-12)
+
+Two questions, two gates.
+
+**Does a very thin flat part cause geometry artefacts?** No.
+`tests/thin_slab_point_detector.rs` runs `srtc raytrace` and the `srtc mc3d`
+point adjoint, through the CLI as the viewer does, on a 5 cm × 5 cm × 1 µm
+aluminium sheet with detector points at the centre, 0.2 µm under the top face and
+1 µm from a side face. The raytrace matches the closed-form path distribution of
+a box to 0.2% for plasma electrons, plasma protons, AE9 and AP9. The adjoint
+agrees with the raytrace to 1–3%, and reads 11% higher for AP9 protons at all
+three points alike (an engine difference, not geometry).
+
+**Is the dose behind a flat sheet right?** Against Geant4 in the finite-slab
+geometry (a sheet over 10 µm of silicon, field on the sheet side only;
+`reference/thin_al_dose/thin_al_slab.csv`), raytrace ÷ Geant4 with the detector
+treated as the planar layer it is:
+
+| | 1 µm | 10 µm | 100 µm | 1 mm |
+|---|---|---|---|---|
+| plasma protons (0.1 / 0.5 / 2 µm) | 1.02 / 1.00 / 0.99 | | | |
+| AP9 protons | 0.90 | 0.90 | 0.94 | 1.01 |
+| plasma electrons | 0.95 | 1.25 | 3.29 | – |
+| AE9 electrons | 0.86 | 1.16 | 1.50 | 1.71 |
+
+Protons agree. Electrons read high with depth, more than behind a shell (AE9 at
+1 mm: 1.71 flat, 1.20 shell), because the electron exit correction is fitted to a
+point at the centre of a sphere. Pinned, not fixed.
+
+**One convention to know.** A point detector's `detector thickness` is one chord
+in every direction. That suits a compact detector. For a FLAT detector it
+over-counts particles that stop in it: plasma protons read 1.61 at 0.1 µm, 1.27
+at 0.5 µm and 1.11 at 2 µm of Geant4 under that convention, against 1.02 / 1.00 /
+0.99 with the planar detector. Energetic particles that cross the detector are
+unaffected. Scoring in a volume (a region detector) does not have this problem.
+
+Not gated: the 1D `infinite_slab` mode reads 2.1–2.4 times the one-sided Geant4
+dose for AP9 protons at every depth, and far more for electrons at depth (AE9
+9.4 at 1 mm). The proton factor looks like a normalisation convention and has not
+been traced.
+
 ## How to run plasma cases
 
 - **Use the 1D / raytrace path** (dose-depth curves at µm depths — the
