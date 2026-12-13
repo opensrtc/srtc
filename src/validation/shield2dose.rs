@@ -708,6 +708,19 @@ mod tests {
     use std::collections::HashMap;
     use std::str::FromStr;
 
+    /// Library for the threading test, which needs aluminium and silicon and
+    /// nothing else: the evaluated library when one is installed, else the
+    /// build-written root. An install that DOWNLOADS its library has no raw
+    /// evaluations, so its root holds stopping tables and no materials; the
+    /// engine then tried to rebuild them and failed (2026-12-12, macOS).
+    fn threading_test_library() -> &'static Path {
+        if Path::new(EVALUATED_LIB).join("hadronic.h5").is_file() {
+            Path::new(EVALUATED_LIB)
+        } else {
+            Path::new("data/processed")
+        }
+    }
+
     fn synthetic_depth_tasks(count: usize, histories_per_bin: u64) -> Vec<DepthTask> {
         let config = shield2dose_config(
             SHIELD2DOSE_CASES[0],
@@ -721,7 +734,7 @@ mod tests {
                     value: 1.0,
                 },
             ],
-            Path::new("data/processed"),
+            threading_test_library(),
             0.01,
             0.1,
             TransportGeometry::default(),
@@ -790,7 +803,9 @@ mod tests {
 
     #[test]
     fn shield2dose_parallel_comparison_uses_multiple_threads() {
-        if !crate::processed_libraries_present() {
+        if !crate::processed_libraries_present()
+            && !Path::new(EVALUATED_LIB).join("hadronic.h5").is_file()
+        {
             eprintln!("skip: physics libraries (data/processed) unavailable");
             return;
         }

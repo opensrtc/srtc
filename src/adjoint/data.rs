@@ -566,15 +566,22 @@ mod tests {
             "GaAs electron response identical to Si: {}",
             r_gaas[e0]
         );
-        // Photon block: Si and W have photon data of their own in this library;
-        // GaAs does not, and a run that uses it is refused upstream
-        // (`PhysicsTables::require_material`) rather than given scaled aluminium.
+        // Photon block: Si and W have photon data of their own in every library
+        // this test runs on. GaAs depends on which one: the installed standard
+        // set (79 materials) has it, the Al/Si/Fe/W library CI builds does not.
+        // Either its own data gives a response, or a run that uses it is
+        // refused upstream (`PhysicsTables::require_material`); what must never
+        // happen is a material without data that is not refused. Until
+        // 2026-12-12 this asserted the refusal outright, and so failed on every
+        // installed library.
         let g0 = m.photon_base();
         assert!(
             r_si[g0] > 0.0 && r_w[g0] > 0.0,
             "Si/W photon response is zero"
         );
-        assert!(tables.require_material(gaas, false).is_err());
+        if tables.require_material(gaas, false).is_ok() {
+            assert!(r_gaas[g0] > 0.0, "GaAs has data but no photon response");
+        }
     }
 
     fn toy_matrices() -> MultigroupMatrices {
