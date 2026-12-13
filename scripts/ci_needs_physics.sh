@@ -18,8 +18,9 @@ while IFS= read -r path; do
   [ -n "$path" ] || continue
   seen=$((seen + 1))
   case "$path" in
-    # This workflow defines the physics job, so a change to it is tested by it.
-    .github/workflows/ci.yml) ;;
+    # This workflow and its setup action define the physics jobs, so a change
+    # to either is tested by them.
+    .github/workflows/ci.yml | .github/actions/physics-setup/*) ;;
     web/* | docs/* | packaging/* | .github/* | crates/viewer-server/*) continue ;;
     .cargo/audit.toml) continue ;;
     */*) ;;
