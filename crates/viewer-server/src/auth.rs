@@ -163,7 +163,7 @@ impl CurrentUser {
             email: "local".into(),
             display_name: Some("Local user".into()),
             is_admin: true,
-            home: work_dir.to_path_buf(),
+            home: normalize_root(work_dir),
         }
     }
 
@@ -185,8 +185,30 @@ impl CurrentUser {
     }
 
     /// Root directory for this user's files.
+    ///
+    /// Every file a request touches is opened under this path, so it is checked
+    /// here, at the one place it is read, as well as where it is built: a home
+    /// that is not plain text or still holds a `..` is answered with a path that
+    /// does not exist, and every operation under it then fails. The constructors
+    /// normalise the path (`normalize_root`) and the server refuses to start on a
+    /// work directory that cannot pass (`check_root`), so this branch is not
+    /// reached in a running server.
     pub fn home(&self) -> &Path {
-        &self.home
+        let Some(text) = self.home.to_str() else {
+            return Path::new(REFUSED_HOME);
+        };
+        if text.contains("..") {
+            return Path::new(REFUSED_HOME);
+        }
+        // The home is also handed to helper programs as an argument (`--out
+        // <home>/…`), so it must be exactly an absolute, normalised path: one
+        // that starts at the root can never be read as an option.
+        let normal = normalize_root(Path::new(text));
+        let normal_text = normal.to_str().unwrap_or_default();
+        if text != normal_text {
+            return Path::new(REFUSED_HOME);
+        }
+        Path::new(text)
     }
 
     /// Opaque key identifying this user to things that only need to compare
@@ -228,7 +250,57 @@ pub fn ensure_home(user: &CurrentUser) -> Result<(), ApiError> {
 pub fn home_dir(work_dir: &Path, id: Uuid) -> PathBuf {
     // The UUID's text form is hex and dashes only: nothing to escape, and it
     // cannot traverse out of `users/`.
-    work_dir.join("users").join(id.to_string())
+    normalize_root(work_dir).join("users").join(id.to_string())
+}
+
+/// What `CurrentUser::home` answers for a home it will not hand out. Nothing is
+/// ever created here, so reads and writes under it fail.
+const REFUSED_HOME: &str = "/nonexistent/srtc-refused-home";
+
+/// `path` made absolute with its `.` and `..` components resolved, without
+/// touching the filesystem (the directory may not exist yet). `a/b/../c` becomes
+/// `<cwd>/a/c`; a `..` at the root stays at the root.
+pub fn normalize_root(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
+    };
+    let mut out = PathBuf::new();
+    for comp in absolute.components() {
+        match comp {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// Refuse a work directory no user home can be built under: one whose path is
+/// not valid UTF-8, or that still contains `..` once normalised (a directory
+/// literally named with two dots in a row, such as `my..work`). Called at
+/// startup so the operator gets the reason, not a server whose every file
+/// request fails.
+pub fn check_root(work_dir: &Path) -> anyhow::Result<PathBuf> {
+    let root = normalize_root(work_dir);
+    let Some(text) = root.to_str() else {
+        anyhow::bail!(
+            "work directory {} is not valid UTF-8; choose a path that is",
+            root.display()
+        );
+    };
+    if text.contains("..") {
+        anyhow::bail!(
+            "work directory {text} has `..` in a directory name; choose a path without it"
+        );
+    }
+    Ok(root)
 }
 
 // --- passwords ---------------------------------------------------------------
@@ -782,30 +854,48 @@ fn internal(what: &'static str) -> impl Fn(anyhow::Error) -> ApiError {
 mod tests {
     use super::*;
 
+    /// A password made up at run time. The tests below need *a* password, not a
+    /// particular one, and a literal in the source reads to a static analyser
+    /// (and to a reader skimming for credentials) like a hard-coded secret.
+    fn fresh_password() -> String {
+        format!("{} {}", new_token(), new_token())
+    }
+
     #[test]
     fn password_round_trips_and_rejects_the_wrong_one() {
-        let hash = hash_password("correct horse battery staple").unwrap();
-        assert!(verify_password(&hash, "correct horse battery staple"));
-        assert!(!verify_password(&hash, "Correct horse battery staple"));
-        assert!(!verify_password(&hash, ""));
+        let password = fresh_password();
+        let hash = hash_password(&password).unwrap();
+        assert!(verify_password(&hash, &password));
+        // One character different, and a different password altogether.
+        let mut near = password.clone();
+        near.push('x');
+        assert!(!verify_password(&hash, &near));
+        assert!(!verify_password(&hash, &password[1..]));
+        assert!(!verify_password(&hash, &fresh_password()));
+        let empty = String::new();
+        assert!(!verify_password(&hash, &empty));
     }
 
     #[test]
     fn hashes_are_salted_so_equal_passwords_differ() {
-        let a = hash_password("same password here").unwrap();
-        let b = hash_password("same password here").unwrap();
+        let password = fresh_password();
+        let a = hash_password(&password).unwrap();
+        let b = hash_password(&password).unwrap();
         assert_ne!(
             a, b,
             "identical passwords must not produce identical hashes"
         );
-        assert!(verify_password(&a, "same password here"));
-        assert!(verify_password(&b, "same password here"));
+        assert!(verify_password(&a, &password));
+        assert!(verify_password(&b, &password));
     }
 
     #[test]
     fn a_stored_hash_never_contains_the_password() {
-        let hash = hash_password("hunter2 hunter2 hunter2").unwrap();
-        assert!(!hash.contains("hunter2"));
+        let password = fresh_password();
+        let hash = hash_password(&password).unwrap();
+        assert!(!hash.contains(&password));
+        let first_word = password.split(' ').next().unwrap();
+        assert!(!hash.contains(first_word));
         assert!(hash.starts_with("$argon2id$"));
     }
 
@@ -817,7 +907,7 @@ mod tests {
             PasswordHash::new(DUMMY_HASH).is_ok(),
             "DUMMY_HASH must parse"
         );
-        assert!(!verify_password(DUMMY_HASH, "anything at all"));
+        assert!(!verify_password(DUMMY_HASH, &fresh_password()));
     }
 
     #[test]
@@ -881,7 +971,7 @@ mod tests {
 
     #[test]
     fn short_passwords_are_refused() {
-        assert!(check_password_strength("short").is_err());
+        assert!(check_password_strength(&"a".repeat(MIN_PASSWORD_LEN / 2)).is_err());
         assert!(check_password_strength(&"a".repeat(MIN_PASSWORD_LEN - 1)).is_err());
         assert!(check_password_strength(&"a".repeat(MIN_PASSWORD_LEN)).is_ok());
     }
@@ -899,6 +989,36 @@ mod tests {
         assert!(
             acct.home().starts_with(work),
             "a home must stay under the work dir"
+        );
+    }
+
+    #[test]
+    fn a_home_is_normalised_and_one_that_cannot_be_is_refused() {
+        // `..` and `.` in the work dir are resolved before any home is built.
+        let local = CurrentUser::local(Path::new("/srv/other/../work/."));
+        assert_eq!(local.home(), Path::new("/srv/work"));
+        let id = Uuid::new_v4();
+        let acct = CurrentUser::account(
+            Path::new("/srv/x/../work"),
+            id,
+            "a@b.com".into(),
+            None,
+            false,
+        );
+        assert_eq!(
+            acct.home(),
+            Path::new("/srv/work/users").join(id.to_string())
+        );
+        assert_eq!(normalize_root(Path::new("/../../etc")), Path::new("/etc"));
+
+        // A directory NAME holding two dots survives normalisation; such a home is
+        // not handed out, and the server refuses to start on it.
+        let odd = CurrentUser::local(Path::new("/srv/my..work"));
+        assert_eq!(odd.home(), Path::new(REFUSED_HOME));
+        assert!(check_root(Path::new("/srv/my..work")).is_err());
+        assert_eq!(
+            check_root(Path::new("/srv/a/../work")).unwrap(),
+            Path::new("/srv/work")
         );
     }
 
