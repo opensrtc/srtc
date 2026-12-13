@@ -4182,6 +4182,13 @@ fn run_deterministic_raytrace(
     .with_exit_geometry(raytrace_exit_geometry());
     let fan = runner.run_deterministic(&engine)?;
     let averaged = &fan.averaged;
+    if let Some(n) = runner.detector_normal {
+        eprintln!(
+            "srtc raytrace (deterministic): flat detector, normal ({:.3}, {:.3}, {:.3}) — each \
+             ray crosses DETECTOR THICKNESS_CM / |cos| of it",
+            n.x, n.y, n.z
+        );
+    }
 
     let ion_note = if engine.ion_kinds().is_empty() {
         String::new()

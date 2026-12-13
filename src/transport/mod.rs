@@ -1274,6 +1274,15 @@ impl TransportEngine {
                         } else {
                             1e6
                         }
+                    } else if depth_cosine < 1.0 {
+                        // Oblique incidence (`InfiniteSlab`): the budget is the
+                        // slant PATH to the far face, as for the walk above.
+                        // Capping it at the remaining DEPTH shrank the depth by
+                        // (1 - cosine) a step for ever: below cosine 0.5 the
+                        // last subnormal never rounds to zero, so every history
+                        // steeper than 60 degrees ran to MAX_STEPS and was
+                        // dropped -- a quarter of the current (2026-12-12).
+                        remaining_g_cm2 / depth_cosine
                     } else {
                         remaining_g_cm2
                     };
@@ -1353,6 +1362,10 @@ impl TransportEngine {
                         walk_mu = geometry::common::rotate_direction_cosine(walk_mu, delta, phi);
                     }
                     remaining_g_cm2 -= actual_step * depth_cosine;
+                    // Rounding residue of an oblique last step is the far face.
+                    if remaining_g_cm2 > 0.0 && remaining_g_cm2 < 1.0e-13 {
+                        remaining_g_cm2 = 0.0;
+                    }
                     // Albedo: an electron that has random-walked back out the
                     // face it entered is lost to the detector side.
                     if particle.kind == ParticleKind::Electron
@@ -1544,7 +1557,7 @@ impl TransportEngine {
                         tally.score(particle.energy_mev, particle.weight);
                     }
                 }
-                self.score_detector(&mut particle, rng, dose, cuts, stack, layers.len());
+                self.score_detector(&mut particle, rng, dose, cuts, path_cosine);
             }
 
             if let Some(t) = debug.as_mut().and_then(|d| d.trace.as_mut()) {
@@ -1648,15 +1661,21 @@ impl TransportEngine {
         rng: &mut R,
         dose: &mut ParticleDoseTallies,
         cuts: ParticleCuts,
-        _stack: &mut Vec<(Particle, usize, f64)>,
-        _detector_layer_index: usize,
+        path_cosine: f64,
     ) {
+        // The detector is a layer parallel to the shield. A history that came
+        // in at an angle (`InfiniteSlab`; the other geometries have cosine 1)
+        // crosses it at the same angle, through thickness / cosine. Scoring the
+        // nominal thickness instead read a crossing particle's dose low by the
+        // mean of 1/cosine over the cosine-law current, a factor of 2
+        // (2026-12-12, against the Geant4 finite-slab rows). The deposit is
+        // still divided by the layer's own mass.
         let mut state = (particle.kind, particle.energy_mev, particle.weight);
         let score = interaction::detector::score_particle(
             &self.tables,
             &mut state,
             self.detector_material,
-            self.detector_areal_g_cm2,
+            self.detector_areal_g_cm2 / path_cosine,
             cuts,
             rng,
         );

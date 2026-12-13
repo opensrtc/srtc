@@ -101,6 +101,7 @@ fn distribution_for(artifact: &Path, world_radius_cm: f64, grid: RayGrid) -> Thi
         grid,
         geometry: RaytraceGeometry::Mcnp,
         detector: glam::DVec3::ZERO,
+        detector_normal: None,
         curve: None,
         layers: &layers,
         geometry_config: &cfg,
