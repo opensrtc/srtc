@@ -73,6 +73,7 @@ RAYTRACE N_AZIMUTH=180 N_POLAR=90 GEOMETRY=SPHERE CURVE=AL_PROTON
 | `DEPTH_UNIT` | g/cm² | `MM` when CSV has no header and depths are mm |
 | `INTERP` | linear | `LOG` / `LOG_LOG` for log-log interpolation of the curve |
 | `DETECTOR_X`, `DETECTOR_Y`, `DETECTOR_Z` | 0 | Detector origin [cm] |
+| `DETECTOR_NORMAL_X`, `_Y`, `_Z` | unset | Normal of a **flat** detector layer (a solar cell, a film). Each ray then crosses `DETECTOR THICKNESS_CM` / \|cos θ\| of detector, θ being its angle to the normal. Unset: a compact detector, one thickness in every direction. Matters only for particles that stop in the detector; see `docs/PLASMA_SPECTRA.md` |
 | `SOURCE_EXTENT_CM` | 50 | Outer radius for CSG sphere builds |
 
 Neither `DOSE_CURVE=path` nor `CURVE=name` is required: without one the

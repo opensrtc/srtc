@@ -433,6 +433,14 @@ pub struct RaytraceConfig {
     /// still parse.
     #[serde(default)]
     pub deterministic: bool,
+    /// `DETECTOR_NORMAL_X/Y/Z` on the RAYTRACE card: the detector is a FLAT
+    /// layer with this normal (a solar cell, a film), `DETECTOR THICKNESS_CM`
+    /// thick along it. A ray at angle theta to the normal then crosses
+    /// thickness / |cos theta| of detector. Unset (the default), the detector
+    /// is compact: one thickness in every direction. The two differ only for
+    /// particles that stop in the detector (`docs/PLASMA_SPECTRA.md`).
+    #[serde(default)]
+    pub detector_normal: Option<[f64; 3]>,
 }
 
 fn default_raytrace_n_azimuth() -> usize {
@@ -1169,6 +1177,7 @@ pub fn parse_novice_deck(text: &str) -> Result<SimulationConfig> {
                     depth_in_mm: false,
                     log_log_interpolation: false,
                     deterministic: false,
+                    detector_normal: None,
                 });
                 if let Some(value) =
                     parse_optional_usize(&fields, "N_AZIMUTH", line_no, "RAYTRACE")?.or(
@@ -1248,6 +1257,31 @@ pub fn parse_novice_deck(text: &str) -> Result<SimulationConfig> {
                     cfg.geometry = RaytraceGeometry::from_str(value).with_context(|| {
                         deck_context(line_no, "RAYTRACE", format!("invalid GEOMETRY='{value}'"))
                     })?;
+                }
+                let mut normal = [0.0f64; 3];
+                let mut any_normal = false;
+                for (axis, key) in [
+                    "DETECTOR_NORMAL_X",
+                    "DETECTOR_NORMAL_Y",
+                    "DETECTOR_NORMAL_Z",
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if let Some(value) = parse_optional_f64(&fields, key, line_no, "RAYTRACE")? {
+                        normal[axis] = value;
+                        any_normal = true;
+                    }
+                }
+                if any_normal {
+                    if normal.iter().map(|c| c * c).sum::<f64>() <= 0.0 {
+                        bail!(deck_context(
+                            line_no,
+                            "RAYTRACE",
+                            "DETECTOR_NORMAL_X/Y/Z must not all be zero".to_string()
+                        ));
+                    }
+                    cfg.detector_normal = Some(normal);
                 }
                 if let Some(value) = parse_optional_f64(&fields, "DETECTOR_X", line_no, "RAYTRACE")?
                 {

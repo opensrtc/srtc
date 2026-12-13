@@ -216,6 +216,7 @@ fn raytrace_dose(curve_path: &Path, shape: Shape, size_mm: f64) -> f64 {
         depth_in_mm: false,
         log_log_interpolation: true,
         deterministic: false,
+        detector_normal: None,
     };
     RaytraceRunner::from_config(&cfg, &geom, &geom.layers, Some(&curve), None, None)
         .expect("raytrace runner")

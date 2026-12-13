@@ -62,6 +62,7 @@ fn cube_raytrace_mean_depth_exceeds_face_normal() {
         depth_in_mm: false,
         log_log_interpolation: true,
         deterministic: false,
+        detector_normal: None,
     };
     let runner =
         RaytraceRunner::from_config(&rt_cfg, &geom, &geom.layers, Some(&curve), None, None)
@@ -117,6 +118,7 @@ fn cube_raytrace_vs_3d_adjoint_mono_proton() {
         depth_in_mm: false,
         log_log_interpolation: true,
         deterministic: false,
+        detector_normal: None,
     };
     let runner =
         RaytraceRunner::from_config(&rt_cfg, &geom, &geom.layers, Some(&curve), None, None)

@@ -103,17 +103,38 @@ Protons agree. Electrons read high with depth, more than behind a shell (AE9 at
 1 mm: 1.71 flat, 1.20 shell), because the electron exit correction is fitted to a
 point at the centre of a sphere. Pinned, not fixed.
 
-**One convention to know.** A point detector's `detector thickness` is one chord
-in every direction. That suits a compact detector. For a FLAT detector it
-over-counts particles that stop in it: plasma protons read 1.61 at 0.1 µm, 1.27
-at 0.5 µm and 1.11 at 2 µm of Geant4 under that convention, against 1.02 / 1.00 /
-0.99 with the planar detector. Energetic particles that cross the detector are
-unaffected. Scoring in a volume (a region detector) does not have this problem.
+**Say when the detector is flat.** By default a point detector's `detector
+thickness` is one chord in every direction. That suits a compact detector. For a
+FLAT one (a solar cell) it over-counts particles that stop in it: plasma protons
+read 1.61 at 0.1 µm, 1.27 at 0.5 µm and 1.11 at 2 µm of Geant4. Give the raytrace
+the cell's normal and each ray crosses thickness / |cos θ| of detector instead:
 
-Not gated: the 1D `infinite_slab` mode reads 2.1–2.4 times the one-sided Geant4
-dose for AP9 protons at every depth, and far more for electrons at depth (AE9
-9.4 at 1 mm). The proton factor looks like a normalisation convention and has not
-been traced.
+```text
+DETECTOR MATERIAL=SI THICKNESS_CM=1.0e-3 X=0 Y=0 Z=0
+RAYTRACE GEOMETRY=MCNP DETECTOR_NORMAL_Z=1
+```
+
+That is the planar detector of the table above, and it is gated through the
+command line (`flat_detector_option_matches_the_geant4_finite_slab`: plasma
+protons 0.98–1.03, AP9 0.90–1.02, electrons 0.86–1.10 to 5 µm). Energetic
+particles that cross the detector are unaffected by the choice. The option is
+the raytrace's; the 3D point adjoint still uses one chord, and the viewer does
+not expose it yet. Scoring in a volume (a region detector) needs neither.
+
+**The 1D `infinite_slab` mode** had two bugs here, fixed 2026-12-12. Every
+history arriving steeper than 60° from the normal ran to `MAX_STEPS` and was
+dropped (a quarter of the current), and the detector was scored at its nominal
+thickness whatever the angle. Against a closed form (protons that cross: twice
+the straight-ahead dose) it read 0.38 and now reads 0.99
+(`slab_1d_crossing_protons_match_the_closed_form`). Against the Geant4 rows
+(`slab_1d_matches_geant4_behind_a_flat_thin_sheet`): plasma protons 1.04–1.07,
+AP9 0.90–1.01 from 1 µm to 1 mm (was 0.53–0.60), electrons 0.88–1.21 to 5 µm.
+Deeper electrons read high, more than the raytrace's (AE9 1.23 / 1.84 / 3.2 at
+10 µm / 100 µm / 1 mm): not gated.
+
+The mode's source is the **one-sided current**: give it a quarter of an
+omnidirectional fluence (`TransportGeometry::fluence_scale`). `srtc run` does not
+apply that factor for you.
 
 ## How to run plasma cases
 

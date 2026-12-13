@@ -981,6 +981,11 @@ fn measure_slab_legs() {
         if row.dose <= 0.0 {
             continue;
         }
+        if let Ok(only) = std::env::var("SRTC_MEASURE_SRC") {
+            if !only.split(',').any(|o| o == row.source) {
+                continue;
+            }
+        }
         let spectrum = srtc_source(&row);
         let floor = if row.source.starts_with("plasma") {
             1.0e-3
@@ -996,16 +1001,19 @@ fn measure_slab_legs() {
         let slant = slab_raytrace_dose(&tables, pk, &spectrum, row.shell_um, d_um, floor, true);
         let fixed = slab_raytrace_dose(&tables, pk, &spectrum, row.shell_um, d_um, floor, false);
         let one_d = if std::env::var("SRTC_MEASURE_1D").is_ok() {
-            forward_dose_in(
-                pk,
-                &spectrum,
-                row.shell_um,
-                d_um,
-                1_500,
-                1,
-                floor,
-                TransportGeometry::InfiniteSlab,
-            )
+            // The engine takes the one-sided current: a quarter of the
+            // omnidirectional fluence (`TransportGeometry::fluence_scale`).
+            TransportGeometry::InfiniteSlab.fluence_scale()
+                * forward_dose_in(
+                    pk,
+                    &spectrum,
+                    row.shell_um,
+                    d_um,
+                    1_500,
+                    1,
+                    floor,
+                    TransportGeometry::InfiniteSlab,
+                )
         } else {
             f64::NAN
         };
@@ -1020,4 +1028,126 @@ fn measure_slab_legs() {
             one_d / row.dose
         );
     }
+}
+
+/// The 1D `InfiniteSlab` mode against the Geant4 finite-slab rows, measured
+/// 2026-12-12 after the two fixes named on
+/// `slab_1d_crossing_protons_match_the_closed_form`: plasma protons 1.04-1.07,
+/// AP9 0.90-1.01 (1 um to 1 mm), electrons 0.88-1.21 to 5 um. It read 0.53-0.60
+/// for AP9 before. Deeper electrons read high as the raytrace's do, and more
+/// (AE9 1.23 at 10 um, 1.84 at 100 um, 3.2 at 1 mm; plasma 4.4 at 100 um): not
+/// gated. The source is the one-sided current, a quarter of the tabulated
+/// omnidirectional fluence.
+#[test]
+fn slab_1d_matches_geant4_behind_a_flat_thin_sheet() {
+    if !prerequisites_present() {
+        return;
+    }
+    let mut failures = Vec::new();
+    for row in reference_file(REFERENCE_SLAB) {
+        let proton = row.particle == "proton";
+        let gated = match row.source.as_str() {
+            "plasma_p" => row.shell_um <= 2.0,
+            "ap9" => [1.0, 10.0, 100.0, 1000.0].contains(&row.shell_um),
+            _ => row.shell_um <= 5.0,
+        };
+        if !gated || row.dose <= 0.0 {
+            continue;
+        }
+        let floor = if row.source.starts_with("plasma") {
+            1.0e-3
+        } else {
+            0.1
+        };
+        let pk = if proton {
+            ParticleKind::Proton
+        } else {
+            ParticleKind::Electron
+        };
+        let dose = TransportGeometry::InfiniteSlab.fluence_scale()
+            * forward_dose_in(
+                pk,
+                &srtc_source(&row),
+                row.shell_um,
+                row.det_radius_um, // the slab file's det_thick_um column
+                1_500,
+                1,
+                floor,
+                TransportGeometry::InfiniteSlab,
+            );
+        let (lo, hi) = if proton { (0.84, 1.13) } else { (0.80, 1.30) };
+        let slack = 2.0 * row.se / row.dose;
+        let label = format!(
+            "1D infinite slab, {} behind {} um Al sheet: SRTC / Geant4",
+            row.source, row.shell_um
+        );
+        srtc_rs::testsupport::record_comparison(&label, dose, row.dose, lo - slack, hi + slack);
+        let r = dose / row.dose;
+        println!("{label}: {r:.4}");
+        if !(lo - slack..=hi + slack).contains(&r) {
+            failures.push(format!("{label}: {r:.4} outside [{lo}, {hi}]"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// 1D `InfiniteSlab` against a closed form: protons that cross a thin sheet
+/// and a thin planar detector without slowing deposit S a / cosine each, and
+/// the mean of 1 / cosine over the cosine-law current is 2. So per unit
+/// one-sided-current fluence the dose is twice the straight-ahead one.
+///
+/// Until 2026-12-12 this read 0.38: the detector was scored at its nominal
+/// thickness whatever the angle, and every history steeper than 60 degrees was
+/// dropped at MAX_STEPS (`transport_history`'s oblique step budget). The
+/// straight-ahead rows are the control.
+#[test]
+fn slab_1d_crossing_protons_match_the_closed_form() {
+    if !Path::new(DATA_DIR).join("hadronic.h5").exists() {
+        return;
+    }
+    let tables = PhysicsTables::load(Path::new(DATA_DIR)).expect("physics tables");
+    let mut failures = Vec::new();
+    for e in [10.0, 50.0, 200.0] {
+        let spectrum = vec![
+            SpectrumPoint {
+                energy_mev: e * 0.99,
+                value: 1.0,
+            },
+            SpectrumPoint {
+                energy_mev: e * 1.01,
+                value: 1.0,
+            },
+        ];
+        let phi = 0.02 * e;
+        let s = tables
+            .stopping_power(ParticleKind::Proton, MaterialKind::Si, e)
+            .unwrap();
+        // The slab estimator's 1 / cosine has a logarithmic tail, hence the
+        // wider band and the larger sample.
+        for (name, geom, expect, n, band) in [
+            (
+                "straight ahead",
+                TransportGeometry::StraightAhead,
+                phi * s * 1.602_176_6e-8,
+                2_000,
+                (0.98, 1.02),
+            ),
+            (
+                "infinite slab",
+                TransportGeometry::InfiniteSlab,
+                2.0 * phi * s * 1.602_176_6e-8,
+                20_000,
+                (0.94, 1.04),
+            ),
+        ] {
+            let d = forward_dose_in(ParticleKind::Proton, &spectrum, 1.0, 10.0, n, 1, 0.1, geom);
+            let label = format!("1D {name}, {e} MeV protons through 1 um Al: dose / closed form");
+            srtc_rs::testsupport::record_comparison(&label, d, expect, band.0, band.1);
+            println!("{label}: {:.4}", d / expect);
+            if !(band.0..=band.1).contains(&(d / expect)) {
+                failures.push(format!("{label}: {:.4}", d / expect));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

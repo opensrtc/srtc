@@ -62,6 +62,15 @@ const SOURCES: [(&str, ParticleKind, &str, f64); 4] = [
     ("AP9 protons", ParticleKind::Proton, "ap9_proton.txt", 0.1),
 ];
 
+/// Flat-detector raytrace / Geant4 finite slab, measured 2026-12-12: plasma
+/// protons 0.98-1.03; AP9 0.90-0.94 under 100 um and 1.02 at 1 mm; electrons
+/// 0.86-1.10 to 5 um. Deeper electrons read high (1.25 at 10 um, more beyond:
+/// the electron exit correction is fitted to a sphere) and are pinned in
+/// `dose_depth_thin_shield`, not gated here.
+const BAND_FLAT_PLASMA_P: (f64, f64) = (0.94, 1.07);
+const BAND_FLAT_AP9: (f64, f64) = (0.86, 1.06);
+const BAND_FLAT_ELECTRON_SHALLOW: (f64, f64) = (0.82, 1.15);
+
 /// (name, position [cm]).
 const POINTS: [(&str, [f64; 3]); 3] = [
     ("centre", [0.0, 0.0, 0.0]),
@@ -392,6 +401,170 @@ fn production_runs_in_a_thin_sheet_have_no_geometry_artefact() {
                 raytrace,
                 adjoint_band,
             );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+const REFERENCE_SLAB: &str = "geant4/sphere_dose/reference/thin_al_dose/thin_al_slab.csv";
+
+/// Geant4 finite-slab dose [rad/day] and its standard error for `source`
+/// behind `shell_um` of aluminium (10 um silicon layer).
+fn geant4_slab(source: &str, shell_um: f64) -> (f64, f64) {
+    let text = std::fs::read_to_string(REFERENCE_SLAB).expect("slab reference");
+    text.lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| {
+            let c: Vec<&str> = l.split(',').collect();
+            let um: f64 = c.get(2)?.parse().ok()?;
+            (c[0] == source && (um - shell_um).abs() < 1e-9)
+                .then(|| Some((c[5].parse().ok()?, c[6].parse().ok()?)))?
+        })
+        .next()
+        .unwrap_or_else(|| panic!("no {source} row at {shell_um} um"))
+}
+
+/// `srtc run` raytrace with the FLAT detector option (`RAYTRACE
+/// DETECTOR_NORMAL_Z=1`), in the geometry of the finite-slab reference: a
+/// 10 um silicon layer behind `shell_um` of aluminium, field on one side.
+///
+/// A raytrace looks in all directions, so the one-sided field is built by
+/// symmetry: the point sits in a 0.2 um gap between two identical 5 cm sheets
+/// and the answer is half the dose. (The gap subtends 8e-6 of the sphere.)
+fn cli_flat_cell_dose(
+    dir: &Path,
+    kind: ParticleKind,
+    file: &str,
+    floor: f64,
+    shell_um: f64,
+) -> f64 {
+    let data = std::fs::canonicalize(DATA_DIR).unwrap();
+    let particle = if kind == ParticleKind::Proton {
+        "PROTON"
+    } else {
+        "ELECTRON"
+    };
+    let (gap, top) = (1.0e-5, 1.0e-5 + shell_um * 1.0e-4);
+    let mut deck = format!(
+        "SPECTRUM PARTICLE={particle} UNIT=PER_DAY_CM2_MEV FORM=DIFFERENTIAL INTERP=LOG_LINEAR\n"
+    );
+    for (e, f) in spectrum_points(file) {
+        deck.push_str(&format!("  {e:.6e} {f:.6e}\n"));
+    }
+    deck.push_str(&format!(
+        "END_SPECTRUM\nMATERIAL NAME=AL DENSITY_G_CM3={AL_DENSITY_G_CM3}\n\
+         MATERIAL NAME=SI DENSITY_G_CM3=2.33\n\
+         DETECTOR MATERIAL=SI THICKNESS_CM=1.0e-3 X=0 Y=0 Z=0\n\
+         SHIELD MATERIAL=AL\nMCNP_GEOMETRY BEGIN\n\
+         1 182 -{AL_DENSITY_G_CM3} -1 imp:n=1\n2 182 -{AL_DENSITY_G_CM3} -2 imp:n=1\n\
+         3 0 1 2 -3 imp:n=1\n4 0 3 imp:n=0\nc\n\
+         1 RPP -2.5 2.5 -2.5 2.5 {gap:e} {top:e}\n2 RPP -2.5 2.5 -2.5 2.5 -{top:e} -{gap:e}\n\
+         3 SO 10.0\nEND\n\
+         PHYSICS DATA_DIR={}\n\
+         RAYTRACE N_AZIMUTH=180 N_POLAR=90 GEOMETRY=MCNP DETECTOR_NORMAL_Z=1\n\
+         TRANSPORT METHOD=RAYTRACE EMIN_MEV={floor}\n",
+        data.display()
+    ));
+    let deck_path = dir.join("cell.deck");
+    std::fs::write(&deck_path, deck).unwrap();
+    let out = dir.join("cell.csv");
+    let o = Command::new(env!("CARGO_BIN_EXE_srtc"))
+        .arg("run")
+        .arg(&deck_path)
+        .arg("--output")
+        .arg(&out)
+        .output()
+        .expect("run srtc");
+    assert!(
+        o.status.success(),
+        "srtc run failed: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let text = std::fs::read_to_string(&out).unwrap();
+    let dose: f64 = text
+        .lines()
+        .nth(1)
+        .and_then(|l| l.split(',').next())
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(|| panic!("no dose in {text}"));
+    0.5 * dose
+}
+
+/// The flat-detector option, through the production command line, against
+/// Geant4's finite slab. This is the solar-cell case: what stops in the cell
+/// leaves all its energy there whatever its angle, so the cell's dose from a
+/// stopping particle falls with the cosine, where a compact detector's does
+/// not (plasma protons read 1.11-1.61 of Geant4 without the option).
+#[test]
+fn flat_detector_option_matches_the_geant4_finite_slab() {
+    if !prerequisites_present() {
+        return;
+    }
+    let dir = workdir("flat");
+    let mut failures = Vec::new();
+    // (reference source, particle, spectrum file, floor, depths [um], band).
+    type Case = (
+        &'static str,
+        ParticleKind,
+        &'static str,
+        f64,
+        &'static [f64],
+        (f64, f64),
+    );
+    let cases: [Case; 4] = [
+        (
+            "plasma_p",
+            ParticleKind::Proton,
+            "plasma_geo_proton.txt",
+            1.0e-3,
+            &[0.1, 0.2, 0.5, 1.0, 2.0],
+            BAND_FLAT_PLASMA_P,
+        ),
+        (
+            "ap9",
+            ParticleKind::Proton,
+            "ap9_proton.txt",
+            0.1,
+            &[1.0, 10.0, 100.0, 1000.0],
+            BAND_FLAT_AP9,
+        ),
+        (
+            "plasma_e",
+            ParticleKind::Electron,
+            "plasma_geo_electron.txt",
+            1.0e-3,
+            &[1.0, 2.0, 5.0],
+            BAND_FLAT_ELECTRON_SHALLOW,
+        ),
+        (
+            "ae9",
+            ParticleKind::Electron,
+            "ae9_electron.txt",
+            0.1,
+            &[1.0, 2.0, 5.0],
+            BAND_FLAT_ELECTRON_SHALLOW,
+        ),
+    ];
+    for (source, kind, file, floor, depths, (lo, hi)) in cases {
+        for &um in depths {
+            let (reference, se) = geant4_slab(source, um);
+            let dose = cli_flat_cell_dose(&dir, kind, file, floor, um);
+            let r = dose / reference;
+            let slack = 2.0 * se / reference;
+            let label =
+                format!("flat detector, {source} behind {um} um Al: srtc raytrace / Geant4");
+            srtc_rs::testsupport::record_comparison(
+                &label,
+                dose,
+                reference,
+                lo - slack,
+                hi + slack,
+            );
+            println!("{label}: {r:.4}  ({dose:.4e} rad/day)");
+            if !(lo - slack..=hi + slack).contains(&r) {
+                failures.push(format!("{label}: {r:.4} outside [{lo}, {hi}]"));
+            }
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
