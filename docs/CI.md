@@ -29,8 +29,8 @@ other 63. It now runs as six jobs side by side, and takes as long as the slowest
 |---|---|---|
 | Physics (shard 1 of 4) | `reference_thin_cell_ddd` | ~17 min |
 | Physics (shard 2 of 4) | `reference_fe_w_dose_depth`, `adjoint_csd_toy`, `reference_mono_spectra` | ~16 min |
-| Physics (shard 3 of 4) | `dose_depth_materials` and seven more targets of 70–95 s | ~18 min |
-| Physics (shard 4 of 4) | every other target, and the backscatter guard | ~13 min |
+| Physics (shard 3 of 4) | `dose_depth_materials`, `thin_slab_point_detector` and six more targets of 70–95 s | ~20 min |
+| Physics (shard 4 of 4) | every other target, and the backscatter guard | ~18 min |
 | Physics (Python, docs examples) | `python/tests/test_docs.py` | ~10 min |
 | Physics (Python, engine) | the rest of `python/tests` | ~10 min |
 

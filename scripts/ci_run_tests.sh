@@ -373,16 +373,17 @@ raw_data_test() {
 #      reference_mono_spectra 118                                     ~16 min
 #   3  dose_depth_materials 495, helium_3d 93, adjoint_escape_fold 89,
 #      reference_fe_w_forward_3d 83, species_production 82,
-#      dose_depth_thin_shield 74, reference_adjoint_dose 73,
-#      photon_electron_production_3d 73                               ~18 min
-#   4  the other 54 targets (none over 50 s) and the backscatter guard ~13 min
+#      reference_adjoint_dose 73, photon_electron_production_3d 73,
+#      thin_slab_point_detector ~3 min                                ~20 min
+#   4  the other 55 targets: dose_depth_thin_shield ~5 min (its plasma
+#      rows), none of the rest over 50 s; and the backscatter guard    ~18 min
 PHYSICS_SHARDS=4
 shard_of() {
   case "$1" in
     reference_thin_cell_ddd) echo 1 ;;
     reference_fe_w_dose_depth | adjoint_csd_toy | reference_mono_spectra) echo 2 ;;
     dose_depth_materials | helium_3d | adjoint_escape_fold | reference_fe_w_forward_3d \
-      | species_production | dose_depth_thin_shield | reference_adjoint_dose \
+      | species_production | reference_adjoint_dose | thin_slab_point_detector \
       | photon_electron_production_3d) echo 3 ;;
     *) echo "$PHYSICS_SHARDS" ;;
   esac
@@ -645,6 +646,12 @@ run_physics() {
     # 3D adjoint vs Geant4: AP9 protons and AE9 electrons at 1, 10, 100 and
     # 1000 um. The electron bands pin a known over-read (~2 min).
     dose_depth_thin_shield
+    # Point detectors inside a 5 cm x 5 cm x 1 um aluminium sheet, through the
+    # CLI as the viewer runs them: `srtc raytrace` against the closed-form path
+    # distribution of a box (0.2%), and the 3D point adjoint against that
+    # raytrace. Plasma and trapped spectra; centre, near a face, near an edge.
+    # The gate on geometry artefacts in very thin parts (~3 min).
+    thin_slab_point_detector
     # Same seed twice is bit-identical, and the parallel path's answer does not
     # depend on the job count. A schedule-dependent RNG stream passes every
     # physics band in this list while making results unreproducible, so nothing

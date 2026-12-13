@@ -13,7 +13,14 @@ field. Two kinds of source:
     nothing depends on the width written there.
 
 The trapped spectra hold no plasma population (nothing under 40 keV for
-electrons or 100 keV for protons); the lines are what test the transport there.
+electrons or 100 keV for protons); the lines test the transport there, and the
+plasma sources below are the environment itself:
+
+  * `plasma_e`, `plasma_p`: the worst-case geostationary bi-Maxwellian of
+    ECSS-E-ST-10-04C Table 8-1 from 1 keV (`scripts/make_plasma_spectra.py`), in
+    rad/day. It carries the dose under 1 - 100 um of aluminium. Written to its
+    own file (`--out-name thin_al_plasma.csv`), the protons on a sub-micrometre
+    ladder: their hot population is 28 keV, and 5 um of aluminium stops 450 keV.
 
 Geometry, per row: a Si ball of radius max(r_min, shell/10) with `shell` of Al
 outside it (the `shell_ap9/`, `shell_ae9/` convention, which this curve meets
@@ -49,6 +56,10 @@ SOURCES = {
     "p_300kev": ("proton", "proton", "spectra/mono_p0p3.txt", True),
     "p_1mev": ("proton", "proton", "spectra/mono_p1.txt", True),
     "p_3mev": ("proton", "proton", "spectra/mono_p3.txt", True),
+    # Worst-case GEO bi-Maxwellian plasma (ECSS-E-ST-10-04C Table 8-1), from
+    # 1 keV: scripts/make_plasma_spectra.py.
+    "plasma_e": ("e-", "electron", "spectra/plasma_geo_electron.txt", False),
+    "plasma_p": ("proton", "proton", "spectra/plasma_geo_proton.txt", False),
 }
 R_MIN_UM = {"proton": 7.5, "electron": 25.0}
 
@@ -152,9 +163,9 @@ def main():
             "# Geant4 thin-shield ionising dose reference: Si ball of radius\n"
             "# max(r_min, shell/10) behind an Al shell, isotropic field, GEOMETRY=shell.\n"
             "# r_min: 7.5 um (protons), 25 um (electrons).\n"
-            "# unit rad_per_day: the trapped spectrum as tabulated (spectra/ap9_proton.txt,\n"
-            "#   spectra/ae9_electron.txt). unit rad_cm2: a single-energy line, dose per unit\n"
-            "#   isotropic fluence (spectra/mono_*.txt).\n"
+            "# unit rad_per_day: a spectrum as tabulated (spectra/ap9_proton.txt,\n"
+            "#   spectra/ae9_electron.txt, spectra/plasma_geo_*.txt). unit rad_cm2: a\n"
+            "#   single-energy line, dose per unit isotropic fluence (spectra/mono_*.txt).\n"
             f"# physics list {a.physlist}; production cut {cut}; {a.chunks} chunks (seeds 1..);\n"
             "# se = chunk-to-chunk standard error; nonzero_chunks = chunks with any deposit\n"
             f"# Geant4 install: {os.environ.get('G4INSTALL', 'unknown')}\n"

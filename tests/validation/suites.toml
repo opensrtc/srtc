@@ -186,3 +186,6 @@ inputs = ["geant4/sphere_dose/reference/thin_cell_ddd", "geant4/sphere_dose/spec
 [[suite]]
 name = "dose_depth_thin_shield"
 inputs = ["geant4/sphere_dose/reference/thin_al_dose", "geant4/sphere_dose/spectra"]
+[[suite]]
+name = "thin_slab_point_detector"
+inputs = ["geant4/sphere_dose/spectra"]
