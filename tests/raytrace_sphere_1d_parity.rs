@@ -45,6 +45,7 @@ fn rt_cfg() -> RaytraceConfig {
         depth_in_mm: false,
         log_log_interpolation: true,
         deterministic: false,
+        detector_normal: None,
     }
 }
 

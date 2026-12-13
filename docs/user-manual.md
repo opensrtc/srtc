@@ -501,7 +501,9 @@ Supported values are:
 
 - `STRAIGHT_AHEAD` — default legacy 1D areal-depth transport with no angular correction.
 - `INFINITE_SLAB` — finite-thickness planar shield response with electron multiple-scattering
-  transmission correction.
+  transmission correction. Histories arrive with the cosine-law angles of an isotropic field on
+  one side and cross both the shield and the (planar) detector obliquely. The spectrum is taken
+  as the **one-sided current**: scale an omnidirectional fluence by 0.25 yourself.
 - `SPHERICAL_4PI` — finite-thickness spherical shell / ray-tracing response approximation; same
   physics as `INFINITE_SLAB` with a depth-dependent blend so thin/medium Al matches Shield2Dose.
 

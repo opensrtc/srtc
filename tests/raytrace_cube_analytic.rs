@@ -50,6 +50,7 @@ fn cube_rt_cfg(n_azimuth: usize, n_polar: usize) -> RaytraceConfig {
         depth_in_mm: false,
         log_log_interpolation: false,
         deterministic: false,
+        detector_normal: None,
     }
 }
 

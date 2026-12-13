@@ -55,6 +55,7 @@ fn sphere_center_raytrace_matches_curve_at_depth() {
         depth_in_mm: false,
         log_log_interpolation: false,
         deterministic: false,
+        detector_normal: None,
     };
     let geom = test_geometry(depth);
     let runner =
@@ -179,6 +180,7 @@ fn sphere_raytrace_agrees_with_spherical4pi_forward_mc() {
         depth_in_mm: false,
         log_log_interpolation: false,
         deterministic: false,
+        detector_normal: None,
     };
     let runner =
         RaytraceRunner::from_config(&rt_cfg, &geom, &geom.layers, Some(&curve), None, None)

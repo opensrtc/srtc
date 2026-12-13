@@ -7,7 +7,7 @@ use anyhow::{bail, Context, Result};
 use glam::DVec3;
 
 use super::curve::{default_curve_density, from_csv_with_header, CurveLoadOptions, DoseDepthCurve};
-use super::deterministic::{DeterministicEngine, RayResult};
+use super::deterministic::{ArrivingField, DeterministicEngine, RayResult};
 use super::grid::{RayGrid, WeightedDirection};
 use super::path::{
     cube_layered_z_path, cube_uniform_path, slab_stack_path, spherical_shell_path, MaterialSegment,
@@ -45,6 +45,10 @@ pub struct RaytraceRunner<'a> {
     pub grid: RayGrid,
     pub geometry: RaytraceGeometry,
     pub detector: DVec3,
+    /// Normal of a FLAT detector layer (`RAYTRACE DETECTOR_NORMAL_*`); `None`
+    /// for the compact detector, one thickness in every direction. Read by
+    /// [`Self::run_deterministic`] only.
+    pub detector_normal: Option<DVec3>,
     /// Dose-depth curve; optional when only the deterministic transport runs.
     pub curve: Option<&'a DoseDepthCurve>,
     pub layers: &'a [ShieldLayer],
@@ -94,6 +98,7 @@ impl<'a> RaytraceRunner<'a> {
             grid: RayGrid::new(config.n_azimuth, config.n_polar),
             geometry: config.geometry,
             detector,
+            detector_normal: config.detector_normal.map(DVec3::from_array),
             curve,
             layers,
             geometry_config: deck_geometry,
@@ -374,7 +379,7 @@ impl<'a> RaytraceRunner<'a> {
         }
 
         // Propagate each distinct path.
-        let results: Vec<RayResult> = {
+        let results: Vec<(RayResult, ArrivingField)> = {
             #[cfg(feature = "geometry_3d")]
             {
                 use rayon::prelude::*;
@@ -382,7 +387,7 @@ impl<'a> RaytraceRunner<'a> {
                 let n = reps.len();
                 reps.par_iter()
                     .map(|segments| {
-                        let r = engine.propagate_segments(segments);
+                        let r = engine.propagate_field(segments);
                         let i = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                         let step = (n / 20).max(1);
                         if i.is_multiple_of(step) || i == n {
@@ -395,13 +400,16 @@ impl<'a> RaytraceRunner<'a> {
             #[cfg(not(feature = "geometry_3d"))]
             {
                 reps.iter()
-                    .map(|segments| engine.propagate_segments(segments))
+                    .map(|segments| engine.propagate_field(segments))
                     .collect::<Result<_>>()?
             }
         };
 
         // Solid-angle-weighted fold.
         let mut averaged = engine.zero_result();
+        let flat_normal = self.detector_normal.map(|n| n.normalize());
+        let mut flat_dose =
+            flat_normal.map(|_| ([0.0f64; 4], vec![0.0f64; averaged.dose_by_ion.len()]));
         let mut curve_dose = self.curve.map(|_| 0.0);
         let mut weighted_depth = 0.0;
         let mut min_depth = f64::INFINITY;
@@ -409,7 +417,18 @@ impl<'a> RaytraceRunner<'a> {
         let mut total_weight = 0.0;
         for (ray, (path, &key)) in rays.iter().zip(paths.iter().zip(&key_of_ray)) {
             let w = ray.solid_angle_weight;
-            averaged.add_scaled(&results[key], w);
+            averaged.add_scaled(&results[key].0, w);
+            // Flat detector: this ray crosses thickness / |cos| of it.
+            if let (Some(normal), Some((by_species, by_ion))) = (flat_normal, flat_dose.as_mut()) {
+                let cosine = ray.direction.dot(normal).abs().max(1.0e-6);
+                let (species, ions) = engine.dose_at_chord_scale(&results[key].1, 1.0 / cosine);
+                for (acc, d) in by_species.iter_mut().zip(species) {
+                    *acc += w * d;
+                }
+                for (acc, d) in by_ion.iter_mut().zip(ions) {
+                    *acc += w * d;
+                }
+            }
             let depth = path.total_g_cm2;
             if let (Some(acc), Some(curve)) = (curve_dose.as_mut(), self.curve) {
                 *acc += w * curve.dose_at(depth);
@@ -421,6 +440,12 @@ impl<'a> RaytraceRunner<'a> {
         }
         let scale = 1.0 / total_weight;
         averaged.scale(scale);
+        if let Some((by_species, by_ion)) = flat_dose {
+            averaged.dose_by_species = by_species.map(|d| d * scale);
+            averaged.dose_by_ion = by_ion.iter().map(|d| d * scale).collect();
+            averaged.dose_rad_day = averaged.dose_by_species.iter().sum::<f64>()
+                + averaged.dose_by_ion.iter().sum::<f64>();
+        }
 
         Ok(DeterministicFanResult {
             averaged,
@@ -837,6 +862,7 @@ mod tests {
             grid: RayGrid::new(36, 18),
             geometry: RaytraceGeometry::Sphere,
             detector: DVec3::ZERO,
+            detector_normal: None,
             curve: Some(&DoseDepthCurve::linear_identity()),
             layers: &[al_layer(depth)],
             geometry_config: &test_geometry_config(),
@@ -861,6 +887,7 @@ mod tests {
             grid: RayGrid::new(1, 2),
             geometry: RaytraceGeometry::SlabStack,
             detector: DVec3::ZERO,
+            detector_normal: None,
             curve: Some(&DoseDepthCurve::linear_identity()),
             layers: &[al_layer(depth)],
             geometry_config: &test_geometry_config(),
@@ -878,6 +905,7 @@ mod tests {
             grid: RayGrid::new(1, 2),
             geometry: RaytraceGeometry::LayeredStack,
             detector: DVec3::ZERO,
+            detector_normal: None,
             curve: Some(&DoseDepthCurve::linear_identity()),
             layers: &[al_layer(0.1), cu_layer(0.2)],
             geometry_config: &test_geometry_config(),
@@ -900,6 +928,7 @@ mod tests {
             grid: RayGrid::new(1, 1),
             geometry: RaytraceGeometry::Cube,
             detector: DVec3::ZERO,
+            detector_normal: None,
             curve: Some(&DoseDepthCurve::linear_identity()),
             layers: &[al_layer(normal)],
             geometry_config: &test_geometry_config(),
@@ -961,6 +990,7 @@ mod tests {
             grid: RayGrid::new(72, 36),
             geometry: RaytraceGeometry::Csg,
             detector: DVec3::ZERO,
+            detector_normal: None,
             curve: Some(&DoseDepthCurve::linear_identity()),
             layers: &[al_layer(depth)],
             geometry_config: &test_geometry_config(),

@@ -436,8 +436,13 @@ Notable known gaps (not regressions):
   (`thin_al_slab.csv`, sheet over 10 µm Si, one-sided field) the raytrace protons agree
   (0.90–1.03) and electrons are pinned high, more than behind a shell (AE9 1.16 / 1.50 / 1.71
   at 10 µm / 100 µm / 1 mm; plasma 3.3 at 100 µm). A point detector's fixed chord over-reads
-  particles that STOP in a flat detector (plasma protons 1.1–1.6×). The 1D `infinite_slab`
-  mode reads 2.1–2.4× that reference for protons (untraced, not gated)
+  particles that STOP in a flat detector (plasma protons 1.1–1.6×); `RAYTRACE
+  DETECTOR_NORMAL_X/Y/Z` declares a flat detector (each ray crosses thickness / |cos|; gated
+  through the CLI, plasma protons 0.98–1.03; raytrace only, not the adjoint or the viewer).
+  The 1D `infinite_slab` mode dropped every history steeper than 60° and ignored the detector
+  slant until 2026-12-12 (0.38 of a closed form); now 0.99, and 0.90–1.07 of that reference
+  for protons. Its source is the one-sided current (¼ of an omnidirectional fluence), which
+  `srtc run` does not apply
 - Electron 1D `Spherical4Pi` (2026-12-01): the correction ramp has a material term (the
   shield's scattering charge Z_s = Σ w Z(Z+1)/A ÷ Σ w Z/A − 1) and is fitted to the Geant4
   POINT rows (`reference/point_ae9/`: shell geometry, detector radius extrapolated to 0 —

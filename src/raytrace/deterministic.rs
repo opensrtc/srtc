@@ -470,6 +470,14 @@ pub struct IonTransmissionRow {
     pub exit_let_si_kev_um: f64,
 }
 
+/// What arrives at the detector along one path, before the detector response
+/// is applied ([`DeterministicEngine::propagate_field`]).
+pub struct ArrivingField {
+    states: [Vec<f64>; N_STATES],
+    chars: Vec<(Species, f64, f64)>,
+    ion_chars: Vec<IonChar>,
+}
+
 /// Per-species transmitted spectra and dose at the detector for one ray.
 #[derive(Debug, Clone)]
 pub struct RayResult {
@@ -571,6 +579,13 @@ pub struct DeterministicEngine {
     ion_kinds: Vec<ParticleKind>,
     /// Detector response per ion at fine-bin midpoints [MeV·cm²/g].
     ion_response: Vec<Vec<f64>>,
+    /// Detector areal thickness the responses were built for [g/cm²].
+    detector_areal_g_cm2: f64,
+    /// Detector stopping power at fine-bin midpoints [MeV·cm²/g] for the
+    /// charged species (`None` for photons and neutrons), and per ion: what a
+    /// response at another thickness is rebuilt from.
+    stopping: [Option<Vec<f64>>; 4],
+    ion_stopping: Vec<Vec<f64>>,
     /// Silicon LET [keV/µm] at fine-bin midpoints: `[0]` protons, then one row
     /// per ion in `ion_kinds` order. Precomputed so the fold never needs the
     /// stopping tables (which the engine deliberately does not retain).
@@ -782,6 +797,20 @@ impl DeterministicEngine {
 
         let compton = build_compton_kernel(&grid, &cuts);
         let response = build_detector_response(tables, detector, detector_areal_g_cm2, &grid);
+        let stopping_of = |kind: ParticleKind| -> Vec<f64> {
+            (0..grid.n_bins())
+                .map(|g| {
+                    tables
+                        .stopping_power(kind, detector, grid.mid(g))
+                        .unwrap_or(0.0)
+                })
+                .collect()
+        };
+        let mut stopping: [Option<Vec<f64>>; 4] = std::array::from_fn(|_| None);
+        for sp in [Species::Proton, Species::Electron] {
+            stopping[sp.index()] = Some(stopping_of(sp.kind()));
+        }
+        let ion_stopping: Vec<Vec<f64>> = ion_kinds.iter().map(|&kind| stopping_of(kind)).collect();
         let mids: Vec<f64> = (0..grid.n_bins()).map(|g| grid.mid(g)).collect();
         let ion_response = ion_kinds
             .iter()
@@ -806,6 +835,9 @@ impl DeterministicEngine {
             materials: mat_tables,
             compton,
             response,
+            detector_areal_g_cm2,
+            stopping,
+            ion_stopping,
             ion_kinds,
             ion_response,
             let_si_proton,
@@ -846,6 +878,83 @@ impl DeterministicEngine {
     pub fn propagate_segments(&self, segments: &[MaterialSegment]) -> Result<RayResult> {
         let (states, chars, ion_chars) = self.march(segments)?;
         Ok(self.fold(&states, &chars, &ion_chars))
+    }
+
+    /// [`Self::propagate_segments`], also returning what arrives at the
+    /// detector, so the dose can be folded again for a different detector
+    /// chord ([`Self::dose_at_chord_scale`]) without marching the path twice.
+    pub fn propagate_field(
+        &self,
+        segments: &[MaterialSegment],
+    ) -> Result<(RayResult, ArrivingField)> {
+        let (states, chars, ion_chars) = self.march(segments)?;
+        let result = self.fold(&states, &chars, &ion_chars);
+        Ok((
+            result,
+            ArrivingField {
+                states,
+                chars,
+                ion_chars,
+            },
+        ))
+    }
+
+    /// Dose [rad/day] of `field` in a detector `scale` times as thick along
+    /// the ray as the one the engine was built for: `(by species, by ion)`.
+    ///
+    /// This is the flat-detector fold. A ray at angle theta to the normal of a
+    /// layer of areal thickness a crosses a / |cos theta| of it, and per unit
+    /// fluence along the ray the layer's dose is `min(S a / |cos|, E) |cos| / a`
+    /// -- the thin-slab response at the slanted thickness. `scale = 1` is
+    /// [`Self::propagate_segments`]' dose. Photon and neutron responses are
+    /// kerma and do not depend on the thickness.
+    pub fn dose_at_chord_scale(&self, field: &ArrivingField, scale: f64) -> ([f64; 4], Vec<f64>) {
+        let areal = (self.detector_areal_g_cm2 * scale).max(1e-30);
+        let slab = |stopping: &[f64]| -> Vec<f64> {
+            stopping
+                .iter()
+                .zip(&self.mids)
+                .map(|(&s, &e)| (s * areal).min(e) / areal)
+                .collect()
+        };
+        let mut by_species = [0.0f64; 4];
+        for sp in SPECIES {
+            let i = sp.index();
+            let scaled;
+            let response: &[f64] = match &self.stopping[i] {
+                Some(stopping) => {
+                    scaled = slab(stopping);
+                    &scaled
+                }
+                None => &self.response[i],
+            };
+            let mut dose: f64 = field.states[i]
+                .iter()
+                .zip(response)
+                .map(|(&phi, &r)| phi.max(0.0) * r)
+                .sum();
+            for &(csp, e, w) in &field.chars {
+                if csp == sp && w > 0.0 {
+                    dose += w * interp_loglog(&self.mids, response, e);
+                }
+            }
+            by_species[i] = dose * RAD_PER_MEV_G;
+        }
+        let mut by_ion = vec![0.0f64; self.ion_stopping.len()];
+        let ion_responses: Vec<Vec<f64>> = self.ion_stopping.iter().map(|s| slab(s)).collect();
+        for &IonChar {
+            ion: idx,
+            energy_mev: e,
+            weight: w,
+            ..
+        } in &field.ion_chars
+        {
+            if w > 0.0 && e > self.ion_cut_mev[idx] {
+                by_ion[idx] +=
+                    w * interp_loglog(&self.mids, &ion_responses[idx], e) * RAD_PER_MEV_G;
+            }
+        }
+        (by_species, by_ion)
     }
 
     /// What each heavy-ion source characteristic looks like after `segments`.
