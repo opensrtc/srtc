@@ -398,6 +398,18 @@ Notable known gaps (not regressions):
   (was 1.04–1.15) and 0.98 / 1.01 / 0.93 at Fe 0.5 / 1 / 2 mm (gated:
   `reference_fe_w_forward_3d`); deep photon-carried Fe reads high (10 mm 1.76 ± 0.49, matching the
   adjoint's 1.38–1.49 direction) and W 0.5 / 1 mm reads 1.18 / 1.43 (log M15)
+- Deterministic raytrace electrons (2026-12-12, issue #79): the march is straight-ahead
+  (no scattering), which alone reads 1.1–11× Geant4 at 0.2–3 mm and 5–44× deeper.
+  `srtc raytrace` now applies the 1D `Spherical4Pi` exit correction per ray
+  (`DeterministicEngine::with_exit_geometry`; source electrons weighted by the path's
+  electron transmission at their exit energy, photons × 0.35, photon-made electrons in the
+  electron SPECTRUM but not the dose, because the photon response is already the kerma). Against Geant4 under AE9:
+  point rows 0.86–1.28 (14 rows, gated), deep Al 8 mm 1.32, Fe/Cu 5–10 mm 0.97–1.05, W
+  5/10 mm 0.81/0.93. Pinned open: W 1/2 mm 0.48/0.53 (high-Z wall electrons unseen by a kerma response), PE
+  20/50 mm 2.00/1.85 (end-of-range source electrons, 10–30 keV photons). `DeterministicEngine::build`
+  alone is still straight-ahead (parity tests); `SRTC_RAYTRACE_STRAIGHT_AHEAD=1` for
+  diagnosis. The old "20× deep-electron adjoint deficit" on the Al/Fe/W multilayer was the
+  straight-ahead engine, not the adjoint (`docs/RAYTRACE_DETERMINISTIC.md`)
 - Shield2Dose reads high, not SRTC low: its export is `Spherical4pi` / Silicon (a detector
   behind exactly R, like the 1D), yet it sits 9–11% above the shell-geometry Geant4 AP9 rows
   and 18–49% above the shell AE9 rows (it tracks the embedded-ball "solid" rows), while

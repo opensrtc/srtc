@@ -48,6 +48,7 @@ use anyhow::{bail, Context, Result};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 
+use crate::io::TransportGeometry;
 use crate::physics::cuts::ParticleCuts;
 use crate::physics::interaction::hadronic;
 use crate::physics::lepton::photon::mechanisms::{compton, pair_production};
@@ -70,6 +71,15 @@ const KERNEL_SAMPLES: usize = 512;
 pub const DEFAULT_CHARACTERISTICS: usize = 512;
 /// Substeps across the whole ray path (allocated to segments by areal share).
 const SUBSTEP_TARGET: usize = 128;
+/// The 1D `Spherical4Pi` photon cone factor (`spherical_4pi::photon_transmission`).
+const SPHERICAL_PHOTON_TRANSMISSION: f64 = 0.35;
+/// Binned states the march carries: the four [`Species`], then the electrons
+/// photons make in the shield, kept apart under the spherical exit correction
+/// because they belong in the electron SPECTRUM but not in the dose (the photon
+/// response is the kerma, which already is their dose). Empty when straight
+/// ahead, where they ride in the electron state as they always did.
+const N_STATES: usize = 5;
+const PHOTON_ELECTRONS: usize = 4;
 const SUBSTEPS_PER_SEGMENT_MIN: usize = 2;
 const SUBSTEPS_PER_SEGMENT_MAX: usize = 64;
 /// The MC's continuous-step energy fraction; sets the δ-ray emission cadence.
@@ -331,6 +341,10 @@ struct MaterialTables {
     /// (`PhysicsTables::electron_radiative_fraction`: the material's own
     /// radiative over total stopping), what the MC's `split_continuous_loss` uses.
     electron_radiative_frac: Vec<f64>,
+    /// Electron elastic transport cross section at fine-bin midpoints [cm²/g],
+    /// or None where the library has none (Highland alone is used then). Only
+    /// the spherical exit correction reads it.
+    electron_transport: Vec<Option<f64>>,
     proton_products: ProductKernel,
 }
 
@@ -460,6 +474,12 @@ pub struct IonTransmissionRow {
 #[derive(Debug, Clone)]
 pub struct RayResult {
     /// Bin-integrated fluence [particles/cm²/day] per species on the fine grid.
+    ///
+    /// Under the spherical exit correction the electron spectrum includes the
+    /// electrons photons make in the shield, which `dose_by_species` does not
+    /// count as electron dose (they are the photon dose, through its kerma
+    /// response) — so folding this spectrum with an electron dose response
+    /// gives more than the electron dose reported beside it.
     pub spectra: [Vec<f64>; 4],
     /// Per-ion transmitted fluence on the same fine grid, in the engine's
     /// `ion_kinds` order (empty when no ion sources were given).
@@ -563,9 +583,110 @@ pub struct DeterministicEngine {
     /// Fine-bin midpoints (cached for the response fold).
     mids: Vec<f64>,
     sources: Vec<SourceCharacteristics>,
+    /// Exit geometry for electrons and photons; see [`Self::with_exit_geometry`].
+    exit_geometry: TransportGeometry,
 }
 
 impl DeterministicEngine {
+    /// Apply the 1D engine's geometry exit correction for `geometry`.
+    ///
+    /// The march carries electrons straight ahead: no scattering, no detour.
+    /// For a detector inside a shield that over-transmits them, 1.1–11× against
+    /// Geant4 under AE9 (issue #79). `Spherical4Pi` applies what the 1D
+    /// `Spherical4Pi` engine applies at the detector
+    /// (`physics::geometry::spherical_4pi`):
+    ///
+    /// * a source electron arriving with energy E is weighted by the electron
+    ///   transmission of the whole path at E;
+    /// * an electron made inside the shield is weighted, where it is made, by
+    ///   the transmission of the path still ahead of it at its birth energy
+    ///   (the 1D engine uses the exit energy there; the binned state this
+    ///   engine keeps secondaries in does not remember where each was born);
+    /// * photons reaching the detector are weighted by the flat 0.35 cone factor.
+    ///
+    /// Protons, neutrons and ions are untouched. `StraightAhead` (the default
+    /// [`Self::build`] gives) applies nothing, which is what the parity tests
+    /// against the straight-ahead 1D Monte Carlo need. `InfiniteSlab` is
+    /// treated as `StraightAhead`: a ray has no slab to be oblique to.
+    pub fn with_exit_geometry(mut self, geometry: TransportGeometry) -> Self {
+        self.exit_geometry = geometry;
+        self
+    }
+
+    fn spherical_exit(&self) -> bool {
+        self.exit_geometry == TransportGeometry::Spherical4Pi
+    }
+
+    /// Exit weight of an electron born in fine bin `g` with `ahead` still to
+    /// cross: [`Self::electron_exit_transmission`] at the energy it reaches the
+    /// detector with (CSDA through `ahead`), as the 1D engine weights a
+    /// secondary. One that stops on the way is dropped by the march itself.
+    fn born_electron_transmission(&self, g: usize, ahead: &[(MaterialKind, f64)]) -> f64 {
+        let edges = self.grid.edges();
+        let mut e = Some(self.mids[g]);
+        for &(m, t) in ahead {
+            let tb = &self.materials[&m].electron;
+            e = e.and_then(|e| {
+                let r = tb.range_at(edges, e) - t;
+                (r > tb.r_floor).then(|| tb.e_of_r(edges, r))
+            });
+        }
+        e.map_or(1.0, |e| self.electron_exit_transmission(e, ahead))
+    }
+
+    /// Electron transmission through `ahead` (in travel order) at `energy_mev`:
+    /// `spherical_4pi::electron_transmission`, on this engine's own tables.
+    fn electron_exit_transmission(&self, energy_mev: f64, ahead: &[(MaterialKind, f64)]) -> f64 {
+        use crate::physics::geometry::common::{
+            gaussian_angle_acceptance, highland_theta0_rad, radiation_length_g_cm2,
+            ELECTRON_DETOUR_MAX,
+        };
+        let (mut rad_lengths, mut za, mut zz1a, mut tau_tr) = (0.0, 0.0, 0.0, Some(0.0));
+        let bin = self.grid.bin_of(energy_mev);
+        for &(m, t) in ahead {
+            rad_lengths += t / radiation_length_g_cm2(m);
+            let c = m.electron_constants();
+            za += t * c.z_over_a;
+            zz1a += t * c.zz1_over_a;
+            let sigma = bin.and_then(|b| self.materials[&m].electron_transport[b]);
+            tau_tr = match (tau_tr, sigma) {
+                (Some(acc), Some(s)) => Some(acc + s * t),
+                _ => None,
+            };
+        }
+        if rad_lengths <= 0.0 {
+            return 1.0;
+        }
+        let scattering_z = if za > 0.0 { zz1a / za - 1.0 } else { 0.0 };
+        let highland = highland_theta0_rad(energy_mev, rad_lengths);
+        let theta0 = match tau_tr {
+            Some(tau) if tau > 0.0 => tau.sqrt().min(highland),
+            _ => highland,
+        };
+        let angular = gaussian_angle_acceptance(theta0, std::f64::consts::FRAC_PI_2);
+        let detour = (1.0 + theta0 * theta0).sqrt().min(ELECTRON_DETOUR_MAX);
+        // Per-layer range march, each layer in its own material
+        // (`common::electron_stack_range_fraction`).
+        let edges = self.grid.edges();
+        let total: f64 = ahead.iter().map(|(_, t)| t * detour).sum();
+        let (mut e, mut covered, mut range_factor) = (energy_mev, 0.0, 1.0);
+        for &(m, t) in ahead {
+            let path = t * detour;
+            let tables = &self.materials[&m].electron;
+            let range = tables.range_at(edges, e);
+            if range <= path {
+                range_factor = ((covered + range) / total).clamp(0.0, 1.0);
+                break;
+            }
+            covered += path;
+            e = tables.e_of_r(edges, range - path);
+        }
+        let full = (angular * range_factor).clamp(0.0, 1.0);
+        let strength =
+            crate::physics::geometry::spherical_4pi::ramp_strength(rad_lengths, scattering_z);
+        (1.0 - strength * (1.0 - full)).clamp(0.0, 1.0)
+    }
+
     /// Build the per-material tables for `materials` (the shield materials of
     /// the whole scene) and fold the sources onto the energy grid. `detector`
     /// and `detector_areal_g_cm2` fix the thin-slab response; `cuts` should come
@@ -693,6 +814,7 @@ impl DeterministicEngine {
             ion_cut_mev,
             mids,
             sources,
+            exit_geometry: TransportGeometry::StraightAhead,
         })
     }
 
@@ -812,7 +934,7 @@ impl DeterministicEngine {
     fn march(
         &self,
         segments: &[MaterialSegment],
-    ) -> Result<([Vec<f64>; 4], Vec<(Species, f64, f64)>, Vec<IonChar>)> {
+    ) -> Result<([Vec<f64>; N_STATES], Vec<(Species, f64, f64)>, Vec<IonChar>)> {
         // Source-first order: the particle traverses the outermost segment first.
         let path: Vec<(MaterialKind, f64)> = segments
             .iter()
@@ -827,7 +949,7 @@ impl DeterministicEngine {
         }
 
         let n = self.grid.n_bins();
-        let mut states: [Vec<f64>; 4] = std::array::from_fn(|_| vec![0.0; n]);
+        let mut states: [Vec<f64>; N_STATES] = std::array::from_fn(|_| vec![0.0; n]);
         let mut chars: Vec<(Species, f64, f64)> = Vec::new();
         // Ions ride their own characteristic track: `(ion index, E, weight)`.
         // With no fragment production they only slow and deplete, so unlike
@@ -855,20 +977,22 @@ impl DeterministicEngine {
 
         let tau_total: f64 = path.iter().map(|(_, t)| t).sum();
         if tau_total > 0.0 {
-            let live_weight =
-                |chars: &[(Species, f64, f64)], ion_chars: &[IonChar], states: &[Vec<f64>; 4]| {
-                    chars.iter().map(|(_, _, w)| w).sum::<f64>()
-                        + ion_chars.iter().map(|c| c.weight).sum::<f64>()
-                        + states.iter().flatten().sum::<f64>()
-                };
+            let live_weight = |chars: &[(Species, f64, f64)],
+                               ion_chars: &[IonChar],
+                               states: &[Vec<f64>; N_STATES]| {
+                chars.iter().map(|(_, _, w)| w).sum::<f64>()
+                    + ion_chars.iter().map(|c| c.weight).sum::<f64>()
+                    + states.iter().flatten().sum::<f64>()
+            };
             let initial_weight = live_weight(&chars, &ion_chars, &states);
-            for &(material, tau) in &path {
+            for (index, &(material, tau)) in path.iter().enumerate() {
                 let n_sub = (((SUBSTEP_TARGET as f64) * tau / tau_total).round() as usize)
                     .clamp(SUBSTEPS_PER_SEGMENT_MIN, SUBSTEPS_PER_SEGMENT_MAX);
                 self.march_segment(
                     material,
                     tau,
                     n_sub,
+                    &path[index + 1..],
                     &mut states,
                     &mut chars,
                     &mut ion_chars,
@@ -886,6 +1010,18 @@ impl DeterministicEngine {
             }
         }
 
+        if self.spherical_exit() && tau_total > 0.0 {
+            // Source electrons: the whole path, at the energy they arrive with.
+            for (sp, e, w) in chars.iter_mut() {
+                if *sp == Species::Electron {
+                    *w *= self.electron_exit_transmission(*e, &path);
+                }
+            }
+            for phi in states[Species::Photon.index()].iter_mut() {
+                *phi *= SPHERICAL_PHOTON_TRANSMISSION;
+            }
+        }
+
         Ok((states, chars, ion_chars))
     }
 
@@ -899,7 +1035,8 @@ impl DeterministicEngine {
         material: MaterialKind,
         tau: f64,
         n_sub: usize,
-        states: &mut [Vec<f64>; 4],
+        behind: &[(MaterialKind, f64)],
+        states: &mut [Vec<f64>; N_STATES],
         chars: &mut Vec<(Species, f64, f64)>,
         ion_chars: &mut Vec<IonChar>,
     ) -> Result<()> {
@@ -916,7 +1053,13 @@ impl DeterministicEngine {
         let proton_op = build_charged_step(&self.grid, &mat.proton, d_tau);
         let electron_op = build_charged_step(&self.grid, &mat.electron, d_tau);
 
-        for _ in 0..n_sub {
+        // Path still ahead of an electron born in this segment, for the
+        // spherical exit correction: the rest of this segment, then `behind`.
+        let mut ahead: Vec<(MaterialKind, f64)> = Vec::with_capacity(behind.len() + 1);
+        ahead.push((material, tau));
+        ahead.extend_from_slice(behind);
+
+        for sub in 0..n_sub {
             // Dead-state early exit (thick segments absorb everything mid-way).
             let alive = !chars.is_empty()
                 || !ion_chars.is_empty()
@@ -1008,7 +1151,22 @@ impl DeterministicEngine {
             ion_chars.retain(|c| c.weight > 0.0);
 
             // -- photon interactions --
-            self.photon_substep(mat, d_tau, &mut states[Species::Photon.index()], &mut inj);
+            // Electrons photons make here. Under the spherical exit correction
+            // they are kept out of the electron state, so out of the dose: the
+            // photon response is the kerma, which under charged-particle
+            // equilibrium already is the dose they deliver, and carrying both
+            // counts it twice (W 1 mm: 1.6e-4 rad/day against Geant4's 6.5e-5,
+            // 7.4e-5 without). They are still real flux at the detector, so
+            // they go to their own state for the electron spectrum.
+            let mut photon_electrons = None;
+            if self.spherical_exit() {
+                let kept = std::mem::replace(&mut inj[Species::Electron.index()], vec![0.0; n]);
+                self.photon_substep(mat, d_tau, &mut states[Species::Photon.index()], &mut inj);
+                photon_electrons =
+                    Some(std::mem::replace(&mut inj[Species::Electron.index()], kept));
+            } else {
+                self.photon_substep(mat, d_tau, &mut states[Species::Photon.index()], &mut inj);
+            }
 
             // -- neutron removal --
             for (g, phi) in states[Species::Neutron.index()].iter_mut().enumerate() {
@@ -1020,6 +1178,40 @@ impl DeterministicEngine {
             // -- advect binned charged states --
             apply_charged_step(&proton_op, &mut states[Species::Proton.index()]);
             apply_charged_step(&electron_op, &mut states[Species::Electron.index()]);
+
+            // -- spherical exit correction on electrons born here --
+            if self.spherical_exit() {
+                // What is injected below is placed at the END of this substep.
+                // Of the electrons born uniformly across it, only those within
+                // their range of that plane cross it: min(1, R/Δτ). Without
+                // this a 20 keV electron (range ~1e-3 g/cm²) made anywhere in
+                // the last substep (~0.06 g/cm² of a 10 mm iron path) was
+                // counted at the detector, and the electron spectrum below
+                // 0.1 MeV read 9–46× Geant4.
+                let crossing = |g: usize| {
+                    let r = mat.electron.range_at(edges, self.mids[g]) - mat.electron.r_floor;
+                    (r / d_tau).clamp(0.0, 1.0)
+                };
+                ahead[0].1 = (tau - (sub as f64 + 1.0) * d_tau).max(0.0);
+                for (g, w) in inj[Species::Electron.index()].iter_mut().enumerate() {
+                    if *w > 0.0 {
+                        *w *= crossing(g) * self.born_electron_transmission(g, &ahead);
+                    }
+                }
+                apply_charged_step(&electron_op, &mut states[PHOTON_ELECTRONS]);
+                if let Some(made) = photon_electrons {
+                    // The photons that made them had not yet taken their cone
+                    // factor (it is applied at the detector), so these do here.
+                    for (g, w) in made.into_iter().enumerate() {
+                        if w > 0.0 {
+                            states[PHOTON_ELECTRONS][g] += w
+                                * SPHERICAL_PHOTON_TRANSMISSION
+                                * crossing(g)
+                                * self.born_electron_transmission(g, &ahead);
+                        }
+                    }
+                }
+            }
 
             // -- add this substep's productions --
             for (state, add) in states.iter_mut().zip(inj.iter()) {
@@ -1231,11 +1423,19 @@ impl DeterministicEngine {
     /// Fold arriving states + surviving characteristics into spectra and dose.
     fn fold(
         &self,
-        states: &[Vec<f64>; 4],
+        states: &[Vec<f64>; N_STATES],
         chars: &[(Species, f64, f64)],
         ion_chars: &[IonChar],
     ) -> RayResult {
         let mut result = self.zero_result();
+
+        // Photon-made electrons (spherical exit only): in the electron
+        // spectrum, not in the dose — the photon response already is it.
+        for (g, &phi) in states[PHOTON_ELECTRONS].iter().enumerate() {
+            if phi > 0.0 {
+                result.spectra[Species::Electron.index()][g] += phi;
+            }
+        }
 
         for sp in SPECIES {
             let i = sp.index();
@@ -1442,8 +1642,10 @@ fn build_material_tables(
     let mut photon_pair_frac = vec![0.0; n];
     let mut neutron_sigma = vec![0.0; n];
     let mut electron_radiative_frac = vec![0.0; n];
+    let mut electron_transport = vec![None; n];
     for g in 0..n {
         let e = grid.mid(g);
+        electron_transport[g] = tables.electron_transport_cm2_g(material, e);
         electron_radiative_frac[g] = tables
             .electron_radiative_fraction(material, e)
             .with_context(|| {
@@ -1504,6 +1706,7 @@ fn build_material_tables(
         photon_pair_frac,
         neutron_sigma,
         electron_radiative_frac,
+        electron_transport,
         proton_products,
     })
 }
@@ -2148,6 +2351,112 @@ mod tests {
             (phi / expect - 1.0).abs() < 6.5e-4,
             "transmitted {phi:.4} vs exp(-μτ) {expect:.4}"
         );
+    }
+
+    #[test]
+    fn spherical_exit_leaves_protons_and_bare_paths_alone() {
+        let Some(tables) = load_tables() else { return };
+        let path = [seg(MaterialKind::Al, 1.0)];
+        // Protons: same result with or without it (photon share aside, which a
+        // 100 MeV proton's secondaries make negligible but not zero).
+        let straight = engine(
+            &tables,
+            &[MaterialKind::Al],
+            vec![mono_source(ParticleKind::Proton, 100.0)],
+        );
+        let spherical = engine(
+            &tables,
+            &[MaterialKind::Al],
+            vec![mono_source(ParticleKind::Proton, 100.0)],
+        )
+        .with_exit_geometry(TransportGeometry::Spherical4Pi);
+        let a = straight.propagate_segments(&path).unwrap();
+        let b = spherical.propagate_segments(&path).unwrap();
+        assert_eq!(a.dose_by_species[0], b.dose_by_species[0], "proton dose");
+        assert_eq!(a.dose_by_species[3], b.dose_by_species[3], "neutron dose");
+        // No shield: nothing to correct, for any species.
+        let e_straight = engine(
+            &tables,
+            &[MaterialKind::Al],
+            vec![mono_source(ParticleKind::Electron, 2.0)],
+        );
+        let e_spherical = engine(
+            &tables,
+            &[MaterialKind::Al],
+            vec![mono_source(ParticleKind::Electron, 2.0)],
+        )
+        .with_exit_geometry(TransportGeometry::Spherical4Pi);
+        assert_eq!(
+            e_straight.direct().unwrap().dose_rad_day,
+            e_spherical.direct().unwrap().dose_rad_day
+        );
+    }
+
+    #[test]
+    fn spherical_exit_lowers_electron_dose_more_in_heavier_shields() {
+        let Some(tables) = load_tables() else { return };
+        let w = MaterialKind::from_id(269).expect("tungsten id");
+        let reduction = |material: MaterialKind| {
+            let build = || {
+                engine(
+                    &tables,
+                    &[material],
+                    vec![mono_source(ParticleKind::Electron, 2.0)],
+                )
+            };
+            // The same 0.3 g/cm² of each.
+            let path = [seg(material, 0.3)];
+            let straight = build().propagate_segments(&path).unwrap();
+            let spherical = build()
+                .with_exit_geometry(TransportGeometry::Spherical4Pi)
+                .propagate_segments(&path)
+                .unwrap();
+            spherical.dose_by_species[1] / straight.dose_by_species[1]
+        };
+        let (al, tungsten) = (reduction(MaterialKind::Al), reduction(w));
+        assert!(al < 1.0 && al > 0.0, "Al electron reduction {al}");
+        assert!(
+            tungsten < al,
+            "tungsten scatters more per g/cm²: W {tungsten} should be below Al {al}"
+        );
+    }
+
+    #[test]
+    fn spherical_exit_keeps_photon_made_electrons_in_the_spectrum_only() {
+        let Some(tables) = load_tables() else { return };
+        let iron = MaterialKind::from_id(271).expect("iron id");
+        // 2 MeV electrons stop in 1 cm of iron: everything at the detector is
+        // bremsstrahlung and the electrons it makes on the way.
+        let eng = engine(
+            &tables,
+            &[iron],
+            vec![mono_source(ParticleKind::Electron, 2.0)],
+        )
+        .with_exit_geometry(TransportGeometry::Spherical4Pi);
+        let r = eng
+            .propagate_segments(&[seg(iron, iron.density_g_cm3())])
+            .unwrap();
+        let e = Species::Electron.index();
+        let electron_flux: f64 = r.spectra[e].iter().sum();
+        assert!(
+            electron_flux > 0.0,
+            "no photon-made electrons in the spectrum"
+        );
+        // ...and none of their dose is counted as electron dose: the photon
+        // kerma response already is it.
+        let folded: f64 = r.spectra[e]
+            .iter()
+            .zip(&eng.response[e])
+            .map(|(phi, resp)| phi * resp)
+            .sum::<f64>()
+            * RAD_PER_MEV_G;
+        assert!(
+            r.dose_by_species[e] < 1e-3 * folded,
+            "electron dose {} should exclude the photon-made electrons ({} folded)",
+            r.dose_by_species[e],
+            folded
+        );
+        assert!(r.dose_by_species[Species::Photon.index()] > 0.0);
     }
 
     #[test]

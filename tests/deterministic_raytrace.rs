@@ -360,6 +360,17 @@ const ADJOINT_PROTON_BAND: (f64, f64) = (0.89, 1.11);
 // 8–45 band was read on a stale July library.) A band wide enough to hold
 // those runs (~0.3–300) would gate nothing; the gate for this is the tight
 // #[ignore]d target below, which needs a lower-variance adjoint estimator.
+// CORRECTION 2026-12-12: this ratio is not an adjoint deficit. A 3D FORWARD run
+// of the same shells reads 2.6e-5 ± 26% rad/day (3.2e-5 ± 3% from photon flux x
+// response), against 2.91e-4 here from the deterministic engine and 4.4e-5 from
+// the adjoint with both response passes (this harness runs only the electron
+// one: 1.7e-5 ± 33% pooled over 5 x 32k, so det/adjoint ~17; the photon-response
+// pass adds 2.7e-5 ± 25%). Behind W 1 mm alone Geant4 reads 6.54e-5 ± 1%, the 3D
+// forward 7.7e-5 and the deterministic engine 3.14e-3. The deterministic
+// straight-ahead electron leg is what is high. With the spherical exit
+// correction `srtc raytrace` runs, the same shells read 5.0e-5 (W alone 7.4e-5):
+// see `electron_dose_matches_geant4_point_rows`. This test builds the
+// straight-ahead engine, so its band is unchanged.
 const ADJOINT_ELECTRON_TIGHT_BAND: (f64, f64) = (0.5, 2.0);
 
 /// Deterministic/adjoint dose ratio through the Al/Fe/W shells for one
@@ -525,6 +536,238 @@ fn electron_sphere_matches_1d_transport() {
             (ELECTRON_BAND.0..=ELECTRON_BAND.1).contains(&ratio),
             "electron dose ratio at {} g/cm² out of band: {ratio:.3}",
             row.depth_g_cm2
+        );
+    }
+}
+
+/// AE9 electron dose behind one material, deterministic engine against a
+/// Geant4 reference directory under `geant4/sphere_dose/reference`. Returns
+/// `(label, total, electron, photon, geant4)` per row [rad/day], or None
+/// without a library.
+fn ae9_electron_rows(
+    reference: &str,
+    geometry: srtc_rs::io::TransportGeometry,
+) -> Option<Vec<(String, f64, f64, f64, f64)>> {
+    use std::str::FromStr;
+    // Five materials, so the standard library: the build-written root that
+    // `data_dir()` falls back to holds only the seed materials. Same directory
+    // as the 1D point gate in `dose_depth_materials.rs`.
+    let dir = std::env::var("SRTC_DATA_DIR").unwrap_or_else(|_| "data/processed/jendl-5".into());
+    if !std::path::Path::new(&dir).join("em_stopping.h5").is_file() {
+        srtc_rs::testsupport::note_skip(&format!("physics libraries ({dir}) unavailable"));
+        return None;
+    }
+    let tables = PhysicsTables::load(&dir).expect("physics tables load");
+    let cuts = ParticleCuts::from_transport(&srtc_rs::io::TransportConfig::default());
+    let text = std::fs::read_to_string("geant4/sphere_dose/spectra/ae9_electron.txt")
+        .expect("AE9 electron spectrum");
+    let points: Vec<(f64, f64)> = text
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .filter_map(|l| {
+            let mut it = l.split_whitespace();
+            Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
+        })
+        .collect();
+    let spectrum = Spectrum::from_points(points);
+    // The 0.01 mm Si slab of the 1D point gate (`point_e_1d_matches_geant4_point_rows`).
+    let detector_areal = 0.001 * MaterialKind::Si.density_g_cm3();
+    let mut out = Vec::new();
+    for (slug, tag, density) in [
+        ("polyethylene", "pe", 0.94),
+        ("aluminum", "al", 2.699),
+        ("iron", "fe", 7.874),
+        ("copper", "cu", 8.96),
+        ("tungsten", "w", 19.3),
+    ] {
+        let material = MaterialKind::from_str(slug).expect("material");
+        let rows = std::fs::read_to_string(format!(
+            "geant4/sphere_dose/reference/{reference}/ae9_electron_{tag}.csv"
+        ))
+        .expect("Geant4 rows");
+        let source = SourceCharacteristics::from_spectrum(
+            &spectrum,
+            srtc_rs::physics::ParticleKind::Electron,
+            512,
+        )
+        .expect("source characteristics");
+        let engine = DeterministicEngine::build(
+            &tables,
+            &[material],
+            MaterialKind::Si,
+            detector_areal,
+            cuts,
+            vec![source],
+        )
+        .expect("deterministic engine")
+        .with_exit_geometry(geometry);
+        for line in rows.lines().filter(|l| l.starts_with("e-,")) {
+            let cols: Vec<&str> = line.split(',').collect();
+            let mm: f64 = cols[1].parse().expect("shield_mm");
+            let geant4: f64 = cols[2].parse().expect("geant4 rad/day");
+            let det = engine
+                .propagate_segments(&[MaterialSegment {
+                    material,
+                    thickness_g_cm2: mm * density / 10.0,
+                }])
+                .expect("propagate");
+            out.push((
+                format!("{tag} {mm} mm"),
+                det.dose_rad_day,
+                det.dose_by_species[1],
+                det.dose_by_species[2],
+                geant4,
+            ));
+        }
+    }
+    Some(out)
+}
+
+/// Assert each `(label, band)` row of `rows` and record it in the ledger.
+fn assert_ae9_rows(what: &str, rows: &[(String, f64, f64, f64, f64)], bands: &[(&str, f64, f64)]) {
+    for &(label, lo, hi) in bands {
+        let (_, det, _, _, geant4) = rows
+            .iter()
+            .find(|r| r.0 == label)
+            .unwrap_or_else(|| panic!("no Geant4 row '{label}'"));
+        let ratio = det / geant4;
+        srtc_rs::testsupport::record_comparison(
+            &format!("deterministic e- {label}, {what}"),
+            *det,
+            *geant4,
+            lo,
+            hi,
+        );
+        eprintln!("deterministic e- {label}, {what}: {det:.4e} / {geant4:.4e} = {ratio:.2}");
+        assert!(
+            (lo..=hi).contains(&ratio),
+            "deterministic e- {label}, {what}: ratio {ratio:.2} outside {lo:.2}-{hi:.2}"
+        );
+    }
+}
+
+const SPHERICAL: srtc_rs::io::TransportGeometry = srtc_rs::io::TransportGeometry::Spherical4Pi;
+const STRAIGHT: srtc_rs::io::TransportGeometry = srtc_rs::io::TransportGeometry::StraightAhead;
+
+/// The raytrace's electron dose against the Geant4 POINT rows under AE9
+/// (`reference/point_ae9`: centre of a sphere behind exactly R of shield, the
+/// quantity a ray through R computes). With the spherical exit correction
+/// (`DeterministicEngine::with_exit_geometry`, what `srtc raytrace` runs) the 14
+/// rows read 0.86–1.28; straight ahead they read 1.11–11.3 (issue #79). The
+/// engine has no random numbers, so these are exact for a given library:
+///
+///   PE 3 / 5 mm            1.11 / 1.00
+///   Al 0.5 / 1 / 2 / 3 mm  1.01 / 0.97 / 0.86 / 1.13
+///   Fe 0.3 / 0.5 / 1 mm    1.04 / 1.05 / 0.96
+///   Cu 0.3 / 0.5 / 1 mm    1.03 / 0.98 / 1.10
+///   W 0.2 / 0.3 mm         1.28 / 1.19
+///
+/// PE 7 mm is left out for the reason the 1D gate leaves it out: that row's
+/// extrapolation to r = 0 runs the wrong way (header of `ae9_electron_pe.csv`).
+#[test]
+fn electron_dose_matches_geant4_point_rows() {
+    let Some(rows) = ae9_electron_rows("point_ae9", SPHERICAL) else {
+        return;
+    };
+    let band = |label| (label, 0.82, 1.33);
+    assert_ae9_rows(
+        "vs Geant4 point",
+        &rows,
+        &[
+            band("pe 3 mm"),
+            band("pe 5 mm"),
+            band("al 0.5 mm"),
+            band("al 1 mm"),
+            band("al 2 mm"),
+            band("al 3 mm"),
+            band("fe 0.3 mm"),
+            band("fe 0.5 mm"),
+            band("fe 1 mm"),
+            band("cu 0.3 mm"),
+            band("cu 0.5 mm"),
+            band("cu 1 mm"),
+            band("w 0.2 mm"),
+            band("w 0.3 mm"),
+        ],
+    );
+}
+
+/// Deeper, where the dose is carried by bremsstrahlung photons, against the
+/// Geant4 SHELL rows (`reference/shell_ae9`: a Si ball of radius R/10 behind R;
+/// at these depths the ball and the point agree, the photon field being flat
+/// across it). Straight ahead these rows read 5–31× Geant4.
+///
+/// Two groups are pinned rather than gated:
+///
+/// * tungsten 1 / 2 mm read 0.48 / 0.53 (5 / 10 mm 0.81 / 0.93). The photon
+///   flux there is 1.3–1.6× Geant4's; what is missing is the electrons the
+///   tungsten wall feeds the silicon, which the kerma response cannot see.
+/// * polyethylene 20 / 50 mm read 2.00 / 1.85: at 20 mm source electrons still
+///   get through and are over-transmitted 2–4×, and the 10–30 keV photon band,
+///   which polyethylene barely absorbs, reads 1.5× Geant4.
+#[test]
+fn deep_electron_dose_matches_geant4_shell_rows() {
+    let Some(rows) = ae9_electron_rows("shell_ae9", SPHERICAL) else {
+        return;
+    };
+    assert_ae9_rows(
+        "vs Geant4 shell",
+        &rows,
+        &[
+            ("al 8 mm", 1.05, 1.60),
+            ("fe 5 mm", 0.80, 1.20),
+            ("fe 10 mm", 0.85, 1.25),
+            ("cu 5 mm", 0.80, 1.20),
+            ("w 5 mm", 0.65, 1.00),
+            ("w 10 mm", 0.75, 1.10),
+        ],
+    );
+    assert_ae9_rows(
+        "vs Geant4 shell (pinned known-low)",
+        &rows,
+        &[("w 1 mm", 0.40, 0.58), ("w 2 mm", 0.44, 0.64)],
+    );
+    assert_ae9_rows(
+        "vs Geant4 shell (pinned known-high)",
+        &rows,
+        &[("pe 20 mm", 1.65, 2.40), ("pe 50 mm", 1.55, 2.20)],
+    );
+}
+
+/// What the correction is correcting: the same rows with electrons carried
+/// straight ahead read 1.1× (polyethylene) to 11× (tungsten) Geant4, and every
+/// one reads higher than with the correction. Kept so the uncorrected engine's
+/// error stays a measured number rather than a memory.
+#[test]
+fn straight_ahead_electron_dose_overreads_geant4_point_rows() {
+    let (Some(straight), Some(spherical)) = (
+        ae9_electron_rows("point_ae9", STRAIGHT),
+        ae9_electron_rows("point_ae9", SPHERICAL),
+    ) else {
+        return;
+    };
+    for (a, b) in straight.iter().zip(&spherical) {
+        assert!(
+            a.1 > b.1,
+            "{}: straight-ahead {:.3e} not above corrected {:.3e}",
+            a.0,
+            a.1,
+            b.1
+        );
+    }
+    let ratio = |label: &str| {
+        let r = straight.iter().find(|r| r.0 == label).expect("row");
+        r.1 / r.4
+    };
+    for (label, lo, hi) in [
+        ("al 1 mm", 1.55, 1.95),
+        ("fe 1 mm", 3.5, 4.4),
+        ("w 0.3 mm", 10.0, 12.5),
+    ] {
+        let r = ratio(label);
+        assert!(
+            (lo..=hi).contains(&r),
+            "straight-ahead {label}: {r:.2} outside {lo}-{hi}"
         );
     }
 }

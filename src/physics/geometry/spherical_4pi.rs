@@ -86,6 +86,17 @@ pub fn correction_strength(rad_lengths: f64, scattering_z: f64) -> f64 {
     if !super::common::electron_dispersion_enabled() {
         return legacy_strength(rad_lengths);
     }
+    ramp_strength(rad_lengths, scattering_z)
+}
+
+/// The fitted ramp itself (module docs), whatever `SRTC_E_1D_DISPERSION` says.
+/// [`correction_strength`] is the 1D engine's entry point; the deterministic
+/// raytrace calls this one, because its electron leg has no legacy mode to
+/// pair the legacy ramp with.
+pub fn ramp_strength(rad_lengths: f64, scattering_z: f64) -> f64 {
+    if rad_lengths <= 0.0 {
+        return 0.0;
+    }
     let p = cs_params();
     if rad_lengths >= p.full {
         return 1.0;
