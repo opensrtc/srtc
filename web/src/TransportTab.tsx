@@ -5,7 +5,7 @@ import type { HeavyIonSelection } from "./HeavyIonPanel";
 import { CurveViewer } from "./CurveViewer";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { NumField } from "./NumField";
-import type { NormalizedSpectrumSource, Species } from "./spectrumUnits";
+import type { NormalizedSpectrumSource, Species, SpectrumTimeUnit } from "./spectrumUnits";
 import { AddToMission } from "./mission/AddToMission";
 
 /**
@@ -73,6 +73,8 @@ export function emptyDoseDepthSettings(): DoseDepthSettings {
 
 interface Props {
   normalizedSources: Record<Species, NormalizedSpectrumSource[]>;
+  /// Mission duration: a curve built from flux sources is viewed as the total over it.
+  duration: { value: number; unit: SpectrumTimeUnit };
   nielOn: boolean;
   nielProton: SpectrumPoint[];
   nielElectron: SpectrumPoint[];
@@ -184,6 +186,7 @@ function MaterialOptionGroups({ materials }: { materials: MaterialEntry[] }) {
 // slabs. Its spectrum inputs still come from Environment via `normalizedSources`.
 export function TransportTab({
   normalizedSources,
+  duration,
   nielOn,
   nielProton,
   nielElectron,
@@ -628,7 +631,7 @@ export function TransportTab({
           onAdd={onAddToMission}
           what="this dose-depth curve setup"
         />
-        {viewCurve && <CurveViewer curveName={viewCurve} onClose={() => setViewCurve(null)} />}
+        {viewCurve && <CurveViewer curveName={viewCurve} duration={duration} onClose={() => setViewCurve(null)} />}
       </div>
 
     </CollapsibleSection>

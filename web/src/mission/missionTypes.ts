@@ -11,8 +11,8 @@ import type { SpectrumPoint } from "../api";
 import type { ChargingSettings } from "../AdjointTab";
 import type { HeavyIonSettings } from "../HeavyIonPanel";
 import type { DoseDepthSettings } from "../TransportTab";
-import type { Species, SpectrumSourceMeta, SpectrumTimeUnit } from "../spectrumUnits";
-import { SECONDS_PER_UNIT } from "../spectrumUnits";
+import type { EnergyUnit, Species, SpectrumSourceMeta, SpectrumTimeUnit } from "../spectrumUnits";
+import { MEV_PER_UNIT, SECONDS_PER_UNIT } from "../spectrumUnits";
 import { emptyMissionSettings, LEGACY_DURATION, type MissionSettings } from "./useMission";
 
 export const MISSION_KIND = "srtc.mission";
@@ -158,6 +158,11 @@ function parseSourceMeta(v: unknown, what: string): { meta: SpectrumSourceMeta }
     timeMultiplier: num(m.timeMultiplier, `${what}.meta.timeMultiplier`, 1),
     rawPoints: points(m.rawPoints, `${what}.meta.rawPoints`),
   };
+  if (m.energyUnit !== undefined) {
+    const u = str(m.energyUnit, `${what}.meta.energyUnit`, "MeV");
+    if (!(u in MEV_PER_UNIT)) fail(`${what}.meta.energyUnit is "${u}"`);
+    meta.energyUnit = u as EnergyUnit;
+  }
   if (typeof m.delimiter === "string") meta.delimiter = m.delimiter as SpectrumSourceMeta["delimiter"];
   if (typeof m.sourceFileName === "string") meta.sourceFileName = m.sourceFileName;
   return { meta };

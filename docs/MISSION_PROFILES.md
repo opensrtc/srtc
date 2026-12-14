@@ -87,29 +87,43 @@ converted copy. Conversion is reproduced on load by `web/src/spectrumUnits.ts`,
 so a mission that says "flux, per 5 years, integral" still means that after a
 round trip, and a later fix to the conversion applies to old missions.
 
-### Duration is a window, not a scale factor
+### Duration multiplies a flux result into the mission total
 
-It supplies the averaging window when a time-integrated (fluence) spectrum is
-folded into a charging current — the rule in `docs/INTERNAL_CHARGING.md`: `1`
-for a per-day flux source, the mission duration for a fluence one.
+The engine works per day. A flux source is converted to a per-day rate on the way
+in, so the run's own figures are a dose in rad/day and spectra per cm² per day.
 
-It deliberately does **not** rescale any spectrum. A fluence carries no
-accumulation span of its own, so scaling it would be a guess; a flux is already
-a rate, so scaling it would be a physics change. If every loaded source is a
-flux, the dose curve is still `rad/day` no matter what the duration says.
+When **every** source of a result is a flux, the viewer shows that result times
+the mission duration in days: the dose over the mission in rad, the transported
+fluence over the mission per cm², the displacement-damage dose in MeV/g. The
+per-day rate is listed beside each dose, with the rate in the flux's own time
+base (rad/s for a per-second flux). This applies to the results popup, the
+raytrace table and its spectra, the adjoint tab's summary, the ray panel's curve
+dose, the dose-depth curve viewer (which also has a "per day" switch) and the
+exported report and `DetectorDose.txt` / `DetectorSpectrum.txt`. A duration of 0
+leaves the rate as the headline.
 
-It does multiply one thing, and only for display: a result whose sources are all
-fluxes is a dose **rate**, and the raytrace table and the results popup show the
-**mission dose** beside it, the rate times this duration. The spectra and the
-run are untouched. A result with a fluence source gets no mission dose: it is
-already a total, over a span the file does not state.
+What the duration does **not** change:
+
+- The run and the files the engine writes. A deck, a tally and a saved
+  dose-depth curve stay per day, so one curve serves any mission length and a
+  result follows the duration without being run again.
+- A result with a fluence source. A fluence is already a total, over a span the
+  file does not state, so it is used as loaded. A flux and a fluence mixed in
+  one run give the fluence total plus one day of the flux; the result says so.
+- A charging current, which is a rate whatever the mission length. For a
+  fluence source the duration is the window the fluence is averaged over to get
+  that current (`docs/INTERNAL_CHARGING.md`).
+- A forward 3D result, which is per source particle.
+
+`missionScale()` in `web/src/spectrumUnits.ts` is the one place this is decided.
 
 Stored as `{value, unit}` in the unit the user stated, not pre-converted, so
-"5 years" survives a round trip as 5 years rather than 1825.0000001 days.
+"5 years" survives a round trip as 5 years rather than 1826.2500001 days.
 `missionDurationDays()` is the single place it becomes days. The unit list is
 `SpectrumTimeUnit` — the same one a flux source's time base uses — so "per year"
-on the Environment tab and "5 years" here mean the same 365 days. A payload
-carrying the older plain `durationDays` number is read as days.
+on the Environment tab and "5 years" here mean the same 365.25 days (a month is a
+twelfth of that, 30.4375 days). A payload carrying the older plain `durationDays`
+number is read as days.
 
 ## Sharing between users
 

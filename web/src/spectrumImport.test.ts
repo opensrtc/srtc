@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  detectSpectrumUnits,
   parseSpectrumFile,
   sniffDelimiter,
   splitFields,
   validateSpectrum,
 } from "./spectrumImport";
+import { defaultSpectrumMeta, normalizeSpectrum, type SpectrumSourceMeta } from "./spectrumUnits";
 
 const COMMA = 'Energy,Flux\n0.1,1.0e6\n1.0,2.5e5\n10.0,3.0e3\n';
 // The case the old `[,\t]` split produced ZERO points from.
@@ -97,5 +99,97 @@ describe("validation", () => {
     const kev = "1.0e-4,1.0\n2.0e-3,2.0\n";
     const v = validateSpectrum(parse(kev), "fluence", "differential");
     expect(v.warnings.join(" ")).toContain("MeV");
+  });
+});
+
+describe("detectSpectrumUnits", () => {
+  const rows = "\n0.1,1e9\n1,1e8\n10,1e6\n";
+
+  it("reads a per-day differential flux in MeV from a quoted column header", () => {
+    const d = detectSpectrumUnits(
+      '"Energy (MeV)","Flux (1/cm2/MeV/day), worst-case GEO plasma, ECSS-E-ST-10-04C Table 8-1"' + rows,
+    );
+    expect(d).toMatchObject({ quantity: "flux", timeUnit: "days", form: "differential", energyUnit: "MeV" });
+    expect(d.warnings).toEqual([]);
+    expect(d.evidence).toHaveLength(3);
+  });
+
+  it("reads a fluence with no time base from a commented header", () => {
+    const d = detectSpectrumUnits("#Electron Energy,Electron Fluence (cm2/MeV)" + rows);
+    expect(d).toMatchObject({ quantity: "fluence", form: "differential", energyUnit: "MeV" });
+    expect(d.timeUnit).toBeUndefined();
+  });
+
+  it("reads exponent notation, per second, in keV, and is not fooled by per steradian", () => {
+    const d = detectSpectrumUnits("Energy [keV], Flux [cm^-2 s^-1 sr^-1 keV^-1]" + rows);
+    expect(d).toMatchObject({ quantity: "flux", timeUnit: "seconds", form: "differential", energyUnit: "keV" });
+    expect(d.warnings.join(" ")).toMatch(/per steradian/);
+    const u = detectSpectrumUnits("# units: cm⁻² s⁻¹ MeV⁻¹\nE F" + "\n0.1 1e9\n1 1e8\n");
+    expect(u).toMatchObject({ quantity: "flux", timeUnit: "seconds", energyUnit: "MeV" });
+    // "/sr" alone is not a time base.
+    expect(detectSpectrumUnits("E (MeV), J (/cm2/sr/MeV)" + rows).timeUnit).toBeUndefined();
+  });
+
+  it("reads an integral spectrum from the word or from an above-energy header", () => {
+    expect(detectSpectrumUnits("Energy (MeV),Integral Flux (cm-2 s-1)" + rows).form).toBe("integral");
+    expect(detectSpectrumUnits("Energy (MeV),Flux(>E) (/cm2/day)" + rows)).toMatchObject({
+      form: "integral",
+      timeUnit: "days",
+    });
+  });
+
+  it("reads other time bases", () => {
+    expect(detectSpectrumUnits("E (MeV),Flux (/cm2/MeV/yr)" + rows).timeUnit).toBe("years");
+    expect(detectSpectrumUnits("E (MeV),Flux (#/cm2/MeV per hour)" + rows).timeUnit).toBe("hours");
+    expect(detectSpectrumUnits("E (MeV),Flux (cm-2 MeV-1 min-1)" + rows).timeUnit).toBe("minutes");
+  });
+
+  it("warns instead of guessing a time base when a flux states none", () => {
+    const d = detectSpectrumUnits("Energy (MeV),Differential Flux" + rows);
+    expect(d.quantity).toBe("flux");
+    expect(d.timeUnit).toBeUndefined();
+    expect(d.warnings.join(" ")).toMatch(/no time base/);
+  });
+
+  it("flags per m², and a value per a different energy unit than the column", () => {
+    expect(detectSpectrumUnits("E (MeV),Flux (m-2 s-1 MeV-1)" + rows).warnings.join(" ")).toMatch(/per m²/);
+    expect(detectSpectrumUnits("E (MeV),Flux (/cm2/s/MeV)" + rows).warnings).toEqual([]);
+    expect(detectSpectrumUnits("E (keV),Flux (/cm2/s/MeV)" + rows).warnings.join(" ")).toMatch(
+      /energy column is in keV but the values are per MeV/,
+    );
+  });
+
+  it("falls back to the file name, and sets nothing when the file says nothing", () => {
+    const named = detectSpectrumUnits("0.1,1e9\n1,1e8\n", "550x53deg_e_fluence.csv");
+    expect(named.quantity).toBe("fluence");
+    expect(named.evidence.join(" ")).toMatch(/file name/);
+    const blank = detectSpectrumUnits('"Energy (EU*)","Particle = proton_Depth in aluminum = 0"' + rows, "p.csv");
+    expect(blank).toEqual({ evidence: [], warnings: [] });
+  });
+});
+
+describe("energy unit in normalizeSpectrum", () => {
+  const meta = (over: Partial<SpectrumSourceMeta>): SpectrumSourceMeta => ({
+    ...defaultSpectrumMeta(),
+    rawPoints: [
+      { energy_mev: 100, value: 5 },
+      { energy_mev: 1000, value: 1 },
+    ],
+    ...over,
+  });
+
+  it("converts keV energies to MeV and a per-keV density to per-MeV", () => {
+    const { points } = normalizeSpectrum(meta({ energyUnit: "keV" }));
+    expect(points.map((p) => p.energy_mev)).toEqual([0.1, 1]);
+    expect(points.map((p) => p.value)).toEqual([5000, 1000]);
+    // Absent means MeV: nothing moves.
+    expect(normalizeSpectrum(meta({})).points[0]).toEqual({ energy_mev: 100, value: 5 });
+  });
+
+  it("converts only the energies of an integral spectrum, so the count is preserved", () => {
+    const { points } = normalizeSpectrum(meta({ energyUnit: "keV", form: "integral" }));
+    // 4 particles between 0.1 and 1 MeV: 4 / 0.9 per MeV.
+    expect(points).toHaveLength(1);
+    expect(points[0].value * 0.9).toBeCloseTo(4, 12);
   });
 });

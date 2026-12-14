@@ -17,6 +17,11 @@ interface Props {
     detectorId: number,
     onProgress?: (progress: SpectrumProgress) => void,
   ) => Promise<{ flux: number[] }>;
+  /// Engine value → shown value: mission days for a flux-sourced run (see
+  /// `missionScale`), 1 otherwise.
+  scale?: number;
+  /// Time part of the fluence unit after `scale`: "/day", "/source" or "".
+  perTime?: string;
 }
 
 // One detector's transported spectrum, fetched only when the user expands this
@@ -24,7 +29,15 @@ interface Props {
 // every spectrum into the browser up front — and for point-detector mode,
 // running the extra transport pass for every one of them — wastes memory and
 // compute on detectors nobody actually looks at.
-export function DetectorSpectrumPanel({ detectorId, detectorName, groups, big, fetchSpectrum }: Props) {
+export function DetectorSpectrumPanel({
+  detectorId,
+  detectorName,
+  groups,
+  big,
+  fetchSpectrum,
+  scale = 1,
+  perTime = "",
+}: Props) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +78,13 @@ export function DetectorSpectrumPanel({ detectorId, detectorName, groups, big, f
       });
   };
 
-  const speciesSeries: RawSpectrum[] = groups && flux ? fluxBySpecies(flux, groups) : [];
+  const speciesSeries: RawSpectrum[] =
+    groups && flux
+      ? fluxBySpecies(
+          scale === 1 ? flux : flux.map((v) => v * scale),
+          groups,
+        )
+      : [];
   const plotSeries = speciesSeries.map((s) => ({
     label: s.label,
     color: s.color,
@@ -108,7 +127,7 @@ export function DetectorSpectrumPanel({ detectorId, detectorName, groups, big, f
                 width={big ? 540 : 300}
                 height={big ? 340 : 180}
                 xLabel="Energy [MeV]"
-                yLabel="dN/dE [/cm²/MeV]"
+                yLabel={`dN/dE [/cm²/MeV${perTime}]`}
                 series={plotSeries}
               />
             </>
@@ -122,6 +141,7 @@ export function DetectorSpectrumPanel({ detectorId, detectorName, groups, big, f
         <SpectrumViewer
           title={`Transported spectrum at ${detectorName}`}
           series={speciesSeries}
+          perTime={perTime}
           onClose={() => setViewer(false)}
         />
       )}

@@ -58,6 +58,7 @@ import {
   collectEmbeddedHeavyIon,
   resolveMissionHeavyIon,
 } from "./mission/missionIo";
+import { getCurve } from "./api";
 import {
   missionFileName,
   parseMission,
@@ -65,7 +66,9 @@ import {
   type MissionResults,
 } from "./mission/missionTypes";
 import {
+  curveIsRate,
   defaultSpectrumMeta,
+  missionScaleForRate,
   normalizeSpectrum,
   NormalizedSpectrumSource,
   SpectrumSourceEntry,
@@ -378,6 +381,34 @@ const SHIPPED_EXAMPLE_BASIS = {
   timeUnit: "days",
   timeMultiplier: 1,
 } as const;
+
+/// A run result with every per-day figure multiplied by `k`, for the exported
+/// report, which states results as the viewer shows them (see `missionScale`).
+/// Charging is left alone: a current is a rate whatever the mission length.
+function scaleRunResult(result: any, k: number): any {
+  if (k === 1 || !Array.isArray(result?.detectors)) return result;
+  const mul = (v: unknown) => (typeof v === "number" ? v * k : v);
+  const mulMap = (m: unknown) =>
+    m && typeof m === "object"
+      ? Object.fromEntries(Object.entries(m as Record<string, unknown>).map(([n, v]) => [n, mul(v)]))
+      : m;
+  return {
+    ...result,
+    detectors: result.detectors.map((d: any) => ({
+      ...d,
+      dose: mul(d.dose),
+      dose_unc: mul(d.dose_unc),
+      flux: Array.isArray(d.flux) ? d.flux.map(mul) : d.flux,
+      per_species: mulMap(d.per_species),
+      per_source: Array.isArray(d.per_source)
+        ? d.per_source.map((x: any) => ({ ...x, dose: mul(x.dose), dose_unc: mul(x.dose_unc) }))
+        : d.per_source,
+      niel: d.niel
+        ? { ...d.niel, total: mul(d.niel.total), unc: mul(d.niel.unc), byParticle: mulMap(d.niel.byParticle) }
+        : d.niel,
+    })),
+  };
+}
 
 /// The shipped example environment has no upload name; give it one that says
 /// what it is, so a result never reads "unnamed spectrum".
@@ -704,6 +735,9 @@ function ViewerApp({ account }: { account: Account }) {
   // popup stays open while the user edits the Environment tab, and a result must
   // keep describing the spectra it was computed from, not the ones loaded since.
   const [runBasis, setRunBasis] = useState<RunBasis | null>(null);
+  // A forward 3D result is per source particle: no environment or mission
+  // duration applies to it, so it must not be labelled or scaled with one.
+  const [runPerSource, setRunPerSource] = useState(false);
   const [runSpectrumFetcher, setRunSpectrumFetcher] = useState<SpectrumFetcher | undefined>(
     undefined,
   );
@@ -1540,6 +1574,34 @@ function ViewerApp({ account }: { account: Account }) {
   );
   const liveBasisRef = useRef(liveBasis);
   liveBasisRef.current = liveBasis;
+  // How the result in the popup is stated, for the exported report: the basis
+  // it was run under, or none for a per-source forward 3D result.
+  const reportBasis = runPerSource ? null : (runBasis ?? liveBasis);
+  const reportScale = reportBasis?.scale ?? null;
+  // The ray panel's dose is a lookup on a saved curve, whose own unit label
+  // says whether it is a rate. Only a rate is multiplied by the mission.
+  const [rayCurveIsRate, setRayCurveIsRate] = useState(false);
+  useEffect(() => {
+    setRayCurveIsRate(false);
+    if (!rayCurve) return;
+    let stale = false;
+    getCurve(rayCurve)
+      .then((c) => {
+        if (!stale) setRayCurveIsRate(curveIsRate(c));
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [rayCurve]);
+  const rayCurveScale = useMemo(
+    () =>
+      missionScaleForRate(rayCurveIsRate, {
+        value: mission.durationValue,
+        unit: mission.durationUnit,
+      }),
+    [rayCurveIsRate, mission.durationValue, mission.durationUnit],
+  );
   const noteMissionApplied = useCallback((m: ActiveMission | null) => {
     activeMissionRef.current = m;
     setActiveMission(m);
@@ -1743,7 +1805,18 @@ function ViewerApp({ account }: { account: Account }) {
         generated: new Date().toISOString(),
         scene,
         renderModes,
-        adjoint: runResult ?? undefined,
+        adjoint: runResult ? scaleRunResult(runResult, reportScale?.factor ?? 1) : undefined,
+        adjointShown:
+          runResult && reportScale
+            ? {
+                doseUnit: reportScale.doseUnit,
+                doseLabel: reportScale.doseLabel,
+                perTime: reportScale.perTime,
+                basis: reportBasis?.lines ?? [],
+              }
+            : runResult && runPerSource
+              ? { doseUnit: "MeV/g/source", doseLabel: "dose", perTime: "/source", basis: [] }
+              : undefined,
         raytrace: raytraceReport ?? undefined,
         rays: rays
           ? {
@@ -1754,6 +1827,14 @@ function ViewerApp({ account }: { account: Account }) {
               p10_g_cm2: rays.p10_g_cm2,
               mass_g: rays.mass_g,
               total_dose_rad_day: rays.total_dose_rad_day,
+              dose_shown:
+                rays.total_dose_rad_day === undefined
+                  ? undefined
+                  : {
+                      value: rays.total_dose_rad_day * rayCurveScale.factor,
+                      unit: rayCurveScale.doseUnit,
+                      label: rayCurveScale.doseLabel,
+                    },
             }
           : undefined,
       };
@@ -1779,7 +1860,18 @@ function ViewerApp({ account }: { account: Account }) {
     } finally {
       setReportBusy(false);
     }
-  }, [scene, renderModes, runResult, raytraceReport, rays, base]);
+  }, [
+    scene,
+    renderModes,
+    runResult,
+    runPerSource,
+    reportBasis,
+    reportScale,
+    raytraceReport,
+    rays,
+    rayCurveScale,
+    base,
+  ]);
 
   // Trace rays from the selected point detector, else the first point detector in the
   // scene (so a single detector near the edge is used even if it isn't clicked), else
@@ -2440,7 +2532,7 @@ function ViewerApp({ account }: { account: Account }) {
                 addTracks={addTracks}
                 onResult={(r, jobId) => {
                   setRunResult(r);
-                  if (jobId !== runJobId || !runBasis) setRunBasis(liveBasisRef.current);
+                  setRunPerSource(true);
                   setRunJobId(jobId);
                   setRunSpectrumFetcher(() => undefined);
                   setResultsOpen(true);
@@ -2472,6 +2564,7 @@ function ViewerApp({ account }: { account: Account }) {
             {dockPanel === "transport" && (
               <TransportTab
                 normalizedSources={normalizedSources}
+                duration={{ value: mission.durationValue, unit: mission.durationUnit }}
                 nielOn={nielOn}
                 nielProton={nielProton}
                 nielElectron={nielElectron}
@@ -2517,12 +2610,14 @@ function ViewerApp({ account }: { account: Account }) {
                 setNielElectron={setNielElectron}
                 charging={mission.charging}
                 onChargingChange={setChargingSettings}
+                doseScale={(runBasis ?? liveBasis).scale}
                 duration={{ value: mission.durationValue, unit: mission.durationUnit }}
                 onDurationChange={setDuration}
                 addTracks={addTracks}
                 clearTracks={clearTracks}
                 onResult={(r, jobId, spectrumFetcher) => {
                   setRunResult(r);
+                  setRunPerSource(false);
                   if (jobId !== runJobId || !runBasis) setRunBasis(liveBasisRef.current);
                   setRunJobId(jobId);
                   setRunSpectrumFetcher(() => spectrumFetcher);
@@ -2569,6 +2664,7 @@ function ViewerApp({ account }: { account: Account }) {
                   onNBands={setRayBandCount}
                   enabledBands={rayEnabledBands}
                   onEnabledBands={setRayEnabledBands}
+                  doseScale={rayCurveScale}
                   curves={rayCurves}
                   curve={rayCurve}
                   onCurve={setRayCurve}
@@ -2747,6 +2843,7 @@ function ViewerApp({ account }: { account: Account }) {
         <ResultsPopup
           result={runResult}
           basis={runBasis ?? liveBasis}
+          perSource={runPerSource}
           jobId={runJobId}
           pointSpectrumFetcher={runSpectrumFetcher}
           onClose={() => setResultsOpen(false)}

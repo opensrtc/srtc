@@ -12,6 +12,9 @@ interface Props {
   xLabel?: string;
   /// x-axis unit as it appears in the differential y-unit (`dN/dx [/cm²/<unit>]`).
   xUnit?: string;
+  /// Time part of the y unit: "/day" for a per-day rate, "" for a total. When
+  /// omitted, ungrouped series are taken to be per day and grouped ones not.
+  perTime?: string;
 }
 
 // Large modal for inspecting spectra: log–log plot with labelled axes/units, a
@@ -22,19 +25,15 @@ export function SpectrumViewer({
   onClose,
   xLabel = "Energy [MeV]",
   xUnit = "MeV",
+  perTime,
 }: Props) {
   const [form, setForm] = useState<"differential" | "integral">("differential");
   const [table, setTable] = useState(false);
   const [tableIdx, setTableIdx] = useState(0);
 
   const grouped = series[0]?.grouped ?? false;
-  const unit = grouped
-    ? form === "differential"
-      ? `[/cm²/${xUnit}]`
-      : "[/cm²]"
-    : form === "differential"
-      ? `[/cm²/${xUnit}/day]`
-      : "[/cm²/day]";
+  const time = perTime ?? (grouped ? "" : "/day");
+  const unit = form === "differential" ? `[/cm²/${xUnit}${time}]` : `[/cm²${time}]`;
   const axisSymbol = xUnit === "MeV" ? "E" : "x";
   const yLabel =
     (form === "differential" ? `dN/d${axisSymbol} ` : `fluence(>${axisSymbol}) `) + unit;

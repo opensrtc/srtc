@@ -53,6 +53,9 @@ interface Props {
   /// loaded environment spectrum — that mode's dose is always a plain rate.
   /** What the doses are doses of: mission, environment, time multiplier. */
   basis?: RunBasis;
+  /// A forward 3D result: tallies are per source particle (dose in
+  /// MeV/g/source), so no environment, time base or mission applies to them.
+  perSource?: boolean;
   /// The job backing `result`, used to fetch spectra on demand via
   /// `GET /api/jobs/:id/spectrum`. Ignored when `pointSpectrumFetcher` is given.
   jobId?: string;
@@ -72,12 +75,14 @@ type View = "normal" | "min" | "max";
 // species (electron / photon / proton) and computed from the run — no user input.
 export function ResultsPopup({
   result,
-  basis,
+  basis: basisProp,
+  perSource,
   jobId,
   pointSpectrumFetcher,
   onClose,
 }: Props) {
   const [view, setView] = useState<View>("normal");
+  const basis = perSource ? undefined : basisProp;
   const detectors: Detector[] = result?.detectors ?? [];
   const groups = result?.groups ?? undefined;
   const big = view === "max";
@@ -106,19 +111,26 @@ export function ResultsPopup({
     return out;
   }, []);
 
-  // rad vs rad/day comes from the SOURCE spectra's quantity, which the basis
-  // carries for every loaded source (not only the first of each species).
+  // The engine's dose is per day for flux sources. What is shown is that times
+  // the mission duration (see `missionScale`); `k` is the factor, 1 when the
+  // result is already a total or no basis came with it.
+  const k = basis?.scale.factor ?? 1;
+  const perTime = basis ? basis.scale.perTime : perSource ? "/source" : "/day";
   const doseUnit = useMemo(
     () =>
-      basis ? { unit: basis.unit, title: basis.unitTitle } : { unit: "rad/day", title: "" },
-    [basis],
+      basis
+        ? { unit: basis.scale.doseUnit, title: basis.scale.title, label: basis.scale.doseLabel }
+        : perSource
+          ? { unit: "MeV/g/source", title: "dose per source particle", label: "dose" }
+          : { unit: "rad/day", title: "", label: "dose" },
+    [basis, perSource],
   );
 
   const exportDose: DetectorDoseRow[] = useMemo(
     () => [
       ...detectors
         .filter((d) => d.dose != null)
-        .map((d) => ({ detector: d.detector_name, dose: Number(d.dose), unit: doseUnit.unit })),
+        .map((d) => ({ detector: d.detector_name, dose: Number(d.dose) * k, unit: doseUnit.unit })),
       // Both splits (Adjoint MC point-detector mode), kept alongside the detector
       // total. The `particle` column is prefixed so a reader can't mistake the
       // source-species rows for the depositing-species ones — they are different
@@ -127,7 +139,7 @@ export function ResultsPopup({
         (d.per_source ?? []).map((s) => ({
           detector: d.detector_name,
           particle: `source ${s.species} (${s.label})`,
-          dose: s.dose,
+          dose: s.dose * k,
           unit: doseUnit.unit,
         })),
       ),
@@ -135,12 +147,12 @@ export function ResultsPopup({
         Object.entries(d.per_species ?? {}).map(([sp, val]) => ({
           detector: d.detector_name,
           particle: `deposited ${sp}`,
-          dose: val,
+          dose: val * k,
           unit: doseUnit.unit,
         })),
       ),
     ],
-    [detectors, doseUnit],
+    [detectors, doseUnit, k],
   );
   // Fetches every detector's spectrum only when the user actually exports — not
   // eagerly, and independent of which spectrum panels happen to be expanded.
@@ -157,13 +169,13 @@ export function ResultsPopup({
             particle: s.label,
             bin_low_MeV: e - halfWidth,
             bin_high_MeV: e + halfWidth,
-            fluence: s.value[i],
+            fluence: s.value[i] * k,
           });
         });
       }
     }
     return rows;
-  }, [spectrumDetectors, groups, fetchSpectrum]);
+  }, [spectrumDetectors, groups, fetchSpectrum, k]);
 
   return (
     <div className={`overlay resultspopup${big ? " max" : ""}`}>
@@ -206,14 +218,14 @@ export function ResultsPopup({
             <div key={d.detector_id}>
               <div className="info-row" title={doseUnit.title}>
                 <span className="k">
-                  {d.detector_name} ({d.detector_type}) dose [{doseUnit.unit}]
+                  {d.detector_name} ({d.detector_type}) {doseUnit.label} [{doseUnit.unit}]
                 </span>
                 <span className="v">
-                  {d.dose == null ? "n/a" : Number(d.dose).toExponential(3)}
-                  {d.dose_unc != null ? ` ± ${Number(d.dose_unc).toExponential(1)}` : ""}
+                  {d.dose == null ? "n/a" : (Number(d.dose) * k).toExponential(3)}
+                  {d.dose_unc != null ? ` ± ${(Number(d.dose_unc) * k).toExponential(1)}` : ""}
                 </span>
               </div>
-              {/* A rate, restated: in the flux's own time base, and over the mission. */}
+              {/* The rates behind a mission dose: per day, and in the flux's own time base. */}
               {d.dose != null &&
                 basis?.figures(Number(d.dose)).map((f) => (
                   <div className="info-row" key={f.label} style={{ paddingLeft: 12 }} title={f.title}>
@@ -261,7 +273,7 @@ export function ResultsPopup({
                           <div className="info-row" style={{ paddingLeft: 12 }} title={doseUnit.title}>
                             <span className="k">{sp}</span>
                             <span className="v">
-                              {Number(val).toExponential(3)} {doseUnit.unit}
+                              {(Number(val) * k).toExponential(3)} {doseUnit.unit}
                             </span>
                           </div>
                           {/* Only when this species carries more than one loaded
@@ -276,7 +288,7 @@ export function ResultsPopup({
                               >
                                 <span className="k">{s.label}</span>
                                 <span className="v">
-                                  {Number(s.dose).toExponential(3)} {doseUnit.unit}
+                                  {(Number(s.dose) * k).toExponential(3)} {doseUnit.unit}
                                 </span>
                               </div>
                             ))}
@@ -298,7 +310,7 @@ export function ResultsPopup({
                     <div className="info-row" key={sp} style={{ paddingLeft: 12 }} title={doseUnit.title}>
                       <span className="k">{sp}</span>
                       <span className="v">
-                        {Number(val).toExponential(3)} {doseUnit.unit}
+                        {(Number(val) * k).toExponential(3)} {doseUnit.unit}
                       </span>
                     </div>
                   ))}
@@ -323,17 +335,19 @@ export function ResultsPopup({
                   <div className="info-row">
                     <span className="k">displacement damage (NIEL)</span>
                     <span className="v">
-                      {Number(d.niel.total).toExponential(3)}
+                      {(Number(d.niel.total) * k).toExponential(3)}
                       {d.niel.unc != null && d.niel.unc > 0
-                        ? ` ± ${Number(d.niel.unc).toExponential(1)}`
+                        ? ` ± ${(Number(d.niel.unc) * k).toExponential(1)}`
                         : ""}{" "}
-                      MeV/g/day
+                      MeV/g{perTime}
                     </span>
                   </div>
                   {Object.entries(d.niel.byParticle).map(([sp, val]) => (
                     <div className="info-row" key={`niel-${sp}`} style={{ paddingLeft: 12 }}>
                       <span className="k">{sp}</span>
-                      <span className="v">{Number(val).toExponential(3)} MeV/g/day</span>
+                      <span className="v">
+                        {(Number(val) * k).toExponential(3)} MeV/g{perTime}
+                      </span>
                     </div>
                   ))}
                 </>
@@ -350,6 +364,8 @@ export function ResultsPopup({
                 groups={groups}
                 big={big}
                 fetchSpectrum={fetchSpectrum}
+                scale={k}
+                perTime={perTime}
               />
             ))
           ) : (
