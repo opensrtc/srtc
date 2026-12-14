@@ -11,6 +11,7 @@ See ``docs/python/`` in the SRTC repository for the guide and cookbook.
 """
 
 from . import points
+from .cad import UNSET, Assembly, CadImportError, Instance, Part, TreeNode
 from .engine import CompletedRun, Engine, default_engine, set_default_engine
 from .errors import (
     EngineError,
@@ -54,11 +55,11 @@ from .sweep import replicate, sweep
 __version__ = "0.1.0"
 
 __all__ = [
-    "AdjointResult", "Beam", "Body", "Box", "CompletedRun", "Cylinder", "DeckGeometry",
+    "AdjointResult", "Assembly", "Beam", "Body", "Box", "CadImportError", "CompletedRun", "Cylinder", "DeckGeometry",
     "Engine", "EngineError", "EngineNotFound", "EngineTooOld", "Environment",
-    "ForwardDetector", "ForwardResult", "Geometry", "GeometryError", "Groups", "Material",
-    "Materials", "MeshTally", "MissingLibraryMaterial", "OrientedBox", "PointDetector",
-    "PointSource", "Response", "Shape", "Sphere", "Spectrum", "SrtcError", "TableResult",
+    "ForwardDetector", "ForwardResult", "Geometry", "GeometryError", "Groups", "Instance", "Material",
+    "Materials", "MeshTally", "MissingLibraryMaterial", "OrientedBox", "Part", "PointDetector",
+    "PointSource", "Response", "Shape", "Sphere", "Spectrum", "SrtcError", "TableResult", "TreeNode",
     "UnknownMaterial", "VolumeDetector", "adjoint", "cli", "default_engine",
     "dose_depth_curve", "forward", "points", "raytrace", "replicate", "run_deck",
     "set_default_engine", "spectrum_weighted", "sweep",

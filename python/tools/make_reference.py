@@ -27,6 +27,7 @@ SECTIONS = [
     ("Engine", ["Engine", "default_engine", "set_default_engine", "CompletedRun", "Materials", "Material"]),
     ("Geometry", ["Geometry", "DeckGeometry", "Sphere", "Box", "Cylinder", "OrientedBox", "Body",
                   "PointDetector", "VolumeDetector"]),
+    ("CAD assemblies", ["Assembly", "Part", "Instance", "TreeNode"]),
     ("Detector positions (`srtc.points`)", ["points.grid", "points.line", "points.depths_below",
                                             "points.circle", "points.sphere_surface"]),
     ("Spectra", ["Spectrum"]),
@@ -36,7 +37,7 @@ SECTIONS = [
     ("Responses", ["Response", "spectrum_weighted"]),
     ("Sweeps", ["sweep", "replicate"]),
     ("Errors", ["SrtcError", "EngineNotFound", "EngineTooOld", "EngineError", "GeometryError",
-                "UnknownMaterial", "MissingLibraryMaterial"]),
+                "UnknownMaterial", "MissingLibraryMaterial", "CadImportError"]),
 ]
 
 

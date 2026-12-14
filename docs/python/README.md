@@ -13,7 +13,7 @@ wrote can be kept and rerun by hand.
 |---|---|
 | This page | Install, connect to the engine, a first run |
 | [Guide](guide.md) | Geometry, spectra, the run functions, results, responses |
-| [Cookbook](cookbook.md) | Worked recipes: detector grids, result transforms, custom responses, geometry sweeps |
+| [Cookbook](cookbook.md) | Worked recipes: detector grids, result transforms, custom responses, geometry sweeps, CAD assemblies |
 | [Reference](reference.md) | Every class and function |
 | [`examples/python/`](../../examples/python/) | The recipes as runnable scripts |
 
@@ -105,6 +105,36 @@ dose is per day; multiply the result to get a mission total
 
 Next: the [guide](guide.md) explains each piece, and the
 [cookbook](cookbook.md) has complete worked examples.
+
+## For AI agents driving this package
+
+The package is meant to be scripted by an agent as well as by a person. What
+an agent should know that is not obvious from the signatures:
+
+1. **Look before acting.** `engine.info()`, `engine.materials.search(text)`,
+   and for CAD models `asm.tree_text()`, `asm.parts_table()` and
+   `asm.problems()` are cheap and describe the real state. Do not guess a
+   material name or a part name; search for it.
+2. **Errors are instructions.** Every refusal says what is wrong and what to
+   call instead (`UnknownMaterial`, `MissingLibraryMaterial`, `GeometryError`,
+   `CadImportError`). Read the message; do not retry unchanged.
+3. **Work on parts, not instances.** In a CAD assembly a material or a detector
+   request names a part and reaches every placement of it
+   ([guide](guide.md#cad-assemblies)). Check `assign_materials(...)["(unmatched)"]`
+   and `asm.unassigned()` rather than assuming a rule covered the model.
+4. **A material choice is an engineering claim.** Part names suggest materials
+   ("DIN 933 - M24" is a steel bolt); they do not prove them. Report the rules
+   you applied and `asm.mass_table()` so a person can check them against the
+   mass budget.
+5. **Nothing is substituted silently.** A material missing from the physics
+   library stops the run; building it (`engine.build_materials`) changes the
+   library on disk and is a decision for the user.
+6. **Keep the files.** Pass `workdir=` to any run function to keep the deck,
+   config and log; they rerun by hand with the command in `command.txt`.
+7. **Statistics.** A Monte Carlo dose from few histories is noisy.
+   `srtc.replicate` gives an error bar; quote one with any number that matters.
+8. **Units.** Lengths cm, energies MeV; a dose is per the time unit of the
+   spectrum you passed.
 
 ## What it does not do
 

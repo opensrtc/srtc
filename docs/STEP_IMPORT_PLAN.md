@@ -17,6 +17,37 @@ worker *processes* with a resumable spool manifest, and an instanced
 `geometry.h5` (schema v2: `/instances` prototype + 3x4 transform + path).
 Validated on `as1`: 5 prototypes / 18 instances reconstruct the flat compound's
 volume and union AABB to machine precision (`srtc-cad/tests/assembly.rs`).
+**IGES (2026-12-13)** — `srtc-cad import` also reads `.igs` / `.iges`
+(`IGESControl_Reader`, `import_iges` in the shim; format chosen by extension) and
+feeds the same heal → mesh → repair ladder, in process (no worker pool). Its
+assembly structure is subfigures (308 definitions placed by 408 instances): OCCT
+transfers a definition once and gives each instance the same shape under another
+location, so the shim reads the structure back as compounds that share a TShape —
+one part per body of a distinct compound, one placement per occurrence, written
+to the same `/instances` + per-level chain as a STEP assembly. Names come from
+the 308 records through the transfer results; unnamed levels placed at identity
+are folded into their parent. Bodies are found PER LEVEL: each solid, then each
+shell after sewing that level's loose surfaces at `--sew-tol-mm`. (Sewing the
+whole file at once, as the first version did, joined faces of different bodies:
+on a 36 MB CATIA assembly it produced a −12 790 cm³ body; per level the same file
+gives 1127 parts in 1680 placements, 6 degraded.) Tests: `srtc-cad/tests/iges.rs`.
+**Repair additions (2026-12-13)**, measured on a 188-part truck STEP and a
+1642-body CATIA IGES assembly (degraded parts 17 → 5 and 23 → 10): (1) coincident
+triangles are removed before orientation — opposite-wound pairs are the interior
+wall between two bodies of one part that share a face, same-wound copies a face
+listed twice (`repair::remove_duplicate_triangles`); (2) `unify_orientation` no
+longer flips an OPEN patch by the sign of its origin-dependent "volume", which
+turned correctly wound input into unbalanced edges wherever bodies touch;
+(3) `mesh::audit` calls a mesh watertight when every edge is traversed equally
+often each way, so bodies touching along an edge (four triangles on it, two each
+way) are closed, with `nonmanifold_edges` still reported — runtime parity
+containment on such meshes is tested in `srtc-cad/tests/nonmanifold.rs`;
+(4) B-rep-certified fill: when OCCT holds a valid solid, holes above
+`--max-hole-perimeter-mm` are faces the mesher dropped, not openings, and are
+filled if the result closes within 2% of the solid's volume; (5) a part with no
+faces (sketch curves exported as a product) says so. Still degraded on those
+models: surface bodies (the cab), invalid B-reps with a missing face and no
+volume referee, and open tubes attached to a solid.
 **Phase 4 repair ladder done** — rung 2 mesh repair in `srtc-cad/src/repair.rs`
 (orientation unification via manifold-edge BFS + component volume sign; hole
 filling by ear clipping of boundary loops up to `--max-hole-perimeter-mm`,

@@ -41,11 +41,37 @@ mod bridge {
         warnings: Vec<String>,
     }
 
+    /// One placement of a part, for formats whose reader recovers an assembly
+    /// (IGES subfigures). Transforms are row-major 3x4, translations in mm.
+    #[derive(Debug)]
+    struct RawInstance {
+        /// Index into the scene's `parts`.
+        prototype: u32,
+        /// Occurrence path below the root, `/`-separated, ending in the part.
+        path: String,
+        /// Part frame → file frame: the composition of the levels.
+        transform_mm: Vec<f64>,
+        /// One name per component of `path`.
+        level_names: Vec<String>,
+        /// 12 numbers per level: its placement in the parent level's frame.
+        level_transforms_mm: Vec<f64>,
+    }
+
+    /// Parts plus their placements. `instances` is empty when the file has no
+    /// assembly structure: every part is then placed once, as it stands.
+    #[derive(Debug)]
+    struct RawScene {
+        parts: Vec<RawPart>,
+        instances: Vec<RawInstance>,
+    }
+
     unsafe extern "C++" {
         include!("cpp/shim.h");
 
         fn import_step(path: &str, params: &ImportParams) -> Result<Vec<RawPart>>;
+        fn import_iges(path: &str, params: &ImportParams) -> Result<RawScene>;
         fn write_test_step(path: &str, kind: &str) -> Result<()>;
+        fn write_test_iges(path: &str, kind: &str, brep: bool) -> Result<()>;
         fn write_primitive_step(
             path: &str,
             kind: &str,
@@ -56,7 +82,7 @@ mod bridge {
     }
 }
 
-pub use bridge::{ImportParams, RawPart};
+pub use bridge::{ImportParams, RawInstance, RawPart, RawScene};
 
 /// OCCT is not thread-safe (global sessions in the STEP reader/writer, shared
 /// allocators); concurrent in-process calls segfault sporadically. Every entry
@@ -69,6 +95,18 @@ static OCCT_LOCK: Mutex<()> = Mutex::new(());
 pub fn import_step(path: &str, params: &ImportParams) -> Result<Vec<RawPart>, cxx::Exception> {
     let _g = OCCT_LOCK.lock().unwrap();
     bridge::import_step(path, params)
+}
+
+/// Read an IGES file: one `RawPart` per body, plus the placements of every body
+/// when the file groups them into subfigures.
+pub fn import_iges(path: &str, params: &ImportParams) -> Result<RawScene, cxx::Exception> {
+    let _g = OCCT_LOCK.lock().unwrap();
+    bridge::import_iges(path, params)
+}
+
+pub fn write_test_iges(path: &str, kind: &str, brep: bool) -> Result<(), cxx::Exception> {
+    let _g = OCCT_LOCK.lock().unwrap();
+    bridge::write_test_iges(path, kind, brep)
 }
 
 /// Write a small synthetic STEP file (`box` | `cylinder` | `open-box`)

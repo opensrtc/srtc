@@ -125,13 +125,25 @@ pub fn audit(mesh: &mut IndexedMesh) -> MeshAudit {
         }
     }
 
+    // A surface is CLOSED when every edge is traversed as often one way as the
+    // other: then it has no rim, the divergence-theorem volume is exact and a ray
+    // crosses it an even number of times from outside. Two triangles per edge is
+    // the usual case, but not the only one: where two bodies of a part touch
+    // along an edge, or one body touches itself, four (or six) triangles share
+    // it, two each way. That is non-manifold and still closed, so it counts as
+    // watertight; `nonmanifold_edges` still reports how many there are. Only an
+    // UNBALANCED non-manifold edge (three one way, one the other) is a defect.
     let (mut boundary, mut nonmanifold, mut misoriented) = (0usize, 0usize, 0usize);
+    let mut unbalanced = 0usize;
     for &[fwd, rev] in edges.values() {
         let total = fwd + rev;
         if total == 1 {
             boundary += 1;
         } else if total > 2 {
             nonmanifold += 1;
+            if fwd != rev {
+                unbalanced += 1;
+            }
         } else if fwd != 1 {
             // Two triangles share the edge in the same direction: one is
             // wound inside-out relative to the other.
@@ -139,7 +151,7 @@ pub fn audit(mesh: &mut IndexedMesh) -> MeshAudit {
         }
     }
     let watertight =
-        !mesh.triangles.is_empty() && boundary == 0 && nonmanifold == 0 && misoriented == 0;
+        !mesh.triangles.is_empty() && boundary == 0 && unbalanced == 0 && misoriented == 0;
 
     let mut volume = signed_volume(mesh);
     let mut flipped = false;

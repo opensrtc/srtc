@@ -96,10 +96,29 @@ pub fn unify_orientation(mesh: &mut IndexedMesh) -> usize {
         }
     }
 
-    // Outward orientation per component: flip components with negative
-    // signed volume. (Open shells have an ill-defined volume; near-zero
-    // values are left alone.)
+    // Outward orientation per component. A component here is a patch connected
+    // across manifold edges, so it is CLOSED only if none of its triangles has a
+    // boundary or non-manifold edge.
+    //
+    // - Closed: flip it when its signed volume is negative.
+    // - Open: its "volume" depends on where the origin is, so it says nothing.
+    //   (Using it anyway was a bug: where two bodies of one part touch, the
+    //   shared edges are non-manifold, the surface falls into open patches, and
+    //   each was flipped by a coin toss — which turned closed, correctly wound
+    //   input into unbalanced edges.) Keep the orientation the mesher gave the
+    //   majority of the patch instead: the BFS above may have flipped everything
+    //   to agree with a seed that was itself the odd one out.
+    let mut comp_open = vec![false; n_components];
+    for (t, tri) in mesh.triangles.iter().enumerate() {
+        for (a, b) in [(tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])] {
+            if edge_tris[&ekey(a, b)].len() != 2 {
+                comp_open[component[t]] = true;
+            }
+        }
+    }
     let mut comp_vol = vec![0.0f64; n_components];
+    let mut comp_size = vec![0usize; n_components];
+    let mut comp_flipped = vec![0usize; n_components];
     for (t, tri) in mesh.triangles.iter().enumerate() {
         let (a, b, c) = (
             mesh.vertices[tri[0] as usize],
@@ -107,10 +126,17 @@ pub fn unify_orientation(mesh: &mut IndexedMesh) -> usize {
             mesh.vertices[tri[2] as usize],
         );
         comp_vol[component[t]] += det3(a, b, c);
+        comp_size[component[t]] += 1;
+        comp_flipped[component[t]] += usize::from(flipped[t]);
     }
     for t in 0..n {
-        let v = comp_vol[component[t]];
-        if v < -1e-30 {
+        let c = component[t];
+        let invert = if comp_open[c] {
+            2 * comp_flipped[c] > comp_size[c]
+        } else {
+            comp_vol[c] < -1e-30
+        };
+        if invert {
             mesh.triangles[t].swap(1, 2);
             if flipped[t] {
                 total_flipped -= 1; // net-unflipped
@@ -121,6 +147,67 @@ pub fn unify_orientation(mesh: &mut IndexedMesh) -> usize {
         }
     }
     total_flipped
+}
+
+/// Triangles removed by [`remove_duplicate_triangles`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DuplicateStats {
+    /// Extra copies of a triangle wound the same way (the same face twice).
+    pub same_winding: usize,
+    /// Triangles removed in opposite-wound pairs (the wall between two bodies
+    /// that share a face: zero thickness, no material on either side of it).
+    pub cancelled: usize,
+}
+
+/// Remove coincident triangles (the same three vertices).
+///
+/// After welding, two bodies of one part that share a face each contribute that
+/// face, wound opposite ways: an interior wall of zero thickness. A pair like
+/// that is removed, which joins the bodies into one closed surface. Copies wound
+/// the SAME way are one face listed twice; one is kept. Neither changes what is
+/// inside the part, and both otherwise leave every edge of the face shared by
+/// four triangles.
+pub fn remove_duplicate_triangles(mesh: &mut IndexedMesh) -> DuplicateStats {
+    // Sorted vertex triple -> (copies wound as an even permutation of it, odd).
+    let mut groups: HashMap<[u32; 3], [u32; 2]> = HashMap::new();
+    let key_and_parity = |t: &[u32; 3]| -> ([u32; 3], usize) {
+        let mut k = *t;
+        k.sort_unstable();
+        // Rotations of the sorted triple are even, the rest odd.
+        let even = (t[0] == k[0] && t[1] == k[1])
+            || (t[0] == k[1] && t[1] == k[2])
+            || (t[0] == k[2] && t[1] == k[0]);
+        (k, usize::from(!even))
+    };
+    for t in &mesh.triangles {
+        let (k, parity) = key_and_parity(t);
+        groups.entry(k).or_insert([0, 0])[parity] += 1;
+    }
+    if groups.len() == mesh.triangles.len() {
+        return DuplicateStats::default();
+    }
+    let mut stats = DuplicateStats::default();
+    // How many of each winding survive: opposite pairs cancel, and what is left
+    // (all one winding) collapses to a single triangle.
+    let mut keep: HashMap<[u32; 3], [u32; 2]> = HashMap::with_capacity(groups.len());
+    for (k, [even, odd]) in groups {
+        let pairs = even.min(odd);
+        let (rest_even, rest_odd) = (even - pairs, odd - pairs);
+        stats.cancelled += 2 * pairs as usize;
+        stats.same_winding += (rest_even + rest_odd).saturating_sub(1) as usize;
+        keep.insert(k, [rest_even.min(1), rest_odd.min(1)]);
+    }
+    mesh.triangles.retain(|t| {
+        let (k, parity) = key_and_parity(t);
+        let slot = &mut keep.get_mut(&k).expect("every triangle was grouped")[parity];
+        if *slot > 0 {
+            *slot -= 1;
+            true
+        } else {
+            false
+        }
+    });
+    stats
 }
 
 fn det3(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
@@ -320,6 +407,108 @@ mod tests {
             }
         }
         (verts, tris)
+    }
+
+    /// Two unit cubes sharing the face x = 1, as two bodies of one part: after
+    /// welding, that face is there twice, wound opposite ways.
+    fn two_cubes_sharing_a_face() -> IndexedMesh {
+        let (v, t) = cube_raw();
+        let mut verts = v.clone();
+        for c in v.chunks(3) {
+            verts.extend([c[0] + 1.0, c[1], c[2]]);
+        }
+        let mut tris = t.clone();
+        tris.extend(t.iter().map(|i| i + 24));
+        weld(&verts, &tris, 1.0, 1e-9)
+    }
+
+    #[test]
+    fn a_shared_face_between_two_bodies_is_removed() {
+        let mut m = two_cubes_sharing_a_face();
+        assert_eq!(m.triangles.len(), 24);
+        assert!(!audit(&mut m.clone()).watertight || audit(&mut m.clone()).nonmanifold_edges > 0);
+        let stats = remove_duplicate_triangles(&mut m);
+        assert_eq!(
+            stats,
+            DuplicateStats {
+                same_winding: 0,
+                cancelled: 4
+            }
+        );
+        assert_eq!(m.triangles.len(), 20);
+        unify_orientation(&mut m);
+        let a = audit(&mut m);
+        assert!(a.watertight, "{a:?}");
+        assert_eq!(a.nonmanifold_edges, 0);
+        assert!((a.volume_cm3 - 2.0).abs() < 1e-12, "{}", a.volume_cm3);
+    }
+
+    #[test]
+    fn a_face_listed_twice_keeps_one_copy() {
+        let (v, mut t) = cube_raw();
+        t.extend_from_slice(&[t[0], t[1], t[2]]);
+        // A rotation of the same triangle is the same winding.
+        t.extend_from_slice(&[t[4], t[5], t[3]]);
+        let mut m = weld(&v, &t, 1.0, 1e-9);
+        let stats = remove_duplicate_triangles(&mut m);
+        assert_eq!(
+            stats,
+            DuplicateStats {
+                same_winding: 2,
+                cancelled: 0
+            }
+        );
+        assert_eq!(m.triangles.len(), 12);
+        assert!(audit(&mut m).watertight);
+        // And a clean mesh is left alone.
+        assert_eq!(
+            remove_duplicate_triangles(&mut m),
+            DuplicateStats::default()
+        );
+    }
+
+    /// Two cubes touching along ONE EDGE: four triangles share it, two each way.
+    /// Closed (exact volume, even ray crossings) though not manifold, and the
+    /// orientation pass must not disturb it. It used to flip the patches by the
+    /// sign of an open patch's "volume".
+    #[test]
+    fn bodies_touching_along_an_edge_stay_closed() {
+        let (v, t) = cube_raw();
+        let mut verts = v.clone();
+        for c in v.chunks(3) {
+            verts.extend([c[0] + 1.0, c[1] + 1.0, c[2]]);
+        }
+        let mut tris = t.clone();
+        tris.extend(t.iter().map(|i| i + 24));
+        // Far from the origin, where an open patch's signed volume is garbage.
+        for c in verts.chunks_mut(3) {
+            c[0] -= 40.0;
+            c[1] += 17.0;
+            c[2] -= 5.0;
+        }
+        let mut m = weld(&verts, &tris, 1.0, 1e-9);
+        assert_eq!(
+            remove_duplicate_triangles(&mut m),
+            DuplicateStats::default()
+        );
+        assert_eq!(unify_orientation(&mut m), 0);
+        let a = audit(&mut m);
+        assert_eq!(a.nonmanifold_edges, 1);
+        assert!(a.watertight, "{a:?}");
+        assert!((a.volume_cm3 - 2.0).abs() < 1e-9, "{}", a.volume_cm3);
+    }
+
+    /// An unbalanced non-manifold edge (a fin: a third sheet hanging off a
+    /// closed body's edge) is still a defect.
+    #[test]
+    fn a_fin_on_a_closed_body_is_not_watertight() {
+        let (mut v, mut t) = cube_raw();
+        v.extend([0.5, 0.5, 3.0]);
+        t.extend_from_slice(&[0, 1, 24]);
+        let mut m = weld(&v, &t, 1.0, 1e-9);
+        let a = audit(&mut m);
+        assert!(a.nonmanifold_edges >= 1);
+        assert!(!a.watertight);
     }
 
     #[test]

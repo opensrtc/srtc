@@ -1,4 +1,4 @@
-# Example STEP files for `srtc-cad import`
+# Example STEP and IGES files for `srtc-cad import`
 
 Import any of these with (build the tool first: `cargo build -p srtc-cad --release`):
 
@@ -15,11 +15,30 @@ which writes `geometry.h5` (welded triangle meshes, cm units) and
 | `box_10x20x30mm.step` | 10×20×30 mm box (6 cm³ exactly) | `clean`, watertight, exact volume |
 | `cylinder_r5_h20mm.step` | r=5 mm, h=20 mm cylinder (0.5π cm³) | `clean`; mesh volume slightly under analytic (inscribed tessellation — tighten with `--ang-defl-deg`) |
 | `open_box_unhealable.step` | Box shell with one face deleted | `degraded` by default (60 mm hole > the 5 mm `--max-hole-perimeter-mm` threshold); runtime tracking auto-switches to winding-number containment. `--max-hole-perimeter-mm 100` ear-clips it shut (`healed`, exact 6 cm³); `--degraded bbox` swaps in a bounding-box stand-in (`fallback`) |
+| `box_10x20x30mm.igs` | The same box as IGES, written as six loose trimmed surfaces (entity 144), the form most CAD systems export | `healed`: the faces are sewn into one closed solid, watertight, exact 6 cm³ |
 | `as1_assembly.stp` | The classic AP214 "as1" bolted-assembly test case (plates, brackets, bolts, nuts), via the [STEPcode test data](https://github.com/stepcode/stepcode) | 5 unique prototypes (`nut`, `rod`, `bolt`, `l-bracket`, `plate`), all `clean`, + 18 placed instances in `/instances`; converted by parallel worker processes with a resumable spool. `--flat` restores the single-compound behavior |
 
-The three synthetic files were generated with `srtc-cad make-test-step` and can
-be regenerated at any time; they are also what the `srtc-cad` round-trip tests
-build internally.
+The synthetic files were generated with `srtc-cad make-test-step` (an output named
+`.igs` is written as IGES) and can be regenerated at any time; they are also what the
+`srtc-cad` round-trip tests build internally.
+
+## IGES
+
+`srtc-cad import` reads `.igs` / `.iges` as well as STEP, chosen by the file
+extension, through the same heal → mesh → repair pipeline. Three differences from STEP:
+
+- **Assembly structure only as subfigures.** IGES groups entities with subfigure
+  definitions (entity 308) placed by instances (408). Those are read: a definition
+  used several times becomes one part with several placements, and named definitions
+  give the tree and the parts their names (`srtc-cad make-test-step asm.igs --shape
+  subfigures` writes a small example). Unnamed levels are called `group_N`, unnamed
+  bodies `body_N`. A file with no subfigures is a flat list of parts, each placed once.
+- **Bodies are found by sewing.** Within one level each manifold solid is a part; the
+  remaining surfaces are sewn (`--sew-tol-mm`) and every connected shell is a part.
+  Surfaces that join nothing at that tolerance are collected into one last part.
+- **Usually surfaces, not solids.** Most IGES exports are loose trimmed surfaces, so
+  expect `healed` where the same part from STEP would be `clean`, and `degraded` where
+  the surfaces do not close. Prefer STEP when the CAD system offers both.
 
 ## Whole-assembly placement (`instance=` + `emit-deck`)
 

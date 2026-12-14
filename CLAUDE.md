@@ -144,7 +144,7 @@ provide a browser workflow GUI with a tabbed side menu
 (geometry / environment / raytrace / adjoint MC): edit/save CSG decks, plot source
 spectra, and **kick off calculations by subprocessing the `srtc` binary** (job
 registry in `jobs.rs`, deck/config assembly in `runspec.rs`; the written deck is the
-source of truth). The Geometry tab's "Import STEP" panel uploads CAD files and converts them by
+source of truth). The Geometry tab's "Import STEP" panel uploads CAD files (STEP or IGES) and converts them by
 subprocessing `srtc-cad` (`SRTC_CAD_BIN`); imported parts join the scene as
 `mesh_part` shapes. Adjoint MC needs `data/processed` at runtime. Config via env
 (`SRTC_BIN`, `SRTC_WORK_DIR`, `SRTC_DATA_DIR`, …); container-ready (`Dockerfile`,
@@ -322,6 +322,19 @@ and contract: `docs/MISSION_PROFILES.md`.
 Full feature how-to in `docs/VIEWER_GUIDE.md`; design/deployment in
 `docs/WEB_GUI_3D_PLAN.md`. Binds `0.0.0.0` by default (LAN access).
 
+### Python package
+
+`python/` (`pip install ./python`, docs in `docs/python/`) scripts the engine by writing
+the same decks and running the same `srtc` commands. `srtc.Assembly` (`python/src/srtc/cad.py`)
+is the imported-CAD geometry: it reads an `srtc-cad` artifact's `import_report.json` (no
+HDF5 dependency), exposes the design tree (`tree_text`, `parts_table`, `problems`), sets
+materials per PART so every instance follows (`set_material`, `assign_materials`), and
+places a detector in every instance of a part through each instance's transform
+(`add_detectors`). It writes its own `MESH ... instance=<k>` deck, where `k` indexes the
+artifact's `/instances` and so must skip nothing when a failed part is left out.
+`docs/python/reference.md` is generated (`python/tools/make_reference.py`) and checked by
+the tests; `docs/python/README.md` has the notes for AI agents.
+
 ### Heavy-ion (GCR) environments
 
 Read in **two formats, detected from file content**: OLTARIS BON2020 and CREME96
@@ -348,7 +361,7 @@ deterministic transport (`docs/RAYTRACE_DETERMINISTIC.md`); a curve is only its
 
 `srtc run` accepts either TOML (`[...]` leading char or `.toml` extension) or NOVICE-style `.deck` files. Paths in `spectrum_csv` and `data_dir` are resolved relative to the config file.
 
-STEP-imported parts (via `srtc-cad import`) enter MCNP-subset geometry through the `MESH file=<geometry.h5> [part=…] [scale=…]` surface card (negative sense = inside; loading needs the `geometry/mesh_hdf5` feature, on via `geometry_3d`). See `examples/step/README.md` and `docs/STEP_IMPORT_PLAN.md`.
+`srtc-cad import` also reads IGES (`.igs` / `.iges`, by extension): one part per solid or sewn shell, with subfigures (308/408) read as shared parts and a tree; a file without them is flat (`examples/step/README.md`). STEP-imported parts (via `srtc-cad import`) enter MCNP-subset geometry through the `MESH file=<geometry.h5> [part=…] [scale=…]` surface card (negative sense = inside; loading needs the `geometry/mesh_hdf5` feature, on via `geometry_3d`). See `examples/step/README.md` and `docs/STEP_IMPORT_PLAN.md`.
 
 ## Key validation commands
 

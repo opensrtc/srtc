@@ -8,6 +8,7 @@ Units throughout: lengths in **cm**, energies in **MeV**, densities in g/cm³.
 - [The engine](#the-engine)
 - [Materials](#materials)
 - [Geometry](#geometry)
+- [CAD assemblies](#cad-assemblies)
 - [Detectors](#detectors)
 - [Spectra](#spectra)
 - [Running](#running)
@@ -108,6 +109,89 @@ A `DeckGeometry` can have detectors added but its bodies are not known to
 Python, so `locate`, `inside` and automatic space-region handling are not
 available for it. See [mcnp-geometry.md](../mcnp-geometry.md) for the deck
 format.
+
+## CAD assemblies
+
+An `Assembly` is an imported CAD model (STEP or IGES). It is accepted by
+`adjoint`, `forward` and `raytrace` exactly as a `Geometry` is.
+
+```python
+asm = srtc.Assembly.import_cad("satellite.step")   # converts once; reopens after that
+asm = srtc.Assembly.load("satellite.geo")          # an artifact converted earlier
+```
+
+Converting needs the `srtc-cad` binary (`cargo build --release -p srtc-cad`,
+or `SRTC_CAD_BIN`). The result is an *artifact* directory, `satellite.geo`,
+beside the CAD file. The written deck refers to it by absolute path, so leave
+it where it is (and with a Docker engine it must be inside the run directory's
+mount, which in practice means: convert and run on the same host).
+
+Two words, used as CAD systems use them:
+
+- A **part** is one piece of geometry: *the* M3 screw. `asm.parts`.
+- An **instance** is one placement of a part: each of the forty M3 screws.
+  `asm.instances`, and `part.instances` for one part's placements.
+
+**Read the model first.**
+
+```python
+print(asm.tree_text())       # the design tree; identical siblings shown once with a count (×3)
+print(asm.parts_table())     # one line per part: id, name, count, size, volume, outcome, material
+asm.problems()               # failed / open parts, suspect volumes, parts without a material
+asm.tree()                   # the same tree as TreeNode objects, to walk in code
+```
+
+**Select parts** by `Part`, id (`"p0007"`), exact name, or a shell pattern on
+the name, without regard to case (`"*bolt*"`). A pattern that matches nothing
+raises. `asm.find_instances("*/left wing/*")` selects by position in the tree
+instead.
+
+**Materials belong to the part**, so one call covers every instance:
+
+```python
+asm.set_material("*", "aluminum")            # everything first
+asm.set_material("*bolt*", "iron")           # then the exceptions; later calls win
+asm.set_material("harness", None)            # None is void
+
+# or as ordered rules, with a report of what each matched
+matched = asm.assign_materials({"*bolt*": "iron", "*heatsink*": "copper"}, default="aluminum")
+matched["(unmatched)"]                       # parts only the default reached: check them
+
+asm.set_instance_material(asm.find_instances("*/tank_2/*"), "iron")   # one branch only
+```
+
+A run refuses to start while any part has no material; `asm.unassigned()`
+lists them. `asm.mass_table()` gives grams per material, a quick sanity check
+against the real mass budget.
+
+**Detectors in every instance of a part:**
+
+```python
+dets = asm.add_detectors("FPGA*")            # {Instance: PointDetector}
+run = srtc.adjoint(asm, spectra)
+for (instance, det), dose in zip(dets.items(), run.dose("rad")):
+    print(instance.path, det.name, dose)
+```
+
+The point is given once in the part's own frame and carried through each
+instance's transform, so it is the same spot of the part however that copy is
+turned. The default is the centre of the part's bounding box, which for a
+hollow or L-shaped part can be outside its material: pass `local_point=` (and
+`offset=`) there. `asm.add_volume_detectors(parts)` does the same with volume
+tallies for a forward run, and `asm.add_detector(xyz)` adds one point in the
+assembly's frame.
+
+What the import can and cannot give you:
+
+- STEP keeps the design tree and part names. IGES keeps what the file has:
+  subfigures become shared parts and tree levels, named where the file names
+  them and `group_N` / `body_N` otherwise. An IGES file with no subfigures is a
+  flat list of parts, each placed once.
+- `degraded` parts have a surface that does not close. They are transported
+  with a slower, tolerant inside test; treat their dose contribution with care.
+- `failed` parts have no geometry and are left out. `asm.problems()` names them.
+- Parts that overlap in the CAD model overlap in the run; the result there is
+  undefined. The package does not check for it.
 
 ## Detectors
 
