@@ -91,6 +91,16 @@ const VOLUME_WARN_FRAC: f64 = 0.05;
 /// tessellation error — the mesh is bounding a different solid.
 const PHANTOM_VOLUME_RATIO: f64 = 2.0;
 
+/// A part that holds curves, points or sketches but no face: CAD systems export
+/// construction geometry as products of their own. Nothing to repair.
+const NO_SURFACES_WARNING: &str =
+    "no surfaces or solids in this part (curves or sketch geometry only): nothing to mesh";
+
+/// Largest |mesh − B-rep| / B-rep volume at which a fill of holes above the
+/// perimeter cap is accepted (see the B-rep-certified fill in `convert`). Clean
+/// parts at the default deflection sit well inside 1%.
+const CERTIFIED_FILL_MAX_DEVIATION: f64 = 0.02;
+
 /// Classify a part's enclosed volume against its B-rep.
 ///
 /// Split out and unit-tested because the interesting case is the one the naive
@@ -201,6 +211,9 @@ fn import_flat(step_path: &Path, out_dir: &Path, opts: &ImportOptions) -> Result
         // Rung 2 of the repair ladder: orientation unification always (a
         // no-op on healthy meshes), hole filling only when boundary edges
         // remain and a threshold is set.
+        // Coincident triangles first: they make every edge of a shared face
+        // non-manifold, which fences the orientation pass into patches.
+        let duplicates = repair::remove_duplicate_triangles(&mut m);
         let triangles_reoriented = repair::unify_orientation(&mut m);
         let mut audit = mesh::audit(&mut m);
         let mut repair_stats = repair::RepairStats::default();
@@ -228,7 +241,32 @@ fn import_flat(step_path: &Path, out_dir: &Path, opts: &ImportOptions) -> Result
                 }
             }
         }
-        let mesh_repaired = triangles_reoriented > 0 || repair_stats.holes_filled > 0;
+        // B-rep-certified fill. The perimeter cap above exists because an opening
+        // may be genuine (a window, a vent) and capping it would invent shielding.
+        // But when OCCT holds a VALID solid for the part, the solid is closed by
+        // definition, so every rim left in the mesh is a face the mesher dropped,
+        // not an opening. Fill them all, and keep the result only if it closes the
+        // mesh AND lands on the solid's own volume: the B-rep is the referee.
+        let mut certified_fill = None;
+        if audit.boundary_edges > 0 && raw.brep_valid_final && raw.brep_volume_mm3 > 0.0 {
+            let brep_cm3 = raw.brep_volume_mm3 * 1.0e-3;
+            let mut trial = m.clone();
+            let stats = repair::fill_holes(&mut trial, f64::INFINITY);
+            repair::unify_orientation(&mut trial);
+            let trial_audit = mesh::audit(&mut trial);
+            let dev = (trial_audit.volume_cm3 - brep_cm3) / brep_cm3;
+            if trial_audit.watertight && dev.abs() <= CERTIFIED_FILL_MAX_DEVIATION {
+                m = trial;
+                audit = trial_audit;
+                repair_stats.holes_filled += stats.holes_filled;
+                repair_stats.fill_triangles += stats.fill_triangles;
+                repair_stats.holes_left_open = 0;
+                certified_fill = Some((stats.holes_filled, dev));
+            }
+        }
+        let mesh_repaired = triangles_reoriented > 0
+            || repair_stats.holes_filled > 0
+            || duplicates != repair::DuplicateStats::default();
 
         let mut outcome = if m.triangles.is_empty() {
             Outcome::Failed
@@ -274,6 +312,33 @@ fn import_flat(step_path: &Path, out_dir: &Path, opts: &ImportOptions) -> Result
         };
         let volume_check = classify_volume(brep_volume_cm3, &audit);
         let mut warnings: Vec<String> = raw.warnings.iter().map(|w| w.to_string()).collect();
+        if duplicates.cancelled > 0 {
+            warnings.push(format!(
+                "removed {} coincident triangle(s) in opposite pairs (interior wall between \
+                 touching bodies)",
+                duplicates.cancelled
+            ));
+        }
+        if duplicates.same_winding > 0 {
+            warnings.push(format!(
+                "removed {} duplicate triangle(s) (a face listed more than once)",
+                duplicates.same_winding
+            ));
+        }
+        if audit.watertight && audit.nonmanifold_edges > 0 {
+            warnings.push(format!(
+                "{} edge(s) shared by more than two triangles (bodies touching along an \
+                 edge); the surface is closed",
+                audit.nonmanifold_edges
+            ));
+        }
+        if let Some((holes, dev)) = certified_fill {
+            warnings.push(format!(
+                "closed {holes} hole(s) above the perimeter cap: the B-rep is a valid solid, \
+                 and the closed mesh is within {:+.2}% of its volume",
+                dev * 100.0
+            ));
+        }
         if triangles_reoriented > 0 {
             warnings.push(format!("reoriented {triangles_reoriented} triangle(s)"));
         }
@@ -708,7 +773,19 @@ fn import_assembly(
             }
             None => {
                 totals.count(Outcome::Failed);
-                reports.push(failed_part(&entry.id, &entry.product));
+                let mut failed = failed_part(&entry.id, &entry.product);
+                // A worker that wrote a report but found no faces was handed a part
+                // with nothing to mesh: say that, it is not a conversion fault.
+                let no_faces = fs::read_to_string(dir.join("import_report.json"))
+                    .ok()
+                    // Read loosely: an empty part's bounding box is ±inf, which
+                    // JSON writes as null and the typed report cannot read back.
+                    .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                    .is_some_and(|r| r["parts"][0]["brep"]["faces"].as_u64() == Some(0));
+                if no_faces {
+                    failed.warnings = vec![NO_SURFACES_WARNING.into()];
+                }
+                reports.push(failed);
                 meshes.push(None);
             }
         }

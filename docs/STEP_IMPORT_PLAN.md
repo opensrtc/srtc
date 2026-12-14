@@ -23,6 +23,23 @@ feeds the same heal → mesh → repair ladder. IGES has no assembly structure, 
 always takes the whole-file path: one part per manifold solid, then one per
 connected shell after sewing the loose surfaces at `--sew-tol-mm`, named
 `body_N`; no instances, names or transforms. Tests: `srtc-cad/tests/iges.rs`.
+**Repair additions (2026-12-13)**, measured on a 188-part truck STEP and a
+1642-body CATIA IGES assembly (degraded parts 17 → 5 and 23 → 10): (1) coincident
+triangles are removed before orientation — opposite-wound pairs are the interior
+wall between two bodies of one part that share a face, same-wound copies a face
+listed twice (`repair::remove_duplicate_triangles`); (2) `unify_orientation` no
+longer flips an OPEN patch by the sign of its origin-dependent "volume", which
+turned correctly wound input into unbalanced edges wherever bodies touch;
+(3) `mesh::audit` calls a mesh watertight when every edge is traversed equally
+often each way, so bodies touching along an edge (four triangles on it, two each
+way) are closed, with `nonmanifold_edges` still reported — runtime parity
+containment on such meshes is tested in `srtc-cad/tests/nonmanifold.rs`;
+(4) B-rep-certified fill: when OCCT holds a valid solid, holes above
+`--max-hole-perimeter-mm` are faces the mesher dropped, not openings, and are
+filled if the result closes within 2% of the solid's volume; (5) a part with no
+faces (sketch curves exported as a product) says so. Still degraded on those
+models: surface bodies (the cab), invalid B-reps with a missing face and no
+volume referee, and open tubes attached to a solid.
 **Phase 4 repair ladder done** — rung 2 mesh repair in `srtc-cad/src/repair.rs`
 (orientation unification via manifold-edge BFS + component volume sign; hole
 filling by ear clipping of boundary loops up to `--max-hole-perimeter-mm`,
