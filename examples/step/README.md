@@ -25,13 +25,17 @@ The synthetic files were generated with `srtc-cad make-test-step` (an output nam
 ## IGES
 
 `srtc-cad import` reads `.igs` / `.iges` as well as STEP, chosen by the file
-extension, through the same heal → mesh → repair pipeline. Two differences from STEP:
+extension, through the same heal → mesh → repair pipeline. Three differences from STEP:
 
-- **No assembly structure.** An IGES file is a flat list of surfaces and solids, so
-  there are no part names, instances or placement transforms. Each manifold solid is
-  one part; the remaining surfaces are sewn (`--sew-tol-mm`) and every connected shell
-  is one part, named `body_0`, `body_1`, …. Surfaces that join nothing at that
-  tolerance are collected into one last part.
+- **Assembly structure only as subfigures.** IGES groups entities with subfigure
+  definitions (entity 308) placed by instances (408). Those are read: a definition
+  used several times becomes one part with several placements, and named definitions
+  give the tree and the parts their names (`srtc-cad make-test-step asm.igs --shape
+  subfigures` writes a small example). Unnamed levels are called `group_N`, unnamed
+  bodies `body_N`. A file with no subfigures is a flat list of parts, each placed once.
+- **Bodies are found by sewing.** Within one level each manifold solid is a part; the
+  remaining surfaces are sewn (`--sew-tol-mm`) and every connected shell is a part.
+  Surfaces that join nothing at that tolerance are collected into one last part.
 - **Usually surfaces, not solids.** Most IGES exports are loose trimmed surfaces, so
   expect `healed` where the same part from STEP would be `clean`, and `degraded` where
   the surfaces do not close. Prefer STEP when the CAD system offers both.

@@ -220,11 +220,11 @@ as1/  (18 instance(s))
   rod-assembly/  (3 instance(s))
     nut [p0000] ×2  material=UNSET
     rod [p0001]  material=UNSET
-  l-bracket-assembly/  (14 instance(s))
-    nut-bolt-assembly/  (12 instance(s))
-      bolt [p0002] ×6  material=UNSET
-      nut [p0000] ×6  material=UNSET
-    l-bracket [p0003] ×2  material=UNSET
+  l-bracket-assembly/  (7 instance(s)) ×2
+    nut-bolt-assembly/  (2 instance(s)) ×3
+      bolt [p0002]  material=UNSET
+      nut [p0000]  material=UNSET
+    l-bracket [p0003]  material=UNSET
   plate [p0004]  material=UNSET
 ```
 
@@ -236,8 +236,10 @@ for (instance, det), dose in zip(detectors.items(), run.dose("rad")):
     print(det.name, instance.path, dose)
 ```
 
-The nut appears under two different sub-assemblies; `"nut"` reaches all eight
-because the material is the part's, not the branch's.
+Read `×2` and `×3` as multipliers down the tree: two L-bracket assemblies, each
+with three nut-and-bolt pairs, so six bolts. The nut also sits in the rod
+assembly; `"nut"` reaches all eight because the material is the part's, not the
+branch's.
 
 ## Shorter recipes
 

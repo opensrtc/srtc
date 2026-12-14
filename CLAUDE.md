@@ -361,7 +361,7 @@ deterministic transport (`docs/RAYTRACE_DETERMINISTIC.md`); a curve is only its
 
 `srtc run` accepts either TOML (`[...]` leading char or `.toml` extension) or NOVICE-style `.deck` files. Paths in `spectrum_csv` and `data_dir` are resolved relative to the config file.
 
-`srtc-cad import` also reads IGES (`.igs` / `.iges`, by extension): no assembly structure, one part per solid or sewn shell (`examples/step/README.md`). STEP-imported parts (via `srtc-cad import`) enter MCNP-subset geometry through the `MESH file=<geometry.h5> [part=…] [scale=…]` surface card (negative sense = inside; loading needs the `geometry/mesh_hdf5` feature, on via `geometry_3d`). See `examples/step/README.md` and `docs/STEP_IMPORT_PLAN.md`.
+`srtc-cad import` also reads IGES (`.igs` / `.iges`, by extension): one part per solid or sewn shell, with subfigures (308/408) read as shared parts and a tree; a file without them is flat (`examples/step/README.md`). STEP-imported parts (via `srtc-cad import`) enter MCNP-subset geometry through the `MESH file=<geometry.h5> [part=…] [scale=…]` surface card (negative sense = inside; loading needs the `geometry/mesh_hdf5` feature, on via `geometry_3d`). See `examples/step/README.md` and `docs/STEP_IMPORT_PLAN.md`.
 
 ## Key validation commands
 

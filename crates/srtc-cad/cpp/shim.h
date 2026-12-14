@@ -7,9 +7,11 @@ namespace srtc_cad {
 // (srtc-cad/src/ffi.rs.h); shim.cpp includes that before this file.
 struct ImportParams;
 struct RawPart;
+struct RawInstance;
+struct RawScene;
 
 rust::Vec<RawPart> import_step(rust::Str path, ImportParams const &params);
-rust::Vec<RawPart> import_iges(rust::Str path, ImportParams const &params);
+RawScene import_iges(rust::Str path, ImportParams const &params);
 void write_test_step(rust::Str path, rust::Str kind);
 void write_test_iges(rust::Str path, rust::Str kind, bool brep);
 // Parametric primitive for CSG-vs-STEP parity tests. `kind` is "sphere" or

@@ -19,10 +19,18 @@ Validated on `as1`: 5 prototypes / 18 instances reconstruct the flat compound's
 volume and union AABB to machine precision (`srtc-cad/tests/assembly.rs`).
 **IGES (2026-12-13)** — `srtc-cad import` also reads `.igs` / `.iges`
 (`IGESControl_Reader`, `import_iges` in the shim; format chosen by extension) and
-feeds the same heal → mesh → repair ladder. IGES has no assembly structure, so it
-always takes the whole-file path: one part per manifold solid, then one per
-connected shell after sewing the loose surfaces at `--sew-tol-mm`, named
-`body_N`; no instances, names or transforms. Tests: `srtc-cad/tests/iges.rs`.
+feeds the same heal → mesh → repair ladder, in process (no worker pool). Its
+assembly structure is subfigures (308 definitions placed by 408 instances): OCCT
+transfers a definition once and gives each instance the same shape under another
+location, so the shim reads the structure back as compounds that share a TShape —
+one part per body of a distinct compound, one placement per occurrence, written
+to the same `/instances` + per-level chain as a STEP assembly. Names come from
+the 308 records through the transfer results; unnamed levels placed at identity
+are folded into their parent. Bodies are found PER LEVEL: each solid, then each
+shell after sewing that level's loose surfaces at `--sew-tol-mm`. (Sewing the
+whole file at once, as the first version did, joined faces of different bodies:
+on a 36 MB CATIA assembly it produced a −12 790 cm³ body; per level the same file
+gives 1127 parts in 1680 placements, 6 degraded.) Tests: `srtc-cad/tests/iges.rs`.
 **Repair additions (2026-12-13)**, measured on a 188-part truck STEP and a
 1642-body CATIA IGES assembly (degraded parts 17 → 5 and 23 → 10): (1) coincident
 triangles are removed before orientation — opposite-wound pairs are the interior

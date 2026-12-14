@@ -180,10 +180,33 @@ def as1(tmp_path_factory):
 def test_a_real_step_file_keeps_its_tree(as1):
     assert len(as1.parts) == 5 and len(as1.instances) == 18
     assert len(as1.part("nut").instances) == 8 and len(as1.part("bolt").instances) == 6
-    assert "nut [p0000] ×6" in as1.tree_text()
+    # Two placements of a sub-assembly are two nodes, shown once with a count.
+    text = as1.tree_text()
+    assert "l-bracket-assembly/  (7 instance(s)) ×2" in text
+    assert "nut-bolt-assembly/  (2 instance(s)) ×3" in text
+    assert len(as1.tree().children) == 4
     # Reopening is not a second conversion.
     again = srtc.Assembly.import_cad(ROOT / "examples" / "step" / "as1_assembly.stp", out=as1.artifact)
     assert len(again.instances) == 18
+
+
+def test_an_iges_file_keeps_its_subfigures(tmp_path):
+    try:
+        cad = _find_cad_binary(None)
+    except srtc.EngineNotFound as err:
+        pytest.skip(f"no srtc-cad: {err}")
+    import subprocess
+
+    subprocess.run([str(cad), "make-test-step", str(tmp_path / "asm.igs"), "--shape", "subfigures"],
+                   check=True, capture_output=True)
+    asm = srtc.Assembly.import_cad(tmp_path / "asm.igs")
+    assert [(p.name, len(p.instances)) for p in asm.parts] == [("bracket", 2), ("pin", 4)]
+    text = asm.tree_text()
+    assert "bracket/  (3 instance(s)) ×2" in text and "pin/  (1 instance(s)) ×2" in text
+    pins = asm.add_detectors("pin")
+    # Pin centre (2.5, 2.5, 2.5) mm, placed at (20, 10, 0) mm in a bracket that is
+    # turned 90° about z and moved: x' = -y + 100 mm, y' = x, z' = z + 7 mm.
+    np.testing.assert_allclose(list(pins.values())[3].position, (8.75, 2.25, 0.95), atol=1e-9)
 
 
 @pytest.mark.engine

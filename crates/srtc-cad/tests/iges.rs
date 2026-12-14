@@ -114,3 +114,92 @@ fn a_file_that_is_not_iges_is_an_error_with_the_file_named() {
     let err = import(&path, &dir.path().join("out"), &ImportOptions::default()).unwrap_err();
     assert!(format!("{err:#}").contains("junk.igs"), "{err:#}");
 }
+
+/// Subfigures (308 definitions placed by 408 instances) are IGES's assembly
+/// structure. `bracket` holds a box and two placements of `pin`, and the file
+/// places `bracket` twice, the second turned 90° about z and moved: two parts,
+/// six placements, three tree levels.
+#[test]
+fn subfigures_become_shared_parts_with_a_tree() {
+    let report = make_and_import("subfigures", false, "asm.igs");
+    let names: Vec<&str> = report.parts.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["bracket", "pin"], "one part per definition");
+    assert!((report.parts[0].mesh.volume_cm3 - 6.0).abs() < 1e-9);
+    assert!((report.parts[1].mesh.volume_cm3 - 0.125).abs() < 1e-9);
+
+    let asm = report.assembly.as_ref().expect("an assembly");
+    assert_eq!(asm.roots, ["asm"]);
+    let placed: Vec<(&str, &str)> = asm
+        .instances
+        .iter()
+        .map(|i| (i.path.as_str(), i.prototype.as_str()))
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            ("asm/bracket/bracket", "p0000"),
+            ("asm/bracket/pin/pin", "p0001"),
+            ("asm/bracket/pin/pin", "p0001"),
+            ("asm/bracket/bracket", "p0000"),
+            ("asm/bracket/pin/pin", "p0001"),
+            ("asm/bracket/pin/pin", "p0001"),
+        ]
+    );
+
+    let close = |got: &[f64; 12], want: [f64; 12]| {
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 1e-9, "{got:?} != {want:?}");
+        }
+    };
+    // First bracket where it was drawn; its second pin 20 mm along x, 10 along y.
+    close(
+        &asm.instances[0].transform_cm,
+        [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.],
+    );
+    close(
+        &asm.instances[2].transform_cm,
+        [1., 0., 0., 2., 0., 1., 0., 1., 0., 0., 1., 0.],
+    );
+    // Second bracket: x' = -y + 100 mm, y' = x, z' = z + 7 mm; the pin's own
+    // placement (20, 10, 0) mm goes through that.
+    close(
+        &asm.instances[3].transform_cm,
+        [0., -1., 0., 10., 1., 0., 0., 0., 0., 0., 1., 0.7],
+    );
+    close(
+        &asm.instances[5].transform_cm,
+        [0., -1., 0., 9., 1., 0., 0., 2., 0., 0., 1., 0.7],
+    );
+    // One chain level per path component, composing to the transform.
+    let pin = &asm.instances[5];
+    let levels: Vec<&str> = pin.chain.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(levels, ["asm", "bracket", "pin", "pin"]);
+    close(
+        &pin.chain[2].transform_cm,
+        [1., 0., 0., 2., 0., 1., 0., 1., 0., 0., 1., 0.],
+    );
+}
+
+/// The placements are what a deck's `MESH instance=<k>` selects, so the written
+/// artifact must hold them.
+#[test]
+fn the_artifact_carries_the_iges_placements() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("asm.igs");
+    srtc_cad::ffi::write_test_iges(path.to_str().unwrap(), "subfigures", false).unwrap();
+    let out = dir.path().join("out");
+    import(&path, &out, &ImportOptions::default()).unwrap();
+    let instances = srtc_cad::artifact::read_instances(&out.join("geometry.h5")).unwrap();
+    assert_eq!(instances.len(), 6);
+    let protos: Vec<u32> = instances.iter().map(|i| i.prototype).collect();
+    assert_eq!(protos, [0, 1, 1, 0, 1, 1]);
+    assert_eq!(instances[5].chain.len(), 4);
+}
+
+/// A file with no subfigures stays a flat list: no assembly, parts placed as drawn.
+#[test]
+fn a_file_without_subfigures_has_no_assembly() {
+    let report = make_and_import("two-boxes", false, "two.igs");
+    assert!(report.assembly.is_none());
+    assert_eq!(report.totals.parts, 2);
+}

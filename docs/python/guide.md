@@ -135,7 +135,7 @@ Two words, used as CAD systems use them:
 **Read the model first.**
 
 ```python
-print(asm.tree_text())       # the design tree; identical siblings collapsed: "bolt [p0002] ×6"
+print(asm.tree_text())       # the design tree; identical siblings shown once with a count (×3)
 print(asm.parts_table())     # one line per part: id, name, count, size, volume, outcome, material
 asm.problems()               # failed / open parts, suspect volumes, parts without a material
 asm.tree()                   # the same tree as TreeNode objects, to walk in code
@@ -183,8 +183,10 @@ assembly's frame.
 
 What the import can and cannot give you:
 
-- STEP keeps the design tree and part names. IGES comes in flat, as bodies
-  named `body_N`, each placed once.
+- STEP keeps the design tree and part names. IGES keeps what the file has:
+  subfigures become shared parts and tree levels, named where the file names
+  them and `group_N` / `body_N` otherwise. An IGES file with no subfigures is a
+  flat list of parts, each placed once.
 - `degraded` parts have a surface that does not close. They are transported
   with a slower, tolerant inside test; treat their dose contribution with care.
 - `failed` parts have no geometry and are left out. `asm.problems()` names them.

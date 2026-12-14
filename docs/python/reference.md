@@ -385,8 +385,10 @@ pattern that matches nothing is an error, never a silent no-op.
 >
 > `lin_defl_mm` / `ang_defl_deg` set how finely curved faces are
 > meshed (smaller is finer and slower; the importer's defaults suit most
-> models). A STEP file keeps its design tree; an IGES file comes in as a
-> flat list of bodies named `body_N`.
+> models). A STEP file keeps its design tree and part names. An IGES file
+> keeps what it has: subfigures become shared parts and tree levels, named
+> where the file names them (`group_N` / `body_N` otherwise); one with
+> no subfigures is a flat list of parts, each placed once.
 
 **`part(key: str | Part) -> Part`**
 
@@ -413,8 +415,9 @@ pattern that matches nothing is an error, never a silent no-op.
 
 **`tree_text(max_depth: int | None = None) -> str`**
 
-> The design tree as indented text, identical siblings collapsed
-> (`bolt [p0004] ×6`). Read this first to learn a model.
+> The design tree as indented text. Identical siblings are shown once
+> with a count (`bolt [p0004] ×6`, `bracket/ ×2`); counts multiply
+> down the tree. Read this first to learn a model.
 
 **`parts_table() -> str`**
 
@@ -539,7 +542,7 @@ no geometry and are left out of every run.
 ### `Instance`
 
 ```python
-Instance(index: int, path: str, part: Part, transform: ndarray, own_material: 'object' = UNSET, _selector: str = '') -> None
+Instance(index: int, path: str, part: Part, transform: ndarray, own_material: 'object' = UNSET, _selector: str = '', _levels: tuple = ()) -> None
 ```
 
 One placement of a `Part`.

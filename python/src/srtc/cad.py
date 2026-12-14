@@ -6,7 +6,7 @@ A CAD file (STEP or IGES) is converted once by ``srtc-cad import`` into an
 geometry the run functions accept:
 
 >>> asm = srtc.Assembly.import_cad("satellite.step")
->>> print(asm.tree_text())                 # the design tree, repeats collapsed
+>>> print(asm.tree_text())                 # the design tree, repeats counted
 >>> asm.set_material("*", "aluminum")      # everything, then the exceptions
 >>> asm.set_material("*bolt*", "iron")     # every instance of every matching part
 >>> dets = asm.add_detectors("FPGA*")      # one detector in each instance
@@ -117,6 +117,9 @@ class Instance:
     #: A material for this placement alone; ``UNSET`` uses the part's.
     own_material: object = UNSET
     _selector: str = field(default="", repr=False)
+    # One key per tree level above the part: (name, placement). Two placements
+    # of one sub-assembly share a name and differ in placement.
+    _levels: tuple = field(default=(), repr=False)
 
     @property
     def region_id(self) -> int:
@@ -272,6 +275,10 @@ class Assembly:
                     part,
                     np.array(rec["transform_cm"], dtype=float).reshape(3, 4),
                     _selector=f"instance={k}",
+                    _levels=tuple(
+                        (lvl["name"], tuple(round(float(v), 9) for v in lvl["transform_cm"]))
+                        for lvl in (rec.get("chain") or [])[:-1]
+                    ),
                 )
                 self.instances.append(inst)
                 part.instances.append(inst)
@@ -321,8 +328,10 @@ class Assembly:
 
         ``lin_defl_mm`` / ``ang_defl_deg`` set how finely curved faces are
         meshed (smaller is finer and slower; the importer's defaults suit most
-        models). A STEP file keeps its design tree; an IGES file comes in as a
-        flat list of bodies named ``body_N``.
+        models). A STEP file keeps its design tree and part names. An IGES file
+        keeps what it has: subfigures become shared parts and tree levels, named
+        where the file names them (``group_N`` / ``body_N`` otherwise); one with
+        no subfigures is a flat list of parts, each placed once.
         """
         cad_file = Path(cad_file)
         if not cad_file.is_file():
@@ -391,27 +400,31 @@ class Assembly:
     def tree(self) -> TreeNode:
         """The design tree, built from the instances' paths."""
         root = TreeNode(self.title, "")
+        index: dict = {}
         for inst in self.instances:
-            node = root
             names = inst.path.split("/")
-            for depth, name in enumerate(names):
-                leaf = depth == len(names) - 1
-                path = "/".join(names[: depth + 1])
-                child = None if leaf else next(
-                    (c for c in node.children if c.name == name and c.instance is None), None
-                )
+            # Artifacts that record each level's placement tell two placements
+            # of one sub-assembly apart; older ones can only go by name.
+            keys = inst._levels if len(inst._levels) == len(names) - 1 else tuple(names[:-1])
+            node, trail = root, ()
+            for depth, key in enumerate(keys):
+                trail += (key,)
+                child = index.get(trail)
                 if child is None:
-                    child = TreeNode(name, path, instance=inst if leaf else None)
+                    child = TreeNode(names[depth], "/".join(names[: depth + 1]))
+                    index[trail] = child
                     node.children.append(child)
                 node = child
+            node.children.append(TreeNode(names[-1], inst.path, instance=inst))
         # A single top-level assembly is the root itself.
         if len(root.children) == 1 and root.children[0].instance is None:
             return root.children[0]
         return root
 
     def tree_text(self, max_depth: int | None = None) -> str:
-        """The design tree as indented text, identical siblings collapsed
-        (``bolt [p0004] ×6``). Read this first to learn a model."""
+        """The design tree as indented text. Identical siblings are shown once
+        with a count (``bolt [p0004] ×6``, ``bracket/ ×2``); counts multiply
+        down the tree. Read this first to learn a model."""
         lines: list[str] = []
 
         def signature(node: TreeNode):

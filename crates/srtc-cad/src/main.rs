@@ -106,7 +106,8 @@ enum Cmd {
     },
     /// Write a small synthetic STEP file for testing (box | cylinder | open-box |
     /// two-boxes). An output named .igs / .iges is written as IGES instead, as
-    /// loose trimmed surfaces (what most CAD systems export).
+    /// loose trimmed surfaces (what most CAD systems export); IGES also takes
+    /// `subfigures`, a small nested assembly of shared parts.
     MakeTestStep {
         out: PathBuf,
         #[arg(long, default_value = "box")]

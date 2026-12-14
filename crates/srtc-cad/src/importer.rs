@@ -192,10 +192,10 @@ fn import_flat(step_path: &Path, out_dir: &Path, opts: &ImportOptions) -> Result
     let path_str = step_path
         .to_str()
         .ok_or_else(|| anyhow!("non-UTF8 path: {}", step_path.display()))?;
-    let raw_parts = if is_iges(step_path) {
-        ffi::import_iges(path_str, &params)
+    let (raw_parts, raw_instances) = if is_iges(step_path) {
+        ffi::import_iges(path_str, &params).map(|scene| (scene.parts, scene.instances))
     } else {
-        ffi::import_step(path_str, &params)
+        ffi::import_step(path_str, &params).map(|parts| (parts, Vec::new()))
     }
     .map_err(|e| anyhow!("OCCT import of {}: {e}", step_path.display()))?;
 
@@ -448,7 +448,72 @@ fn import_flat(step_path: &Path, out_dir: &Path, opts: &ImportOptions) -> Result
         .zip(&meshes)
         .filter(|(r, _)| r.outcome != Outcome::Failed)
         .collect();
-    artifact::write_geometry_h5(&out_dir.join("geometry.h5"), &meta, &stored, &[])?;
+
+    // Placements the reader recovered (IGES subfigures). `/instances/prototype`
+    // indexes the stored parts, which exclude failed ones: remap, and drop the
+    // placements of a part that produced no geometry.
+    let root_name = step_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("assembly")
+        .to_string();
+    let mut stored_pos: HashMap<usize, u32> = HashMap::new();
+    for (full, r) in reports.iter().enumerate() {
+        if r.outcome != Outcome::Failed {
+            stored_pos.insert(full, stored_pos.len() as u32);
+        }
+    }
+    let rows_cm = |mm: &[f64]| -> [f64; 12] {
+        let mut t = [0.0; 12];
+        t.copy_from_slice(mm);
+        for k in [3usize, 7, 11] {
+            t[k] *= 0.1;
+        }
+        t
+    };
+    const IDENTITY: [f64; 12] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    let mut instance_records: Vec<InstanceRecord> = Vec::new();
+    let mut instance_reports: Vec<InstanceReport> = Vec::new();
+    for inst in &raw_instances {
+        let full = inst.prototype as usize;
+        let Some(&pos) = stored_pos.get(&full) else {
+            continue;
+        };
+        let mut chain = vec![(root_name.clone(), IDENTITY)];
+        for (name, t) in inst
+            .level_names
+            .iter()
+            .zip(inst.level_transforms_mm.chunks_exact(12))
+        {
+            chain.push((name.clone(), rows_cm(t)));
+        }
+        let record = InstanceRecord {
+            path: format!("{root_name}/{}", inst.path),
+            prototype: pos,
+            transform: rows_cm(&inst.transform_mm),
+            chain,
+        };
+        instance_reports.push(InstanceReport {
+            path: record.path.clone(),
+            prototype: reports[full].id.clone(),
+            transform_cm: record.transform,
+            chain: record
+                .chain
+                .iter()
+                .map(|(name, t)| crate::report::ChainLevelReport {
+                    name: name.clone(),
+                    transform_cm: *t,
+                })
+                .collect(),
+        });
+        instance_records.push(record);
+    }
+    artifact::write_geometry_h5(
+        &out_dir.join("geometry.h5"),
+        &meta,
+        &stored,
+        &instance_records,
+    )?;
 
     let report = ImportReport {
         tool: "srtc-cad".into(),
@@ -470,7 +535,11 @@ fn import_flat(step_path: &Path, out_dir: &Path, opts: &ImportOptions) -> Result
         },
         totals,
         parts: reports,
-        assembly: None,
+        assembly: (!instance_reports.is_empty()).then(|| AssemblyReport {
+            roots: vec![root_name],
+            unit_cm: 0.1,
+            instances: instance_reports,
+        }),
     };
     fs::write(
         out_dir.join("import_report.json"),
