@@ -62,8 +62,27 @@ function toRawSpectrum(spectra: RaytraceSpectrum[]): RawSpectrum[] {
 
 // Interpolated per-particle spectra at one detector (energy midpoint vs fluence),
 // expandable into the large SpectrumViewer like the Environment-tab plots.
-function DetectorSpectra({ name, spectra }: { name: string; spectra: RaytraceSpectrum[] }) {
+function DetectorSpectra({
+  name,
+  spectra: engineSpectra,
+  scale,
+  perTime,
+}: {
+  name: string;
+  spectra: RaytraceSpectrum[];
+  /// Engine value → shown value: mission days for a flux-sourced run.
+  scale: number;
+  /// Time part of the fluence unit after `scale`: "/day" or "".
+  perTime: string;
+}) {
   const [expand, setExpand] = useState(false);
+  const spectra = useMemo(
+    () =>
+      scale === 1
+        ? engineSpectra
+        : engineSpectra.map((s) => ({ ...s, fluence: s.fluence.map((v) => v * scale) })),
+    [engineSpectra, scale],
+  );
   const series = toPlotSeries(spectra);
   if (series.length === 0) return null;
   return (
@@ -74,11 +93,12 @@ function DetectorSpectra({ name, spectra }: { name: string; spectra: RaytraceSpe
           ⤢ expand
         </button>
       </div>
-      <SpectrumPlot width={232} height={150} xLabel="Energy [MeV]" yLabel="dN/dE" series={series} />
+      <SpectrumPlot width={232} height={150} xLabel="Energy [MeV]" yLabel={`dN/dE [/cm²/MeV${perTime}]`} series={series} />
       {expand && (
         <SpectrumViewer
           title={`Spectrum @ ${name}`}
           series={toRawSpectrum(spectra)}
+          perTime={perTime}
           onClose={() => setExpand(false)}
         />
       )}
@@ -102,11 +122,11 @@ interface Props {
   sources: Record<Species, NormalizedSpectrumSource[]>;
   /** Loaded mission profile's name, if any. */
   missionName: string | null;
-  /** Mission duration: turns a dose rate into the mission dose beside it. */
+  /** Mission duration: a flux-sourced result is shown as the total over it. */
   duration: { value: number; unit: SpectrumTimeUnit };
   /** The applied mission's dose-depth settings — scopes the curve picker to it. */
   doseDepth: DoseDepthSettings;
-  onReport?: (r: { particle: string; curve: string; rows: Row[] }) => void;
+  onReport?: (r: { particle: string; curve: string; rows: Row[]; doseLabel: string; perTime: string; basis: string[] }) => void;
 }
 
 interface Row {
@@ -232,7 +252,13 @@ export function RaytraceTab({
     [speciesToRun, sources, ionsOn, heavyIon, missionName, duration],
   );
   const basis = ranBasis ?? liveBasis;
-  const doseUnit = useMemo(() => ({ unit: basis.unit, title: basis.unitTitle }), [basis]);
+  // Rows hold the engine's per-day figures; `k` turns them into what is shown
+  // (the mission total for flux sources, see `missionScale`).
+  const k = basis.scale.factor;
+  const doseUnit = useMemo(
+    () => ({ unit: basis.scale.doseUnit, title: basis.scale.title, label: basis.scale.doseLabel }),
+    [basis],
+  );
   const figuresFor = basis.figures;
   const figureHeads = useMemo(() => figuresFor(1), [figuresFor]);
 
@@ -362,7 +388,24 @@ export function RaytraceTab({
         `done — ${out.length} detector(s)` +
           (warns.length ? ` · ${warns.length} warning(s): ${warns.join(" ")}` : ""),
       );
-      onReport?.({ particle: speciesToRun.join("+"), curve, rows: out });
+      // The report states what the table states: the mission total, with its unit.
+      const shown = liveBasis.scale;
+      onReport?.({
+        particle: speciesToRun.join("+"),
+        curve,
+        rows: out.map((r) => ({
+          ...r,
+          dose: r.dose * shown.factor,
+          unit: shown.doseUnit,
+          spectra: r.spectra?.map((sp) => ({
+            ...sp,
+            fluence: sp.fluence.map((v) => v * shown.factor),
+          })),
+        })),
+        doseLabel: shown.doseLabel,
+        perTime: shown.perTime,
+        basis: liveBasis.lines,
+      });
     } catch (e) {
       setStatus("error: " + (e instanceof Error ? e.message : String(e)));
     } finally {
@@ -376,12 +419,12 @@ export function RaytraceTab({
       rows.map((r) => ({
         detector: r.name,
         particle: speciesToRun.join("+"),
-        dose: r.dose,
+        dose: r.dose * k,
         unit: doseUnit.unit,
         mean_depth_g_cm2: r.meanDepth,
         n_rays: r.nRays,
       })),
-    [rows, speciesToRun, doseUnit],
+    [rows, speciesToRun, doseUnit, k],
   );
   const exportSpectrum: DetectorSpectrumRow[] = useMemo(
     () =>
@@ -392,11 +435,11 @@ export function RaytraceTab({
             particle: s.particle,
             bin_low_MeV: lo,
             bin_high_MeV: s.bin_high_MeV[i],
-            fluence: s.fluence[i],
+            fluence: s.fluence[i] * k,
           })),
         ),
       ),
-    [rows],
+    [rows, k],
   );
 
   return (
@@ -510,7 +553,9 @@ export function RaytraceTab({
             <thead>
               <tr>
                 <th style={{ textAlign: "left" }}>detector</th>
-                <th title={doseUnit.title}>dose [{doseUnit.unit}]</th>
+                <th title={doseUnit.title}>
+                  {doseUnit.label} [{doseUnit.unit}]
+                </th>
                 {figureHeads.map((f) => (
                   <th key={f.label} title={f.title}>
                     {f.label} [{f.unit}]
@@ -526,7 +571,7 @@ export function RaytraceTab({
               {rows.map((r, i) => (
                 <tr key={i}>
                   <td style={{ textAlign: "left" }}>{r.name}</td>
-                  <td title={doseUnit.title}>{r.dose.toExponential(3)}</td>
+                  <td title={doseUnit.title}>{(r.dose * k).toExponential(3)}</td>
                   {figuresFor(r.dose).map((f) => (
                     <td key={f.label} title={f.title}>
                       {f.value.toExponential(3)}
@@ -534,12 +579,12 @@ export function RaytraceTab({
                   ))}
                   {rows.some((x) => x.ionDose !== undefined) && (
                     <td title="heavy-ion contribution, already included in the dose column">
-                      {r.ionDose !== undefined ? r.ionDose.toExponential(3) : "—"}
+                      {r.ionDose !== undefined ? (r.ionDose * k).toExponential(3) : "—"}
                     </td>
                   )}
                   {rows.some((x) => x.curveDose !== undefined) && (
                     <td title="dose-depth-curve lookup on the same rays">
-                      {r.curveDose !== undefined ? r.curveDose.toExponential(3) : "—"}
+                      {r.curveDose !== undefined ? (r.curveDose * k).toExponential(3) : "—"}
                     </td>
                   )}
                   <td>{r.meanDepth.toFixed(2)}</td>
@@ -561,7 +606,15 @@ export function RaytraceTab({
           {rows.map(
             (r, i) =>
               r.spectra &&
-              r.spectra.length > 0 && <DetectorSpectra key={i} name={r.name} spectra={r.spectra} />,
+              r.spectra.length > 0 && (
+                <DetectorSpectra
+                  key={i}
+                  name={r.name}
+                  spectra={r.spectra}
+                  scale={k}
+                  perTime={basis.scale.perTime}
+                />
+              ),
           )}
         </div>
       )}

@@ -27,6 +27,7 @@ import type {
   NormalizedSpectrumSource,
   Species,
   SpectrumQuantity,
+  MissionScale,
   SpectrumTimeUnit,
 } from "./spectrumUnits";
 import { DurationField } from "./mission/DurationField";
@@ -84,6 +85,8 @@ interface Props {
   /// Mission-level rather than charging-level because it describes the mission,
   /// not this modifier, so it is edited here and in the Mission panel alike.
   duration: { value: number; unit: SpectrumTimeUnit };
+  /** Engine dose → the dose shown: × mission days for flux sources. */
+  doseScale: MissionScale;
   onDurationChange: (patch: { value?: number; unit?: SpectrumTimeUnit }) => void;
 }
 
@@ -183,6 +186,7 @@ export function AdjointTab({
   charging,
   onChargingChange,
   duration,
+  doseScale,
   onDurationChange,
   addTracks,
   clearTracks,
@@ -900,9 +904,12 @@ export function AdjointTab({
                       {d.detector_name} ({d.detector_type})
                     </span>
                     <span className="v">
-                      {d.dose == null ? "n/a" : Number(d.dose).toExponential(3)}
-                      {d.dose_unc != null ? ` ± ${Number(d.dose_unc).toExponential(1)}` : ""}
-                      {" rad/day"}
+                      {d.dose == null ? "n/a" : (Number(d.dose) * doseScale.factor).toExponential(3)}
+                      {d.dose_unc != null
+                        ? ` ± ${(Number(d.dose_unc) * doseScale.factor).toExponential(1)}`
+                        : ""}{" "}
+                      {doseScale.doseUnit}
+                      {doseScale.applied ? ` (${doseScale.span})` : ""}
                     </span>
                   </div>
                 ))}

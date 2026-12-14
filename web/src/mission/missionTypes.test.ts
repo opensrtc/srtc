@@ -267,7 +267,7 @@ describe("mission duration", () => {
     m.duration = { value: 5, unit: "years" };
     const got = roundTrip(m);
     expect(got.duration).toEqual({ value: 5, unit: "years" });
-    // 5 years must not come back as 1825.0000001 days.
+    // 5 years must not come back as 1826.2500001 days.
     expect(settingsFromMission(got).durationValue).toBe(5);
   });
 
@@ -305,8 +305,9 @@ describe("mission duration", () => {
 
 describe("missionDurationDays", () => {
   it("uses the same calendar as a flux source's time base", () => {
-    expect(missionDurationDays(5, "years")).toBe(5 * 365);
-    expect(missionDurationDays(2, "months")).toBe(60);
+    expect(missionDurationDays(5, "years")).toBe(5 * 365.25);
+    expect(missionDurationDays(7, "years")).toBe(2556.75);
+    expect(missionDurationDays(12, "months")).toBeCloseTo(365.25, 9);
     expect(missionDurationDays(1, "days")).toBe(1);
     expect(missionDurationDays(86400, "seconds")).toBe(1);
     expect(missionDurationDays(1440, "minutes")).toBe(1);
@@ -315,9 +316,7 @@ describe("missionDurationDays", () => {
   it("defaults a new mission to five years, and reads a record with no duration as the 1 day it was written under", () => {
     const fresh = emptyMissionSettings();
     expect([fresh.durationValue, fresh.durationUnit]).toEqual([5, "years"]);
-    expect(missionDurationDays(fresh.durationValue, fresh.durationUnit)).toBe(
-      1825,
-    );
+    expect(missionDurationDays(fresh.durationValue, fresh.durationUnit)).toBe(1826.25);
     expect(LEGACY_DURATION).toEqual({ value: 1, unit: "days" });
   });
 });

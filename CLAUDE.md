@@ -313,9 +313,13 @@ exportable as one self-contained `.srtcmission.json` that carries an uploaded
 heavy-ion environment's own text, so it opens on a machine that has never seen it.
 Two non-obvious rules: an imported environment lands under a **content-derived**
 name (`<stem>__<tag>.<ext>`) so it can never overwrite the importer's own file of
-the same name, and `durationDays` is a charging **averaging window, not a scale
-factor** on any spectrum (it does multiply a flux source's displayed dose rate into
-the mission dose shown beside it, `spectrumUnits.ts::doseFigures`). `sources` and the NIEL curves live in BOTH blobs, so
+the same name, and the mission duration never changes a run: the engine and its
+files stay per day, and the viewer multiplies an all-flux result (dose, transported
+spectra, DDD, dose-depth curves) by the duration in days for display
+(`spectrumUnits.ts::missionScale`; 365.25-day year), leaves a result with a fluence
+source as loaded, and uses the duration as the charging averaging window for a
+fluence. An uploaded spectrum's units (flux/fluence, time base, form, energy unit)
+are read from its header (`spectrumImport.ts::detectSpectrumUnits`), each overridable. `sources` and the NIEL curves live in BOTH blobs, so
 loading a project after a mission overwrites them — reported, never silent. Schema
 and contract: `docs/MISSION_PROFILES.md`.
 

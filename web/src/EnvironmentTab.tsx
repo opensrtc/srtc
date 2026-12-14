@@ -15,7 +15,7 @@ import type {
   SpectrumSourceMeta,
   SpectrumTimeUnit,
 } from "./spectrumUnits";
-import { fluxTimeScale, TIME_UNITS } from "./spectrumUnits";
+import { ENERGY_UNITS, fluxTimeScale, TIME_UNITS, type EnergyUnit } from "./spectrumUnits";
 import { DELIMITER_LABELS, parseSpectrumFile } from "./spectrumImport";
 export type { Species } from "./spectrumUnits";
 
@@ -141,6 +141,20 @@ function SourceRow({
           >
             <option value="differential">Differential (/cm²/MeV)</option>
             <option value="integral">Integral (/cm²)</option>
+          </select>
+        </label>
+        <label className="num">
+          <span>energy</span>
+          <select
+            value={meta.energyUnit ?? "MeV"}
+            title="unit of the file's energy column, and of the per-energy of a differential value; converted to MeV"
+            onChange={(e) => onMetaChange({ energyUnit: e.target.value as EnergyUnit })}
+          >
+            {ENERGY_UNITS.map((u) => (
+              <option key={u} value={u}>
+                {u}
+              </option>
+            ))}
           </select>
         </label>
       </div>

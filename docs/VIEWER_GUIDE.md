@@ -323,17 +323,33 @@ proton** and **AE9 electron** 350 km LEO spectra.
   a **table** view (scientific notation) for reading exact values.
 - The selected particle's spectrum is passed to the raytrace `SPECTRUM` card.
 
-### Spectrum import prompt (delimiter, flux vs fluence)
+### Spectrum import prompt (units detected from the file, each one overridable)
 
 Picking a file opens a dialog before anything is loaded, because every one of these
-choices is a silent-wrong-answer if it is guessed:
+choices is a silent-wrong-answer if it is wrong.
+
+The dialog first reads what the file says about itself, from its column header and
+comment lines: `Flux (1/cm2/MeV/day)`, `cm-2 s-1 MeV-1`, `cm⁻² s⁻¹`, `per hour`,
+`Integral Flux`, `Flux(>E)`, `Energy [keV]`. A stated time base makes it a flux on
+that base; the word fluence with no time base makes it a fluence; a per-energy unit
+or the word differential makes it differential. Failing the header, the words
+flux, fluence, integral and differential in the file name are used. Each detection
+is listed with the text it came from, the control it set is marked **(detected)**,
+and anything the file does not state is listed as not stated and keeps the source's
+previous setting. Change any control to overrule the file; **reset to detected**
+puts them back.
+
+Three things are flagged and not converted: values per steradian, values per m², and
+an energy column in one unit with values per another. A file that says flux but
+gives no time base is set to flux with a warning to set the time base.
 
 | Control | Options | Why it matters |
 |---|---|---|
 | **column delimiter** | auto-detect, comma, tab, space, semicolon, any whitespace | A space-delimited export read as comma-delimited yields **zero** points and looks like an empty file. Auto-detect picks whichever delimiter parses the most rows. |
-| **quantity** | fluence (already time-integrated) / flux (rate) | A flux is scaled to SRTC's per-day convention and its dose is reported as **rad/day**, with the same rate in the flux's own time base (rad/s for a per-second flux) and the **mission dose** (rate × mission duration) beside it; a fluence is a one-shot exposure and its dose is **rad**. |
+| **quantity** | fluence (already time-integrated) / flux (rate) | A flux is scaled to SRTC's per-day convention and its results are shown as the **total over the mission duration** (dose in rad), with the rate per day and in the flux's own time base (rad/s for a per-second flux) beside each dose; a fluence is a one-shot exposure, used as loaded, and its dose is **rad**. |
 | **form** | differential (/cm²/MeV) / integral above each energy (/cm²) | An integral table read as differential is wrong by the bin width at every energy. |
-| **per N ⟨unit⟩** (flux only) | seconds, minutes, hours, days, months, years | Shown with the exact scale factor applied, e.g. `× 8.640e4 → /day`. |
+| **energy unit** | eV, keV, MeV, GeV | The unit of the energy column and of the per-energy of a differential value; both are converted to MeV. A keV file read as MeV is wrong by 1000 in energy and in density. |
+| **per N ⟨unit⟩** (flux only) | seconds, minutes, hours, days, months, years | Shown with the exact scale factor applied, e.g. `× 8.640e4 → /day`. A year is 365.25 days and a month a twelfth of it. |
 
 The dialog shows the **first lines of the file as split** under the current delimiter,
 the point count and energy span, and every line it could not use with the reason
@@ -617,7 +633,8 @@ Solid-angle **dose from a detector point** through the CSG (ray-trace sectoring)
 - **curve depth is mm Al**: on for mm-depth curves; **off** for the OLTARIS curve (g/cm²),
   set automatically when an OLTARIS curve is the default.
 - **Run raytrace** launches `srtc raytrace`; a **progress bar** tracks completion, then
-  the result shows dose (rad/day), mean traversed depth, and ray count.
+  the result shows the mission dose (rad) with the rate (rad/day) beside it for flux
+  sources, mean traversed depth, and ray count.
 
 **Absolute normalization.** The Environment spectra are absolute differential fluence
 (`per_day_cm2_mev`); deterministic doses are physical **rad/day** directly from them.
@@ -924,20 +941,24 @@ against several missions. Selecting a mission fills all of it in.
 - **Import file…** applies one. A carried environment is saved under a
   content-derived name like `their_gcr__11ade028.flx`, which never overwrites
   your own file of the same name and makes importing twice a no-op.
-- **Mission duration** supplies the charging averaging window for time-integrated
-  (fluence) spectra. It does **not** rescale any spectrum — if every source is a
-  per-day flux, the dose curve is still `rad/day` whatever the duration says. It
-  is also what turns a flux source's dose rate into the **mission dose** shown
-  beside it (rate × duration), in the raytrace table and the results popup.
+- **Mission duration** turns a flux result into the mission total. When every
+  source of a result is a flux, each dose, transported spectrum and
+  displacement-damage figure shown is the per-day result times the duration in
+  days (a year is 365.25 days), with the per-day rate beside each dose. The
+  dose-depth curve viewer has a **mission total / per day** switch. The run and
+  its files stay per day, so changing the duration needs no rerun. A result with
+  a fluence source is used as loaded, and a charging current is unchanged; for a
+  fluence source the duration is the window the current is averaged over.
 - **Every dose result prints what it is a dose of**: a "what this dose is" block
   above the numbers (raytrace table and results popup), repeated as `#` lines at
   the head of `DetectorDose.txt` / `DetectorSpectrum.txt`. It names the mission
   profile, each environment file and how it was read (flux or fluence, time base,
-  the factor applied), the mission duration, whether the dose is a rate or a
-  total, and the mission time multiplier, or why none was applied. The shipped
+  the factor applied), the mission duration, whether the dose is the mission total, a
+  rate or a fluence total, and the mission time multiplier, or why none was applied. The shipped
   example spectra load as a **per-day flux** and a new mission lasts **5 years**,
-  so an untouched session reports rad/day with the 1825-day mission dose beside
-  it. A spectrum you upload starts as a fluence until you say otherwise.
+  so an untouched session reports the 1826.25-day mission dose with rad/day beside
+  it. A spectrum you upload takes the units its file states, and starts as a
+  fluence where the file states none.
 
 Anything an import cannot honour is reported rather than silently dropped: an
 environment file this server does not have, or species the file lacks (a BON2020

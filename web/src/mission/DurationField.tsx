@@ -24,7 +24,7 @@ interface Props {
  *
  * The unit list is `SpectrumTimeUnit`, the same one a flux source's time base
  * uses, so "per year" on the Environment tab and "5 years" here mean the same
- * 365 days rather than two nearly-equal calendars.
+ * 365.25 days rather than two nearly-equal calendars.
  */
 export function DurationField({
   value,
@@ -50,7 +50,7 @@ export function DurationField({
         value={unit}
         disabled={disabled}
         onChange={(e) => onChange({ unit: e.target.value as SpectrumTimeUnit })}
-        title="calendar averages, matching a flux source's time base: 30-day month, 365-day year"
+        title="calendar averages, matching a flux source's time base: 365.25-day year, and a month is a twelfth of it (30.4375 days)"
       >
         {TIME_UNITS.map((u) => (
           <option key={u} value={u}>
@@ -67,7 +67,7 @@ export function DurationField({
   );
 }
 
-/** Compact "5 years (1825 days)" for a summary line. */
+/** Compact "5 years (1826.25 days)" for a summary line. */
 export function durationLabel(value: number, unit: SpectrumTimeUnit): string {
   const days = missionDurationDays(value, unit);
   const shown = days >= 0.01 ? Number(days.toPrecision(6)) : days.toExponential(2);

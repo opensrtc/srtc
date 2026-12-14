@@ -31,9 +31,10 @@ describe("describeRunBasis", () => {
     expect(row(b, "dose is")).toMatch(/TOTAL.*not per day/);
     expect(row(b, "mission time multiplier")).toMatch(/^none applied/);
     expect(b.figures(1)).toEqual([]);
+    expect(b.scale).toMatchObject({ factor: 1, applied: false, doseUnit: "rad" });
   });
 
-  it("says a flux dose is a rate and states the multiplier", () => {
+  it("states a flux dose over the mission and says what the multiplier is", () => {
     const b = describeRunBasis({
       sources: {
         electron: [src({ quantity: "flux", timeUnit: "seconds", sourceFileName: "ae9.csv" })],
@@ -44,9 +45,24 @@ describe("describeRunBasis", () => {
     expect(b.unit).toBe("rad/day");
     expect(row(b, "mission profile")).toBe("GEO 15 yr");
     expect(row(b, "environment")).toContain("flux per s, differential, × 8.640e+4 → per day");
-    expect(row(b, "mission duration")).toBe("5 years (1825 days)");
-    expect(row(b, "mission time multiplier")).toMatch(/^× 1825 days/);
-    expect(b.figures(86.4).map((f) => f.unit)).toEqual(["rad/s", "rad"]);
+    expect(b.isRate).toBe(true);
+    expect(row(b, "mission duration")).toBe("5 years (1826.25 days)");
+    expect(row(b, "dose is")).toMatch(/^the MISSION TOTAL, in rad/);
+    expect(row(b, "mission time multiplier")).toMatch(/^× 1826.25 days, applied to every dose/);
+    expect(b.scale.factor).toBeCloseTo(1826.25, 9);
+    expect(b.scale.doseUnit).toBe("rad");
+    expect(b.figures(86.4).map((f) => f.unit)).toEqual(["rad/day", "rad/s"]);
+  });
+
+  it("keeps a flux dose a rate when the mission has no duration", () => {
+    const b = describeRunBasis({
+      sources: { electron: [src({ quantity: "flux" })] },
+      missionName: null,
+      duration: { value: 0, unit: "years" },
+    });
+    expect(row(b, "dose is")).toMatch(/^a RATE, in rad\/day/);
+    expect(row(b, "mission time multiplier")).toMatch(/^none/);
+    expect(b.scale).toMatchObject({ factor: 1, doseUnit: "rad/day", perTime: "/day" });
   });
 
   it("lists every source and calls a flux + fluence mix what it is", () => {

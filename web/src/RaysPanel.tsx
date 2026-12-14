@@ -5,6 +5,7 @@ import { CurveSelect } from "./CurveSelect";
 import { computeBands } from "./rayBands";
 import { bandColor, RaysViewMode } from "./RaysView";
 import type { DoseDepthSettings } from "./TransportTab";
+import type { MissionScale } from "./spectrumUnits";
 
 interface Props {
   rays: RaysModel | null;
@@ -27,6 +28,8 @@ interface Props {
   onCurve: (c: string) => void;
   /** The applied mission's dose-depth settings — scopes the curve picker to it. */
   doseDepth: DoseDepthSettings;
+  /** Curve dose → the dose shown: × mission days when the curve is a rate. */
+  doseScale: MissionScale;
   /// Overlay drawing on/off (rays stay loaded).
   visible: boolean;
   onVisible: (v: boolean) => void;
@@ -53,6 +56,7 @@ export function RaysPanel({
   curve,
   onCurve,
   doseDepth,
+  doseScale,
   visible,
   onVisible,
 }: Props) {
@@ -133,9 +137,12 @@ export function RaysPanel({
           </div>
           {rays.total_dose_rad_day !== undefined && (
             <div className="row raysrow">
-              <span className="k">raytrace dose</span>
-              <span className="v" title="4π mean of curve(traversed thickness)">
-                {rays.total_dose_rad_day.toExponential(3)} rad/day
+              <span className="k">raytrace {doseScale.doseLabel}</span>
+              <span
+                className="v"
+                title={`4π mean of curve(traversed thickness). ${doseScale.title}`}
+              >
+                {(rays.total_dose_rad_day * doseScale.factor).toExponential(3)} {doseScale.doseUnit}
               </span>
             </div>
           )}

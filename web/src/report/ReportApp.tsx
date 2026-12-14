@@ -91,6 +91,17 @@ export interface ReportData {
   scene: SceneModel;
   renderModes: Record<number, RenderMode>;
   adjoint?: { detectors: AdjointDetector[]; groups?: GroupStructure };
+  /// How the adjoint figures above are stated. The viewer writes them as it
+  /// shows them: a flux-sourced run as the total over the mission (see
+  /// `missionScale` in spectrumUnits.ts). Absent in a report written before
+  /// this existed, whose figures are per day.
+  adjointShown?: {
+    doseUnit: string;
+    doseLabel: string;
+    perTime: string;
+    /// What the doses are doses of: mission, environment, time multiplier.
+    basis: string[];
+  };
   rays?: {
     n: number;
     origin: [number, number, number];
@@ -99,10 +110,16 @@ export interface ReportData {
     p10_g_cm2: number;
     mass_g: number;
     total_dose_rad_day?: number;
+    /// The same dose as shown in the viewer, with its unit and heading.
+    dose_shown?: { value: number; unit: string; label: string };
   };
   raytrace?: {
     particle: string;
     curve: string;
+    /// Heading and fluence time base of the rows, which are already as shown.
+    doseLabel?: string;
+    perTime?: string;
+    basis?: string[];
     rows: {
       name: string;
       dose: number;
@@ -133,7 +150,10 @@ function RaytraceSpectra({ data }: { data: ReportData }) {
   if (withSpectra.length === 0) return null;
   return (
     <section className="card">
-      <h2>Raytrace spectrum at detector (dN/dE, interpolated at slant depth)</h2>
+      <h2>
+        Raytrace spectrum at detector (dN/dE [/cm²/MeV{rt?.perTime ?? ""}], interpolated at slant
+        depth)
+      </h2>
       <div className="plots">
         {withSpectra.map((r, i) => {
           const plot = (r.spectra ?? [])
@@ -178,8 +198,15 @@ function RaysSummary({ data }: { data: ReportData }) {
           <tr><td>10th percentile [g/cm²]</td><td>{r.p10_g_cm2.toExponential(3)}</td></tr>
           <tr><td>max shielding [g/cm²]</td><td>{r.max_g_cm2.toExponential(3)}</td></tr>
           <tr><td>model mass [g]</td><td>{r.mass_g.toExponential(3)}</td></tr>
-          {r.total_dose_rad_day != null && (
-            <tr><td>raytrace dose [rad/day]</td><td>{r.total_dose_rad_day.toExponential(3)}</td></tr>
+          {r.dose_shown ? (
+            <tr>
+              <td>raytrace {r.dose_shown.label} [{r.dose_shown.unit}]</td>
+              <td>{r.dose_shown.value.toExponential(3)}</td>
+            </tr>
+          ) : (
+            r.total_dose_rad_day != null && (
+              <tr><td>raytrace dose [rad/day]</td><td>{r.total_dose_rad_day.toExponential(3)}</td></tr>
+            )
           )}
         </tbody>
       </table>
@@ -191,24 +218,36 @@ function DoseTables({ data }: { data: ReportData }) {
   const adj = data.adjoint;
   const rt = data.raytrace;
   const hasNiel = !!adj?.detectors.some((d) => d.niel);
+  const shown = data.adjointShown;
+  const u = shown?.doseUnit ?? "rad/day";
+  const perTime = shown ? shown.perTime : "/day";
   return (
     <>
       {adj && adj.detectors.length > 0 && (
         <section className="card">
-          <h2>Adjoint dose per detector</h2>
+          <h2>Adjoint {shown?.doseLabel ?? "dose"} per detector</h2>
+          {shown && shown.basis.length > 0 && (
+            <ul className="basis">
+              {shown.basis.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+          )}
           <table className="rtable">
             <thead>
               <tr>
                 <th>detector</th>
                 <th>type</th>
-                <th>dose [rad/day]</th>
-                <th>± unc [rad/day]</th>
-                {hasNiel && <th>DDD [MeV/g/day]</th>}
+                <th>
+                  {shown?.doseLabel ?? "dose"} [{u}]
+                </th>
+                <th>± unc [{u}]</th>
+                {hasNiel && <th>DDD [MeV/g{perTime}]</th>}
                 <th title="Which environment species caused the dose, summed over everything it deposits through (including secondaries).">
-                  by source species [rad/day]
+                  by source species [{u}]
                 </th>
                 <th title="Which species deposits the energy at the detector. Differs from the source split wherever a cross-species channel carries the dose — (p,xn) neutrons, n→p recoils, bremsstrahlung.">
-                  by depositing species [rad/day]
+                  by depositing species [{u}]
                 </th>
               </tr>
             </thead>
@@ -231,13 +270,22 @@ function DoseTables({ data }: { data: ReportData }) {
       {rt && rt.rows.length > 0 && (
         <section className="card">
           <h2>
-            Raytrace dose ({rt.particle}, curve: {rt.curve})
+            Raytrace {rt.doseLabel ?? "dose"} ({rt.particle}, curve: {rt.curve})
           </h2>
+          {rt.basis && rt.basis.length > 0 && (
+            <ul className="basis">
+              {rt.basis.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+          )}
           <table className="rtable">
             <thead>
               <tr>
                 <th>detector</th>
-                <th>dose [{rt.rows[0]?.unit || "rad/day"}]</th>
+                <th>
+                  {rt.doseLabel ?? "dose"} [{rt.rows[0]?.unit || "rad/day"}]
+                </th>
                 <th>mean depth [g/cm²]</th>
                 <th>rays</th>
               </tr>
@@ -280,7 +328,7 @@ function Spectra({ data }: { data: ReportData }) {
                 width={420}
                 height={260}
                 xLabel="Energy [MeV]"
-                yLabel="dN/dE [/cm²/MeV]"
+                yLabel={`dN/dE [/cm²/MeV${data.adjointShown?.perTime ?? ""}]`}
                 series={plot}
               />
             </div>
@@ -347,7 +395,7 @@ function InfoCard({
         {adj && (
           <>
             <div className="inforow strong">
-              <span>adjoint dose [rad/day]</span>
+              <span>adjoint {data.adjointShown?.doseLabel ?? "dose"} [{data.adjointShown?.doseUnit ?? "rad/day"}]</span>
               <span>
                 {adj.dose == null ? "n/a" : Number(adj.dose).toExponential(3)}
                 {adj.dose_unc != null ? ` ± ${Number(adj.dose_unc).toExponential(1)}` : ""}
@@ -387,7 +435,7 @@ function InfoCard({
             {adj.niel && (
               <>
                 <div className="inforow strong">
-                  <span>NIEL [MeV/g]</span>
+                  <span>NIEL [MeV/g{data.adjointShown ? data.adjointShown.perTime : "/day"}]</span>
                   <span>{Number(adj.niel.total).toExponential(3)}</span>
                 </div>
                 {Object.entries(adj.niel.byParticle).map(([s, v]) => (

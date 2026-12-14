@@ -2483,3 +2483,13 @@ button.rm {
   font-size: 11px;
   line-height: 1.45;
 }
+
+/* What the import dialog read from the file itself, above the controls it set. */
+.specimport-detected {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border, #2a3440);
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+}

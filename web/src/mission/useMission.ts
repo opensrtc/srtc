@@ -24,7 +24,7 @@ export interface MissionSettings {
    * How long the mission lasts, in the unit the user actually stated it in.
    *
    * Stored as authored rather than pre-converted to days so "5 years" survives
-   * a save/load as 5 years instead of 1825.0000001 days. `missionDurationDays`
+   * a save/load as 5 years instead of 1826.2500001 days. `missionDurationDays`
    * is the single place it becomes a number of days.
    *
    * It supplies the averaging window for time-integrated (fluence) sources when
@@ -40,8 +40,9 @@ export interface MissionSettings {
   charging: ChargingSettings;
 }
 
-/// The duration in days, which is what charging is averaged over. Uses the same
-/// calendar averages as a flux source's time base (30-day month, 365-day year),
+/// The duration in days: what a flux-sourced result is multiplied by to give the
+/// mission total, and what charging is averaged over. Uses the same calendar
+/// averages as a flux source's time base (365.25-day year, a month a twelfth of it),
 /// so a mission stated in years and a spectrum stated per year agree.
 export function missionDurationDays(value: number, unit: SpectrumTimeUnit): number {
   return (value * SECONDS_PER_UNIT[unit]) / SECONDS_PER_DAY;
