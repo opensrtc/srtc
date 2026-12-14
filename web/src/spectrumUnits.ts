@@ -242,12 +242,21 @@ export interface MissionScale {
   applied: boolean;
   /// "7 years" when applied, otherwise "".
   span: string;
-  /// Unit of a dose after the factor: "rad", or "rad/day" for an unscaled rate.
+  /// Unit of a dose after the factor: "rad over 7 years" for a mission total,
+  /// "rad/day" for an unscaled rate, "rad" for a fluence result. Never a bare
+  /// "rad" for a flux result: that reads as either.
   doseUnit: string;
-  /// "/day" for an unscaled rate, "" for a total: the time part of a fluence,
-  /// flux or displacement-damage unit after the factor.
+  /// The time part of a fluence, flux or displacement-damage unit after the
+  /// factor: "/day" for an unscaled rate, " over 7 years" for a mission total,
+  /// "" for a result that was a total to begin with (a fluence source). A unit
+  /// that just said "rad" or "/cm²" left the reader to guess which of the three.
   perTime: string;
-  /// Heading for a dose after the factor: "mission dose (7 years)" or "dose".
+  /// What a transported spectrum is after the factor: "mission fluence",
+  /// "flux" (an unscaled rate) or "fluence".
+  spectrumWord: string;
+  /// Mission duration in days when applied, otherwise 0.
+  days: number;
+  /// Heading for a dose after the factor: "mission dose", "dose rate" or "dose".
   doseLabel: string;
   /// What the factor is, for a tooltip.
   title: string;
@@ -267,7 +276,9 @@ export function missionScale(
       span: "",
       doseUnit: base.unit,
       perTime: isRate ? "/day" : "",
-      doseLabel: "dose",
+      spectrumWord: isRate ? "flux" : "fluence",
+      days: 0,
+      doseLabel: isRate ? "dose rate" : "dose",
       title: base.title,
     };
   }
@@ -276,9 +287,11 @@ export function missionScale(
     factor: days,
     applied: true,
     span,
-    doseUnit: "rad",
-    perTime: "",
-    doseLabel: `mission dose (${span})`,
+    doseUnit: `rad over ${span}`,
+    perTime: ` over ${span}`,
+    spectrumWord: "mission fluence",
+    days,
+    doseLabel: "mission dose",
     title:
       `total over the mission: the per-day result times ${Number(days.toPrecision(7))} days (${span}); ` +
       "set the duration under File → Mission profiles",
@@ -323,7 +336,7 @@ export function doseFigures(
     out.push({
       value: radPerDay,
       unit: "rad/day",
-      label: "per day",
+      label: "average dose rate",
       title: "dose rate per day, as the engine computed it; the mission dose is this times the mission duration",
     });
   }

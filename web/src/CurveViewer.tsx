@@ -8,6 +8,7 @@ import type {
 import { getCurve, getCurveHeavyIons, getCurveSpectrum, listCurveSpectra } from "./api";
 import { colorForZ, LET_KEV_UM_PER_MEV_CM2_MG, LET_UNIT, letToMevCm2Mg } from "./heavyIonSpectra";
 import { SpectrumPlot } from "./SpectrumPlot";
+import { MissionNote } from "./SpectrumViewer";
 import { curveIsRate, missionScaleForRate, type SpectrumTimeUnit } from "./spectrumUnits";
 
 const PARTICLE_COLOR: Record<string, string> = {
@@ -74,10 +75,12 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
   const k = mission.applied && !perDay ? mission.factor : 1;
   // Time part of a unit after `k`. The heavy-ion section is per day on disk
   // whatever the light sources are; the rest is per day only for a rate curve.
-  const ionPerTime = k === 1 ? "/day" : "";
-  const perTime = k === 1 && curve && curveIsRate(curve) ? "/day" : "";
-  // A column label as shown: "dose (rad/day)" becomes "dose (rad)" over a mission.
-  const shownLabel = (label: string) => (k === 1 ? label : label.replace("/day", ""));
+  const ionPerTime = k === 1 ? "/day" : mission.perTime;
+  const perTime = k === 1 ? (curve && curveIsRate(curve) ? "/day" : "") : mission.perTime;
+  // A column label as shown: "dose (rad/day)" becomes "dose (rad over 7 years)".
+  const shownLabel = (label: string) => (k === 1 ? label : label.replace("/day", mission.perTime));
+  const isRate = k === 1 && !!curve && curveIsRate(curve);
+  const ionIsRate = k === 1;
 
   // Ticking counter while the curve fetch is outstanding — proves the popup
   // is alive rather than frozen; the fetch itself is bounded (getCurve times
@@ -132,7 +135,7 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
     () =>
       (curve?.series ?? [])
         .map((s, i) => ({
-          label: k === 1 ? s.label : s.label.replace("/day", ""),
+          label: shownLabel(s.label),
           color: seriesColor(s.label, i === 0),
           width: i === 0 ? 3 : 2,
           points: s.points
@@ -244,7 +247,7 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
                   title="the per-day rate, as the curve file holds it"
                   onClick={() => setPerDay(true)}
                 >
-                  per day
+                  average rate (/day)
                 </button>
               </>
             )}
@@ -258,6 +261,8 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
             </button>
           </div>
         </div>
+
+        {mission.applied && <MissionNote mission={mission} what="mission dose and fluence" rate="per-day rate" />}
 
         {error && (
           <div className="save-err">
@@ -275,7 +280,10 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
               width={780}
               height={files.length > 0 ? 340 : 460}
               xLabel={curve.x_label}
-              yLabel={shownLabel(curve.series[0]?.label ?? "dose (rad/day)")}
+              yLabel={
+                (k !== 1 ? "mission " : isRate ? "average " : "") +
+                shownLabel(curve.series[0]?.label ?? "dose (rad/day)").replace(/^dose/, isRate ? "dose rate" : "dose")
+              }
               logX={false}
               series={doseSeries}
             />
@@ -342,7 +350,7 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
               width={780}
               height={280}
               xLabel={perNucleon ? "Energy [MeV/u]" : "Energy [MeV] (total per particle)"}
-              yLabel={`dN/dE [/cm²/${perNucleon ? "(MeV/u)" : "MeV"}${ionRow ? ionPerTime : perTime}]`}
+              yLabel={`${k !== 1 ? "mission fluence" : (ionRow ? ionIsRate : isRate) ? "average flux" : "fluence"} dN/dE [/cm²/${perNucleon ? "(MeV/u)" : "MeV"}${ionRow ? ionPerTime : perTime}]`}
               series={[
                 {
                   label: selectedInfo
@@ -392,7 +400,7 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
               xLabel={`LET in Si [${LET_UNIT}]`}
               yLabel={
                 letIntegral
-                  ? `${ionPerTime ? "flux" : "fluence"} above LET [/cm²${ionPerTime}]`
+                  ? `${ionIsRate ? "average flux" : "mission fluence"} above LET [/cm²${ionPerTime}]`
                   : `dN/dLET [/cm²${ionPerTime}/(${LET_UNIT})]`
               }
               series={[
@@ -412,9 +420,11 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
                         <th>species</th>
                         <th>Z</th>
                         <th>
-                          {ionPerTime ? "flux" : "fluence"} [/cm²{ionPerTime}]
+                          {ionIsRate ? "average flux" : "mission fluence"} [/cm²{ionPerTime}]
                         </th>
-                        <th>dose [rad{ionPerTime}]</th>
+                        <th>
+                          {ionIsRate ? "dose rate" : "mission dose"} [rad{ionPerTime}]
+                        </th>
                         <th>mean LET [{LET_UNIT}]</th>
                       </tr>
                     </thead>

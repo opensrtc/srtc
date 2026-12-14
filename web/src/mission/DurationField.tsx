@@ -44,7 +44,7 @@ export function DurationField({
         onCommit={(v) => onChange({ value: v })}
         style={{ width: 84 }}
         disabled={disabled}
-        title="How long the mission lasts. A dose rate from flux sources is multiplied by it to give the mission dose shown beside the rate. It also supplies the averaging window when a time-integrated (fluence) spectrum is folded into a charging current. It does NOT rescale any spectrum: a fluence carries no span of its own to correct, and a per-day flux is already a rate."
+        title="How long the mission lasts. Every result of flux sources (dose, transported spectra, displacement damage, dose-depth curves) is the per-day result times this, shown as the mission total with the average rate beside it. A fluence source is already a total and is not multiplied; for one, this is the averaging window of a charging current. Runs and saved files stay per day, so changing it needs no rerun."
       />
       <select
         value={unit}

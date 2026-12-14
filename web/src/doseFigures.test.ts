@@ -22,7 +22,7 @@ describe("doseFigures", () => {
     // 86.4 rad/day is 1e-3 rad/s.
     const f = doseFigures(86.4, [flux("seconds")], fiveYears);
     expect(f.map((x) => x.unit)).toEqual(["rad/day", "rad/s"]);
-    expect(f[0]).toMatchObject({ label: "per day", value: 86.4 });
+    expect(f[0]).toMatchObject({ label: "average dose rate", value: 86.4 });
     expect(f[1].label).toBe("per second");
     expect(f[1].value).toBeCloseTo(1e-3, 12);
   });
@@ -38,12 +38,12 @@ describe("doseFigures", () => {
   it("does not repeat rad/day for a per-day flux", () => {
     const f = doseFigures(2, [flux("days")], { value: 30, unit: "days" });
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ unit: "rad/day", label: "per day", value: 2 });
+    expect(f[0]).toMatchObject({ unit: "rad/day", label: "average dose rate", value: 2 });
   });
 
   it("gives no input-unit rate when the sources disagree on the time base", () => {
     const f = doseFigures(1, [flux("seconds"), flux("years")], fiveYears);
-    expect(f.map((x) => x.label)).toEqual(["per day"]);
+    expect(f.map((x) => x.label)).toEqual(["average dose rate"]);
   });
 
   it("with no mission duration the headline is already per day, so only the source base is added", () => {
@@ -66,15 +66,22 @@ describe("missionScale", () => {
     expect(s.factor).toBeCloseTo(7 * 365.25, 9);
     expect(s).toMatchObject({
       span: "7 years",
-      doseUnit: "rad",
-      perTime: "",
-      doseLabel: "mission dose (7 years)",
+      doseUnit: "rad over 7 years",
+      perTime: " over 7 years",
+      spectrumWord: "mission fluence",
+      doseLabel: "mission dose",
     });
     expect(s.title).toContain("2556.75 days");
   });
 
   it("names a singular span and takes other units", () => {
-    expect(missionScale(["flux"], { value: 1, unit: "years" }).doseLabel).toBe("mission dose (1 year)");
+    expect(missionScale(["flux"], { value: 1, unit: "years" }).doseUnit).toBe("rad over 1 year");
+    expect(missionScale(["flux"], { value: 0, unit: "years" })).toMatchObject({
+      applied: false,
+      doseUnit: "rad/day",
+      doseLabel: "dose rate",
+      spectrumWord: "flux",
+    });
     expect(missionScale(["flux"], { value: 30, unit: "days" }).factor).toBe(30);
     expect(missionScale(["flux"], { value: 12, unit: "months" }).factor).toBeCloseTo(365.25, 9);
   });

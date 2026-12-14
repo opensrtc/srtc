@@ -301,9 +301,10 @@ export function MissionPanel({
         />
       </div>
       <div className="rayhint" style={{ marginTop: -2 }}>
-        Multiplies a flux source's dose rate into the mission dose shown beside it, and is
-        the charging window for fluence sources. It does <b>not</b> rescale any spectrum, and
-        a fluence source's dose is never multiplied by it.
+        Every result of flux sources is shown over this span: mission dose, mission fluence
+        spectra and displacement damage are the per-day result times it, with the average
+        rate beside each. A fluence source is already a total and is <b>not</b> multiplied;
+        for one, this is the charging averaging window. No rerun is needed after changing it.
       </div>
 
       <MissionContentsBlock contents={contents} curve={curveNameFor(doseDepth)} />
