@@ -322,6 +322,19 @@ and contract: `docs/MISSION_PROFILES.md`.
 Full feature how-to in `docs/VIEWER_GUIDE.md`; design/deployment in
 `docs/WEB_GUI_3D_PLAN.md`. Binds `0.0.0.0` by default (LAN access).
 
+### Python package
+
+`python/` (`pip install ./python`, docs in `docs/python/`) scripts the engine by writing
+the same decks and running the same `srtc` commands. `srtc.Assembly` (`python/src/srtc/cad.py`)
+is the imported-CAD geometry: it reads an `srtc-cad` artifact's `import_report.json` (no
+HDF5 dependency), exposes the design tree (`tree_text`, `parts_table`, `problems`), sets
+materials per PART so every instance follows (`set_material`, `assign_materials`), and
+places a detector in every instance of a part through each instance's transform
+(`add_detectors`). It writes its own `MESH ... instance=<k>` deck, where `k` indexes the
+artifact's `/instances` and so must skip nothing when a failed part is left out.
+`docs/python/reference.md` is generated (`python/tools/make_reference.py`) and checked by
+the tests; `docs/python/README.md` has the notes for AI agents.
+
 ### Heavy-ion (GCR) environments
 
 Read in **two formats, detected from file content**: OLTARIS BON2020 and CREME96

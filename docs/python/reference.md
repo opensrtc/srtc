@@ -6,6 +6,7 @@ For how the pieces fit together, read the [guide](guide.md).
 
 - [Engine](#engine)
 - [Geometry](#geometry)
+- [CAD assemblies](#cad-assemblies)
 - [Detector positions (`srtc.points`)](#detector-positions-srtcpoints)
 - [Spectra](#spectra)
 - [Running](#running)
@@ -349,6 +350,241 @@ VolumeDetector(id: int, name: str, body: Body) -> None
 
 A body whose volume-averaged flux and dose a forward run scores.
 
+## CAD assemblies
+
+### `Assembly`
+
+```python
+Assembly(artifact: str | os.PathLike)
+```
+
+An imported CAD assembly, ready to be given materials and detectors.
+
+Make one with `import_cad` (converts a STEP or IGES file) or
+`load` (opens an artifact already converted). It is accepted wherever
+a `Geometry` is: `srtc.adjoint`, `srtc.forward`, `srtc.raytrace`.
+
+Selecting parts. Every method that takes `parts` accepts a `Part`,
+a part id (`"p0007"`), a name or shell-style pattern matched without
+regard to case against part names (`"*bolt*"`), or a list of those. A
+pattern that matches nothing is an error, never a silent no-op.
+
+**`load(artifact: str | os.PathLike) -> Assembly`**
+
+> Open an artifact directory written earlier by `srtc-cad import`.
+
+**`import_cad(cad_file: str | os.PathLike, out: str | os.PathLike | None = None, *, lin_defl_mm: float | None = None, ang_defl_deg: float | None = None, max_hole_perimeter_mm: float | None = None, reuse: bool = True, cad_binary: str | os.PathLike | None = None, timeout: float | None = None) -> Assembly`**
+
+> Convert a STEP (`.step` / `.stp`) or IGES (`.igs` / `.iges`)
+> file and open the result.
+>
+> `out` is the artifact directory (default: `<file stem>.geo` beside
+> the CAD file). With `reuse=True` an artifact that is already there
+> and newer than the CAD file is opened without converting again — a
+> large assembly takes minutes to convert and a second to reopen.
+>
+> `lin_defl_mm` / `ang_defl_deg` set how finely curved faces are
+> meshed (smaller is finer and slower; the importer's defaults suit most
+> models). A STEP file keeps its design tree; an IGES file comes in as a
+> flat list of bodies named `body_N`.
+
+**`part(key: str | Part) -> Part`**
+
+> Exactly one part, by id, exact name or pattern.
+
+**`find_parts(parts='*', *, missing_ok: bool = False) -> list[Part]`**
+
+> The parts a selector names (see the class notes), in file order.
+
+**`find_instances(pattern: str) -> list[Instance]`**
+
+> Instances whose tree path matches a pattern (`"*/left wing/*"`).
+>
+> Use this to act on one branch of the tree; use `find_parts` to act
+> on every placement of a part wherever it sits.
+
+**`instances_of(parts) -> list[Instance]`**
+
+> Every placement of the parts a selector names.
+
+**`tree() -> TreeNode`**
+
+> The design tree, built from the instances' paths.
+
+**`tree_text(max_depth: int | None = None) -> str`**
+
+> The design tree as indented text, identical siblings collapsed
+> (`bolt [p0004] ×6`). Read this first to learn a model.
+
+**`parts_table() -> str`**
+
+> One line per part: id, name, how many times it is placed, size,
+> volume, import outcome and material. Sorted by total volume.
+
+**`problems() -> list[str]`**
+
+> What a careful user should know before trusting a run: parts that
+> failed to import (left out), parts with an open surface, parts whose
+> mesh volume is suspect, and parts with no material yet.
+
+**`set_material(parts, material: str | int | None) -> list[Part]`**
+
+> Give every instance of the selected parts one material.
+>
+> `material` is a name or id from the engine's catalogue, or `None`
+> for void. Later calls override earlier ones, so set the common
+> material first and the exceptions after. Returns the parts changed.
+
+**`assign_materials(rules: dict[str, str | int | None] | Sequence[tuple], default: 'object' = UNSET) -> dict[str, list[Part]]`**
+
+> Apply `{pattern: material}` rules in order; later rules win.
+>
+> `default` is given first to every part. Returns what each rule
+> matched, with the parts no rule touched under `"(unmatched)"` — check
+> that list rather than assuming the rules covered the model. A rule
+> that matches nothing is reported as an empty list, not an error.
+
+**`set_instance_material(instances: Instance | Iterable[Instance], material) -> None`**
+
+> Give some placements a material of their own, leaving the part's
+> other instances alone. `UNSET` returns them to the part's material.
+
+**`unassigned() -> list[Part]`**
+
+> Usable parts that still have an instance with no material.
+
+**`materials_used() -> list`**
+
+> The distinct materials assigned, in first-use order.
+
+**`mass_table(materials: Materials | None = None) -> dict`**
+
+> Mass in grams per material, from mesh volumes and densities. Parts
+> that are not watertight contribute their (unreliable) mesh volume.
+
+**`add_detector(position, name: str | None = None) -> PointDetector`**
+
+> Add one point detector at `position` [cm], in the assembly's frame.
+
+**`add_detectors(parts, *, local_point=None, offset=(0.0, 0.0, 0.0), prefix: str | None = None)`**
+
+> Add a point detector in EVERY instance of the selected parts.
+>
+> The point is given once, in the part's own frame, and carried to each
+> placement by that instance's transform — so it sits at the same spot of
+> the part wherever and however the part is placed. Default: the centre
+> of the part's bounding box, moved by `offset` (part frame, cm).
+>
+> The centre of a hollow or L-shaped part can lie outside its material;
+> pass `local_point` for those. Returns `{Instance: PointDetector}` in
+> instance order. Detectors are named `<part name>_<k>` (`k` counts
+> that part's instances from 1) unless `prefix` is given.
+
+**`add_volume_detectors(parts, prefix: str | None = None) -> dict`**
+
+> Score the volume-averaged flux and dose of EVERY instance of the
+> selected parts in a forward run. Returns `{Instance: VolumeDetector}`.
+
+**`detector_positions() -> ndarray`**
+
+> `(N, 3)` array of the point-detector positions, in order.
+
+**`bounds() -> tuple[ndarray, ndarray]`**
+
+> Bounding box of every placed instance.
+
+**`world_sphere() -> tuple[ndarray, float]`**
+
+> The sphere bounding the space region: `self.world` if set, else
+> the assembly's bounding sphere with half as much again.
+
+**`space_region_id`** (property)
+
+> Region id of the void around the parts — where the environment is.
+
+**`build(materials: Materials) -> _Deck`**
+
+> Write the deck text, resolving material names through `materials`.
+
+**`to_deck(materials: Materials | None = None) -> str`**
+
+> The deck text (it refers to the artifact's `geometry.h5` by
+> absolute path, so the artifact must stay where it is).
+
+### `Part`
+
+```python
+Part(id: str, name: str, outcome: str, watertight: bool, volume_cm3: float, bbox_min: ndarray | None, bbox_max: ndarray | None, warnings: list[str], material: 'object' = UNSET, instances: list[Instance] = <factory>) -> None
+```
+
+One piece of CAD geometry; every placement of it is an `Instance`.
+
+`outcome` is the importer's verdict: `clean` and `healed` parts are
+closed solids; `degraded` parts have an open or inconsistent surface and
+are transported with a slower, tolerant inside test; `failed` parts have
+no geometry and are left out of every run.
+
+**`usable`** (property)
+
+> Whether the part has geometry to transport.
+
+**`size_cm`** (property)
+
+> Extent of the part's own bounding box, `(dx, dy, dz)`.
+
+**`local_center`** (property)
+
+> Centre of the part's bounding box, in the part's own frame.
+
+### `Instance`
+
+```python
+Instance(index: int, path: str, part: Part, transform: ndarray, own_material: 'object' = UNSET, _selector: str = '') -> None
+```
+
+One placement of a `Part`.
+
+`path` is its place in the design tree (`truck/axle/wheel`);
+`transform` the 3×4 matrix taking the part's own frame to the assembly's,
+translations in cm.
+
+**`region_id`** (property)
+
+> The id the engine knows this instance by (tallies, volume detectors).
+
+**`material`** (property)
+
+> The material in force: this instance's own, else its part's.
+
+**`to_world(local_points) -> ndarray`**
+
+> Take points from the part's own frame to the assembly's.
+
+**`center`** (property)
+
+> The centre of the part's bounding box, placed in the assembly.
+
+**`bounds() -> tuple[ndarray, ndarray]`**
+
+> Axis-aligned box around this placement (of the part's own box, so
+> it is generous for a rotated part).
+
+### `TreeNode`
+
+```python
+TreeNode(name: str, path: str, children: list[TreeNode] = <factory>, instance: Instance | None = None) -> None
+```
+
+One level of the design tree. Leaves hold an `Instance`.
+
+**`walk() -> Iterable[TreeNode]`**
+
+> This node and everything under it, depth first.
+
+**`instances() -> list[Instance]`**
+
+> Every instance at or under this node.
+
 ## Detector positions (`srtc.points`)
 
 ### `srtc.points.grid`
@@ -465,7 +701,8 @@ environment outside it, by 3D adjoint Monte Carlo.
 Parameters
 ----------
 geometry:
-    A `Geometry`, a `DeckGeometry`, or a path to a deck.
+    A `Geometry`, an `Assembly` (imported CAD), a
+    `DeckGeometry`, or a path to a deck.
 sources:
     The environment: `{"proton": spectrum, "electron": spectrum}`, a list
     of `Spectrum` objects that carry their particle, or
@@ -885,3 +1122,7 @@ A material name or id is not in the engine's catalogue.
 ### `MissingLibraryMaterial`
 
 A material is in the catalogue but not in the physics library.
+
+### `CadImportError`
+
+`srtc-cad import` failed, or its artifact cannot be read.

@@ -202,6 +202,43 @@ d.dose, d.dose_se, d.units["dose"]          # MeV/g per source proton
 energy, flux, flux_se = result.flux("device", "proton")
 ```
 
+## A CAD assembly: materials and detectors by part
+
+Script: [`06_cad_assembly.py`](../../examples/python/06_cad_assembly.py)
+
+An imported model has hundreds of placements of a few dozen parts. Work at the
+level of the part: one line gives all six bolts a material, another puts a
+detector in each of them.
+
+```python
+asm = srtc.Assembly.import_cad("examples/step/as1_assembly.stp")
+print(asm.tree_text())
+```
+
+```text
+as1/  (18 instance(s))
+  rod-assembly/  (3 instance(s))
+    nut [p0000] ×2  material=UNSET
+    rod [p0001]  material=UNSET
+  l-bracket-assembly/  (14 instance(s))
+    nut-bolt-assembly/  (12 instance(s))
+      bolt [p0002] ×6  material=UNSET
+      nut [p0000] ×6  material=UNSET
+    l-bracket [p0003] ×2  material=UNSET
+  plate [p0004]  material=UNSET
+```
+
+```python
+matched = asm.assign_materials({"nut": "iron", "bolt": "iron", "rod": "iron"}, default="aluminum")
+detectors = asm.add_detectors("bolt")                 # six detectors, one per placement
+run = srtc.adjoint(asm, environment, histories=20000)
+for (instance, det), dose in zip(detectors.items(), run.dose("rad")):
+    print(det.name, instance.path, dose)
+```
+
+The nut appears under two different sub-assemblies; `"nut"` reaches all eight
+because the material is the part's, not the branch's.
+
 ## Shorter recipes
 
 **Depth-dose curve for a material**

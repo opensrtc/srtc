@@ -22,6 +22,7 @@ import numpy as np
 from . import _toml
 from .engine import DETECTOR_REPORT_SCHEMA, CompletedRun, Engine, default_engine
 from .errors import GeometryError, SrtcError
+from .cad import Assembly
 from .geometry import DeckGeometry, Geometry
 from .results import AdjointResult, ForwardResult, TableResult, _columns
 from .spectrum import Spectrum, particle_name
@@ -107,9 +108,11 @@ def _normalise_sources(sources) -> list[tuple[str, Spectrum]]:
 def _write_geometry(geometry, engine: Engine, path: Path):
     if isinstance(geometry, (str, os.PathLike)):
         geometry = DeckGeometry.from_file(geometry)
-    if not isinstance(geometry, (Geometry, DeckGeometry)):
-        raise GeometryError("geometry must be a Geometry, a DeckGeometry or a path to a deck file")
-    deck = geometry.build(engine.materials if isinstance(geometry, Geometry) else None)
+    if not isinstance(geometry, (Geometry, Assembly, DeckGeometry)):
+        raise GeometryError(
+            "geometry must be a Geometry, an Assembly, a DeckGeometry or a path to a deck file"
+        )
+    deck = geometry.build(None if isinstance(geometry, DeckGeometry) else engine.materials)
     if deck.material_ids:
         engine.materials.require_in_library(deck.material_ids)
     path.write_text(deck.text)
@@ -163,7 +166,8 @@ def adjoint(
     Parameters
     ----------
     geometry:
-        A :class:`Geometry`, a :class:`DeckGeometry`, or a path to a deck.
+        A :class:`Geometry`, an :class:`Assembly` (imported CAD), a
+        :class:`DeckGeometry`, or a path to a deck.
     sources:
         The environment: ``{"proton": spectrum, "electron": spectrum}``, a list
         of :class:`Spectrum` objects that carry their particle, or
@@ -345,7 +349,7 @@ def forward(
     work = _Workdir(workdir)
     try:
         position = getattr(source, "position", None)
-        if isinstance(geometry, Geometry) and position is not None and geometry.world is None:
+        if isinstance(geometry, (Geometry, Assembly)) and position is not None and geometry.world is None:
             centre, radius = geometry.world_sphere()
             reach = float(np.linalg.norm(np.asarray(position, dtype=float) - centre))
             if reach >= radius:
