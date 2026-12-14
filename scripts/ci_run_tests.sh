@@ -21,6 +21,9 @@ MG_OUT="${SRTC_DATA_DIR:-data/processed/jendl-5}"
 SRTC_BIN="${SRTC_BIN:-./target/release/srtc}"
 
 run_fast() {
+  echo "==> [fast] uninstall script (throwaway HOME)"
+  "$(dirname "$0")/uninstall_test.sh"
+
   echo "==> [fast] build 1D release"
   $CARGO build "${RELEASE[@]}"
 

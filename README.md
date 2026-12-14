@@ -124,6 +124,23 @@ Already have a clone? Run `./scripts/install_linux.sh` or `./scripts/install_mac
 inside it; it installs that checkout instead of cloning. Re-running either is safe, and
 `./scripts/install_check.sh` re-checks an install at any time.
 
+**To remove SRTC again**, on Linux or macOS:
+
+```bash
+~/srtc/scripts/uninstall.sh --dry-run    # list what would go; change nothing
+~/srtc/scripts/uninstall.sh              # list it, ask once, then remove it
+```
+
+It removes everything SRTC put on the machine: the checkout (source, binaries, physics
+libraries, downloaded nuclear data, results), the installer's private Node.js under
+`~/.local/share/srtc`, the build-environment block in `~/.zprofile` on a Mac, the `srtc`
+Python package if pip installed it from that checkout, and that checkout's Docker stack
+if it has one, with its volumes (jobs, accounts, saved projects). It stops rather than
+delete a checkout holding uncommitted or unpushed work, unless given `--force`. System
+packages, Homebrew and the Rust toolchain are left in place, because other software may
+use them; `--rust` removes Rust too. `--help` lists the options. An install from the
+offline Docker bundle is removed with that bundle's own `./install.sh --uninstall`.
+
 Then:
 
 ```bash
