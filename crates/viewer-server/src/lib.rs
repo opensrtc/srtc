@@ -4595,14 +4595,18 @@ async fn start_adjoint_point(
 
 // ── STEP import (Phase 5 of docs/STEP_IMPORT_PLAN.md) ───────────────────────
 
-/// Keep uploaded filenames boring: stem chars restricted, extension checked.
+/// Keep uploaded filenames boring: stem chars restricted, extension checked
+/// (STEP or IGES — `srtc-cad import` picks the reader from the extension).
 fn sanitize_step_name(name: &str) -> Result<String, ApiError> {
     let name = name.trim();
     let lower = name.to_ascii_lowercase();
-    if !lower.ends_with(".step") && !lower.ends_with(".stp") {
+    if ![".step", ".stp", ".igs", ".iges"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
+    {
         return Err(ApiError(
             StatusCode::BAD_REQUEST,
-            "expected a .step or .stp file".into(),
+            "expected a .step, .stp, .igs or .iges file".into(),
         ));
     }
     let ok = name
@@ -5760,6 +5764,23 @@ mod project_tests {
             );
         }
         assert!(!victim.exists(), "a rejected path still wrote to disk");
+    }
+
+    #[test]
+    fn cad_uploads_are_step_or_iges_with_a_plain_name() {
+        for ok in ["part.step", "PART.STP", "bracket.igs", "Bracket-2.IGES"] {
+            assert_eq!(sanitize_step_name(ok).unwrap(), ok);
+        }
+        for bad in [
+            "part.stl",
+            "part.igs.exe",
+            "../part.igs",
+            ".igs",
+            "a b.iges",
+            "x/y.igs",
+        ] {
+            assert!(sanitize_step_name(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

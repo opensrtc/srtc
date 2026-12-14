@@ -144,7 +144,7 @@ provide a browser workflow GUI with a tabbed side menu
 (geometry / environment / raytrace / adjoint MC): edit/save CSG decks, plot source
 spectra, and **kick off calculations by subprocessing the `srtc` binary** (job
 registry in `jobs.rs`, deck/config assembly in `runspec.rs`; the written deck is the
-source of truth). The Geometry tab's "Import STEP" panel uploads CAD files and converts them by
+source of truth). The Geometry tab's "Import STEP" panel uploads CAD files (STEP or IGES) and converts them by
 subprocessing `srtc-cad` (`SRTC_CAD_BIN`); imported parts join the scene as
 `mesh_part` shapes. Adjoint MC needs `data/processed` at runtime. Config via env
 (`SRTC_BIN`, `SRTC_WORK_DIR`, `SRTC_DATA_DIR`, …); container-ready (`Dockerfile`,
@@ -348,7 +348,7 @@ deterministic transport (`docs/RAYTRACE_DETERMINISTIC.md`); a curve is only its
 
 `srtc run` accepts either TOML (`[...]` leading char or `.toml` extension) or NOVICE-style `.deck` files. Paths in `spectrum_csv` and `data_dir` are resolved relative to the config file.
 
-STEP-imported parts (via `srtc-cad import`) enter MCNP-subset geometry through the `MESH file=<geometry.h5> [part=…] [scale=…]` surface card (negative sense = inside; loading needs the `geometry/mesh_hdf5` feature, on via `geometry_3d`). See `examples/step/README.md` and `docs/STEP_IMPORT_PLAN.md`.
+`srtc-cad import` also reads IGES (`.igs` / `.iges`, by extension): no assembly structure, one part per solid or sewn shell (`examples/step/README.md`). STEP-imported parts (via `srtc-cad import`) enter MCNP-subset geometry through the `MESH file=<geometry.h5> [part=…] [scale=…]` surface card (negative sense = inside; loading needs the `geometry/mesh_hdf5` feature, on via `geometry_3d`). See `examples/step/README.md` and `docs/STEP_IMPORT_PLAN.md`.
 
 ## Key validation commands
 

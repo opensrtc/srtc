@@ -136,11 +136,21 @@ fn classify_volume(brep_volume_cm3: Option<f64>, audit: &mesh::MeshAudit) -> Vol
     }
 }
 
-/// Import a STEP file. Assemblies take the split/parallel path unless
+/// True for a path named `.igs` / `.iges` (any case). The format is chosen by
+/// extension, as CAD systems do; an IGES file under a STEP name fails in the STEP
+/// reader with its own message.
+pub fn is_iges(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("igs") || e.eq_ignore_ascii_case("iges"))
+}
+
+/// Import a STEP or IGES file. STEP assemblies take the split/parallel path unless
 /// `opts.flat`; anything else (including files the Part-21 scanner cannot
 /// digest) falls back to the whole-file OCCT pipeline.
 pub fn import(step_path: &Path, out_dir: &Path, opts: &ImportOptions) -> Result<ImportReport> {
-    if !opts.flat {
+    // IGES has no assembly structure and is not Part-21 text: always whole-file.
+    if !opts.flat && !is_iges(step_path) {
         match part21::scan(step_path) {
             Ok(index) if assembly::is_assembly(&index) => {
                 return import_assembly(step_path, out_dir, opts, &index);
@@ -172,8 +182,12 @@ fn import_flat(step_path: &Path, out_dir: &Path, opts: &ImportOptions) -> Result
     let path_str = step_path
         .to_str()
         .ok_or_else(|| anyhow!("non-UTF8 path: {}", step_path.display()))?;
-    let raw_parts = ffi::import_step(path_str, &params)
-        .map_err(|e| anyhow!("OCCT import of {}: {e}", step_path.display()))?;
+    let raw_parts = if is_iges(step_path) {
+        ffi::import_iges(path_str, &params)
+    } else {
+        ffi::import_step(path_str, &params)
+    }
+    .map_err(|e| anyhow!("OCCT import of {}: {e}", step_path.display()))?;
 
     let weld_tol_cm = opts.weld_tol_mm * 0.1;
     let mut totals = Totals::default();

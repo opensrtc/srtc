@@ -45,7 +45,9 @@ mod bridge {
         include!("cpp/shim.h");
 
         fn import_step(path: &str, params: &ImportParams) -> Result<Vec<RawPart>>;
+        fn import_iges(path: &str, params: &ImportParams) -> Result<Vec<RawPart>>;
         fn write_test_step(path: &str, kind: &str) -> Result<()>;
+        fn write_test_iges(path: &str, kind: &str, brep: bool) -> Result<()>;
         fn write_primitive_step(
             path: &str,
             kind: &str,
@@ -73,6 +75,16 @@ pub fn import_step(path: &str, params: &ImportParams) -> Result<Vec<RawPart>, cx
 
 /// Write a small synthetic STEP file (`box` | `cylinder` | `open-box`)
 /// for tests and demos.
+pub fn import_iges(path: &str, params: &ImportParams) -> Result<Vec<RawPart>, cxx::Exception> {
+    let _g = OCCT_LOCK.lock().unwrap();
+    bridge::import_iges(path, params)
+}
+
+pub fn write_test_iges(path: &str, kind: &str, brep: bool) -> Result<(), cxx::Exception> {
+    let _g = OCCT_LOCK.lock().unwrap();
+    bridge::write_test_iges(path, kind, brep)
+}
+
 pub fn write_test_step(path: &str, kind: &str) -> Result<(), cxx::Exception> {
     let _g = OCCT_LOCK.lock().unwrap();
     bridge::write_test_step(path, kind)

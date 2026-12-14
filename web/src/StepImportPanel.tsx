@@ -184,7 +184,7 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
         <input
           ref={fileInput}
           type="file"
-          accept=".step,.stp"
+          accept=".step,.stp,.igs,.iges"
           style={{ display: "none" }}
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -196,13 +196,13 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
           className="add"
           disabled={phase !== "idle"}
           onClick={() => fileInput.current?.click()}
-          title="Upload a .step/.stp file and convert it to transport meshes (srtc-cad)"
+          title="Upload a STEP (.step/.stp) or IGES (.igs/.iges) file and convert it to transport meshes (srtc-cad)"
         >
           {phase === "uploading"
             ? "Uploading…"
             : phase === "importing"
               ? "Converting…"
-              : "⤒ Upload .step / .stp"}
+              : "⤒ Upload STEP / IGES"}
         </button>
       </div>
       {phase === "importing" && progress && (

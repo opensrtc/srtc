@@ -17,9 +17,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Convert a STEP file to <out>/geometry.h5 + <out>/import_report.json.
+    /// Convert a STEP or IGES file to <out>/geometry.h5 + <out>/import_report.json.
     Import {
-        /// Input .step / .stp file.
+        /// Input .step / .stp file, or .igs / .iges (one part per solid or
+        /// sewn shell; IGES carries no assembly structure).
         input: PathBuf,
         /// Output directory (created if missing).
         #[arg(long)]
@@ -103,7 +104,9 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
-    /// Write a small synthetic STEP file for testing (box | cylinder | open-box).
+    /// Write a small synthetic STEP file for testing (box | cylinder | open-box |
+    /// two-boxes). An output named .igs / .iges is written as IGES instead, as
+    /// loose trimmed surfaces (what most CAD systems export).
     MakeTestStep {
         out: PathBuf,
         #[arg(long, default_value = "box")]
@@ -338,7 +341,11 @@ fn run() -> anyhow::Result<ExitCode> {
             let path = out
                 .to_str()
                 .ok_or_else(|| anyhow::anyhow!("non-UTF8 path"))?;
-            srtc_cad::ffi::write_test_step(path, &shape)?;
+            if srtc_cad::importer::is_iges(&out) {
+                srtc_cad::ffi::write_test_iges(path, &shape, false)?;
+            } else {
+                srtc_cad::ffi::write_test_step(path, &shape)?;
+            }
             println!("wrote {shape} test shape to {}", out.display());
             Ok(ExitCode::SUCCESS)
         }

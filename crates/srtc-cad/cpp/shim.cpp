@@ -16,6 +16,10 @@
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <IFSelect_ReturnStatus.hxx>
+#include <IGESControl_Reader.hxx>
+#include <IGESControl_Writer.hxx>
+#include <IGESData_GlobalSection.hxx>
+#include <IGESData_IGESModel.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
 #include <Message_PrinterOStream.hxx>
@@ -26,6 +30,7 @@
 #include <ShapeFix_Solid.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_Version.hxx>
+#include <TCollection_HAsciiString.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
@@ -44,6 +49,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace srtc_cad {
 namespace {
@@ -313,11 +319,10 @@ rust::Vec<RawPart> import_step(rust::Str path, ImportParams const &params) {
     return parts;
 }
 
-void write_test_step(rust::Str path, rust::Str kind) {
-    silence_occt_messenger();
-    const std::string file = to_std(path);
-    const std::string k = to_std(kind);
+namespace {
 
+// The shapes the test writers know, by name.
+TopoDS_Shape make_test_shape(const std::string &k) {
     TopoDS_Shape shape;
     if (k == "box") {
         // 10 x 20 x 30 mm; volume 6000 mm^3 = 6 cm^3.
@@ -343,9 +348,121 @@ void write_test_step(rust::Str path, rust::Str kind) {
         if (shape.IsNull()) {
             fail("open-box construction failed");
         }
+    } else if (k == "two-boxes") {
+        // Two separate bodies in one file: the 10 x 20 x 30 mm box and a
+        // 5 mm cube 50 mm away along x. 6000 + 125 mm^3.
+        BRep_Builder builder;
+        TopoDS_Compound both;
+        builder.MakeCompound(both);
+        builder.Add(both, BRepPrimAPI_MakeBox(10.0, 20.0, 30.0).Shape());
+        builder.Add(both,
+                    BRepPrimAPI_MakeBox(gp_Pnt(50.0, 0.0, 0.0), 5.0, 5.0, 5.0).Shape());
+        shape = both;
     } else {
         fail("unknown test shape kind: " + k);
     }
+    return shape;
+}
+
+// Convert each body to a part, reporting progress; a body that throws becomes a
+// part with no mesh and the reason in its warnings.
+rust::Vec<RawPart> process_bodies(const std::vector<TopoDS_Shape> &bodies,
+                                  const std::string &prefix,
+                                  const ImportParams &params) {
+    rust::Vec<RawPart> parts;
+    const Standard_Integer n = static_cast<Standard_Integer>(bodies.size());
+    for (Standard_Integer i = 1; i <= n; ++i) {
+        std::ostringstream name;
+        name << prefix << (i - 1);
+        std::cerr << "[import] part " << i << "/" << n << " (" << (100 * i / n)
+                  << "%) " << name.str() << std::endl;
+        try {
+            parts.push_back(
+                process_shape(bodies[i - 1], rust::String(name.str()), params));
+        } catch (const Standard_Failure &e) {
+            RawPart failed{};
+            failed.name = rust::String(name.str());
+            failed.warnings.push_back(rust::String(
+                std::string("conversion failed: ") + e.GetMessageString()));
+            parts.push_back(std::move(failed));
+        } catch (const std::exception &e) {
+            RawPart failed{};
+            failed.name = rust::String(name.str());
+            failed.warnings.push_back(
+                rust::String(std::string("conversion failed: ") + e.what()));
+            parts.push_back(std::move(failed));
+        }
+    }
+    return parts;
+}
+
+} // namespace
+
+// An IGES file is a flat list of entities with no part structure: either
+// manifold solids (entity 186, rare) or, far more often, loose trimmed surfaces
+// (144) that only become a body once sewn. Each solid is one part. The remaining
+// faces are sewn at the base tolerance and every connected shell that results is
+// one part, healed and promoted to a solid by `process_shape` like a
+// surfaces-only STEP export. Faces that join nothing at that tolerance go
+// together into one last part, where `process_shape`'s tolerance ladder gets a
+// further try at them.
+rust::Vec<RawPart> import_iges(rust::Str path, ImportParams const &params) {
+    silence_occt_messenger();
+    const std::string file = to_std(path);
+
+    IGESControl_Reader reader;
+    if (reader.ReadFile(file.c_str()) != IFSelect_RetDone) {
+        fail("failed to read IGES file: " + file);
+    }
+    reader.TransferRoots();
+    const TopoDS_Shape all = reader.OneShape();
+    if (all.IsNull() || count_subshapes(all, TopAbs_FACE) == 0) {
+        fail("IGES file holds no surfaces or solids: " + file);
+    }
+
+    std::vector<TopoDS_Shape> bodies;
+    for (TopExp_Explorer ex(all, TopAbs_SOLID); ex.More(); ex.Next()) {
+        bodies.push_back(ex.Current());
+    }
+
+    BRep_Builder builder;
+    TopoDS_Compound loose;
+    builder.MakeCompound(loose);
+    int n_loose = 0;
+    for (TopExp_Explorer ex(all, TopAbs_FACE, TopAbs_SOLID); ex.More(); ex.Next()) {
+        builder.Add(loose, ex.Current());
+        ++n_loose;
+    }
+    if (n_loose > 0) {
+        BRepBuilderAPI_Sewing sewing(params.sew_tol_mm);
+        sewing.Add(loose);
+        sewing.Perform();
+        TopoDS_Shape sewed = sewing.SewedShape();
+        if (sewed.IsNull()) {
+            sewed = loose;
+        }
+        for (TopExp_Explorer ex(sewed, TopAbs_SHELL); ex.More(); ex.Next()) {
+            bodies.push_back(ex.Current());
+        }
+        TopoDS_Compound rest;
+        builder.MakeCompound(rest);
+        int n_rest = 0;
+        for (TopExp_Explorer ex(sewed, TopAbs_FACE, TopAbs_SHELL); ex.More(); ex.Next()) {
+            builder.Add(rest, ex.Current());
+            ++n_rest;
+        }
+        if (n_rest > 0) {
+            bodies.push_back(rest);
+        }
+    }
+    return process_bodies(bodies, "body_", params);
+}
+
+void write_test_step(rust::Str path, rust::Str kind) {
+    silence_occt_messenger();
+    const std::string file = to_std(path);
+    const std::string k = to_std(kind);
+    const TopoDS_Shape shape = make_test_shape(k);
 
     STEPControl_Writer writer;
     if (writer.Transfer(shape, STEPControl_AsIs) != IFSelect_RetDone) {
@@ -353,6 +470,30 @@ void write_test_step(rust::Str path, rust::Str kind) {
     }
     if (writer.Write(file.c_str()) != IFSelect_RetDone) {
         fail("STEP write failed: " + file);
+    }
+}
+
+// The same test shapes as IGES. `brep` writes manifold solids (entity 186);
+// without it the shape goes out as loose trimmed surfaces (144), which is what
+// most CAD systems export and what exercises the sewing path.
+void write_test_iges(rust::Str path, rust::Str kind, bool brep) {
+    silence_occt_messenger();
+    const std::string file = to_std(path);
+    const std::string k = to_std(kind);
+    const TopoDS_Shape shape = make_test_shape(k);
+
+    IGESControl_Writer writer("MM", brep ? 1 : 0);
+    if (!writer.AddShape(shape)) {
+        fail("IGES transfer failed for test shape: " + k);
+    }
+    // OCCT stamps the header with the login name of whoever ran it; a generated
+    // example should not carry one.
+    IGESData_GlobalSection header = writer.Model()->GlobalSection();
+    header.SetAuthorName(new TCollection_HAsciiString("srtc-cad"));
+    writer.Model()->SetGlobalSection(header);
+    writer.ComputeModel();
+    if (!writer.Write(file.c_str())) {
+        fail("IGES write failed: " + file);
     }
 }
 

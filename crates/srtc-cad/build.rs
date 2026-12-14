@@ -19,6 +19,7 @@ fn main() {
     // Static OCCT toolkits, dependents before dependencies (GNU ld resolves
     // left-to-right). OCCT 7.8 names: STEP data exchange lives in TKDESTEP.
     for lib in [
+        "TKDEIGES",
         "TKDESTEP",
         "TKDE",
         "TKXSBase",

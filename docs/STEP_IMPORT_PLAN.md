@@ -17,6 +17,12 @@ worker *processes* with a resumable spool manifest, and an instanced
 `geometry.h5` (schema v2: `/instances` prototype + 3x4 transform + path).
 Validated on `as1`: 5 prototypes / 18 instances reconstruct the flat compound's
 volume and union AABB to machine precision (`srtc-cad/tests/assembly.rs`).
+**IGES (2026-12-13)** — `srtc-cad import` also reads `.igs` / `.iges`
+(`IGESControl_Reader`, `import_iges` in the shim; format chosen by extension) and
+feeds the same heal → mesh → repair ladder. IGES has no assembly structure, so it
+always takes the whole-file path: one part per manifold solid, then one per
+connected shell after sewing the loose surfaces at `--sew-tol-mm`, named
+`body_N`; no instances, names or transforms. Tests: `srtc-cad/tests/iges.rs`.
 **Phase 4 repair ladder done** — rung 2 mesh repair in `srtc-cad/src/repair.rs`
 (orientation unification via manifold-edge BFS + component volume sign; hole
 filling by ear clipping of boundary loops up to `--max-hole-perimeter-mm`,
