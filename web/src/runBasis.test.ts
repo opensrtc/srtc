@@ -78,7 +78,7 @@ describe("describeRunBasis", () => {
     expect(b.rows.filter((r) => r.value.startsWith("proton:"))).toHaveLength(2);
     expect(b.rows.some((r) => r.value.startsWith("electron:"))).toBe(false);
     expect(b.rows.some((r) => r.value.startsWith("heavy ions: gcr.dat · 28 species"))).toBe(true);
-    expect(row(b, "dose is")).toMatch(/ONE DAY of the flux/);
+    expect(row(b, "dose is")).toMatch(/ONE DAY of each flux/);
     // Exported lines carry a label on every line.
     expect(b.lines.every((l) => /^[a-z ]+: /.test(l))).toBe(true);
   });

@@ -918,6 +918,49 @@ Each run assembles inputs into `WORK_DIR/<job>/` and runs `srtc`:
 Jobs run asynchronously; the panel polls status and streams the log. You can inspect
 the exact deck/config written under the work dir.
 
+### Results tab (run history)
+
+Every run on disk, newest first, including runs from earlier sessions. Expanding a
+run gives:
+
+- **Open results** — the pop-out that run shows when it finishes: the detector
+  results popup for an adjoint, Geant4 or forward 3D run (doses, splits, and each
+  detector's spectrum on demand), a dose table with a spectrum plot for a raytrace
+  pass, and the dose-depth curve viewer for a 1D transport run.
+- **Sources** — a plain printout (with a copy button) of every spectrum file the
+  run used and how each was read: species, file name, flux or fluence, time base
+  and the factor to per day, energy unit, point count and energy range; the
+  heavy-ion file, the mission profile and its duration, the dose-depth curve, and
+  whether the engine's figures are per day, a total, or per source particle.
+- **Files** — each input and output, with `view` (raw text), `download`, and for a
+  CSV `table` and `plot` pop-outs. Column names and units there are the file's own.
+
+The sources come from `run_basis.json`, which the viewer writes into the run folder
+when it starts the job (`POST /api/jobs/:id/basis`). The engine never reads it. It
+is the only record of whether a run's sources were fluxes or fluences: the spectrum
+the engine receives is already per day and has no name. A run made before this
+existed has no record, and its results open with the unit stated both ways (per day
+for flux sources, a total for a fluence) and no mission multiplier.
+
+A past result is shown under the **current** mission duration, like a live one; the
+duration at the time of the run is in the printout.
+
+### Units, everywhere a number is shown
+
+| The run's sources | Dose | Spectrum |
+|---|---|---|
+| all fluxes, mission duration > 0 | `rad over <span>`, with `rad/day` beside it | mission fluence `/cm²/MeV over <span>`, switchable to average flux `/day` |
+| all fluxes, duration 0 | `rad/day` | flux `/cm²/MeV/day` |
+| a fluence | `rad` | fluence `/cm²/MeV` |
+| a fluence plus a flux (or heavy ions, always a per-day flux) | `rad`: the fluence total plus one day of each flux, stated; each source's own share keeps its own unit | as loaded |
+| forward 3D | `MeV/g/source` | `1/cm²/source` |
+
+A dose looked up on a saved curve is in the curve file's own unit (a curve from
+another tool can be in Gy) and is multiplied by the mission only when the curve's
+column says `/day`. Raytrace spectra are stored per energy bin and plotted as dN/dE
+(divided by the bin width); the exported `DetectorSpectrum.txt` keeps them per bin
+in a column named `PerCm2InBin`.
+
 ---
 
 ## 7b. Mission profiles (File → Mission profiles…)
@@ -998,6 +1041,9 @@ Full contract, schema and storage: `docs/MISSION_PROFILES.md`.
 | POST | `/api/jobs/raytrace` | `{…, particle, curve, detector, spectrum[]}` → `{job_id}` |
 | POST | `/api/jobs/adjoint` | `{…, n_histories, surface_detector_id, volume_detector_id}` → `{job_id}` |
 | GET | `/api/jobs/:id` | `{status, log_tail, result, error}` |
+| POST | `/api/jobs/:id/basis` | store the run's sources and units as `run_basis.json` in its folder |
+| GET | `/api/results/:id/result` | a past run's result, rebuilt from its folder: `{kind, result}` |
+| GET | `/api/results/:id/spectrum?detector=N` | one detector's spectrum from a past run's `tally.json` |
 | GET | `/api/jobs` | job summaries |
 
 ---

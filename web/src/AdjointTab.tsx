@@ -31,6 +31,7 @@ import type {
   SpectrumTimeUnit,
 } from "./spectrumUnits";
 import { DurationField } from "./mission/DurationField";
+import { recordRun } from "./runRecord";
 import { missionDurationDays } from "./mission/useMission";
 import type { TrackBatchKey } from "./trackBuffer";
 import type { ChargingResult } from "./api";
@@ -74,7 +75,14 @@ interface Props {
   /// `jobId` backs a lazy on-demand spectrum re-fetch (surface mode); `spectrumFetcher`
   /// overrides that with an explicit fetch — point mode's spectrum is an extra transport
   /// pass, not a re-read of an already-computed result (see runPoint below).
-  onResult: (result: any, jobId?: string, spectrumFetcher?: SpectrumFetcher) => void;
+  /// `species`: the environment species the run actually used (the ticked
+  /// ones), so the result's basis is built from those and not every loaded source.
+  onResult: (
+    result: any,
+    jobId?: string,
+    spectrumFetcher?: SpectrumFetcher,
+    species?: Species[],
+  ) => void;
   /// Internal-charging settings, owned by the mission profile rather than this
   /// panel: they describe the environment being charged against, and they have
   /// to be readable when this tab is unmounted in order to be saved.
@@ -344,6 +352,10 @@ export function AdjointTab({
     }
     return out;
   }, [useProton, useElectron, normalizedSources]);
+  const usedSpecies = useMemo(
+    () => [...new Set(doseSources.map((s) => s.species as Species))],
+    [doseSources],
+  );
 
   // Per-detector transported-spectrum flux, cached for the life of the current results
   // (keyed by detector id). The forward pass that computes it is a real extra MC run
@@ -399,6 +411,11 @@ export function AdjointTab({
               ? 1
               : chargingDays
             : undefined,
+        });
+        void recordRun(id, "forward_tracks", {
+          species: [src.species as Species],
+          sourceIds: [src.sourceId],
+          label: `spectrum pass · ${src.label}`,
         });
         const r = await awaitJob(id);
         for (const d of r?.detectors ?? []) {
@@ -460,7 +477,7 @@ export function AdjointTab({
     [engineIsG4, doseSources, runForwardPasses],
   );
 
-  const startSurface = () => {
+  const startSurface = async () => {
     clearTracks();
     const scoring = scoringParts.find((r) => r.id === scoringRegion);
     // Every loaded environment goes into the SAME run. The coupled multigroup
@@ -471,7 +488,7 @@ export function AdjointTab({
       particle: s.species,
       spectrum: s.spectrum,
     }));
-    return startAdjoint({
+    const id = await startAdjoint({
       ...(base ?? {}),
       shapes,
       detectors,
@@ -489,6 +506,12 @@ export function AdjointTab({
       record_tracks: recordTracks,
       tracks_per_type: tracksPerType,
     });
+    void recordRun(id, "adjoint_mc", {
+      species: [...new Set(doseSources.map((s) => s.species as Species))],
+      sourceIds: doseSources.map((s) => s.sourceId),
+      label: scoring ? `surface-coupled · ${scoring.name ?? `region ${scoring.id}`}` : "surface-coupled",
+    });
+    return id;
   };
 
   const runPoint = useCallback(async () => {
@@ -580,6 +603,11 @@ export function AdjointTab({
               transport_engine: engine,
             }),
           );
+          void recordRun(id, engineIsG4 ? "geant4_adjoint" : "adjoint_point", {
+            species: [src.species as Species],
+            sourceIds: [src.sourceId],
+            label: `${det.name} · ${src.label}`,
+          });
           const r = await awaitJob(id, 700, (snap) => {
             const gp = parseAdjointGroup(snap.log_tail ?? "");
             const passFrac = gp ? gp.k / Math.max(gp.ng, 1) : 0;
@@ -707,7 +735,7 @@ export function AdjointTab({
           d.charging = chargingCache.current.get(d.detector_id);
         }
       }
-      onResult(combined, undefined, fetchDetectorSpectrum);
+      onResult(combined, undefined, fetchDetectorSpectrum, usedSpecies);
       setPointStatus(
         `done — ${chosen.length} detector(s) × ${doseSources.length} source(s) (${speciesPresent.join(" + ")})`,
       );
@@ -894,7 +922,7 @@ export function AdjointTab({
               }
               // Per-detector spectra are likewise fetched on demand (GET
               // /api/jobs/:id/spectrum) — pass jobId through so ResultsPopup can.
-              onResult(r, jobId);
+              onResult(r, jobId, undefined, usedSpecies);
             }}
             renderResult={(r) => (
               <div>
@@ -909,7 +937,6 @@ export function AdjointTab({
                         ? ` ± ${(Number(d.dose_unc) * doseScale.factor).toExponential(1)}`
                         : ""}{" "}
                       {doseScale.doseUnit}
-                      {doseScale.applied ? ` (${doseScale.span})` : ""}
                     </span>
                   </div>
                 ))}
@@ -949,11 +976,9 @@ export function AdjointTab({
               the dose attributed to each source. Neutron has no adjoint model and stays on
               SRTC. Dose comes from the adjoint app (scalar edep per run); the
               transported-spectrum overlay and adjoint track view are SRTC-only and are
-              skipped here. Shield shape is taken from the deck geometry.{" "}
-              <b>Note:</b> each species is currently normalised to a placeholder
-              exponential source (e⁻ E₀=1 MeV, proton E₀=100 MeV), so per-species
-              magnitudes aren't yet on a common absolute basis — feeding the uploaded
-              environment spectrum is a pending follow-up.
+              skipped here. Shield shape is taken from the deck geometry. Each run takes the
+              loaded environment spectrum, normalised to its integral, so the dose is on
+              the same basis as SRTC's: per day for a flux source, a total for a fluence.
             </div>
           )}
           {!geant4Available && (

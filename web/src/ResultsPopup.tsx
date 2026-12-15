@@ -6,6 +6,7 @@ import { OutputExport } from "./OutputExport";
 import { fluxBySpecies } from "./spectra";
 import type { RunBasis } from "./runBasis";
 import { RunBasisBlock } from "./RunBasisBlock";
+import { UNRECORDED_DOSE_UNIT, UNRECORDED_NOTE } from "./unrecorded";
 
 interface Detector {
   detector_id: number;
@@ -56,6 +57,9 @@ interface Props {
   /// A forward 3D result: tallies are per source particle (dose in
   /// MeV/g/source), so no environment, time base or mission applies to them.
   perSource?: boolean;
+  /// A run read back from history that did not record its sources: its figures
+  /// are shown as the engine wrote them, with a unit that says both readings.
+  unrecorded?: boolean;
   /// The job backing `result`, used to fetch spectra on demand via
   /// `GET /api/jobs/:id/spectrum`. Ignored when `pointSpectrumFetcher` is given.
   jobId?: string;
@@ -77,6 +81,7 @@ export function ResultsPopup({
   result,
   basis: basisProp,
   perSource,
+  unrecorded,
   jobId,
   pointSpectrumFetcher,
   onClose,
@@ -115,15 +120,33 @@ export function ResultsPopup({
   // the mission duration (see `missionScale`); `k` is the factor, 1 when the
   // result is already a total or no basis came with it.
   const k = basis?.scale.factor ?? 1;
-  const perTime = basis ? basis.scale.perTime : perSource ? "/source" : "/day";
+  const perTime = basis ? basis.scale.perTime : perSource ? "/source" : unrecorded ? "" : "/day";
   const doseUnit = useMemo(
     () =>
       basis
         ? { unit: basis.scale.doseUnit, title: basis.scale.title, label: basis.scale.doseLabel }
         : perSource
           ? { unit: "MeV/g/source", title: "dose per source particle", label: "dose" }
-          : { unit: "rad/day", title: "", label: "dose" },
-    [basis, perSource],
+          : unrecorded
+            ? { unit: UNRECORDED_DOSE_UNIT, title: UNRECORDED_NOTE, label: "dose" }
+            : { unit: "rad/day", title: "", label: "dose rate" },
+    [basis, perSource, unrecorded],
+  );
+
+  // Unit of ONE source's share. It is the result's unit except in a mixed run
+  // (a fluence total plus one day of each flux), where every share keeps its
+  // own basis: a flux source's share there is a day's dose, not a total.
+  const mixedRun = !!basis && !basis.isRate && basis.sources.some((x) => x.quantity === "flux");
+  const sourceUnit = useCallback(
+    (species: string, label?: string): string => {
+      if (!mixedRun || !basis) return doseUnit.unit;
+      const mine = basis.sources.filter((x) => x.species === species && (label === undefined || x.file === label));
+      if (mine.length === 0) return doseUnit.unit;
+      if (mine.every((x) => x.quantity === "flux")) return "rad/day";
+      if (mine.every((x) => x.quantity === "fluence")) return "rad";
+      return "rad (a fluence plus one day of a flux)";
+    },
+    [mixedRun, basis, doseUnit.unit],
   );
 
   const exportDose: DetectorDoseRow[] = useMemo(
@@ -140,7 +163,7 @@ export function ResultsPopup({
           detector: d.detector_name,
           particle: `source ${s.species} (${s.label})`,
           dose: s.dose * k,
-          unit: doseUnit.unit,
+          unit: sourceUnit(s.species, s.label),
         })),
       ),
       ...detectors.flatMap((d) =>
@@ -152,7 +175,7 @@ export function ResultsPopup({
         })),
       ),
     ],
-    [detectors, doseUnit, k],
+    [detectors, doseUnit, k, sourceUnit],
   );
   // Fetches every detector's spectrum only when the user actually exports — not
   // eagerly, and independent of which spectrum panels happen to be expanded.
@@ -213,6 +236,7 @@ export function ResultsPopup({
             </div>
           ))}
           {basis && <RunBasisBlock basis={basis} />}
+          {unrecorded && !basis && !perSource && <div className="dosewarning">⚠ {UNRECORDED_NOTE}</div>}
           {detectors.length === 0 && <div className="rayhint">No detector results.</div>}
           {detectors.map((d) => (
             <div key={d.detector_id}>
@@ -235,18 +259,25 @@ export function ResultsPopup({
                     <span className="v">{f.value.toExponential(3)}</span>
                   </div>
                 ))}
-              {d.flux_total != null && (
+              {/* A point detector has no track-length flux: a tally read back from
+                  history carries a zero there, which is not a measured zero. */}
+              {d.flux_total != null && d.detector_type !== "point" && (
                 <div
                   className="info-row"
-                  title="Track-length flux summed over every energy group (the F4 analogue), per source particle."
+                  title={
+                    basis
+                      ? "Track-length flux summed over every energy group (the F4 analogue), absolute in the environment's units."
+                      : "Track-length flux summed over every energy group (the F4 analogue), per source particle."
+                  }
                 >
                   <span className="k">
-                    {d.detector_name} ({d.detector_type}) flux [1/cm²/source]
+                    {d.detector_name} ({d.detector_type}){" "}
+                    {basis ? `${basis.scale.spectrumWord} [/cm²${perTime}]` : "flux [1/cm²/source]"}
                   </span>
                   <span className="v">
-                    {Number(d.flux_total).toExponential(3)}
+                    {(Number(d.flux_total) * k).toExponential(3)}
                     {d.flux_total_unc != null
-                      ? ` ± ${Number(d.flux_total_unc).toExponential(1)}`
+                      ? ` ± ${(Number(d.flux_total_unc) * k).toExponential(1)}`
                       : ""}
                   </span>
                 </div>
@@ -273,7 +304,7 @@ export function ResultsPopup({
                           <div className="info-row" style={{ paddingLeft: 12 }} title={doseUnit.title}>
                             <span className="k">{sp}</span>
                             <span className="v">
-                              {(Number(val) * k).toExponential(3)} {doseUnit.unit}
+                              {(Number(val) * k).toExponential(3)} {sourceUnit(sp)}
                             </span>
                           </div>
                           {/* Only when this species carries more than one loaded
@@ -288,7 +319,7 @@ export function ResultsPopup({
                               >
                                 <span className="k">{s.label}</span>
                                 <span className="v">
-                                  {(Number(s.dose) * k).toExponential(3)} {doseUnit.unit}
+                                  {(Number(s.dose) * k).toExponential(3)} {sourceUnit(sp, s.label)}
                                 </span>
                               </div>
                             ))}
@@ -378,7 +409,7 @@ export function ResultsPopup({
             spectrum={exportSpectrum}
             hasSpectrum={!!fetchSpectrum && spectrumDetectors.length > 0}
             defaultFolder="adjoint_run"
-            notes={basis?.lines}
+            notes={[...(basis?.lines ?? []), `spectrum column PerCm2InBin: particles per cm² in each energy bin${perTime} (not per MeV)`]}
           />
         </>
       )}
