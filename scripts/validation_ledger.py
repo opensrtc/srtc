@@ -213,10 +213,20 @@ def cmd_status(args):
             n = len(e.get("results", []))
             print(f"current  {r['suite']['name']:<36} {e['recorded_at'][:10]}  "
                   f"{n} comparison{'s' * (n != 1)}, {e['duration_s']:.0f} s saved")
+            for why in e.get("skipped", []):
+                print(f"         ^ SKIPPED when recorded: {why}")
         else:
             print(f"STALE    {r['suite']['name']:<36} {r['why']}")
     stale = [r for r in rows if not r["current"]]
     print(f"\n{len(rows) - len(stale)} current, {len(stale)} stale")
+    partial = [r["suite"]["name"] for r in rows if r["current"] and r["entry"].get("skipped")]
+    if partial:
+        print(
+            f"{len(partial)} current suite{'s' * (len(partial) != 1)} skipped part of "
+            f"{'themselves' if len(partial) != 1 else 'itself'} when recorded, so that part is "
+            f"unchecked: {', '.join(partial)}\n"
+            "Supply the missing input and rerun them by name with --no-skips."
+        )
     return 1 if (args.fail_on_stale and stale) else 0
 
 
@@ -270,6 +280,24 @@ def build_test_binaries(suites):
     return exes
 
 
+def skip_reasons(output):
+    """The distinct `skip: <reason>` lines a suite printed, in first-seen order.
+
+    Every test that returns early for a missing input prints one
+    (`testsupport::note_skip`, or `eprintln!("skip: ...")` for inputs the
+    physics library does not guarantee, such as a gitignored CAD import). Such
+    a test still PASSES, so without this the ledger recorded "2 passed" for a
+    suite that had compared nothing: `scania_truck_all_parts` did exactly that
+    from 2026-12-03 to 2026-12-15 while its ratios drifted out of band.
+    """
+    seen = []
+    for line in output.splitlines():
+        m = re.match(r"\s*skip: (.+)", line)
+        if m and m.group(1).strip() not in seen:
+            seen.append(m.group(1).strip())
+    return seen
+
+
 def run_one(suite, exe, threads):
     """Run one suite's binary; return (returncode, stdout+stderr, results, seconds)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -281,7 +309,9 @@ def run_one(suite, exe, threads):
             SRTC_LIBRARY_CACHE="1",
             RAYON_NUM_THREADS=str(threads),
         )
-        cmd = [exe] + ([suite["filter"]] if suite.get("filter") else [])
+        # --show-output: a passing test's "skip: ..." line is otherwise captured
+        # and thrown away, and a suite that skipped everything looks like a pass.
+        cmd = [exe, "--show-output"] + ([suite["filter"]] if suite.get("filter") else [])
         pkg_dir = ROOT / suite["dir"].rsplit("/tests", 1)[0] if suite.get("package") else ROOT
         t0 = time.time()
         p = subprocess.run(cmd, cwd=pkg_dir, env=env, capture_output=True, text=True)
@@ -339,6 +369,13 @@ def cmd_run(args):
                 print(f"==> {name}\n    inputs changed during the run — not recorded", flush=True)
                 failed.append(name)
                 continue
+            skipped = skip_reasons(out)
+            if skipped and args.no_skips:
+                print(f"==> {name}\n    SKIPPED part of itself (--no-skips) — ledger entry left as it was", flush=True)
+                for why in skipped:
+                    print(f"      skip: {why}", flush=True)
+                failed.append(name)
+                continue
             ledger["suites"][name] = {
                 "key": r["key"],
                 "components": r["comp"],
@@ -353,8 +390,14 @@ def cmd_run(args):
                 "ignored": sum(int(b) for _, b in counts),
                 "results": results,
             }
+            # Only when there is something to say, so an entry that skipped
+            # nothing reads exactly as it did before this key existed.
+            if skipped:
+                ledger["suites"][name]["skipped"] = skipped
             save_ledger(ledger)
             print(f"==> {name}\n    ok in {dt:.0f} s, {len(results)} comparison(s) recorded", flush=True)
+            for why in skipped:
+                print(f"    SKIPPED: {why}", flush=True)
     print(f"\nwall {time.time() - t_start:.0f} s for {len(todo)} suites", flush=True)
     if failed:
         print(f"\nfailed: {', '.join(sorted(failed))}", file=sys.stderr)
@@ -377,6 +420,8 @@ def cmd_table(args):
             print(f"| `{name}` | — | | | | | never |")
             continue
         when = e["recorded_at"][:10] + ("" if r["current"] else " **(stale)**")
+        for why in e.get("skipped", []):
+            print(f"| `{name}` | **skipped:** {why} | | | | | {when} |")
         if not e["results"]:
             print(f"| `{name}` | {e['passed']} tests passed, no ratios recorded | | | | | {when} |")
         for x in e["results"]:
@@ -391,9 +436,12 @@ def main():
     for name, fn in [("status", cmd_status), ("check", cmd_check), ("run", cmd_run), ("table", cmd_table)]:
         p = sub.add_parser(name)
         p.add_argument("suites", nargs="*")
-        p.set_defaults(fn=fn, fail_on_stale=False, all=False)
+        p.set_defaults(fn=fn, fail_on_stale=False, all=False, no_skips=False)
         if name == "run":
             p.add_argument("--all", action="store_true", help="rerun current suites too")
+            p.add_argument("--no-skips", action="store_true",
+                           help="treat a suite that skipped any test for a missing input as failed, "
+                                "and leave its entry alone (the on-demand full check)")
             p.add_argument("--jobs", type=int, default=4,
                            help="suites run at once; RAYON_NUM_THREADS (default: all cores) is split between them")
     args = ap.parse_args()

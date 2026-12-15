@@ -187,14 +187,23 @@ fn resolve_selection_in(
                     available: describe(&ids),
                 })?
         }
+        // A part id is tried first, by lookup: the names are only read when
+        // `sel` is not an id. Testing id-or-name one group at a time opened
+        // every group ahead of the match to read its name, so placing each
+        // part of an N-part artifact by id cost N group opens apiece — on a
+        // 1,127-part IGES import, 26 s of a 29 s scene build for 400 parts.
+        // (`ids` is sorted above.) An id therefore wins over another part
+        // that merely carries the same text as its name.
         (None, Some(sel)) => ids
-            .iter()
-            .find(|id| {
-                id.as_str() == sel
-                    || root
-                        .group(id)
+            .binary_search_by(|id| id.as_str().cmp(sel))
+            .ok()
+            .map(|i| &ids[i])
+            .or_else(|| {
+                ids.iter().find(|id| {
+                    root.group(id)
                         .map(|g| part_name(&g) == sel)
                         .unwrap_or(false)
+                })
             })
             .cloned()
             .ok_or_else(|| MeshIoError::PartNotFound {

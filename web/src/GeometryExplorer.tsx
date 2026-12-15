@@ -5,13 +5,47 @@
 import Tree from "rc-tree";
 import "rc-tree/assets/index.css";
 import type { DataNode } from "rc-tree/lib/interface";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { MaterialEntry, RegionView, UserShape } from "./api";
 import type { DeckCellsPanel } from "./GeometryTree";
 import type { RenderMode } from "./ShapeContextMenu";
 import { ancestorOffset, GroupNode, shapePosition, sub3, subtreeShapeIds, TreeNode, V3 } from "./tree";
 import { NumField } from "./NumField";
 import { MaterialSelect } from "./MaterialSelect";
+import {
+  clickSelection,
+  filterIsEmpty,
+  isNonConforming,
+  materialsInUse,
+  OUTCOME_HINT,
+  textMatcher,
+  EMPTY_FILTER,
+  type PartFilter,
+  type PartRow,
+} from "./partFilter";
+
+/// Finding and acting on parts as a SET: the filter bar and the multi-selection.
+/// Every action takes the shape-node ids it applies to and is one tree edit, so
+/// a material change on 300 parts is one scene rebuild.
+export interface ExplorerParts {
+  rows: PartRow[];
+  filter: PartFilter;
+  onFilter: (f: PartFilter) => void;
+  /// Ids the filter matches, in tree order (every part when the filter is empty).
+  matched: string[];
+  selection: ReadonlySet<string>;
+  onSelection: (next: Set<string>) => void;
+  /// 3D clicks reach only the parts the filter matches.
+  pickMatchingOnly: boolean;
+  onPickMatchingOnly: (on: boolean) => void;
+  onMaterial: (ids: string[], materialId: number) => void;
+  onHidden: (ids: string[], hidden: boolean) => void;
+  /// Show these and hide every other part.
+  onIsolate: (ids: string[]) => void;
+  onTint: (ids: string[], color: string | null) => void;
+  onRemove: (ids: string[]) => void;
+  onToFolder: (ids: string[], name: string) => void;
+}
 
 export interface ExplorerBulkOps {
   /// Assign a material to every shape under the node.
@@ -51,6 +85,7 @@ interface Props {
   ops: ExplorerOps;
   bulk: ExplorerBulkOps;
   vis: ExplorerVis;
+  parts: ExplorerParts;
   materials: MaterialEntry[];
   onNewMaterial?: (assign: (m: MaterialEntry) => void) => void;
   /// Cells parsed from the loaded deck text — shown as read-only leaves in a
@@ -58,8 +93,9 @@ interface Props {
   /// rename/move; click opens the region popup for visibility/material).
   deck?: DeckCellsPanel;
   /// A geometry rebuild triggered by an earlier edit is in flight — grey out
-  /// the position/material editors so the user doesn't edit from a stale
-  /// baseline (e.g. a mesh_part's true position hasn't caught up yet).
+  /// the position and dimension editors so the user doesn't edit from a stale
+  /// baseline (a mesh_part's true position hasn't caught up yet). Material,
+  /// tint and visibility stay live: they do not read the scene back.
   busy?: boolean;
 }
 
@@ -93,18 +129,26 @@ export function subtreeVisState(root: GroupNode, id: string, vis: ExplorerVis): 
   return "mixed";
 }
 
-export function GeometryExplorer({ root, ops, bulk, vis, materials, onNewMaterial, deck, busy }: Props) {
+export function GeometryExplorer({ root, ops, bulk, vis, parts, materials, onNewMaterial, deck, busy }: Props) {
   const [expanded, setExpanded] = useState<string[]>(["root", "deck-root"]);
+  const filtering = !filterIsEmpty(parts.filter);
+  const matchedSet = useMemo(() => new Set(parts.matched), [parts.matched]);
+  const rowById = useMemo(() => new Map(parts.rows.map((r) => [r.id, r])), [parts.rows]);
+  // Row a shift-click extends from.
+  const anchor = useRef<string | null>(null);
 
   // GroupNode tree → rc-tree data. Titles carry the icon, label, material tag
   // and the eye toggle so the row reads like a CAD part navigator.
-  const { treeData, nodeIndex } = useMemo(() => {
+  const { treeData, nodeIndex, groupKeys } = useMemo(() => {
     const index = new Map<string, TreeNode>();
-    const conv = (n: TreeNode): DataNode => {
+    const groupKeys: string[] = [];
+    const conv = (n: TreeNode): DataNode | null => {
       index.set(n.id, n);
       if (n.kind === "shape") {
+        if (filtering && !matchedSet.has(n.id)) return null;
         const region = vis.regionForNode(n.id);
         const hidden = region ? vis.mode(region.id) === "hidden" : false;
+        const info = rowById.get(n.id)?.info ?? null;
         return {
           key: n.id,
           isLeaf: true,
@@ -114,7 +158,22 @@ export function GeometryExplorer({ root, ops, bulk, vis, materials, onNewMateria
               <span className="xlabel" onDoubleClick={() => promptRename(ops, n.id, n.shape.name ?? "")}>
                 {shapeTitle(n)}
               </span>
-              <span className="xtag">m{n.shape.material_id}</span>
+              {info && isNonConforming(info.outcome) && (
+                <span
+                  className={`outcome outcome-${info.outcome}`}
+                  title={`CAD import: ${info.outcome} — ${OUTCOME_HINT[info.outcome]}${
+                    info.warnings.length ? "\n" + info.warnings.join("\n") : ""
+                  }`}
+                >
+                  {info.outcome === "failed" ? "✕" : "▲"}
+                </span>
+              )}
+              <span
+                className={`xtag${n.shape.material_id === 0 ? " xtag-unassigned" : ""}`}
+                title={n.shape.material_id === 0 ? "no material assigned" : undefined}
+              >
+                {n.shape.material_id === 0 ? "none" : `m${n.shape.material_id}`}
+              </span>
               {region && (
                 <button
                   className="xeye"
@@ -131,6 +190,10 @@ export function GeometryExplorer({ root, ops, bulk, vis, materials, onNewMateria
           ),
         };
       }
+      const children = n.children.map(conv).filter((c): c is DataNode => c !== null);
+      // While filtering, a folder with no matching part is noise.
+      if (filtering && children.length === 0 && n.id !== "root") return null;
+      groupKeys.push(n.id);
       const st = subtreeVisState(root, n.id, vis);
       return {
         key: n.id,
@@ -154,11 +217,11 @@ export function GeometryExplorer({ root, ops, bulk, vis, materials, onNewMateria
             </button>
           </span>
         ),
-        children: n.children.map(conv),
+        children,
       };
     };
-    const rootNode = conv(root);
-    if (deck && deck.cells.length > 0) {
+    const rootNode = conv(root) as DataNode;
+    if (!filtering && deck && deck.cells.length > 0) {
       const deckLeaves: DataNode[] = deck.cells.map((r) => {
         const hidden = vis.mode(r.id) === "hidden";
         return {
@@ -203,10 +266,14 @@ export function GeometryExplorer({ root, ops, bulk, vis, materials, onNewMateria
         ...(rootNode.children ?? []),
       ];
     }
-    return { treeData: [rootNode], nodeIndex: index };
-  }, [root, vis, bulk, ops, deck]);
+    return { treeData: [rootNode], nodeIndex: index, groupKeys };
+  }, [root, vis, bulk, ops, deck, filtering, matchedSet, rowById]);
 
   const selected = nodeIndex.get(ops.selectedGroupId) ?? null;
+  const selIds = useMemo(
+    () => parts.rows.filter((r) => parts.selection.has(r.id)).map((r) => r.id),
+    [parts.rows, parts.selection],
+  );
 
   return (
     <div className="explorer">
@@ -214,21 +281,28 @@ export function GeometryExplorer({ root, ops, bulk, vis, materials, onNewMateria
         <span className="popup-section" style={{ margin: 0 }}>
           part navigator
         </span>
+        {busy && <span className="xbusy" title="the 3D scene is being rebuilt from the latest edit">building scene…</span>}
         <button className="mini" title="add sub-assembly under selection" onClick={() => ops.onAddGroup(ops.selectedGroupId)}>
           ＋ assembly
         </button>
       </div>
+      <PartFilterBar parts={parts} materials={materials} filtering={filtering} />
       <Tree
         treeData={treeData}
         virtual
         height={Math.min(420, Math.max(160, window.innerHeight - 420))}
         itemHeight={24}
         draggable={(n) => n.key !== "root" && nodeIndex.has(String(n.key))}
-        expandedKeys={expanded}
-        onExpand={(keys) => setExpanded(keys.map(String))}
-        selectedKeys={[ops.selectedGroupId]}
+        expandedKeys={filtering ? groupKeys : expanded}
+        onExpand={(keys) => {
+          if (!filtering) setExpanded(keys.map(String));
+        }}
+        multiple
+        selectedKeys={parts.selection.size > 0 ? [...parts.selection] : [ops.selectedGroupId]}
         onSelect={(_, info) => {
           const id = String(info.node.key);
+          const ev = info.nativeEvent as MouseEvent;
+          const mods = { toggle: ev.ctrlKey || ev.metaKey, range: ev.shiftKey };
           if (id.startsWith("deck-cell-") && deck) {
             deck.onSelect(Number(id.slice("deck-cell-".length)));
             return;
@@ -236,8 +310,20 @@ export function GeometryExplorer({ root, ops, bulk, vis, materials, onNewMateria
           const n = nodeIndex.get(id);
           if (!n) return;
           if (n.kind === "group") {
+            // A folder with ctrl/shift adds (or removes) everything in it.
+            if (mods.toggle || mods.range) {
+              const ids = subtreeShapeIds(root, id).filter((x) => !filtering || matchedSet.has(x));
+              const next = new Set(parts.selection);
+              const allIn = ids.length > 0 && ids.every((x) => next.has(x));
+              for (const x of ids) allIn ? next.delete(x) : next.add(x);
+              parts.onSelection(next);
+              return;
+            }
+            parts.onSelection(new Set());
             ops.onSelectGroup(id);
           } else {
+            parts.onSelection(clickSelection(parts.selection, id, mods, parts.matched, anchor.current));
+            if (!mods.range) anchor.current = id;
             ops.onSelectGroup(id);
             const region = vis.regionForNode(id);
             if (region) ops.onSelectShapeRegion(region.id);
@@ -270,7 +356,11 @@ export function GeometryExplorer({ root, ops, bulk, vis, materials, onNewMateria
         }
       />
 
-      {selected && (
+      {selIds.length > 1 && (
+        <SelectionActions ids={selIds} parts={parts} materials={materials} onNewMaterial={onNewMaterial} />
+      )}
+
+      {selected && selIds.length <= 1 && (
         <NodeProperties onNewMaterial={onNewMaterial}
           root={root}
           node={selected}
@@ -282,6 +372,202 @@ export function GeometryExplorer({ root, ops, bulk, vis, materials, onNewMateria
         />
       )}
 
+    </div>
+  );
+}
+
+// The navigator's filter: name, material, CAD import state, visibility. The
+// tree below shows only what matches; "select" turns the match into a selection.
+function PartFilterBar({
+  parts,
+  materials,
+  filtering,
+}: {
+  parts: ExplorerParts;
+  materials: MaterialEntry[];
+  filtering: boolean;
+}) {
+  const f = parts.filter;
+  const set = (patch: Partial<PartFilter>) => parts.onFilter({ ...f, ...patch });
+  const inUse = useMemo(() => materialsInUse(parts.rows), [parts.rows]);
+  const nIssues = useMemo(
+    () => parts.rows.filter((r) => r.info && isNonConforming(r.info.outcome)).length,
+    [parts.rows],
+  );
+  const hasCad = parts.rows.some((r) => r.shape.kind === "mesh_part");
+  const rxError = textMatcher(f.text).error;
+  if (parts.rows.length === 0) return null;
+  const matName = (id: number) => materials.find((m) => m.id === id)?.name ?? `material ${id}`;
+  return (
+    <div className="xfilter">
+      <div className="xfilter-row">
+        <input
+          className={`xfilter-text${rxError ? " numfield-invalid" : ""}`}
+          type="search"
+          placeholder="find parts: name contains… or /regex/"
+          title={
+            rxError
+              ? `not a valid regular expression: ${rxError}`
+              : "Matches the part name and its folder path, ignoring case. Wrap in /…/ for a regular expression."
+          }
+          value={f.text}
+          onChange={(e) => set({ text: e.target.value })}
+        />
+      </div>
+      <div className="xfilter-row">
+        <select
+          title="filter by assigned material"
+          value={String(f.material)}
+          onChange={(e) => {
+            const v = e.target.value;
+            set({ material: v === "any" || v === "unassigned" ? v : Number(v) });
+          }}
+        >
+          <option value="any">any material</option>
+          {inUse.map(({ id, count }) =>
+            id === 0 ? (
+              <option key={id} value="unassigned">
+                unassigned ({count})
+              </option>
+            ) : (
+              <option key={id} value={id}>
+                {matName(id)} ({count})
+              </option>
+            ),
+          )}
+        </select>
+        {hasCad && (
+          <select
+            title="filter by what the CAD import made of the part"
+            value={f.state}
+            onChange={(e) => set({ state: e.target.value as PartFilter["state"] })}
+          >
+            <option value="any">any state</option>
+            <option value="issues">with issues ({nIssues})</option>
+            <option value="ok">imported OK</option>
+            <option value="clean">clean</option>
+            <option value="healed">healed</option>
+            <option value="degraded">degraded</option>
+            <option value="fallback">bounding-box fallback</option>
+            <option value="failed">failed</option>
+            <option value="csg">not imported CAD</option>
+          </select>
+        )}
+        <select
+          title="filter by visibility in the 3D view"
+          value={f.visibility}
+          onChange={(e) => set({ visibility: e.target.value as PartFilter["visibility"] })}
+        >
+          <option value="any">shown + hidden</option>
+          <option value="visible">shown</option>
+          <option value="hidden">hidden</option>
+        </select>
+      </div>
+      {filtering && (
+        <div className="xfilter-row xfilter-result">
+          <span>
+            {parts.matched.length} of {parts.rows.length} parts
+          </span>
+          <button
+            className="mini"
+            disabled={parts.matched.length === 0}
+            title="select every part the filter matches, to set its material, hide, tint, move or remove it"
+            onClick={() => parts.onSelection(new Set(parts.matched))}
+          >
+            select
+          </button>
+          <label title="Clicks in the 3D view pass through every part the filter does not match, so a part buried among others can be picked">
+            <input
+              type="checkbox"
+              checked={parts.pickMatchingOnly}
+              onChange={(e) => parts.onPickMatchingOnly(e.target.checked)}
+            />
+            3D picks these only
+          </label>
+          <button className="mini" title="clear the filter" onClick={() => parts.onFilter(EMPTY_FILTER)}>
+            clear
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// What can be done to a multi-selection, in place of the single-part editor.
+function SelectionActions({
+  ids,
+  parts,
+  materials,
+  onNewMaterial,
+}: {
+  ids: string[];
+  parts: ExplorerParts;
+  materials: MaterialEntry[];
+  onNewMaterial?: (assign: (m: MaterialEntry) => void) => void;
+}) {
+  return (
+    <div className="xprops xselection">
+      <div className="xprops-row">
+        <span className="k">selection</span>
+        <span className="xprops-name">{ids.length} parts</span>
+        <button className="mini" title="clear the selection" onClick={() => parts.onSelection(new Set())}>
+          clear
+        </button>
+      </div>
+      <div className="xprops-row">
+        <span className="k">material</span>
+        <MaterialSelect
+          materials={materials}
+          value={undefined}
+          onSelect={(m) => parts.onMaterial(ids, m.id)}
+          title={`assign to the ${ids.length} selected parts`}
+          placeholder="assign to selection…"
+          onNew={onNewMaterial}
+        />
+        <input
+          type="color"
+          className="xcolor"
+          title="tint the selected parts"
+          onChange={(e) => parts.onTint(ids, e.target.value)}
+        />
+        <button className="mini" title="reset tint to material colors" onClick={() => parts.onTint(ids, null)}>
+          reset
+        </button>
+      </div>
+      <div className="xprops-row xselection-actions">
+        <button className="mini" title="hide the selected parts" onClick={() => parts.onHidden(ids, true)}>
+          hide
+        </button>
+        <button className="mini" title="show the selected parts" onClick={() => parts.onHidden(ids, false)}>
+          show
+        </button>
+        <button
+          className="mini"
+          title="show the selected parts and hide every other part"
+          onClick={() => parts.onIsolate(ids)}
+        >
+          only these
+        </button>
+        <button
+          className="mini"
+          title="move the selected parts into a new folder, each staying where it is"
+          onClick={() => {
+            const name = window.prompt("New folder for the selected parts", "selection");
+            if (name && name.trim()) parts.onToFolder(ids, name.trim());
+          }}
+        >
+          to folder
+        </button>
+        <button
+          className="mini danger"
+          title="remove the selected parts from the geometry"
+          onClick={() => {
+            if (window.confirm(`Remove ${ids.length} parts from the geometry?`)) parts.onRemove(ids);
+          }}
+        >
+          remove
+        </button>
+      </div>
     </div>
   );
 }
@@ -392,19 +678,16 @@ function NodeProperties({
           title={isGroup ? "assign to ALL parts in this assembly" : "assign material"}
           placeholder={isGroup ? "bulk assign…" : undefined}
           onNew={onNewMaterial}
-          disabled={busy}
         />
         <input
           type="color"
           className="xcolor"
           title={isGroup ? "tint ALL parts in this assembly" : "tint this part"}
-          disabled={busy}
           onChange={(e) => bulk.onBulkColor(node.id, e.target.value)}
         />
         <button
           className="mini"
           title="reset tint to material colors"
-          disabled={busy}
           onClick={() => bulk.onBulkColor(node.id, null)}
         >
           reset

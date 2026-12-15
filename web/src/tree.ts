@@ -553,3 +553,79 @@ function updateGroupExported(node: GroupNode, id: string, fn: (g: GroupNode) => 
     children: self.children.map((c) => (c.kind === "group" ? updateGroupExported(c, id, fn) : c)),
   };
 }
+
+// ── Operations on a SET of shapes (filter results, multi-selection) ──────────
+
+/// One shape of the tree with where it sits: the row a filter is run against.
+export interface ShapeRow {
+  id: string;
+  shape: UserShape;
+  /// Names of the folders above it, root excluded: "as1/rod-assembly".
+  folderPath: string;
+}
+
+export function shapeRows(root: GroupNode): ShapeRow[] {
+  const out: ShapeRow[] = [];
+  const walk = (g: GroupNode, path: string) => {
+    for (const c of g.children) {
+      if (c.kind === "shape") out.push({ id: c.id, shape: c.shape, folderPath: path });
+      else walk(c, path ? `${path}/${c.name}` : c.name);
+    }
+  };
+  walk(root, "");
+  return out;
+}
+
+/// Apply `fn` to every shape whose id is in `ids`, in one pass and one new tree
+/// (so a bulk edit is one scene rebuild, not one per part).
+export function updateShapes(
+  root: GroupNode,
+  ids: ReadonlySet<string>,
+  fn: (s: UserShape) => UserShape,
+): GroupNode {
+  const walk = (g: GroupNode): GroupNode => ({
+    ...g,
+    children: g.children.map((c) =>
+      c.kind === "group" ? walk(c) : ids.has(c.id) ? { ...c, shape: fn(c.shape) } : c,
+    ),
+  });
+  return walk(root);
+}
+
+/// Remove every node whose id is in `ids`. Folders left empty stay: they are
+/// the user's structure, and an empty folder is harmless.
+export function removeNodes(root: GroupNode, ids: ReadonlySet<string>): GroupNode {
+  const walk = (g: GroupNode): GroupNode => ({
+    ...g,
+    children: g.children.filter((c) => !ids.has(c.id)).map((c) => (c.kind === "group" ? walk(c) : c)),
+  });
+  return walk(root);
+}
+
+/// Move the shapes in `ids` into a new folder under the root, each keeping its
+/// place in the world: a shape leaves the frames of the folders it sat in, so
+/// those frames are baked into it first.
+export function moveShapesToNewGroup(root: GroupNode, ids: ReadonlySet<string>, name: string): GroupNode {
+  const moved: TreeNode[] = [];
+  const collect = (g: GroupNode, frame: Frame) => {
+    const here = composeFrame(frame, frameOf(g));
+    for (const c of g.children) {
+      if (c.kind === "group") collect(c, here);
+      else if (ids.has(c.id)) moved.push({ ...c, shape: placeShape(c.shape, here) });
+    }
+  };
+  // The root's own frame still applies to the new folder, so start beneath it.
+  for (const c of root.children) {
+    if (c.kind === "group") collect(c, IDENTITY_FRAME);
+    else if (ids.has(c.id)) moved.push(c);
+  }
+  if (moved.length === 0) return root;
+  const stripped = removeNodes(root, ids);
+  return {
+    ...stripped,
+    children: [
+      ...stripped.children,
+      { kind: "group", id: newId("group"), name, translate: [0, 0, 0], children: moved },
+    ],
+  };
+}

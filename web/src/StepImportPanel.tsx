@@ -11,14 +11,7 @@ import {
 import { CollapsibleSection } from "./CollapsibleSection";
 import { MaterialSelect } from "./MaterialSelect";
 import type { MaterialEntry } from "./api";
-
-const OUTCOME_HINT: Record<string, string> = {
-  clean: "valid B-rep, watertight mesh",
-  healed: "repaired (sewing / hole filling) and now watertight",
-  degraded: "not watertight — tracked with tolerant winding-number containment",
-  fallback: "unrepairable; replaced by its bounding box",
-  failed: "no usable mesh produced",
-};
+import { isNonConforming, OUTCOME_HINT } from "./partFilter";
 
 interface Props {
   onAdd: (shape: UserShape) => void;
@@ -30,11 +23,14 @@ interface Props {
   /// Place a whole assembly with its STEP structure: occurrence paths become
   /// nested sub-assembly folders in the geometry tree.
   onAddAssemblyNested?: (name: string, parts: { path: string; shape: UserShape }[]) => void;
+  /// The server's import list changed (a conversion finished): whoever keeps an
+  /// index of imports for the part inspector should re-read it.
+  onImportsChanged?: () => void;
 }
 
 // Upload a STEP file, convert it with srtc-cad (as a backend job), then offer
 // the imported parts — with their repair outcomes — for placement in the scene.
-export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly, onAddAssemblyNested }: Props) {
+export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly, onAddAssemblyNested, onImportsChanged }: Props) {
   const [imports, setImports] = useState<StepImportSummary[]>([]);
   const [phase, setPhase] = useState<"idle" | "uploading" | "importing">("idle");
   const [log, setLog] = useState("");
@@ -47,6 +43,10 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
   const [mats, setMats] = useState<Record<string, { id: number; density: number }>>({});
   // Per-import "show all parts" toggle (default: only parts with issues).
   const [showAll, setShowAll] = useState<Record<string, boolean>>({});
+  // Parts the user has left out of "Add assembly", keyed like `mats`. A part
+  // with no entry is included unless the import failed on it: there is no mesh
+  // to place for a failed part, so it starts left out.
+  const [excluded, setExcluded] = useState<Record<string, boolean>>({});
   const fileInput = useRef<HTMLInputElement | null>(null);
   const timer = useRef<number | null>(null);
   // Imports that already existed on the server when this session started —
@@ -89,6 +89,7 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
               setError(snap.error ?? "import failed");
             }
             refresh();
+            onImportsChanged?.();
           }
         } catch (e) {
           setPhase("idle");
@@ -97,7 +98,7 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
       };
       tick();
     },
-    [refresh],
+    [refresh, onImportsChanged],
   );
 
   const importFile = useCallback(
@@ -137,6 +138,20 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
     });
   };
 
+  const isExcluded = (imp: StepImportSummary, part: StepPartSummary) =>
+    excluded[`${imp.geo_dir}:${part.id}`] ?? part.outcome === "failed";
+  const setPartsExcluded = (imp: StepImportSummary, parts: StepPartSummary[], value: boolean) =>
+    setExcluded((prev) => {
+      const next = { ...prev };
+      for (const p of parts) next[`${imp.geo_dir}:${p.id}`] = value;
+      return next;
+    });
+  /// Instances "Add assembly" would place: those whose part is not left out.
+  const keptInstances = (imp: StepImportSummary) => {
+    const out = new Set(imp.parts.filter((p) => isExcluded(imp, p)).map((p) => p.id));
+    return (imp.instance_list ?? []).filter((i) => !out.has(i.prototype)).length;
+  };
+
   const shortSource = (p: string) => p.split("/").pop() ?? p;
 
   // One MeshPart per stored occurrence, each with its instance transform and
@@ -161,20 +176,30 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
         name: inst.path,
       };
     });
-    const name = shortSource(imp.source_file).replace(/\.(step|stp)$/i, "");
+    const name = shortSource(imp.source_file).replace(/\.(step|stp|igs|iges)$/i, "");
+    // Left-out parts are dropped AFTER the shapes are built: an older artifact
+    // places by `instance=<k>`, an index into the import's full instance list,
+    // so the kept instances must keep the numbers they had.
+    const left = new Set(imp.parts.filter((p) => isExcluded(imp, p)).map((p) => p.id));
+    const keep = insts.map((inst) => !left.has(inst.prototype));
     if (onAddAssemblyNested) {
       // Preserve the STEP product structure: each occurrence path (e.g.
       // `as1/rod-assembly/rod`) becomes a folder chain in the tree.
       onAddAssemblyNested(
         name,
-        insts.map((inst, k) => ({
-          path: inst.path,
-          shape: shapes[k],
-          chain: chained ? inst.chain : undefined,
-        })),
+        insts
+          .map((inst, k) => ({
+            path: inst.path,
+            shape: shapes[k],
+            chain: chained ? inst.chain : undefined,
+          }))
+          .filter((_, k) => keep[k]),
       );
     } else {
-      onAddAssembly(name, shapes);
+      onAddAssembly(
+        name,
+        shapes.filter((_, k) => keep[k]),
+      );
     }
   };
 
@@ -231,9 +256,10 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
 
       {imports.map((imp) => {
         const okParts = imp.parts.filter((p) => p.outcome === "clean" || p.outcome === "healed");
-        const problemParts = imp.parts.filter(
-          (p) => p.outcome !== "clean" && p.outcome !== "healed",
-        );
+        const problemParts = imp.parts.filter((p) => isNonConforming(p.outcome));
+        const nInst = imp.instance_list?.length ?? 0;
+        const nKept = keptInstances(imp);
+        const problemsOut = problemParts.filter((p) => isExcluded(imp, p)).length;
         const expanded = showAll[imp.geo_dir] ?? false;
         const listed = expanded ? imp.parts : problemParts;
         return (
@@ -252,10 +278,11 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
             {(imp.instance_list?.length ?? 0) > 0 && (
               <button
                 className="add"
-                title="Place every assembly instance (with its stored transform) as one movable group. Parts start unassigned (void); bulk-assign materials from the assembly folder in the parts tree."
+                title="Place the assembly's instances (each with its stored transform) as one movable group, without the parts left out below. Parts start unassigned; assign materials from the assembly folder or the part filter in the navigator."
+                disabled={nKept === 0}
                 onClick={() => addAssembly(imp)}
               >
-                + Add assembly
+                + Add assembly{nKept < nInst ? ` (${nKept} of ${nInst})` : ""}
               </button>
             )}
           </div>
@@ -271,17 +298,36 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
               {expanded ? "show issues only" : "show all parts"}
             </button>
           </div>
+          {problemParts.length > 0 && nInst > 0 && (
+            <div className="step-part-meta step-import-summary">
+              <span>
+                {problemsOut === 0
+                  ? "all parts with issues will be added"
+                  : `${problemsOut} of ${problemParts.length} with issues left out`}
+              </span>
+              <button
+                className="linklike"
+                title="Leave every part the import could not close (degraded, bounding-box fallback, failed) out of the assembly — or put them back"
+                onClick={() =>
+                  setPartsExcluded(imp, problemParts, problemsOut < problemParts.length)
+                }
+              >
+                {problemsOut < problemParts.length ? "leave out all with issues" : "put them back"}
+              </button>
+            </div>
+          )}
           <div className="step-part-meta step-import-hint">
-            Parts place as void until a material is assigned — use the assembly folder's
-            material select in the parts tree (bulk), or click a part in the 3D view. Runs
-            stay blocked while any part is unassigned.
+            Parts are added unassigned and drawn amber until a material is set — use the
+            assembly folder or the part filter in the navigator, or click a part in the 3D
+            view. Runs stay blocked while any part is unassigned.
           </div>
           {listed.map((part) => {
             const key = `${imp.geo_dir}:${part.id}`;
             const m = matFor(key);
             const massG = part.volume_cm3 * m.density;
+            const out = nInst > 0 && isExcluded(imp, part);
             return (
-              <div className="step-part-wrap" key={key}>
+              <div className={`step-part-wrap${out ? " step-part-out" : ""}`} key={key}>
                 <div className="row step-part">
                   <span
                     className={`outcome outcome-${part.outcome}`}
@@ -317,6 +363,20 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
                   >
                     + Add
                   </button>
+                  {nInst > 0 && <button
+                    className="mini step-part-x"
+                    disabled={part.outcome === "failed"}
+                    title={
+                      part.outcome === "failed"
+                        ? "nothing to place: the import produced no mesh for this part"
+                        : out
+                          ? "put this part back into the assembly"
+                          : "leave this part out when the assembly is added"
+                    }
+                    onClick={() => setPartsExcluded(imp, [part], !out)}
+                  >
+                    {out ? "↺" : "✕"}
+                  </button>}
                 </div>
                 <div className="step-part-meta">
                   <span title="Mesh volume (signed, divergence theorem)">
