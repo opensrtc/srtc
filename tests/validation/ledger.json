@@ -17,11 +17,11 @@
    "inputs": [
     "tests/adjoint_csd_toy.rs"
    ],
-   "recorded_at": "2026-12-15T06:37:59Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:46:37Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 135.9,
+   "threads": 48,
+   "duration_s": 129.0,
    "passed": 3,
    "ignored": 0,
    "results": []
@@ -43,11 +43,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AP9.output_mean_fluenceIntv.txt",
     "tests/adjoint_escape_fold.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:16Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:49:44Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 102.8,
+   "threads": 48,
+   "duration_s": 97.1,
    "passed": 1,
    "ignored": 0,
    "results": []
@@ -68,11 +68,11 @@
    "inputs": [
     "tests/adjoint_point_reconciliation.rs"
    ],
-   "recorded_at": "2026-12-15T06:53:39Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:53:25Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 41.4,
+   "duration_s": 41.3,
    "passed": 1,
    "ignored": 0,
    "results": []
@@ -93,11 +93,11 @@
    "inputs": [
     "tests/adjoint_regression.rs"
    ],
-   "recorded_at": "2026-12-15T07:04:37Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:58:39Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 17.4,
+   "duration_s": 18.2,
    "passed": 3,
    "ignored": 1,
    "results": []
@@ -118,11 +118,11 @@
    "inputs": [
     "tests/adjoint_rustino_conservation.rs"
    ],
-   "recorded_at": "2026-12-15T06:59:38Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:56:21Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 30.9,
+   "duration_s": 30.7,
    "passed": 11,
    "ignored": 0,
    "results": []
@@ -144,11 +144,11 @@
     "tests/adjoint_surface_coupling.rs",
     "tests/comparisons/adjoint_convergence/convergence.csv"
    ],
-   "recorded_at": "2026-12-15T07:04:02Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:58:21Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 17.8,
+   "duration_s": 17.6,
    "passed": 17,
    "ignored": 1,
    "results": []
@@ -169,11 +169,11 @@
    "inputs": [
     "tests/adjoint_verification.rs"
    ],
-   "recorded_at": "2026-12-15T07:06:51Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T20:00:01Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 3.7,
+   "duration_s": 5.0,
    "passed": 7,
    "ignored": 4,
    "results": []
@@ -194,11 +194,11 @@
    "inputs": [
     "tests/annihilation_photons_3d.rs"
    ],
-   "recorded_at": "2026-12-15T07:00:39Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:56:50Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 29.4,
+   "duration_s": 29.5,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -229,11 +229,11 @@
     "geant4/sphere_dose/spectra/ae9_electron.txt",
     "tests/deterministic_raytrace.rs"
    ],
-   "recorded_at": "2026-12-15T07:04:52Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:58:54Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 15.1,
+   "duration_s": 15.2,
    "passed": 7,
    "ignored": 1,
    "results": [
@@ -447,11 +447,11 @@
    "inputs": [
     "tests/discrete_brems_toy.rs"
    ],
-   "recorded_at": "2026-12-15T07:06:55Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:59:58Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 3.8,
+   "duration_s": 4.0,
    "passed": 2,
    "ignored": 0,
    "results": []
@@ -478,11 +478,11 @@
     "tests/comparisons/site_plots/materials_dose_depth.csv",
     "tests/dose_depth_materials.rs"
    ],
-   "recorded_at": "2026-12-15T06:37:34Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:44:28Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 160.2,
+   "threads": 48,
+   "duration_s": 148.2,
    "passed": 13,
    "ignored": 3,
    "results": [
@@ -1070,11 +1070,11 @@
     "tests/comparisons/site_plots/thin_al_dose.csv",
     "tests/dose_depth_thin_shield.rs"
    ],
-   "recorded_at": "2026-12-15T06:39:33Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:46:43Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 119.6,
+   "threads": 48,
+   "duration_s": 108.3,
    "passed": 6,
    "ignored": 2,
    "results": [
@@ -2104,8 +2104,8 @@
    "inputs": [
     "tests/electron_backscatter.rs"
    ],
-   "recorded_at": "2026-12-15T07:00:10Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:56:21Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
    "duration_s": 31.2,
@@ -2129,11 +2129,11 @@
    "inputs": [
     "tests/electron_coupling.rs"
    ],
-   "recorded_at": "2026-12-15T07:03:05Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:58:03Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 20.3,
+   "duration_s": 21.4,
    "passed": 1,
    "ignored": 0,
    "results": []
@@ -2155,11 +2155,11 @@
     "data/fixtures/estar_electron_stopping.csv",
     "tests/electron_radiative_split.rs"
    ],
-   "recorded_at": "2026-12-15T07:06:37Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:59:34Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 10.9,
+   "duration_s": 11.1,
    "passed": 2,
    "ignored": 0,
    "results": [
@@ -2237,11 +2237,11 @@
    "inputs": [
     "tests/electron_secondary_deep_shield.rs"
    ],
-   "recorded_at": "2026-12-15T07:05:19Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:59:08Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 13.0,
+   "duration_s": 14.0,
    "passed": 2,
    "ignored": 0,
    "results": []
@@ -2264,10 +2264,10 @@
     "data/xs_sample/stopping_power.csv",
     "tests/estar_stopping_check.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:19Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:50:56Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
+   "threads": 48,
    "duration_s": 0.0,
    "passed": 2,
    "ignored": 0,
@@ -2290,11 +2290,11 @@
     "examples/fwd_transport/oltaris_al_si.toml",
     "tests/examples_smoke.rs"
    ],
-   "recorded_at": "2026-12-15T07:05:54Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:59:45Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 10.4,
+   "duration_s": 10.9,
    "passed": 4,
    "ignored": 0,
    "results": []
@@ -2315,11 +2315,11 @@
    "inputs": [
     "tests/forward_3d_angular_distributions.rs"
    ],
-   "recorded_at": "2026-12-15T06:51:17Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:52:43Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 50.8,
+   "duration_s": 52.6,
    "passed": 7,
    "ignored": 0,
    "results": []
@@ -2340,8 +2340,8 @@
    "inputs": [
     "tests/forward_3d_normalization.rs"
    ],
-   "recorded_at": "2026-12-15T07:07:01Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T20:00:02Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
    "duration_s": 0.1,
@@ -2365,11 +2365,11 @@
    "inputs": [
     "tests/forward_environment_source.rs"
    ],
-   "recorded_at": "2026-12-15T07:02:00Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:57:19Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 25.7,
+   "duration_s": 28.5,
    "passed": 2,
    "ignored": 0,
    "results": []
@@ -2390,11 +2390,11 @@
    "inputs": [
     "tests/hadron_xs_collapse.rs"
    ],
-   "recorded_at": "2026-12-15T07:01:34Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:57:18Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 27.7,
+   "duration_s": 29.4,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -2481,11 +2481,11 @@
     "test_spectrums/oltaris_bon2020_hi/spectrums",
     "tests/heavy_ion_oltaris.rs"
    ],
-   "recorded_at": "2026-12-15T07:05:43Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:59:11Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 12.9,
+   "duration_s": 14.5,
    "passed": 4,
    "ignored": 1,
    "results": []
@@ -2506,11 +2506,11 @@
    "inputs": [
     "tests/helium_3d.rs"
    ],
-   "recorded_at": "2026-12-15T06:39:45Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:48:27Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 106.1,
+   "threads": 48,
+   "duration_s": 103.8,
    "passed": 11,
    "ignored": 0,
    "results": [
@@ -2732,11 +2732,11 @@
    "inputs": [
     "tests/light_ion_curve_adjoint.rs"
    ],
-   "recorded_at": "2026-12-15T06:54:58Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:53:27Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 39.9,
+   "duration_s": 40.3,
    "passed": 3,
    "ignored": 0,
    "results": []
@@ -2757,11 +2757,11 @@
    "inputs": [
     "tests/mono_forward_1d_3d.rs"
    ],
-   "recorded_at": "2026-12-15T06:56:15Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:54:42Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 37.8,
+   "duration_s": 38.0,
    "passed": 1,
    "ignored": 0,
    "results": []
@@ -2782,8 +2782,8 @@
    "inputs": [
     "tests/multigroup_on_demand.rs"
    ],
-   "recorded_at": "2026-12-15T07:07:00Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T20:00:02Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
    "duration_s": 0.4,
@@ -2808,11 +2808,11 @@
     "test_spectrums/350x350x53_export",
     "tests/neutron_adjoint.rs"
    ],
-   "recorded_at": "2026-12-15T06:58:33Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:55:16Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 34.7,
+   "duration_s": 34.4,
    "passed": 5,
    "ignored": 1,
    "results": []
@@ -2833,11 +2833,11 @@
    "inputs": [
     "tests/neutron_thermal_absorption.rs"
    ],
-   "recorded_at": "2026-12-15T07:04:20Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:58:41Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 17.4,
+   "duration_s": 18.6,
    "passed": 1,
    "ignored": 1,
    "results": [
@@ -2907,11 +2907,11 @@
    "inputs": [
     "tests/neutron_transport_consistency.rs"
    ],
-   "recorded_at": "2026-12-15T06:31:48Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:32:19Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 261.9,
+   "threads": 48,
+   "duration_s": 243.5,
    "passed": 5,
    "ignored": 1,
    "results": []
@@ -2933,11 +2933,11 @@
     "data/compendium",
     "tests/nist_photon_attenuation.rs"
    ],
-   "recorded_at": "2026-12-15T07:07:00Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T20:00:03Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 1.7,
+   "duration_s": 2.0,
    "passed": 5,
    "ignored": 0,
    "results": [
@@ -3007,11 +3007,11 @@
    "inputs": [
     "tests/photon_electron_production_3d.rs"
    ],
-   "recorded_at": "2026-12-15T06:42:18Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:50:55Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 76.9,
+   "threads": 48,
+   "duration_s": 71.1,
    "passed": 6,
    "ignored": 0,
    "results": [
@@ -3209,11 +3209,11 @@
    "inputs": [
     "tests/photon_transport_consistency.rs"
    ],
-   "recorded_at": "2026-12-15T07:02:23Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:57:43Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 23.2,
+   "duration_s": 24.3,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -3315,11 +3315,11 @@
    "inputs": [
     "tests/production_transport_entrypoints.rs"
    ],
-   "recorded_at": "2026-12-15T07:06:16Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:59:54Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 10.3,
+   "duration_s": 11.0,
    "passed": 1,
    "ignored": 0,
    "results": []
@@ -3342,10 +3342,10 @@
     "tests/comparisons/raytrace_validation",
     "tests/raytrace_cube_3d_parity.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:19Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:50:56Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
+   "threads": 48,
    "duration_s": 0.0,
    "passed": 1,
    "ignored": 1,
@@ -3367,10 +3367,10 @@
    "inputs": [
     "tests/raytrace_cube_analytic.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:19Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:50:56Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
+   "threads": 48,
    "duration_s": 0.0,
    "passed": 4,
    "ignored": 0,
@@ -3393,10 +3393,10 @@
     "examples/raytrace/spherical_al.deck",
     "tests/raytrace_curve_deck.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:20Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:50:57Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
+   "threads": 48,
    "duration_s": 0.0,
    "passed": 2,
    "ignored": 0,
@@ -3418,10 +3418,10 @@
    "inputs": [
     "tests/raytrace_mcnp_geometry.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:20Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:50:56Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
+   "threads": 48,
    "duration_s": 0.0,
    "passed": 5,
    "ignored": 0,
@@ -3443,10 +3443,10 @@
    "inputs": [
     "tests/raytrace_multi_material.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:20Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:50:57Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
+   "threads": 48,
    "duration_s": 0.0,
    "passed": 2,
    "ignored": 0,
@@ -3468,8 +3468,8 @@
    "inputs": [
     "tests/raytrace_spectrum_parity.rs"
    ],
-   "recorded_at": "2026-12-15T07:07:01Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T20:00:02Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
    "duration_s": 0.1,
@@ -3493,11 +3493,11 @@
    "inputs": [
     "tests/raytrace_spectrum_per_material.rs"
    ],
-   "recorded_at": "2026-12-15T07:03:25Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:58:03Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 20.1,
+   "duration_s": 20.7,
    "passed": 2,
    "ignored": 0,
    "results": []
@@ -3519,10 +3519,10 @@
     "examples/raytrace/curves/al_si_1d_dose_depth.csv",
     "tests/raytrace_sphere_1d_parity.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:20Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:50:57Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
+   "threads": 48,
    "duration_s": 0.0,
    "passed": 2,
    "ignored": 0,
@@ -3544,11 +3544,11 @@
    "inputs": [
     "tests/raytrace_sphere_parity.rs"
    ],
-   "recorded_at": "2026-12-15T07:06:26Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:59:43Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 10.4,
+   "duration_s": 10.9,
    "passed": 3,
    "ignored": 0,
    "results": []
@@ -3570,11 +3570,11 @@
     "test_spectrums/350x350x53_export",
     "tests/raytrace_vs_adjoint_shapes.rs"
    ],
-   "recorded_at": "2026-12-15T06:31:19Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:36:09Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 233.3,
+   "threads": 48,
+   "duration_s": 230.1,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -3641,11 +3641,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt",
     "tests/reciprocity_absolute_3d.rs"
    ],
-   "recorded_at": "2026-12-15T06:34:53Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:39:27Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 214.4,
+   "threads": 48,
+   "duration_s": 197.6,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -3709,11 +3709,11 @@
     "test_spectrums/350x350x53_export",
     "tests/reference_adjoint_dose.rs"
    ],
-   "recorded_at": "2026-12-15T06:52:09Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:51:57Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 52.0,
+   "duration_s": 51.6,
    "passed": 5,
    "ignored": 1,
    "results": [
@@ -3802,11 +3802,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AP9.output_mean_fluenceIntv.txt",
     "tests/reference_deep_proton.rs"
    ],
-   "recorded_at": "2026-12-15T06:59:07Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:55:50Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 34.0,
+   "duration_s": 33.8,
    "passed": 2,
    "ignored": 0,
    "results": [
@@ -3853,11 +3853,11 @@
     "test_spectrums/350x350x53_export",
     "tests/reference_dose_depth.rs"
    ],
-   "recorded_at": "2026-12-15T07:05:06Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:58:56Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 13.8,
+   "duration_s": 14.7,
    "passed": 4,
    "ignored": 2,
    "results": [
@@ -3954,11 +3954,11 @@
     "test_spectrums/350x350x53_export",
     "tests/reference_fe_w_dose_depth.rs"
    ],
-   "recorded_at": "2026-12-15T06:34:53Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:42:00Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 185.5,
+   "threads": 48,
+   "duration_s": 152.9,
    "passed": 4,
    "ignored": 1,
    "results": [
@@ -4087,11 +4087,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt",
     "tests/reference_fe_w_forward_3d.rs"
    ],
-   "recorded_at": "2026-12-15T06:54:18Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:54:06Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 38.7,
+   "duration_s": 39.0,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -4130,11 +4130,11 @@
     "tests/phits_fwd/forward3d/reference",
     "tests/reference_forward_3d.rs"
    ],
-   "recorded_at": "2026-12-15T06:50:26Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:51:51Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 55.0,
+   "duration_s": 55.3,
    "passed": 3,
    "ignored": 0,
    "results": []
@@ -4162,11 +4162,11 @@
     "geant4/sphere_dose/reference/mono_p30",
     "tests/reference_mono_spectra.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:18Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:49:55Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 93.5,
+   "threads": 48,
+   "duration_s": 88.1,
    "passed": 6,
    "ignored": 0,
    "results": [
@@ -5359,11 +5359,11 @@
     "test_spectrums/OLTARIS/W_solid_spheres",
     "tests/reference_oltaris_spectra.rs"
    ],
-   "recorded_at": "2026-12-15T07:05:31Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:59:23Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 11.8,
+   "duration_s": 12.5,
    "passed": 2,
    "ignored": 2,
    "results": [
@@ -5426,11 +5426,11 @@
     "tests/comparisons/angular_phits",
     "tests/reference_phits_angular.rs"
    ],
-   "recorded_at": "2026-12-15T06:39:45Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:48:07Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 109.2,
+   "threads": 48,
+   "duration_s": 90.3,
    "passed": 1,
    "ignored": 1,
    "results": [
@@ -5734,11 +5734,11 @@
     "tests/comparisons/forward3d_phits_neutron_iso",
     "tests/reference_phits_neutron_iron.rs"
    ],
-   "recorded_at": "2026-12-15T06:37:56Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:44:55Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 182.4,
+   "threads": 48,
+   "duration_s": 177.4,
    "passed": 2,
    "ignored": 0,
    "results": []
@@ -5764,11 +5764,11 @@
     "geant4/sphere_dose/reference/slab_p100",
     "tests/reference_slab_species_shape.rs"
    ],
-   "recorded_at": "2026-12-15T06:52:58Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:52:46Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 49.4,
+   "duration_s": 49.9,
    "passed": 4,
    "ignored": 0,
    "results": [
@@ -6159,8 +6159,8 @@
     "geant4/sphere_dose/reference",
     "tests/reference_slab_spectra.rs"
    ],
-   "recorded_at": "2026-12-15T06:56:50Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:54:41Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
    "duration_s": 35.6,
@@ -6311,11 +6311,11 @@
     "geant4/sphere_dose/spectra/ap9_proton.txt",
     "tests/reference_thin_cell_ddd.rs"
    ],
-   "recorded_at": "2026-12-15T07:08:47Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:41:58Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 1523.2,
+   "duration_s": 1638.2,
    "passed": 1,
    "ignored": 4,
    "results": [
@@ -7201,11 +7201,11 @@
    "inputs": [
     "tests/reproducibility.rs"
    ],
-   "recorded_at": "2026-12-15T07:06:06Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:59:32Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 11.8,
+   "duration_s": 13.2,
    "passed": 1,
    "ignored": 1,
    "results": []
@@ -7227,11 +7227,11 @@
     "test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv",
     "tests/response_kernel.rs"
    ],
-   "recorded_at": "2026-12-15T07:06:58Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T20:00:02Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 3.2,
+   "duration_s": 3.3,
    "passed": 8,
    "ignored": 0,
    "results": []
@@ -7252,8 +7252,8 @@
    "inputs": [
     "tests/rustino_forward_1d_3d.rs"
    ],
-   "recorded_at": "2026-12-15T06:57:25Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:55:16Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
    "duration_s": 34.3,
@@ -7277,11 +7277,11 @@
    "inputs": [
     "tests/rustino_gate.rs"
    ],
-   "recorded_at": "2026-12-15T06:55:37Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:54:04Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 38.7,
+   "duration_s": 38.9,
    "passed": 3,
    "ignored": 0,
    "results": []
@@ -7302,11 +7302,11 @@
    "inputs": [
     "tests/rustino_power_law_spectrum.rs"
    ],
-   "recorded_at": "2026-12-15T07:01:07Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:56:49Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 27.8,
+   "duration_s": 27.9,
    "passed": 4,
    "ignored": 0,
    "results": []
@@ -7329,11 +7329,11 @@
     "tests/comparisons/scania_truck_all_parts",
     "tests/scania_truck_all_parts.rs"
    ],
-   "recorded_at": "2026-12-15T15:27:26Z",
-   "commit": "9233cfd",
+   "recorded_at": "2026-12-15T19:28:15Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 96,
-   "duration_s": 337.6,
+   "threads": 48,
+   "duration_s": 364.5,
    "passed": 2,
    "ignored": 0,
    "results": [
@@ -7459,11 +7459,11 @@
    "inputs": [
     "tests/scatter_angular_validation.rs"
    ],
-   "recorded_at": "2026-12-15T07:02:45Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:57:41Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 21.3,
+   "duration_s": 22.3,
    "passed": 3,
    "ignored": 2,
    "results": []
@@ -7492,11 +7492,11 @@
     "src/validation/sphere_spectrum_dump.rs",
     "tests/species_production.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:01Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:51:05Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 75.8,
+   "threads": 48,
+   "duration_s": 69.5,
    "passed": 3,
    "ignored": 2,
    "results": [
@@ -8319,11 +8319,11 @@
     "test_spectrums/350x350x53_export",
     "tests/spherical_adjoint_debug.rs"
    ],
-   "recorded_at": "2026-12-15T06:57:59Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:55:50Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 34.2,
+   "duration_s": 34.4,
    "passed": 3,
    "ignored": 0,
    "results": []
@@ -8344,11 +8344,11 @@
    "inputs": [
     "tests/step_csg_chord_equivalence.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:31Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:59:19Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 12.5,
+   "threads": 48,
+   "duration_s": 11.1,
    "passed": 2,
    "ignored": 0,
    "results": []
@@ -8371,11 +8371,11 @@
     "geant4/sphere_dose/spectra",
     "tests/thin_slab_point_detector.rs"
    ],
-   "recorded_at": "2026-12-15T06:35:43Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T19:22:11Z",
+   "commit": "e34f17d",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 497.0,
+   "threads": 48,
+   "duration_s": 451.4,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -8709,11 +8709,11 @@
    "inputs": [
     "tests/tracker_rates_all_species.rs"
    ],
-   "recorded_at": "2026-12-15T07:03:44Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:58:23Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 19.5,
+   "duration_s": 20.3,
    "passed": 1,
    "ignored": 0,
    "results": []
@@ -8763,11 +8763,11 @@
     "data/fixtures/nist",
     "tests/xs_reference_nist.rs"
    ],
-   "recorded_at": "2026-12-15T07:06:48Z",
-   "commit": "acf8369",
+   "recorded_at": "2026-12-15T19:59:56Z",
+   "commit": "e34f17d",
    "cores": 96,
    "threads": 48,
-   "duration_s": 10.3,
+   "duration_s": 10.8,
    "passed": 1,
    "ignored": 0,
    "results": [
