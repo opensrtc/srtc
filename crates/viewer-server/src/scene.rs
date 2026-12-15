@@ -219,6 +219,16 @@ pub(crate) mod step_cache {
             }
         }
 
+        /// Hold at least `needed` prototypes: the scene being built must fit
+        /// whole. With the fixed cap of 12, an assembly of 1,127 distinct parts
+        /// evicted its own prototypes as it built them, so every later rebuild
+        /// (one material edit) re-read and re-decimated all of them — 26 s of
+        /// a 29 s rebuild on a 400-instance scene. A smaller scene afterwards
+        /// brings the cap back down, and the next insert trims to it.
+        pub(crate) fn reserve_for(&mut self, needed: usize) {
+            self.cap = needed.max(PROTO_CACHE_CAP);
+        }
+
         #[cfg(test)]
         pub(crate) fn len(&self) -> usize {
             self.map.len()
@@ -323,6 +333,7 @@ fn mesh_display_table(geometry: &Geometry, base_dir: &std::path::Path) -> MeshDi
             unique.push((r.path_key.clone(), r.path.clone(), r.group.clone()));
         }
     }
+    protos_cache.lock().unwrap().reserve_for(unique.len());
     let built: Vec<Option<Arc<crate::mesh::MeshProtoRender>>> = unique
         .par_iter()
         .map(|(path_key, path, group)| {
@@ -577,6 +588,103 @@ pub(crate) struct GeometryBuild {
     mesh_files: Vec<(std::path::PathBuf, Option<std::time::SystemTime>)>,
 }
 
+/// Resolved CAD placements carried from one geometry build to the next.
+///
+/// A placed part's triangles and BVH depend only on its file and placement —
+/// not on its material, its name, or any other shape in the scene. Yet every
+/// edit is a new geometry key, and a miss re-read and re-baked every placement:
+/// on a 1,680-instance IGES assembly, 258 s to change one material, with the
+/// navigator waiting behind it. Reusing the meshes makes that edit cost only
+/// what actually changed.
+///
+/// The table holds exactly the placements of the last build that had any, so it
+/// pins no memory beyond what that build (held by the geometry cache) already
+/// does: the meshes are shared `Arc`s.
+#[cfg(feature = "step-import")]
+mod resolved_meshes {
+    use geometry::{Geometry, Surface, TriMesh};
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    use std::time::SystemTime;
+
+    /// (file, its mtime, part, instance, scale, rotation, offset) — everything
+    /// `load_trimesh` reads. The mtime makes a re-import a different key.
+    type Key = (
+        String,
+        Option<SystemTime>,
+        Option<String>,
+        Option<String>,
+        u64,
+        Option<[u64; 3]>,
+        [u64; 3],
+    );
+    pub(super) type Placements = Vec<(usize, Key)>;
+
+    static TABLE: Mutex<Option<HashMap<Key, Arc<TriMesh>>>> = Mutex::new(None);
+
+    /// Replace every `MeshRef` the table already holds with its mesh. Returns
+    /// each mesh surface's key (reused or not), for [`remember`].
+    pub(super) fn reuse(geometry: &mut Geometry, base_dir: &std::path::Path) -> Placements {
+        let mut mtimes: HashMap<String, Option<SystemTime>> = HashMap::new();
+        let table = TABLE.lock().unwrap();
+        let mut placements = Vec::new();
+        for (sid, surface) in geometry.surfaces.iter_mut().enumerate() {
+            let Surface::MeshRef {
+                file,
+                part,
+                instance,
+                scale,
+                rotate,
+                offset,
+            } = surface
+            else {
+                continue;
+            };
+            let path = base_dir.join(&**file);
+            let path_key = path.display().to_string();
+            let mtime = *mtimes
+                .entry(path_key.clone())
+                .or_insert_with(|| super::mesh_mtime(&path));
+            let key: Key = (
+                path_key,
+                mtime,
+                part.clone(),
+                instance.clone(),
+                scale.to_bits(),
+                rotate.map(|r| r.map(f64::to_bits)),
+                offset.map(f64::to_bits),
+            );
+            if let Some(mesh) = table.as_ref().and_then(|t| t.get(&key)) {
+                *surface = Surface::Mesh(mesh.clone());
+            }
+            placements.push((sid, key));
+        }
+        placements
+    }
+
+    /// Make the table this build's placements. A build with none leaves it
+    /// alone, so a small unrelated request cannot empty it.
+    pub(super) fn remember(geometry: &Geometry, placements: Placements) {
+        if placements.is_empty() {
+            return;
+        }
+        let table: HashMap<Key, Arc<TriMesh>> = placements
+            .into_iter()
+            .filter_map(|(sid, key)| match &geometry.surfaces[sid] {
+                Surface::Mesh(mesh) => Some((key, mesh.clone())),
+                _ => None,
+            })
+            .collect();
+        *TABLE.lock().unwrap() = Some(table);
+    }
+}
+
+#[cfg(not(feature = "step-import"))]
+mod resolved_meshes {
+    pub(super) fn reuse(_: &mut geometry::Geometry, _: &std::path::Path) {}
+    pub(super) fn remember(_: &geometry::Geometry, _: ()) {}
+}
+
 const GEOMETRY_CACHE_CAP: usize = 2;
 static GEOMETRY_CACHE: std::sync::Mutex<Vec<(u64, std::sync::Arc<GeometryBuild>)>> =
     std::sync::Mutex::new(Vec::new());
@@ -733,8 +841,12 @@ fn build_geometry_uncached(
             .collect()
     };
     let mesh_display = mesh_display_table(&geometry, dir);
+    // Placements the previous build already resolved are swapped in first, so
+    // the resolver below only loads what is new.
+    let placements = resolved_meshes::reuse(&mut geometry, dir);
     geometry::resolve_mesh_refs(&mut geometry, dir)
         .map_err(|e| anyhow::anyhow!("mesh part: {e}"))?;
+    resolved_meshes::remember(&geometry, placements);
 
     Ok((geometry, metas, mesh_display, mesh_files))
 }
@@ -1128,6 +1240,22 @@ FC3 TYPE VOLUME region_id=1
         assert!(cache.get(&key("b"), None).is_none(), "LRU entry survived");
         assert!(cache.get(&key("a"), None).is_some());
         assert!(cache.get(&key("c"), None).is_some());
+    }
+
+    #[test]
+    fn proto_cache_holds_a_whole_scene_then_shrinks_back() {
+        let n = step_cache::PROTO_CACHE_CAP * 3;
+        let mut cache = step_cache::BoundedProtoCache::default();
+        cache.reserve_for(n);
+        for i in 0..n {
+            cache.insert(("f".into(), format!("p{i}")), None, dummy_proto());
+        }
+        // Every prototype of the scene survives its own build.
+        assert_eq!(cache.len(), n);
+        // A small scene afterwards restores the default bound on its next insert.
+        cache.reserve_for(1);
+        cache.insert(("g".into(), "p".into()), None, dummy_proto());
+        assert_eq!(cache.len(), step_cache::PROTO_CACHE_CAP);
     }
 
     #[test]
