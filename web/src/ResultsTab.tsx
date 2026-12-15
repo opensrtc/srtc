@@ -3,6 +3,8 @@ import {
   deleteResult,
   fetchResultFile,
   getResultDetail,
+  getResultParsed,
+  getResultSpectrum,
   listResults,
   pruneResults,
   resultFileUrl,
@@ -14,6 +16,15 @@ import type {
   RunKind,
   RunSummary,
 } from "./api";
+
+import { CurveViewer } from "./CurveViewer";
+import { ResultsPopup } from "./ResultsPopup";
+import { CsvPopup, RaytraceRunPopup } from "./ResultsViews";
+import { basisFromRecord, parseRunRecord, sourceLines, type RunRecord } from "./runRecord";
+import type { SpectrumTimeUnit } from "./spectrumUnits";
+import { UNRECORDED_NOTE } from "./unrecorded";
+
+type Duration = { value: number; unit: SpectrumTimeUnit };
 
 // Run history: every raytrace / adjoint / dose-depth run the server has on disk,
 // with each run's inputs and outputs linked. Nothing heavy is loaded because the
@@ -48,7 +59,9 @@ function fmtWhen(unix: number): string {
 }
 
 /** CSV / JSON / text preview of one file, fetched on click. */
-function FilePreview({ runId, file }: { runId: string; file: RunFileRef }) {
+function FilePreview({ runId, file, unitNote }: { runId: string; file: RunFileRef; unitNote?: string }) {
+  const [popup, setPopup] = useState<"table" | "plot" | null>(null);
+  const isCsv = /\.(csv|dat)$/i.test(file.name);
   const [state, setState] = useState<
     { status: "idle" | "loading" } | { status: "error"; message: string } | { status: "ok"; text: string; truncated: boolean }
   >({ status: "idle" });
@@ -83,6 +96,16 @@ function FilePreview({ runId, file }: { runId: string; file: RunFileRef }) {
             hide
           </button>
         )}
+        {isCsv && (
+          <>
+            <button className="linkbtn" title="open as a table in a pop-out" onClick={() => setPopup("table")}>
+              table
+            </button>
+            <button className="linkbtn" title="plot the numeric columns in a pop-out" onClick={() => setPopup("plot")}>
+              plot
+            </button>
+          </>
+        )}
         <a className="linkbtn" href={resultFileUrl(runId, file.rel_path)} download={file.name}>
           download
         </a>
@@ -101,6 +124,127 @@ function FilePreview({ runId, file }: { runId: string; file: RunFileRef }) {
           <pre className="resfile-body">{state.text}</pre>
         </>
       )}
+      {popup && (
+        <CsvPopup
+          runId={runId}
+          relPath={file.rel_path}
+          name={file.name}
+          initial={popup}
+          unitNote={unitNote}
+          onClose={() => setPopup(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The printout: every spectrum file the run used and how each was read. */
+function SourcesBlock({ record, detail }: { record: RunRecord | null; detail: RunDetail }) {
+  const [copied, setCopied] = useState(false);
+  const lines = useMemo(() => {
+    if (record) return sourceLines(record);
+    const files = detail.inputs.filter((f) => f.role === "source spectrum").map((f) => f.name);
+    return [
+      "not recorded: this run was made before the viewer stored its sources",
+      files.length > 0
+        ? `spectrum files in the folder (as handed to the engine, names not kept): ${files.join(", ")}`
+        : detail.kind === "raytrace"
+          ? "the spectrum handed to the engine is the SPECTRUM block of raytrace.deck"
+          : "no spectrum file in the folder",
+      "figures are per day if every source was a flux, a total if any was a fluence",
+    ];
+  }, [record, detail]);
+  return (
+    <>
+      <div className="ressec">
+        Sources{record?.label ? ` · ${record.label}` : ""}
+        <button
+          className="linkbtn"
+          style={{ marginLeft: 8 }}
+          onClick={() => {
+            void navigator.clipboard?.writeText(lines.join("\n"));
+            setCopied(true);
+          }}
+        >
+          {copied ? "copied" : "copy"}
+        </button>
+      </div>
+      <pre className="resfile-body" style={{ whiteSpace: "pre-wrap" }}>
+        {lines.join("\n")}
+      </pre>
+    </>
+  );
+}
+
+/** "Open results": the pop-out a run of this kind shows when it finishes. */
+function RunResults({
+  run,
+  record,
+  duration,
+}: {
+  run: RunSummary;
+  record: RunRecord | null;
+  duration: Duration;
+}) {
+  const [open, setOpen] = useState(false);
+  const [parsed, setParsed] = useState<{ kind: RunKind; result: any } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const basis = useMemo(() => (record ? basisFromRecord(record, duration) : null), [record, duration]);
+  const isCurve = run.kind === "dose_depth";
+
+  const show = async () => {
+    setError(null);
+    setOpen(true);
+    if (isCurve || parsed) return;
+    try {
+      setParsed(await getResultParsed(run.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  if (!["raytrace", "adjoint_mc", "forward_3d", "geant4_adjoint", "dose_depth"].includes(run.kind)) return null;
+  if (isCurve && !record?.curve) {
+    return (
+      <div className="muted small" style={{ margin: "4px 0" }}>
+        The curve this run wrote is not recorded in its folder; open it from the 1D Transport or Raytrace tab's
+        curve list.
+      </div>
+    );
+  }
+  const perSource = run.kind === "forward_3d" || record?.engineBasis === "per_source";
+  const title = `${KIND_LABEL[run.kind]} · ${record?.label ?? run.id}`;
+  return (
+    <div style={{ margin: "6px 0" }}>
+      <button className="btn" onClick={show}>
+        Open results
+      </button>
+      {error && <div className="err">{error}</div>}
+      {open && isCurve && (
+        <CurveViewer curveName={record!.curve!} duration={duration} onClose={() => setOpen(false)} />
+      )}
+      {open && !isCurve && parsed && parsed.result == null && (
+        <div className="muted small">This run wrote no result file (it may have failed or been stopped).</div>
+      )}
+      {open && !isCurve && parsed?.result != null && run.kind === "raytrace" && (
+        <RaytraceRunPopup
+          title={title}
+          result={parsed.result}
+          basis={basis ?? undefined}
+          duration={duration}
+          onClose={() => setOpen(false)}
+        />
+      )}
+      {open && !isCurve && parsed?.result != null && run.kind !== "raytrace" && (
+        <ResultsPopup
+          result={parsed.result}
+          basis={basis ?? undefined}
+          perSource={perSource}
+          unrecorded={!record}
+          pointSpectrumFetcher={(id) => getResultSpectrum(run.id, id)}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -110,11 +254,13 @@ function RunRow({
   expanded,
   onToggle,
   onDeleted,
+  duration,
 }: {
   run: RunSummary;
   expanded: boolean;
   onToggle: () => void;
   onDeleted: () => void;
+  duration: Duration;
 }) {
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -151,11 +297,13 @@ function RunRow({
           {!detail && !error && <div className="muted">loading…</div>}
           {detail && (
             <>
+              <RunResults run={run} record={parseRunRecord(detail.basis)} duration={duration} />
+              <SourcesBlock record={parseRunRecord(detail.basis)} detail={detail} />
               {detail.inputs.length > 0 && (
                 <>
                   <div className="ressec">Inputs</div>
                   {detail.inputs.map((f) => (
-                    <FilePreview key={f.rel_path} runId={run.id} file={f} />
+                    <FilePreview key={f.rel_path} runId={run.id} file={f} unitNote={unitNoteFor(parseRunRecord(detail.basis))} />
                   ))}
                 </>
               )}
@@ -163,7 +311,7 @@ function RunRow({
                 <>
                   <div className="ressec">Outputs</div>
                   {detail.outputs.map((f) => (
-                    <FilePreview key={f.rel_path} runId={run.id} file={f} />
+                    <FilePreview key={f.rel_path} runId={run.id} file={f} unitNote={unitNoteFor(parseRunRecord(detail.basis))} />
                   ))}
                 </>
               )}
@@ -217,6 +365,21 @@ function RunRow({
       )}
     </div>
   );
+}
+
+/** What the units in a run's own files mean: the engine writes per-day column
+ *  names whatever the source was, so the note says which reading holds. */
+function unitNoteFor(record: RunRecord | null): string {
+  if (!record) return UNRECORDED_NOTE;
+  return {
+    per_day:
+      "Values are as the engine wrote them: PER DAY (every source of this run is a flux). The mission total is this times the mission duration in days.",
+    total:
+      "Values are as the engine wrote them: a TOTAL for the fluence as loaded. A column named per day (dose_rad_day) is a total here.",
+    mixed:
+      "Values are as the engine wrote them: the fluence total plus ONE DAY of each flux source. A column named per day (dose_rad_day) is that sum.",
+    per_source: "Values are per source particle (flux 1/cm²/source, dose MeV/g/source).",
+  }[record.engineBasis];
 }
 
 /** Bulk cleanup. Always previews with a dry run first — a bulk delete driven by
@@ -352,7 +515,7 @@ function PrunePanel({ onPruned }: { onPruned: () => void }) {
   );
 }
 
-export function ResultsTab({ refreshKey }: { refreshKey?: number }) {
+export function ResultsTab({ refreshKey, duration }: { refreshKey?: number; duration: Duration }) {
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
   const [totalBytes, setTotalBytes] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -401,7 +564,8 @@ export function ResultsTab({ refreshKey }: { refreshKey?: number }) {
       </div>
       <p className="muted small">
         Every run on disk, newest first — including runs from earlier sessions. Expand one
-        to see its inputs and outputs.
+        for its sources, its results in a pop-out, and its files (each CSV opens as a table
+        or a plot).
       </p>
 
       <div className="resfilter">
@@ -435,6 +599,7 @@ export function ResultsTab({ refreshKey }: { refreshKey?: number }) {
             expanded={openId === r.id}
             onToggle={() => setOpenId(openId === r.id ? null : r.id)}
             onDeleted={reload}
+            duration={duration}
           />
         ))}
       </div>

@@ -359,3 +359,13 @@ export function doseFigures(
   }
   return out;
 }
+
+/// Unit of a dose looked up on a saved curve, after `scale`. The curve's own
+/// column label is the only record of it: "dose (rad/day)", "dose (rad)", or
+/// "dose (Gy)" for a curve from another tool. A rate is shown over the mission
+/// in its own unit ("Gy over 7 years"); anything else is shown as the file has it.
+export function curveDoseUnit(label: string, scale: MissionScale): string {
+  const unit = /\(([^)]*)\)/.exec(label)?.[1]?.trim() || "unit not stated in the curve file";
+  if (!/\/day/.test(unit)) return unit;
+  return scale.applied ? `${unit.replace(/\s*\/day/, "")} over ${scale.span}` : unit;
+}

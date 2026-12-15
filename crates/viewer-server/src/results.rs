@@ -59,6 +59,8 @@ pub struct RunDetail {
     pub inputs: Vec<FileRef>,
     pub outputs: Vec<FileRef>,
     pub external: Vec<ExternalRef>,
+    /// The parsed [`BASIS_FILE`], when the run has one.
+    pub basis: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -111,9 +113,9 @@ pub fn classify(names: &[String]) -> &'static str {
     // `names` are paths relative to the run folder, so match on the last segment:
     // a run that writes out/mc3d_demo/tally.json is still an adjoint MC run.
     let base = |f: &String| f.rsplit('/').next().unwrap_or(f).to_string();
-    let bases: Vec<String> = names.iter().map(base).collect();
+    let bases: Vec<String> = names.iter().map(base).filter(|b| b != BASIS_FILE).collect();
     let has = |n: &str| bases.iter().any(|f| f == n);
-    if names.is_empty() {
+    if bases.is_empty() {
         "empty"
     } else if has("raytrace.deck") {
         "raytrace"
@@ -138,9 +140,21 @@ pub fn classify(names: &[String]) -> &'static str {
     }
 }
 
+/// What the run was a run OF, written by the viewer when it starts a job: the
+/// spectrum files, how each was read (flux or fluence, time base, energy unit),
+/// the mission and its duration. Nothing else in a run folder records this — the
+/// spectrum the engine is handed is already normalized to per day and carries no
+/// name — so without it a dose read back from history cannot be given a unit.
+/// Runs older than this file simply lack it.
+pub const BASIS_FILE: &str = "run_basis.json";
+
+/// Largest basis record accepted: a few sources' worth of text, never spectra.
+pub const BASIS_MAX_BYTES: usize = 256 * 1024;
+
 fn role_of(name: &str) -> (&'static str, bool) {
     // (role, is_input)
     match name {
+        BASIS_FILE => ("sources and units", true),
         "geometry.mcnp" => ("geometry", true),
         "raytrace.deck" => ("deck", true),
         "config.toml" => ("config", true),
@@ -347,6 +361,9 @@ pub fn detail(work_dir: &Path, id: &str) -> Result<RunDetail, String> {
         }
     }
     Ok(RunDetail {
+        basis: std::fs::read_to_string(dir.join(BASIS_FILE))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok()),
         external: external_refs(&dir, &s.names),
         summary: RunSummary {
             kind: classify(&s.names),
@@ -358,6 +375,27 @@ pub fn detail(work_dir: &Path, id: &str) -> Result<RunDetail, String> {
         inputs,
         outputs,
     })
+}
+
+/// The first file in a run with this base name, shallowest first: a run that
+/// writes `out/mc3d_demo/tally.json` has a tally just as one that writes
+/// `tally.json` does.
+pub fn find_file(work_dir: &Path, id: &str, base: &str) -> Result<Option<PathBuf>, String> {
+    let dir = run_dir(work_dir, id)?;
+    let s = scan_dir(&dir);
+    let mut hits: Vec<&String> = s
+        .names
+        .iter()
+        .filter(|n| n.rsplit('/').next() == Some(base))
+        .collect();
+    hits.sort_by_key(|n| n.matches('/').count());
+    Ok(hits.first().map(|n| dir.join(n)))
+}
+
+/// The kind of one run, by id.
+pub fn kind_of(work_dir: &Path, id: &str) -> Result<&'static str, String> {
+    let dir = run_dir(work_dir, id)?;
+    Ok(classify(&scan_dir(&dir).names))
 }
 
 /// Absolute path of one file inside one run, for reading. Nested paths are allowed
@@ -482,6 +520,48 @@ mod tests {
             assert!(validate_id(bad).is_err(), "{bad} should be rejected");
         }
         assert!(validate_id("job-1785600535713030578").is_ok());
+    }
+
+    #[test]
+    fn the_basis_record_does_not_change_a_runs_kind() {
+        let f = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // It is written into every run, including one that produced nothing yet.
+        assert_eq!(classify(&f(&[BASIS_FILE])), "empty");
+        assert_eq!(classify(&f(&[BASIS_FILE, "spectrum_0.csv"])), "dose_depth");
+        assert_eq!(classify(&f(&[BASIS_FILE, "raytrace.deck"])), "raytrace");
+        assert_eq!(role_of(BASIS_FILE), ("sources and units", true));
+    }
+
+    #[test]
+    fn detail_carries_the_basis_and_find_file_prefers_the_shallowest() {
+        let work = tempfile::tempdir().unwrap();
+        let run = work.path().join("job-123");
+        std::fs::create_dir_all(run.join("out/demo")).unwrap();
+        touch(&run, "config.toml");
+        std::fs::write(run.join("out/demo/tally.json"), b"{}").unwrap();
+        std::fs::write(
+            run.join(BASIS_FILE),
+            br#"{"version":1,"engineBasis":"per_day"}"#,
+        )
+        .unwrap();
+
+        let d = detail(work.path(), "job-123").unwrap();
+        assert_eq!(d.basis.unwrap()["engineBasis"], "per_day");
+        assert_eq!(kind_of(work.path(), "job-123").unwrap(), "adjoint_mc");
+        assert_eq!(
+            find_file(work.path(), "job-123", "tally.json").unwrap(),
+            Some(run.join("out/demo/tally.json"))
+        );
+        touch(&run, "tally.json");
+        assert_eq!(
+            find_file(work.path(), "job-123", "tally.json").unwrap(),
+            Some(run.join("tally.json"))
+        );
+        assert_eq!(find_file(work.path(), "job-123", "nope.csv").unwrap(), None);
+        // A run with no record simply has none.
+        std::fs::remove_file(run.join(BASIS_FILE)).unwrap();
+        assert!(detail(work.path(), "job-123").unwrap().basis.is_none());
+        assert!(find_file(work.path(), "../step", "tally.json").is_err());
     }
 
     #[test]

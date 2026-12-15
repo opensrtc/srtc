@@ -265,8 +265,8 @@ export function validateSpectrum(
   if (quantity === "flux") {
     warnings.push(
       "declared a FLUX (rate): values are scaled to SRTC's per-day convention using the " +
-        "time base set here; results are the total over the mission duration, with the " +
-        "rate (rad/day) beside each dose",
+        "time base set here; when every source of a run is a flux, results are the total over " +
+        "the mission duration with the rate (rad/day) beside each dose",
     );
   }
 

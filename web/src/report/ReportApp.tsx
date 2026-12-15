@@ -161,7 +161,12 @@ function RaytraceSpectra({ data }: { data: ReportData }) {
               label: s.particle,
               color: RT_PARTICLE_COLOR[s.particle] ?? "#9aa7b4",
               points: s.bin_low_MeV
-                .map((lo, k) => [Math.sqrt(lo * s.bin_high_MeV[k]), s.fluence[k]] as [number, number])
+                // The rows are per bin (particles/cm² in the bin); dN/dE divides
+                // the bin width out.
+                .map((lo, k) => {
+                  const hi = s.bin_high_MeV[k];
+                  return [Math.sqrt(lo * hi), hi > lo ? s.fluence[k] / (hi - lo) : 0] as [number, number];
+                })
                 .filter(([e, v]) => e > 0 && v > 0),
             }))
             .filter((s) => s.points.length > 1);
@@ -173,7 +178,7 @@ function RaytraceSpectra({ data }: { data: ReportData }) {
                 width={420}
                 height={260}
                 xLabel="Energy [MeV]"
-                yLabel="dN/dE"
+                yLabel={`dN/dE [/cm²/MeV${rt?.perTime ?? ""}]`}
                 series={plot}
               />
             </div>
@@ -328,7 +333,7 @@ function Spectra({ data }: { data: ReportData }) {
                 width={420}
                 height={260}
                 xLabel="Energy [MeV]"
-                yLabel={`dN/dE [/cm²/MeV${data.adjointShown?.perTime ?? ""}]`}
+                yLabel={`dN/dE [/cm²/MeV${data.adjointShown ? data.adjointShown.perTime : "/day"}]`}
                 series={plot}
               />
             </div>
