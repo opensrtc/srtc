@@ -193,6 +193,7 @@ depended on. `scripts/validation_ledger.py` is the only thing that writes it.
 ./scripts/validation_ledger.py status   # current / stale, and which input moved
 ./scripts/validation_ledger.py run      # rerun the stale suites, record on pass
 ./scripts/validation_ledger.py run --all
+./scripts/validation_ledger.py run --all --no-skips   # the full check: a skipped test fails its suite
 ./scripts/validation_ledger.py table    # every recorded comparison, as Markdown
 ./scripts/validation_ledger.py check    # exit 1 if anything is stale (CI)
 ```
@@ -238,7 +239,7 @@ libraries, commit the ledger with the change, and the diff shows which numbers
 moved. The hosted `ledger` job fails when that was not done — it costs seconds
 and needs no build.
 
-**What it is not.** Evidence that a result is right. Four limits:
+**What it is not.** Evidence that a result is right. Five limits:
 
 - **One engine digest, not one per engine.** The 1D and 3D stacks import each
   other (`mc3d` uses `transport`, `io` uses `mc3d`), so a narrower scope could
@@ -255,6 +256,19 @@ and needs no build.
   depend on the job count, with one `#[ignore]`d sequential-vs-parallel
   difference, so a rerun elsewhere is expected to agree but the ledger does not
   assert it. Each entry records the core count it was measured on.
+
+- **A test that skips still passes.** A test whose input is not on the machine
+  (a gitignored CAD import, the full four-library ENDF store) prints
+  `skip: <reason>` and returns, and the suite is recorded as passing.
+  `scania_truck_all_parts` was recorded that way, with no comparison at all,
+  from 2026-12-03 to 2026-12-15, while its ratios drifted out of band. The
+  ledger now keeps each suite's skip reasons (`skipped` in its entry), `status`
+  and `table` print them, and `status` ends with the list of suites that are
+  current but partly unchecked. `run --no-skips` is the on-demand full check:
+  a suite that skips anything is reported as failed and its entry is left
+  alone. Use it by name after supplying the missing input, and before a
+  release. The hosted `check` does not fail on a recorded skip, because the
+  inputs involved cannot be redistributed.
 
 `run` refuses to record while any run-altering `SRTC_*` variable is set, since
 such a run would be stored under a digest that does not describe it.
