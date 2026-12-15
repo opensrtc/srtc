@@ -7312,16 +7312,16 @@
    "results": []
   },
   "scania_truck_all_parts": {
-   "key": "25027e3b0b60a9a5",
+   "key": "d5a46b1c1ba738da",
    "components": {
-    "engine": "86c14d29d916323d",
+    "engine": "6c51b199d5dfa372",
     "data": "59851ae4d8407be7",
-    "suite": "8a8f6d77ca7354b6"
+    "suite": "d7fb36569e821fb9"
    },
    "engine_parts": {
     "transport_1d": "3b666475c42088cc",
     "mc3d": "17f4331476c62bad",
-    "geometry": "e440021ccbace689",
+    "geometry": "b99ff9da02638bd0",
     "physics": "d94816e38a0c5b29"
    },
    "inputs": [
@@ -7329,14 +7329,119 @@
     "tests/comparisons/scania_truck_all_parts",
     "tests/scania_truck_all_parts.rs"
    ],
-   "recorded_at": "2026-12-13T19:35:39Z",
-   "commit": "5039504",
+   "recorded_at": "2026-12-15T15:27:26Z",
+   "commit": "9233cfd",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 0.0,
+   "threads": 96,
+   "duration_s": 337.6,
    "passed": 2,
    "ignored": 0,
-   "results": []
+   "results": [
+    {
+     "case": "Scania inst016 (min 3.24 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9953,
+     "lo": 0.941,
+     "hi": 1.04
+    },
+    {
+     "case": "Scania inst066 (min 1.01 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0054,
+     "lo": 0.893,
+     "hi": 1.098
+    },
+    {
+     "case": "Scania inst120 (min 7.18 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0189,
+     "lo": 0.887,
+     "hi": 1.119
+    },
+    {
+     "case": "Scania inst188 (min 1.54 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9911,
+     "lo": 0.945,
+     "hi": 1.044
+    },
+    {
+     "case": "Scania inst240 (min 22.52 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9365,
+     "lo": 0.768,
+     "hi": 1.29
+    },
+    {
+     "case": "Scania inst252 (min 0.63 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9824,
+     "lo": 0.932,
+     "hi": 1.03
+    },
+    {
+     "case": "Scania inst266 (min 0.59 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9653,
+     "lo": 0.912,
+     "hi": 1.008
+    },
+    {
+     "case": "Scania inst290 (min 1.86 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 1.0072,
+     "lo": 0.952,
+     "hi": 1.053
+    },
+    {
+     "case": "Scania inst342 (min 1.26 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9681,
+     "lo": 0.918,
+     "hi": 1.015
+    },
+    {
+     "case": "Scania inst348 (min 0.28 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9386,
+     "lo": 0.889,
+     "hi": 0.983
+    },
+    {
+     "case": "Scania inst519 (min 0.68 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9888,
+     "lo": 0.939,
+     "hi": 1.037
+    },
+    {
+     "case": "Scania inst544 (min 0.63 g/cm2) raytrace/adjoint",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9681,
+     "lo": 0.919,
+     "hi": 1.015
+    },
+    {
+     "case": "fraction of sited detectors inside their own part",
+     "srtc": null,
+     "reference": null,
+     "ratio": 0.9102333931777379,
+     "lo": 0.88,
+     "hi": 1.0
+    }
+   ]
   },
   "scatter_angular_validation": {
    "key": "55f8dce39c86946c",
@@ -8629,14 +8734,17 @@
    "inputs": [
     "tests/xs_provenance.rs"
    ],
-   "recorded_at": "2026-12-15T06:41:19Z",
-   "commit": "118105a",
+   "recorded_at": "2026-12-15T15:27:26Z",
+   "commit": "9233cfd",
    "cores": 96,
-   "threads": 24,
+   "threads": 96,
    "duration_s": 0.0,
    "passed": 5,
    "ignored": 0,
-   "results": []
+   "results": [],
+   "skipped": [
+    "full four-library ENDF store not on disk (minimal subset only)"
+   ]
   },
   "xs_reference_nist": {
    "key": "e9327eda56144a18",

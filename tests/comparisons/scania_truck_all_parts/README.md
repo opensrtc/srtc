@@ -91,8 +91,9 @@ above OLTARIS at the same depths. See `RESULTS.md`.
 (`--histories 1000 --curve-histories 5000`, seed 1). Each band is the gate
 configuration's own mean ± max(4 sd, 5 %), measured over seeds 1–4
 (`make_gate_subset.py --seed-runs …`, which records `gate_mean`, `gate_sd` and
-`n_seeds` beside each band). Seed scatter is 0.2–2 % per detector, so the bands
-are ±5–8 %. Regenerate them whenever the engine moves the study:
+`n_seeds` beside each band). Seed scatter is 0.1–3 % per detector (6.5 % for
+inst240, behind 22.5 g/cm²), so the bands are ±5–12 % (±25 % for inst240).
+Regenerate them whenever the engine moves the study:
 
 ```bash
 for s in 1 2 3 4; do python3 run_study.py --out-dir /tmp/gate_s$s \
@@ -101,6 +102,21 @@ for s in 1 2 3 4; do python3 run_study.py --out-dir /tmp/gate_s$s \
 python3 make_gate_subset.py results/dose_compare.csv gate_subset.csv \
     --seed-runs /tmp/gate_s1 /tmp/gate_s2 /tmp/gate_s3 /tmp/gate_s4
 ```
+
+**Re-banded 2026-12-15.** The gate needs the gitignored CAD import, and from
+2026-12-03 the machine that records the validation ledger did not have it, so
+the test skipped and was recorded as passing for twelve days. When the import
+came back, four detectors were out of band and all twelve ratios had dropped
+3–7 %: the gate now reads 0.94–1.03 where it read 1.01–1.08. The cause is the
+3D adjoint's proton dose, which rose 2–10 % on 2026-12-04 and 2026-12-07 (the
+thin-detector response and the deep-proton fix) and moved toward Geant4 in
+every suite that has a Geant4 reference: Fe 10 mm 0.91 → 1.00, polyethylene
+5 mm 0.92 → 0.98, Al 100 mm 0.92 → 1.00. The 1D curve under the raytrace leg
+moved 1–5 % the other way at depth. An engine from 2026-12-11 reproduces
+today's adjoint doses exactly, and the import settings and the containment
+check are unchanged, so it is not the CAD import. The full study in
+`results/` and `RESULTS.md` predates those changes (it reports the raytrace
+2–7 % above the adjoint) and has not been rerun; it takes about 10 h.
 
 ## Which parts get a detector
 
