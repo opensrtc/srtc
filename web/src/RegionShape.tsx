@@ -10,7 +10,13 @@ interface Props {
   protoGeometries: THREE.BufferGeometry[];
   selected: boolean;
   mode: RenderMode;
-  onSelect: (id: number, screen: [number, number]) => void;
+  onSelect: (id: number, screen: [number, number], mods?: { toggle: boolean }) => void;
+  /// A viewer part with no material yet. Drawn solid in a warning colour: as an
+  /// ordinary void it was near-transparent, and a new CAD assembly is all void.
+  unassigned?: boolean;
+  /// False = clicks pass through to whatever is behind (the part filter's
+  /// "3D picks these only").
+  pickable?: boolean;
   /// Display tint overriding the material color (assembly bulk edits).
   colorOverride?: string;
 }
@@ -48,6 +54,11 @@ function cylinderTransform(base: number[], axis: number[]): {
   return { position: [mid.x, mid.y, mid.z], quaternion, height };
 }
 
+const UNASSIGNED_COLOR = new THREE.Color(0xd9a441);
+// A mesh that reports no intersection is invisible to the pointer, so the click
+// lands on the next part behind it.
+const NO_RAYCAST = () => null;
+
 export function RegionShape({
   region,
   protoGeometries,
@@ -55,6 +66,8 @@ export function RegionShape({
   mode,
   onSelect,
   colorOverride,
+  unassigned,
+  pickable = true,
 }: Props) {
   const meshGeom = useMeshGeometry(region);
   const instanceMatrix = useMemo(() => {
@@ -67,9 +80,13 @@ export function RegionShape({
   }, [region]);
   if (region.render.type === "none" || region.is_world || mode === "hidden") return null;
 
-  const color = colorOverride ? new THREE.Color(colorOverride) : materialColor(region.material_id, region.is_void);
+  const color = colorOverride
+    ? new THREE.Color(colorOverride)
+    : unassigned
+      ? UNASSIGNED_COLOR
+      : materialColor(region.material_id, region.is_void);
   const wireframe = mode === "wireframe";
-  const opacity = wireframe ? 0.9 : selected ? 0.95 : region.is_void ? 0.12 : 0.45;
+  const opacity = wireframe ? 0.9 : selected ? 0.95 : region.is_void && !unassigned ? 0.12 : 0.45;
   const material = (
     <meshStandardMaterial
       color={color}
@@ -85,7 +102,8 @@ export function RegionShape({
 
   const handleClick = (e: { stopPropagation: () => void; nativeEvent: MouseEvent }) => {
     e.stopPropagation();
-    onSelect(region.id, [e.nativeEvent.clientX, e.nativeEvent.clientY]);
+    const n = e.nativeEvent;
+    onSelect(region.id, [n.clientX, n.clientY], { toggle: n.ctrlKey || n.metaKey || n.shiftKey });
   };
 
   // Right-click opens the same menu as left-click — right-click is what users
@@ -103,7 +121,9 @@ export function RegionShape({
 
   // Every mesh below binds both, so the menu is reachable on any render path
   // (primitive / instanced CAD prototype / voxel mesh).
-  const pick = { onClick: handleClick, onContextMenu: handleContextMenu };
+  const pick = pickable
+    ? { onClick: handleClick, onContextMenu: handleContextMenu }
+    : { raycast: NO_RAYCAST };
 
   if (region.render.type === "primitive") {
     const p = region.render.primitive;

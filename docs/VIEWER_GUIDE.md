@@ -280,6 +280,70 @@ The **Geometry tree** also organizes your shapes into nested **groups** (sub-ass
 Internally the tree is flattened to absolute geometry before it's sent to the backend,
 so runs and saves always see resolved coordinates.
 
+### Importing CAD (STEP / IGES) and leaving parts out
+
+**Insert → Import STEP** uploads a `.step` / `.stp` / `.igs` / `.iges` file and converts
+it. Each part is listed with what the import made of it:
+
+| Mark | State | Meaning |
+|---|---|---|
+| ● | clean / healed | a closed solid (healed = repaired by sewing or hole filling) |
+| ▲ | degraded | not watertight; tracked with tolerant winding-number containment |
+| ▲ | fallback | unrepairable; replaced by its bounding box |
+| ✕ | failed | no usable mesh — nothing to place |
+
+**+ Add assembly** places every instance with its stored transform and frames the camera
+on it. To keep a part out, press **✕** on its row, or **leave out all with issues** for
+every degraded / fallback / failed part at once; the button then reads
+`+ Add assembly (14 of 18)`. A failed part is always left out. **↺** puts a part back.
+
+Parts arrive with **no material** and are drawn **amber** until one is assigned. (Before
+this they were hidden along with the world void, so a new assembly was invisible and
+every row in the navigator was struck through.) A run stays blocked while any part is
+unassigned.
+
+### Finding parts and acting on many at once
+
+The filter bar above the part navigator narrows the tree to the parts that match, by any
+combination of:
+
+- **name** — text contained in the part name or its folder path, ignoring case
+  (`bracket`, `rod-assembly/`); wrap it in slashes for a regular expression (`/^nut/`)
+- **material** — any material in use, or **unassigned**
+- **state** — what the CAD import made of the part: with issues, imported OK, one
+  specific state, or "not imported CAD" for boxes, spheres and cylinders
+- **visibility** — shown or hidden
+
+**select** turns the match into a selection. A selection can also be built by hand:
+ctrl-click (cmd on macOS) toggles a row, shift-click extends from the last row clicked,
+ctrl-click on a folder adds everything in it, and ctrl- or shift-click on a part in the
+3D view toggles that part. With more than one part selected, the box under the tree acts
+on all of them:
+
+| Action | Effect |
+|---|---|
+| material | assign to every selected part (one scene rebuild, however many parts) |
+| tint / reset | colour them, or return to the material colours |
+| hide / show | visibility in the 3D view only; the geometry is unchanged |
+| only these | show the selection and hide every other part |
+| to folder | move them into a new folder, each staying where it is in space |
+| remove | delete them from the geometry (asks first) |
+
+So "everything made of aluminium → hide" is: material filter → select → hide; and
+"drop the parts the import could not close" is: state **with issues** → select → remove.
+
+**3D picks these only** makes clicks in the 3D view pass through every part the filter
+does not match, to reach a part buried inside others.
+
+Clicking a part (in the tree or the 3D view) shows, in the details panel at the bottom
+right, the CAD file and part it came from, the import state and any warnings, whether it
+is watertight, its triangle count, volume, mass (once it has a material) and how many
+times the import places it. A ▲ / ✕ mark on a tree row flags a part with issues.
+
+While the scene is being rebuilt after an edit the navigator says **building scene…**;
+only the position and dimension fields wait for it — material, tint and visibility stay
+live.
+
 ### Detectors in the tree
 Detectors appear at the bottom of the tree marked with a **★**. Click one to select it
 (highlighted in 3D). Use its dropdown to **assign a dose-response material** — the

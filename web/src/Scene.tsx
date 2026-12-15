@@ -25,7 +25,13 @@ interface Props {
   /// Per-region display tints (assembly bulk color edits).
   colorOverrides: Record<number, string>;
   selectedRegion: number | null;
-  onSelectRegion: (id: number | null, screen?: [number, number]) => void;
+  /// Regions of the navigator's multi-selection, highlighted like the selected one.
+  selectedRegions?: ReadonlySet<number>;
+  /// Viewer parts with no material yet (drawn in the warning colour).
+  unassignedRegions?: ReadonlySet<number>;
+  /// When set, only these regions take clicks; the rest are passed through.
+  pickableRegions?: ReadonlySet<number> | null;
+  onSelectRegion: (id: number | null, screen?: [number, number], mods?: { toggle: boolean }) => void;
   selectedDetector: number | null;
   onSelectDetector: (id: number | null) => void;
   /// Left-drag interaction: "rotate" orbits, "pan" translates. The other stays on RMB.
@@ -62,6 +68,9 @@ export function Scene(props: Props) {
     renderModes,
     colorOverrides,
     selectedRegion,
+    selectedRegions,
+    unassignedRegions,
+    pickableRegions,
     onSelectRegion,
     selectedDetector,
     onSelectDetector,
@@ -142,7 +151,9 @@ export function Scene(props: Props) {
           key={r.id}
           region={r}
           protoGeometries={protoGeometries}
-          selected={selectedRegion === r.id}
+          selected={selectedRegion === r.id || (selectedRegions?.has(r.id) ?? false)}
+          unassigned={unassignedRegions?.has(r.id)}
+          pickable={!pickableRegions || pickableRegions.has(r.id)}
           mode={renderModes[r.id] ?? "solid"}
           colorOverride={colorOverrides[r.id]}
           onSelect={onSelectRegion}

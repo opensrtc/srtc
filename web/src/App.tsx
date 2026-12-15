@@ -126,7 +126,24 @@ import {
   subtreeShapeIds,
   updateNthShape,
   updateShapeById,
+  moveShapesToNewGroup,
+  removeNodes,
+  shapeRows,
+  updateShapes,
 } from "./tree";
+import {
+  clickSelection,
+  displayName,
+  EMPTY_FILTER,
+  filterIsEmpty,
+  indexImports,
+  matchParts,
+  partInfoFor,
+  type PartFilter,
+  type PartRow,
+} from "./partFilter";
+import type { ExplorerParts } from "./GeometryExplorer";
+import { listStepImports, type StepImportSummary } from "./api";
 import { ViewMode, ViewRequest } from "./CameraRig";
 import { signLegacyCellDensities } from "./deckDensity";
 
@@ -501,6 +518,7 @@ function ViewerApp({ account }: { account: Account }) {
   const sceneRef = useRef<SceneModel | null>(null);
   sceneRef.current = scene;
   const [loading, setLoading] = useState(false);
+  const rebuildSeq = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [selectedRegion, setSelectedRegion] = useState<number | null>(null);
   const [selectedDetector, setSelectedDetector] = useState<number | null>(null);
@@ -513,6 +531,21 @@ function ViewerApp({ account }: { account: Account }) {
   const [base, setBase] = useState<BaseSource | null>(null);
   const [tree, setTree] = useState<GroupNode>(emptyRoot());
   const [selectedGroupId, setSelectedGroupId] = useState("root");
+  // Parts picked as a set (ctrl / shift-click, or "select" on a filter), by
+  // tree node id, and the filter that narrows the navigator.
+  const [selectedParts, setSelectedParts] = useState<Set<string>>(new Set());
+  const [partFilter, setPartFilter] = useState<PartFilter>(EMPTY_FILTER);
+  const [pickMatchingOnly, setPickMatchingOnly] = useState(false);
+  // Every CAD import on the server, so a placed part can be traced back to what
+  // the import recorded about it (state, warnings, volume).
+  const [stepImports, setStepImports] = useState<StepImportSummary[]>([]);
+  const refreshStepImports = useCallback(() => {
+    listStepImports()
+      .then(setStepImports)
+      .catch(() => {});
+  }, []);
+  useEffect(() => refreshStepImports(), [refreshStepImports]);
+  const importIndex = useMemo(() => indexImports(stepImports), [stepImports]);
   const shapes = useMemo(() => flattenTree(tree), [tree]);
   // Shapes usable as Forward 3D scoring cells, with the region each maps to.
   // The mapping is positional (see regionForShapeNode), so it is recomputed
@@ -805,6 +838,11 @@ function ViewerApp({ account }: { account: Account }) {
       nextShapes: UserShape[],
       refit: boolean,
     ): Promise<SceneModel | null> => {
+      // A later rebuild supersedes this one: its answer is the one the tree
+      // describes, and an older answer arriving after it would put the scene
+      // behind the tree. This is what lets material and tint edits stay live
+      // while a build is in flight.
+      const seq = ++rebuildSeq.current;
       setLoading(true);
       setError(null);
       try {
@@ -816,6 +854,7 @@ function ViewerApp({ account }: { account: Account }) {
           known_mesh_protos_token: sceneRef.current?.mesh_protos_token,
         };
         const raw = await loadGeometry(req);
+        if (seq !== rebuildSeq.current) return null;
         const geometryUnchanged =
           !!raw.geometry_token &&
           raw.geometry_token === sceneRef.current?.geometry_token;
@@ -841,9 +880,13 @@ function ViewerApp({ account }: { account: Account }) {
         // Only set a default for regions the user hasn't already given an explicit mode.
         setRenderModes((prev) => {
           const next = { ...prev };
-          for (const r of model.regions) {
-            if (r.is_void && !r.is_world && !(r.id in next)) next[r.id] = "hidden";
-          }
+          // The viewer's own shapes are the LAST `nextShapes.length` regions.
+          // A part with no material yet is void too, and hiding it left a
+          // freshly added CAD assembly invisible, every row struck through.
+          const firstPart = model.regions.length - nextShapes.length;
+          model.regions.forEach((r, i) => {
+            if (i < firstPart && r.is_void && !r.is_world && !(r.id in next)) next[r.id] = "hidden";
+          });
           return next;
         });
         if (!geometryUnchanged) {
@@ -859,10 +902,10 @@ function ViewerApp({ account }: { account: Account }) {
         if (refit) setView((v) => ({ mode: "iso", nonce: v.nonce + 1 }));
         return model;
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        if (seq === rebuildSeq.current) setError(e instanceof Error ? e.message : String(e));
         return null;
       } finally {
-        setLoading(false);
+        if (seq === rebuildSeq.current) setLoading(false);
       }
     },
     [clearTracks],
@@ -902,11 +945,11 @@ function ViewerApp({ account }: { account: Account }) {
 
   // Apply a geometry-changing tree edit and rebuild the scene from the new shapes.
   const applyTree = useCallback(
-    (fn: (t: GroupNode) => GroupNode) => {
+    (fn: (t: GroupNode) => GroupNode, refit = false) => {
       const next = fn(tree);
       setTree(next);
       setGeometryDirty(true);
-      rebuild(base, flattenTree(next), false);
+      rebuild(base, flattenTree(next), refit);
     },
     [tree, base, rebuild],
   );
@@ -918,13 +961,14 @@ function ViewerApp({ account }: { account: Account }) {
   // Whole-assembly placement: all instances land in one movable group.
   const addAssembly = useCallback(
     (name: string, shapes: UserShape[]) =>
-      applyTree((t) => addGroupWithShapes(t, selectedGroupId, name, shapes)),
+      applyTree((t) => addGroupWithShapes(t, selectedGroupId, name, shapes), true),
     [applyTree, selectedGroupId],
   );
   // Structured placement: occurrence paths become nested sub-assembly folders.
   const addAssemblyNested = useCallback(
     (name: string, parts: { path: string; shape: UserShape }[]) =>
-      applyTree((t) => addAssemblyNestedFromPaths(t, selectedGroupId, name, parts)),
+      // Refit: an assembly sits wherever its CAD origin put it, rarely in view.
+      applyTree((t) => addAssemblyNestedFromPaths(t, selectedGroupId, name, parts), true),
     [applyTree, selectedGroupId],
   );
 
@@ -2058,20 +2102,6 @@ function ViewerApp({ account }: { account: Account }) {
   }, []);
 
 
-  // Click a geometry → select it and open the context popup at the cursor.
-  const handleSelectRegion = useCallback(
-    (id: number | null, screen?: [number, number]) => {
-      setSelectedRegion(id);
-      if (id !== null) setSelectedDetector(null);
-      const region = id !== null ? scene?.regions.find((r) => r.id === id) : undefined;
-      if (region && screen && !region.is_world) {
-        setPopup({ region, x: screen[0], y: screen[1] });
-      } else {
-        setPopup(null);
-      }
-    },
-    [scene],
-  );
 
   const setMode = useCallback((id: number, mode: RenderMode) => {
     setRenderModes((prev) => ({ ...prev, [id]: mode }));
@@ -2116,6 +2146,31 @@ function ViewerApp({ account }: { account: Account }) {
     [scene, shapes.length, shapeNodeIds],
   );
 
+  // Click a geometry → select it and open the context popup at the cursor.
+  // Ctrl / shift-click adds the part to (or takes it out of) the navigator's
+  // multi-selection instead, and opens nothing.
+  const handleSelectRegion = useCallback(
+    (id: number | null, screen?: [number, number], mods?: { toggle: boolean }) => {
+      const hit = id !== null ? scene?.regions.find((r) => r.id === id) : undefined;
+      const nodeId = hit ? nodeIdForRegion(hit) : undefined;
+      if (mods?.toggle && nodeId) {
+        setSelectedParts((prev) => clickSelection(prev, nodeId, { toggle: true, range: false }, [], null));
+        setPopup(null);
+        return;
+      }
+      if (nodeId) setSelectedParts(new Set([nodeId]));
+      setSelectedRegion(id);
+      if (id !== null) setSelectedDetector(null);
+      const region = id !== null ? scene?.regions.find((r) => r.id === id) : undefined;
+      if (region && screen && !region.is_world) {
+        setPopup({ region, x: screen[0], y: screen[1] });
+      } else {
+        setPopup(null);
+      }
+    },
+    [scene, nodeIdForRegion],
+  );
+
   // Bulk edits on a whole (sub-)assembly: material / visibility / color for every
   // contained part. Shape nodes degrade to single-part edits (subtree = itself).
   const bulkOps = useMemo(
@@ -2151,6 +2206,100 @@ function ViewerApp({ account }: { account: Account }) {
       },
     }),
     [applyTree, tree, regionVis, materials],
+  );
+
+  // ── Parts as a set: filter, multi-selection, and the actions on either ─────
+  const partRows = useMemo<PartRow[]>(
+    () =>
+      shapeRows(tree).map((r) => {
+        const region = regionVis.regionForNode(r.id);
+        return {
+          ...r,
+          info: partInfoFor(r.shape, importIndex),
+          hidden: region ? regionVis.mode(region.id) === "hidden" : false,
+        };
+      }),
+    [tree, regionVis, importIndex],
+  );
+  const matchedParts = useMemo(() => matchParts(partRows, partFilter), [partRows, partFilter]);
+  // A selection outlives the edit that made it only for parts still in the tree.
+  const liveSelection = useMemo(() => {
+    const ids = new Set(partRows.map((r) => r.id));
+    return new Set([...selectedParts].filter((id) => ids.has(id)));
+  }, [partRows, selectedParts]);
+  const regionIdsOf = useCallback(
+    (ids: Iterable<string>) => {
+      const out = new Set<number>();
+      for (const id of ids) {
+        const r = regionVis.regionForNode(id);
+        if (r) out.add(r.id);
+      }
+      return out;
+    },
+    [regionVis],
+  );
+  const selectedRegions = useMemo(
+    () => (liveSelection.size > 1 ? regionIdsOf(liveSelection) : undefined),
+    [liveSelection, regionIdsOf],
+  );
+  const unassignedRegions = useMemo(
+    () => regionIdsOf(partRows.filter((r) => r.shape.material_id === 0).map((r) => r.id)),
+    [partRows, regionIdsOf],
+  );
+  const pickableRegions = useMemo(
+    () => (pickMatchingOnly && !filterIsEmpty(partFilter) ? regionIdsOf(matchedParts) : null),
+    [pickMatchingOnly, partFilter, matchedParts, regionIdsOf],
+  );
+  const partOps = useMemo<ExplorerParts>(
+    () => ({
+      rows: partRows,
+      filter: partFilter,
+      onFilter: setPartFilter,
+      matched: matchedParts,
+      selection: liveSelection,
+      onSelection: setSelectedParts,
+      pickMatchingOnly,
+      onPickMatchingOnly: setPickMatchingOnly,
+      onMaterial: (ids, materialId) => {
+        prepareMaterial(materialId);
+        const density = materials.find((m) => m.id === materialId)?.density_g_cm3 ?? 1.0;
+        applyTree((t) =>
+          updateShapes(t, new Set(ids), (sh) => ({ ...sh, material_id: materialId, density })),
+        );
+      },
+      onHidden: (ids, hidden) =>
+        setRenderModes((prev) => {
+          const next = { ...prev };
+          for (const rid of regionIdsOf(ids)) next[rid] = hidden ? "hidden" : "solid";
+          return next;
+        }),
+      onIsolate: (ids) => {
+        const keep = regionIdsOf(ids);
+        const all = regionIdsOf(partRows.map((r) => r.id));
+        setRenderModes((prev) => {
+          const next = { ...prev };
+          for (const rid of all) next[rid] = keep.has(rid) ? "solid" : "hidden";
+          return next;
+        });
+      },
+      onTint: (ids, color) =>
+        setColorOverrides((prev) => {
+          const next = { ...prev };
+          for (const rid of regionIdsOf(ids)) {
+            if (color === null) delete next[rid];
+            else next[rid] = color;
+          }
+          return next;
+        }),
+      onRemove: (ids) => {
+        setSelectedParts(new Set());
+        applyTree((t) => removeNodes(t, new Set(ids)));
+      },
+      onToFolder: (ids, name) => applyTree((t) => moveShapesToNewGroup(t, new Set(ids), name)),
+    }),
+    // prepareMaterial is a stable-enough closure (see bulkOps).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [partRows, partFilter, matchedParts, liveSelection, pickMatchingOnly, materials, applyTree, regionIdsOf],
   );
 
   // Tint one scene region directly. `bulkOps.onBulkColor` needs a tree node, which
@@ -2276,6 +2425,11 @@ function ViewerApp({ account }: { account: Account }) {
   // appended after the deck's, in `userDetectors` order, exactly as shapes are
   // appended after deck cells. A length mismatch means the assumption no longer
   // holds, so the chain is dropped rather than shown against the wrong detector.
+  const selectedPart = useMemo(() => {
+    if (!selectedRegionView) return null;
+    const nodeId = nodeIdForRegion(selectedRegionView);
+    return partRows.find((r) => r.id === nodeId) ?? null;
+  }, [selectedRegionView, nodeIdForRegion, partRows]);
   const selectionChain = useMemo(() => {
     const none = { rows: [] as ChainRow[], detectorLocal: undefined, setDetectorLocal: undefined };
     if (!scene) return none;
@@ -2326,6 +2480,9 @@ function ViewerApp({ account }: { account: Account }) {
           renderModes={renderModes}
           colorOverrides={colorOverrides}
           selectedRegion={selectedRegion}
+          selectedRegions={selectedRegions}
+          unassignedRegions={unassignedRegions}
+          pickableRegions={pickableRegions}
           onSelectRegion={handleSelectRegion}
           selectedDetector={selectedDetector}
           onSelectDetector={(id) => {
@@ -2431,6 +2588,7 @@ function ViewerApp({ account }: { account: Account }) {
                 ops={explorerOps}
                 bulk={bulkOps}
                 vis={regionVis}
+                parts={partOps}
                 materials={materials}
                 onNewMaterial={openMaterialBuilder}
                 deck={deckCellsPanel}
@@ -2502,7 +2660,7 @@ function ViewerApp({ account }: { account: Account }) {
               <ShapeBuilder onAdd={addShape} materials={materials} onNewMaterial={openMaterialBuilder} targetGroup={selectedGroupName} />
             )}
             {dockPanel === "import-step" && (
-              <StepImportPanel onAdd={addShape} materials={materials} onNewMaterial={openMaterialBuilder} onAddAssembly={addAssembly} onAddAssemblyNested={addAssemblyNested} />
+              <StepImportPanel onAdd={addShape} materials={materials} onNewMaterial={openMaterialBuilder} onAddAssembly={addAssembly} onAddAssemblyNested={addAssemblyNested} onImportsChanged={refreshStepImports} />
             )}
             {dockPanel === "detectors" && <DetectorsTab panel={detectorPanel} />}
             {/* Run history. `resultsRefresh` bumps when a job finishes so a new
@@ -2680,6 +2838,8 @@ function ViewerApp({ account }: { account: Account }) {
         detector={selectedDetectorView}
         shifted={dockPanel !== null}
         chain={selectionChain.rows}
+        part={selectedPart?.info}
+        partLabel={selectedPart ? displayName(selectedPart) : undefined}
         detectorLocal={selectionChain.detectorLocal}
         onTranslate={treeOps.onTranslate}
         onRotate={treeOps.onRotate}
