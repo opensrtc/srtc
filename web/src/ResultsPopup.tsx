@@ -366,6 +366,7 @@ export function ResultsPopup({
                 fetchSpectrum={fetchSpectrum}
                 scale={k}
                 perTime={perTime}
+                mission={basis?.scale}
               />
             ))
           ) : (

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { SpectrumViewer } from "./SpectrumViewer";
 import { differential, fluxBySpecies, GroupStructure, RawSpectrum } from "./spectra";
+import type { MissionScale } from "./spectrumUnits";
 
 export interface SpectrumProgress {
   pct: number | null;
@@ -22,6 +23,9 @@ interface Props {
   scale?: number;
   /// Time part of the fluence unit after `scale`: "/day", "/source" or "".
   perTime?: string;
+  /// The mission scale behind `scale`, when it is one: names the span in the
+  /// labels and lets the expanded viewer switch to the average flux.
+  mission?: MissionScale;
 }
 
 // One detector's transported spectrum, fetched only when the user expands this
@@ -37,7 +41,9 @@ export function DetectorSpectrumPanel({
   fetchSpectrum,
   scale = 1,
   perTime = "",
+  mission,
 }: Props) {
+  const word = mission?.applied ? "mission fluence" : perTime === "/day" ? "flux" : "fluence";
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +101,7 @@ export function DetectorSpectrumPanel({
     <div className="spectrum-tab">
       <div className="collapsible-head" style={{ cursor: "pointer" }} onClick={toggle}>
         <span className="popup-section" style={{ margin: "6px 0 2px" }}>
-          {detectorName} spectrum (dN/dE)
+          {detectorName} spectrum ({word} dN/dE{mission?.applied ? `, ${mission.span}` : ""})
         </span>
         <span className="mini">{open ? "▾" : "▸"}</span>
       </div>
@@ -127,7 +133,7 @@ export function DetectorSpectrumPanel({
                 width={big ? 540 : 300}
                 height={big ? 340 : 180}
                 xLabel="Energy [MeV]"
-                yLabel={`dN/dE [/cm²/MeV${perTime}]`}
+                yLabel={`dN/dE [/cm²/MeV${mission?.applied ? "" : perTime}]`}
                 series={plotSeries}
               />
             </>
@@ -140,8 +146,9 @@ export function DetectorSpectrumPanel({
       {viewer && (
         <SpectrumViewer
           title={`Transported spectrum at ${detectorName}`}
-          series={speciesSeries}
+          series={mission?.applied && groups && flux ? fluxBySpecies(flux, groups) : speciesSeries}
           perTime={perTime}
+          mission={mission}
           onClose={() => setViewer(false)}
         />
       )}

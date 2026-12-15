@@ -23,7 +23,7 @@ import { DetectorMaterialMap, deckMaterialWarnings, runProblems, shieldingVerdic
 import { SpectrumPlot } from "./SpectrumPlot";
 import { SpectrumViewer } from "./SpectrumViewer";
 import type { RawSpectrum } from "./spectra";
-import type { Species } from "./spectrumUnits";
+import type { MissionScale, Species } from "./spectrumUnits";
 import { describeRunBasis, type RunBasis } from "./runBasis";
 import { RunBasisBlock } from "./RunBasisBlock";
 import type { NormalizedSpectrumSource, SpectrumTimeUnit } from "./spectrumUnits";
@@ -67,6 +67,7 @@ function DetectorSpectra({
   spectra: engineSpectra,
   scale,
   perTime,
+  mission,
 }: {
   name: string;
   spectra: RaytraceSpectrum[];
@@ -74,8 +75,10 @@ function DetectorSpectra({
   scale: number;
   /// Time part of the fluence unit after `scale`: "/day" or "".
   perTime: string;
+  mission?: MissionScale;
 }) {
   const [expand, setExpand] = useState(false);
+  const word = mission?.applied ? "mission fluence" : perTime === "/day" ? "flux" : "fluence";
   const spectra = useMemo(
     () =>
       scale === 1
@@ -88,17 +91,21 @@ function DetectorSpectra({
   return (
     <div style={{ marginTop: 6 }}>
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-        <span className="rayhint">spectrum @ {name}</span>
+        <span className="rayhint">
+          {word} spectrum @ {name}
+          {mission?.applied ? ` (${mission.span})` : ""}
+        </span>
         <button className="chip" title="expand into a large viewer" onClick={() => setExpand(true)}>
           ⤢ expand
         </button>
       </div>
-      <SpectrumPlot width={232} height={150} xLabel="Energy [MeV]" yLabel={`dN/dE [/cm²/MeV${perTime}]`} series={series} />
+      <SpectrumPlot width={232} height={150} xLabel="Energy [MeV]" yLabel={`dN/dE [/cm²/MeV${mission?.applied ? "" : perTime}]`} series={series} />
       {expand && (
         <SpectrumViewer
           title={`Spectrum @ ${name}`}
-          series={toRawSpectrum(spectra)}
+          series={toRawSpectrum(mission?.applied ? engineSpectra : spectra)}
           perTime={perTime}
+          mission={mission}
           onClose={() => setExpand(false)}
         />
       )}
@@ -561,8 +568,8 @@ export function RaytraceTab({
                     {f.label} [{f.unit}]
                   </th>
                 ))}
-                {rows.some((r) => r.ionDose !== undefined) && <th>of which ions</th>}
-                {rows.some((r) => r.curveDose !== undefined) && <th>curve dose</th>}
+                {rows.some((r) => r.ionDose !== undefined) && <th>of which ions [{doseUnit.unit}]</th>}
+                {rows.some((r) => r.curveDose !== undefined) && <th>curve dose [{doseUnit.unit}]</th>}
                 <th>mean depth [g/cm²]</th>
                 <th>rays</th>
               </tr>
@@ -613,6 +620,7 @@ export function RaytraceTab({
                   spectra={r.spectra}
                   scale={k}
                   perTime={basis.scale.perTime}
+                  mission={basis.scale}
                 />
               ),
           )}

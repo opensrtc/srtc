@@ -50,7 +50,7 @@ describe("describeRunBasis", () => {
     expect(row(b, "dose is")).toMatch(/^the MISSION TOTAL, in rad/);
     expect(row(b, "mission time multiplier")).toMatch(/^× 1826.25 days, applied to every dose/);
     expect(b.scale.factor).toBeCloseTo(1826.25, 9);
-    expect(b.scale.doseUnit).toBe("rad");
+    expect(b.scale.doseUnit).toBe("rad over 5 years");
     expect(b.figures(86.4).map((f) => f.unit)).toEqual(["rad/day", "rad/s"]);
   });
 

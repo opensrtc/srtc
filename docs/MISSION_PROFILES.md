@@ -98,9 +98,15 @@ fluence over the mission per cm², the displacement-damage dose in MeV/g. The
 per-day rate is listed beside each dose, with the rate in the flux's own time
 base (rad/s for a per-second flux). This applies to the results popup, the
 raytrace table and its spectra, the adjoint tab's summary, the ray panel's curve
-dose, the dose-depth curve viewer (which also has a "per day" switch) and the
+dose, the dose-depth curve viewer and the
 exported report and `DetectorDose.txt` / `DetectorSpectrum.txt`. A duration of 0
 leaves the rate as the headline.
+
+Every such figure names its span in the unit, never a bare "rad" or "/cm²":
+`mission dose [rad over 7 years]` beside `average dose rate [rad/day]`, and a
+spectrum is a `mission fluence dN/dE [/cm²/MeV over 7 years]`. The pop-out
+spectrum and curve viewers state the duration in days under the title and switch
+between the mission total and the average per-day rate (average flux).
 
 What the duration does **not** change:
 
