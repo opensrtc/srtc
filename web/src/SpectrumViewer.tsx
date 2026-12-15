@@ -20,6 +20,9 @@ interface Props {
   /// PER-DAY values, and the viewer shows them over the mission (× the mission
   /// days) or as the average flux, switchable, with the span in the unit.
   mission?: MissionScale;
+  /// Name of the plotted quantity when it is neither a plain flux nor a plain
+  /// fluence — a plot that mixes the two, say. Default: from the time base.
+  quantityWord?: string;
 }
 
 // Large modal for inspecting spectra: log–log plot with labelled axes/units, a
@@ -32,6 +35,7 @@ export function SpectrumViewer({
   xUnit = "MeV",
   perTime,
   mission,
+  quantityWord,
 }: Props) {
   const [rate, setRate] = useState(false);
   const scaled = !!mission?.applied;
@@ -46,7 +50,7 @@ export function SpectrumViewer({
   const axisSymbol = xUnit === "MeV" ? "E" : "x";
   // Name the quantity as well as its unit: "/cm²/MeV" alone does not say
   // whether the curve is a rate or a total over the mission.
-  const word = scaled ? (rate ? "average flux" : "mission fluence") : time === "/day" ? "flux" : "fluence";
+  const word = quantityWord ?? (scaled ? (rate ? "average flux" : "mission fluence") : time === "/day" ? "flux" : "fluence");
   const yLabel =
     (form === "differential" ? `${word} dN/d${axisSymbol} ` : `${word} (>${axisSymbol}) `) + unit;
   const mul = (pts: [number, number][]): [number, number][] =>

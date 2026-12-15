@@ -3,6 +3,7 @@ import type { MaterialEntry, SpectrumPoint } from "./api";
 import { awaitJob, listForwardMaterials, startDoseDepthCurve } from "./api";
 import type { HeavyIonSelection } from "./HeavyIonPanel";
 import { CurveViewer } from "./CurveViewer";
+import { recordRun } from "./runRecord";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { NumField } from "./NumField";
 import type { NormalizedSpectrumSource, Species, SpectrumTimeUnit } from "./spectrumUnits";
@@ -351,6 +352,18 @@ export function TransportTab({
           ? heavyIon!.minEnergyMevPerNucleon
           : undefined,
       });
+      void recordRun(job_id, "dose_depth", {
+        species: [...new Set(readySources.map((s) => s.species))],
+        heavyIon: ionsOn
+          ? {
+              file: heavyIon!.file,
+              nSpecies: heavyIon!.species.length,
+              minEnergyMevPerNucleon: heavyIon!.minEnergyMevPerNucleon,
+            }
+          : null,
+        curve,
+        label: `${material?.name ?? "aluminum"} shield, ${depths.length} depths`,
+      });
       await awaitJob(job_id, 1500);
       setStatus(
         `✓ ${curve} ready (${readySources.length} source${readySources.length > 1 ? "s" : ""}${
@@ -433,8 +446,18 @@ export function TransportTab({
         </div>
         {ionsOn && (
           <div className="rayhint">
-            Ion dose lands in a <b>heavy_ion</b> column inside the curve's total (so a
-            curve-mode raytrace picks up GCR dose with no extra step), alongside a
+            {rate ? (
+              <>
+                Ion dose lands in a <b>heavy_ion</b> column inside the curve's total (rad/day),
+              </>
+            ) : (
+              <>
+                Ion dose lands in a <b>heavy_ion</b> column in rad/day that is <b>not</b> added
+                to the total: the total is a fluence dose in rad, and the ions are a per-day
+                flux,
+              </>
+            )}{" "}
+            alongside a
             per-species <b># HI</b> summary and the silicon <b># LET</b> spectrum at each
             depth. Ions below {heavyIon?.minEnergyMevPerNucleon ?? 10} MeV/u are dropped from
             transport and from the LET spectrum (their range is microscopic but their LET is

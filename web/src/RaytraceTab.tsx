@@ -22,8 +22,9 @@ import { RunProblems } from "./RunProblems";
 import { DetectorMaterialMap, deckMaterialWarnings, runProblems, shieldingVerdict } from "./runValidation";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { SpectrumViewer } from "./SpectrumViewer";
+import { recordRun } from "./runRecord";
 import type { RawSpectrum } from "./spectra";
-import type { MissionScale, Species } from "./spectrumUnits";
+import { curveDoseUnit, missionScaleForRate, type MissionScale, type Species } from "./spectrumUnits";
 import { describeRunBasis, type RunBasis } from "./runBasis";
 import { RunBasisBlock } from "./RunBasisBlock";
 import type { NormalizedSpectrumSource, SpectrumTimeUnit } from "./spectrumUnits";
@@ -37,27 +38,46 @@ const PARTICLE_COLOR: Record<string, string> = {
   photon: "#b085f5",
 };
 
-// Convert raytrace spectra (bin edges + fluence) to plot points / RawSpectrum,
-// using the geometric-mean energy of each bin and dropping empty bins.
-function toPlotSeries(spectra: RaytraceSpectrum[]) {
+// The engine's raytrace spectra are BIN-INTEGRATED: particles/cm² in each
+// energy bin (`RayResult::spectra` in src/raytrace/deterministic.rs), not per
+// MeV. Plotting them as dN/dE needs the bin width divided out; without it a
+// curve on a log grid is high by the bin width, which grows with energy.
+function binned(s: RaytraceSpectrum) {
+  return s.bin_low_MeV
+    .map((lo, i) => {
+      const hi = s.bin_high_MeV[i];
+      return { e: Math.sqrt(lo * hi), w: hi - lo, v: s.fluence[i] };
+    })
+    .filter((b) => b.e > 0 && b.w > 0 && b.v > 0);
+}
+
+// dN/dE plot points at the geometric-mean energy of each bin, empty bins dropped.
+export function toPlotSeries(spectra: RaytraceSpectrum[]) {
   return spectra
     .map((s) => ({
       label: s.particle,
       color: PARTICLE_COLOR[s.particle] ?? "#9aa7b4",
-      points: s.bin_low_MeV
-        .map((lo, i) => [Math.sqrt(lo * s.bin_high_MeV[i]), s.fluence[i]] as [number, number])
-        .filter(([e, v]) => e > 0 && v > 0),
+      points: binned(s).map((b) => [b.e, b.v / b.w] as [number, number]),
     }))
     .filter((s) => s.points.length > 1);
 }
 
-function toRawSpectrum(spectra: RaytraceSpectrum[]): RawSpectrum[] {
-  return toPlotSeries(spectra).map((s) => ({
-    label: s.label,
-    color: s.color,
-    energy: s.points.map((p) => p[0]),
-    value: s.points.map((p) => p[1]),
-  }));
+// The same spectra for the viewer, kept per bin with the widths: its
+// differential view divides by them and its integral view sums the bins.
+export function toRawSpectrum(spectra: RaytraceSpectrum[]): RawSpectrum[] {
+  return spectra
+    .map((s) => {
+      const bins = binned(s);
+      return {
+        label: s.particle,
+        color: PARTICLE_COLOR[s.particle] ?? "#9aa7b4",
+        energy: bins.map((b) => b.e),
+        value: bins.map((b) => b.v),
+        width: bins.map((b) => b.w),
+        grouped: true,
+      };
+    })
+    .filter((s) => s.energy.length > 1);
 }
 
 // Interpolated per-particle spectra at one detector (energy midpoint vs fluence),
@@ -144,6 +164,12 @@ interface Row {
   nRays: number;
   /** Curve-lookup dose alongside a deterministic run (cross-check). */
   curveDose?: number;
+  /** Whether the cross-check curve is itself a rate (its total column says
+   *  rad/day). It is scaled and labelled by that, not by the run's sources: the
+   *  curve is a saved file and can be on the other basis. */
+  curveRate?: boolean;
+  /** The curve's dose column label, e.g. "dose (rad/day)" or "dose (Gy)". */
+  curveLabel?: string;
   /** Heavy-ion contribution to `dose`, when ions were transported. */
   ionDose?: number;
   spectra?: RaytraceSpectrum[];
@@ -262,6 +288,10 @@ export function RaytraceTab({
   // Rows hold the engine's per-day figures; `k` turns them into what is shown
   // (the mission total for flux sources, see `missionScale`).
   const k = basis.scale.factor;
+  const curveScale = useMemo(
+    () => missionScaleForRate(rows.find((r) => r.curveRate !== undefined)?.curveRate ?? false, duration),
+    [rows, duration],
+  );
   const doseUnit = useMemo(
     () => ({ unit: basis.scale.doseUnit, title: basis.scale.title, label: basis.scale.doseLabel }),
     [basis],
@@ -321,6 +351,8 @@ export function RaytraceTab({
         // every species pass for this detector, so it's overwritten, not summed,
         // to avoid double-counting when combining proton + electron.
         let curveDose: number | undefined;
+        let curveRate: boolean | undefined;
+        let curveLabel: string | undefined;
         let unit = "";
         let meanDepth = 0;
         let nRays = 0;
@@ -365,12 +397,29 @@ export function RaytraceTab({
             depth_in_mm: depthMm,
             deterministic,
           });
+          void recordRun(id, "raytrace", {
+            species: [sp],
+            heavyIon:
+              first && ionsOn
+                ? {
+                    file: heavyIon!.file,
+                    nSpecies: heavyIon!.species.length,
+                    minEnergyMevPerNucleon: heavyIon!.minEnergyMevPerNucleon,
+                  }
+                : null,
+            curve: curve || undefined,
+            label: `${d.name} · ${sp}`,
+          });
           const r = await awaitJob(id);
           dose += Number(r?.dose_rad_day) || 0;
           const idose = Number(r?.dose_ion);
           if (Number.isFinite(idose) && idose > 0) ionDose = (ionDose ?? 0) + idose;
           const cd = Number(r?.curve_dose_rad_day);
-          if (Number.isFinite(cd)) curveDose = cd;
+          if (Number.isFinite(cd)) {
+            curveDose = cd;
+            curveLabel = String(r?.curve_dose_unit ?? "");
+            curveRate = /\/day/.test(curveLabel);
+          }
           unit = r?.dose_unit || unit;
           meanDepth = Number(r?.mean_depth_g_cm2) || meanDepth;
           nRays = r?.n_rays ?? nRays;
@@ -386,6 +435,8 @@ export function RaytraceTab({
           meanDepth,
           nRays,
           curveDose,
+          curveRate,
+          curveLabel,
           ionDose,
           spectra: spectraByParticle.size > 0 ? [...spectraByParticle.values()] : undefined,
         });
@@ -568,8 +619,16 @@ export function RaytraceTab({
                     {f.label} [{f.unit}]
                   </th>
                 ))}
-                {rows.some((r) => r.ionDose !== undefined) && <th>of which ions [{doseUnit.unit}]</th>}
-                {rows.some((r) => r.curveDose !== undefined) && <th>curve dose [{doseUnit.unit}]</th>}
+                {rows.some((r) => r.ionDose !== undefined) && (
+                  <th title="heavy ions are a per-day flux: with a fluence source they are one day's dose inside the total">
+                    of which ions [{basis.isRate ? doseUnit.unit : "rad/day"}]
+                  </th>
+                )}
+                {rows.some((r) => r.curveDose !== undefined) && (
+                  <th title="dose-depth-curve lookup on the same rays, in the curve file's own unit">
+                    curve dose [{curveDoseUnit(rows.find((r) => r.curveLabel !== undefined)?.curveLabel ?? "", curveScale)}]
+                  </th>
+                )}
                 <th>mean depth [g/cm²]</th>
                 <th>rays</th>
               </tr>
@@ -591,7 +650,7 @@ export function RaytraceTab({
                   )}
                   {rows.some((x) => x.curveDose !== undefined) && (
                     <td title="dose-depth-curve lookup on the same rays">
-                      {r.curveDose !== undefined ? (r.curveDose * k).toExponential(3) : "—"}
+                      {r.curveDose !== undefined ? (r.curveDose * curveScale.factor).toExponential(3) : "—"}
                     </td>
                   )}
                   <td>{r.meanDepth.toFixed(2)}</td>
@@ -632,7 +691,7 @@ export function RaytraceTab({
         spectrum={exportSpectrum}
         hasSpectrum={exportSpectrum.length > 0}
         defaultFolder={`raytrace_${speciesToRun.join("_")}`}
-        notes={basis.lines}
+        notes={[...basis.lines, `spectrum column PerCm2InBin: particles per cm² in each energy bin${basis.scale.perTime} (not per MeV)`]}
       />
     </CollapsibleSection>
   );

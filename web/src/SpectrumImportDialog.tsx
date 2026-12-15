@@ -191,7 +191,7 @@ export function SpectrumImportDialog({
             <span>quantity{auto(detected.quantity === quantity)}</span>
             <select
               value={quantity}
-              title="fluence is already time-integrated and is used as loaded; flux is a rate, and its results are multiplied by the mission duration"
+              title="fluence is already time-integrated and is used as loaded; flux is a rate: when every source of a run is a flux, its results are multiplied by the mission duration"
               onChange={(e) => setQuantity(e.target.value as SpectrumSourceMeta["quantity"])}
             >
               <option value="fluence">Fluence (already time-integrated)</option>
@@ -301,7 +301,7 @@ export function SpectrumImportDialog({
               width={232}
               height={170}
               xLabel="Energy [MeV]"
-              yLabel="dN/dE [/cm²/MeV/day]"
+              yLabel={quantity === "flux" ? "flux dN/dE [/cm²/MeV/day]" : "fluence dN/dE [/cm²/MeV]"}
               series={[
                 {
                   label: species,

@@ -282,7 +282,12 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
               xLabel={curve.x_label}
               yLabel={
                 (k !== 1 ? "mission " : isRate ? "average " : "") +
-                shownLabel(curve.series[0]?.label ?? "dose (rad/day)").replace(/^dose/, isRate ? "dose rate" : "dose")
+                shownLabel(curve.series[0]?.label ?? "dose").replace(/^dose/, isRate ? "dose rate" : "dose") +
+                // A fluence curve can still carry a heavy-ion column, which is
+                // per day and outside the total.
+                (!curveIsRate(curve) && curve.series.some((x) => /\/day/.test(x.label))
+                  ? " — heavy ions separately, in rad/day"
+                  : "")
               }
               logX={false}
               series={doseSeries}
@@ -401,7 +406,7 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
               yLabel={
                 letIntegral
                   ? `${ionIsRate ? "average flux" : "mission fluence"} above LET [/cm²${ionPerTime}]`
-                  : `dN/dLET [/cm²${ionPerTime}/(${LET_UNIT})]`
+                  : `dN/dLET [/cm²/(${LET_UNIT})${ionPerTime}]`
               }
               series={[
                 {
