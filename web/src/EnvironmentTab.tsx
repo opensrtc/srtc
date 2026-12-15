@@ -357,12 +357,22 @@ export function EnvironmentTab({
   const allSeries = (["proton", "electron"] as Species[]).flatMap((sp) =>
     normalizedSources[sp]
       .map((s, i) => ({
-        label: sourceLabel(sp, i, s.meta),
+        label:
+          sourceLabel(sp, i, s.meta) + (s.meta.quantity === "flux" ? " [flux, /day]" : " [fluence]"),
         color: seriesColorForId(s.id),
         points: s.points,
       }))
       .filter((s) => s.points.length > 1),
   );
+  // The plot has one axis. Its time base is "/day" only when every plotted
+  // source is a flux; a fluence source is a total and must not be drawn under
+  // a per-day label. A mix has no single unit, so each curve names its own.
+  const plotted = (["proton", "electron"] as Species[]).flatMap((sp) =>
+    normalizedSources[sp].filter((s) => s.points.length > 1),
+  );
+  const envAllFlux = plotted.length > 0 && plotted.every((s) => s.meta.quantity === "flux");
+  const envMixed = !envAllFlux && plotted.some((s) => s.meta.quantity === "flux");
+  const envPerTime = envAllFlux ? "/day" : envMixed ? " (see each curve)" : "";
   const viewerSeries: RawSpectrum[] = allSeries.map((s) => ({
     label: s.label,
     color: s.color,
@@ -376,8 +386,8 @@ export function EnvironmentTab({
         Load any number of proton and electron spectra (energy, value CSV) — e.g. a
         trapped-radiation source plus a plasma source from different software — each in
         whatever convention it comes in (flux or fluence, differential or integral) and
-        specify that below; every source is converted to SRTC's native per-day differential
-        fluence. The dose-depth curve generator sums all of them; Adjoint MC samples each
+        specify that below. A flux source is converted to a per-day differential flux; a
+        fluence source is used as loaded, as a differential fluence. The dose-depth curve generator sums all of them; Adjoint MC samples each
         independently and combines the doses.
       </p>
       <SpeciesSources
@@ -441,8 +451,10 @@ export function EnvironmentTab({
       {viewer && (
         <SpectrumViewer
           key={plotKey}
-          title="Source environment spectra"
+          title={`Source environment spectra${envMixed ? " — flux sources per day, fluence sources as loaded" : ""}`}
           series={viewerSeries}
+          perTime={envPerTime}
+          quantityWord={envMixed ? "flux or fluence" : undefined}
           onClose={() => setViewer(false)}
         />
       )}

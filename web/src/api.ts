@@ -1136,6 +1136,25 @@ export interface RunDetail extends RunSummary {
   inputs: RunFileRef[];
   outputs: RunFileRef[];
   external: RunExternalRef[];
+  /** What the run was a run of (`run_basis.json`), when it recorded one. Runs
+   *  from before the viewer wrote it have none. Shape: `RunRecord`. */
+  basis?: unknown;
+}
+
+/** Store what a just-started job is a run of in its folder. */
+export async function postJobBasis(jobId: string, basis: unknown): Promise<void> {
+  await postJson(`/api/jobs/${encodeURIComponent(jobId)}/basis`, basis);
+}
+
+/** A past run's result in the shape its live job returned; `result` is null
+ *  when the kind has nothing to rebuild or the run wrote no output. */
+export async function getResultParsed(id: string): Promise<{ kind: RunKind; result: any }> {
+  return getJson(`/api/results/${encodeURIComponent(id)}/result`);
+}
+
+/** One detector's spectrum out of a past run's tally. */
+export async function getResultSpectrum(id: string, detectorId: number): Promise<DetectorSpectrum> {
+  return getJson(`/api/results/${encodeURIComponent(id)}/spectrum?detector=${detectorId}`);
 }
 
 export async function listResults(): Promise<{ runs: RunSummary[]; total_bytes: number }> {

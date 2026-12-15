@@ -544,6 +544,7 @@ pub fn app(state: AppState, web_dir: Option<&Path>) -> Router {
         .route("/api/jobs/:id", get(get_job))
         .route("/api/jobs/:id/tracks", get(get_job_tracks))
         .route("/api/jobs/:id/spectrum", get(get_job_spectrum))
+        .route("/api/jobs/:id/basis", post(put_job_basis))
         .route("/api/jobs/raytrace", post(start_raytrace))
         .route("/api/jobs/dose_depth_curve", post(start_dose_depth_curve))
         .route("/api/jobs/hi_depth_sweep", post(start_hi_depth_sweep))
@@ -597,6 +598,8 @@ pub fn app(state: AppState, web_dir: Option<&Path>) -> Router {
         .route("/api/results/prune", post(prune_results))
         .route("/api/results/:id", get(get_result).delete(delete_result))
         .route("/api/results/:id/file", get(get_result_file))
+        .route("/api/results/:id/result", get(get_result_parsed))
+        .route("/api/results/:id/spectrum", get(get_result_spectrum))
         // STEP uploads are large; the 2 MB axum default is far too small.
         .layer(axum::extract::DefaultBodyLimit::max(1 << 30))
         // One error format. A handler's own errors are `{"error": …}`, but a
@@ -2309,7 +2312,9 @@ async fn get_curve(
     })?;
     let table = curve_main_table(&text);
     let mut x_label = "depth".to_string();
-    let mut y_labels: Vec<String> = vec!["dose (rad/day)".to_string()];
+    // A curve with no header does not say whether it is a rate. "dose" alone
+    // keeps the viewer from multiplying it by the mission duration.
+    let mut y_labels: Vec<String> = vec!["dose".to_string()];
     let mut series: Vec<Vec<[f64; 2]>> = Vec::new();
     for (i, line) in table.lines().enumerate() {
         let line = line.trim();
@@ -2637,8 +2642,10 @@ struct DetectorDoseRow {
     n_rays: Option<u64>,
 }
 
+/// No unit rather than a guessed one: a row that does not say whether it is a
+/// rate or a total must not be written out as "rad/day".
 fn default_dose_unit() -> String {
-    "rad/day".to_string()
+    String::new()
 }
 
 #[derive(Debug, Deserialize)]
@@ -2754,7 +2761,7 @@ async fn export_detector_outputs(
 
     if !req.spectrum.is_empty() {
         let mut s = export_header(&req.notes);
-        s.push_str("Detector\tParticle\tBinLow_MeV\tBinHigh_MeV\tFluence\n");
+        s.push_str("Detector\tParticle\tBinLow_MeV\tBinHigh_MeV\tPerCm2InBin\n");
         for r in &req.spectrum {
             s.push_str(&format!(
                 "{}\t{}\t{:.6e}\t{:.6e}\t{:.6e}\n",
@@ -5050,6 +5057,137 @@ async fn get_result(
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map_err(results_err)?;
     Ok(Json(detail))
+}
+
+/// Record what a job is a run of, in its folder (see `results::BASIS_FILE`).
+///
+/// A separate call rather than a field on every job request: the record is the
+/// same shape for every run kind, and the folder is known only to the registry.
+/// It is written as the client sent it and never read by the engine.
+async fn put_job_basis(
+    State(state): State<AppState>,
+    user: auth::CurrentUser,
+    AxPath(id): AxPath<String>,
+    Json(basis): Json<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let dir = state
+        .jobs
+        .dir(&id, &user.owner_key())
+        .ok_or(ApiError(StatusCode::NOT_FOUND, format!("no job {id}")))?;
+    if !basis.is_object() {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "a run basis is a JSON object".into(),
+        ));
+    }
+    let text = serde_json::to_string_pretty(&basis)
+        .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    if text.len() > results::BASIS_MAX_BYTES {
+        return Err(ApiError(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!(
+                "run basis is {} bytes; the limit is {}",
+                text.len(),
+                results::BASIS_MAX_BYTES
+            ),
+        ));
+    }
+    let path = dir.join(results::BASIS_FILE);
+    std::fs::write(&path, text).map_err(|e| {
+        ApiError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("writing {}: {e}", path.display()),
+        )
+    })?;
+    Ok(Json(serde_json::json!({ "recorded": true })))
+}
+
+/// A past run's result, rebuilt from its folder in the shape the live job
+/// returned — so the run history opens the same tables and plots a run does when
+/// it finishes, rather than only listing files.
+///
+/// `result` is null for a kind with nothing to rebuild (a dose-depth run's output
+/// is a curve file outside its folder) or a run that never wrote its output.
+async fn get_result_parsed(
+    user: auth::CurrentUser,
+    AxPath(id): AxPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let work = user.home().to_path_buf();
+    let out = tokio::task::spawn_blocking(move || -> Result<serde_json::Value, String> {
+        let kind = results::kind_of(&work, &id)?;
+        let result = match kind {
+            "raytrace" => match results::find_file(&work, &id, "out.csv")? {
+                Some(csv) => {
+                    let mut row = parse_csv_row(&csv).map_err(|e| e.to_string())?;
+                    if let Some(sp) = results::find_file(&work, &id, "out.spectra.csv")? {
+                        if let (Ok(spectra), Some(obj)) =
+                            (parse_raytrace_spectra(&sp), row.as_object_mut())
+                        {
+                            obj.insert("spectra".into(), spectra);
+                        }
+                    }
+                    row
+                }
+                None => serde_json::Value::Null,
+            },
+            "adjoint_mc" | "forward_3d" | "geant4_adjoint" => {
+                match results::find_file(&work, &id, "tally.json")? {
+                    Some(tally) => {
+                        let text = std::fs::read_to_string(&tally)
+                            .map_err(|e| format!("reading {}: {e}", tally.display()))?;
+                        let mut v: serde_json::Value = serde_json::from_str(&text)
+                            .map_err(|e| format!("parsing {}: {e}", tally.display()))?;
+                        strip_detector_spectra(&mut v);
+                        v
+                    }
+                    None => serde_json::Value::Null,
+                }
+            }
+            _ => serde_json::Value::Null,
+        };
+        Ok(serde_json::json!({ "kind": kind, "result": result }))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(results_err)?;
+    Ok(Json(out))
+}
+
+/// One detector's spectrum from a past run's `tally.json`: the run-history twin
+/// of `get_job_spectrum`, which only reaches jobs still in the registry.
+async fn get_result_spectrum(
+    user: auth::CurrentUser,
+    AxPath(id): AxPath<String>,
+    axum::extract::Query(q): axum::extract::Query<SpectrumQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let work = user.home().to_path_buf();
+    let out = tokio::task::spawn_blocking(move || -> Result<serde_json::Value, String> {
+        let tally = results::find_file(&work, &id, "tally.json")?
+            .ok_or_else(|| format!("no such file: run '{id}' has no tally.json"))?;
+        let text = std::fs::read_to_string(&tally)
+            .map_err(|e| format!("reading {}: {e}", tally.display()))?;
+        let v: serde_json::Value =
+            serde_json::from_str(&text).map_err(|e| format!("parsing {}: {e}", tally.display()))?;
+        let det = v
+            .get("detectors")
+            .and_then(|d| d.as_array())
+            .and_then(|dets| {
+                dets.iter().find(|d| {
+                    d.get("detector_id").and_then(|x| x.as_u64()) == Some(q.detector as u64)
+                })
+            })
+            .ok_or_else(|| format!("no such detector {} in run '{id}'", q.detector))?;
+        Ok(serde_json::json!({
+            "detector_id": q.detector,
+            "flux": det.get("flux").cloned().unwrap_or(serde_json::json!([])),
+            "flux_unc": det.get("flux_unc").cloned().unwrap_or(serde_json::json!(null)),
+            "let_spectrum": det.get("let_spectrum").cloned().unwrap_or(serde_json::json!(null)),
+        }))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(results_err)?;
+    Ok(Json(out))
 }
 
 #[derive(Deserialize)]

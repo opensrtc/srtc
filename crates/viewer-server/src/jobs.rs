@@ -80,6 +80,10 @@ struct Job {
     /// as `tracks` above: with many detectors those arrays add up, and most are
     /// never looked at in a given session.
     spectra: Option<PathBuf>,
+    /// The folder the job runs in. It outlives this in-memory entry (the run
+    /// history reads it back off disk), which is why what the run was a run OF
+    /// is written into it — see `POST /api/jobs/:id/basis`.
+    dir: PathBuf,
 }
 
 /// A job's raw track dump on disk, plus how to serve it.
@@ -219,6 +223,12 @@ impl JobRegistry {
         jobs.get(id).filter(|j| j.owner == owner)?.spectra.clone()
     }
 
+    /// The folder a job runs in, for its owner.
+    pub fn dir(&self, id: &str, owner: &str) -> Option<PathBuf> {
+        let jobs = self.jobs.lock().unwrap();
+        Some(jobs.get(id).filter(|j| j.owner == owner)?.dir.clone())
+    }
+
     /// Summary of all jobs (no logs), newest first.
     pub fn list(&self, owner: &str) -> Vec<Value> {
         let jobs = self.jobs.lock().unwrap();
@@ -279,6 +289,7 @@ impl JobRegistry {
                     seq,
                     tracks: None,
                     spectra: None,
+                    dir: cwd.clone(),
                 },
             );
             Self::evict_terminal(&mut jobs, self.history_cap);
@@ -465,6 +476,7 @@ mod tests {
                 seq,
                 tracks: None,
                 spectra: None,
+                dir: PathBuf::new(),
             },
         );
         JobRegistry::evict_terminal(&mut jobs, reg.history_cap);

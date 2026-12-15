@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { describeRunBasis, type RunBasis } from "./runBasis";
+import {
+  basisFromSummaries,
+  describeRunBasis,
+  summarizeSource,
+  type RunBasis,
+  type SourceSummary,
+} from "./runBasis";
 import {
   getDefaultSpectra,
   listCurves,
@@ -66,7 +72,7 @@ import {
   type MissionResults,
 } from "./mission/missionTypes";
 import {
-  curveIsRate,
+  curveDoseUnit,
   defaultSpectrumMeta,
   missionScaleForRate,
   normalizeSpectrum,
@@ -85,6 +91,7 @@ import { DetectorsSection } from "./GeometryTree";
 import { IntegrityPanel } from "./IntegrityPanel";
 import { RenderMode, ShapeContextMenu } from "./ShapeContextMenu";
 import { ResultsPopup } from "./ResultsPopup";
+import { setRunContext } from "./runRecord";
 import BuildInfo from "./BuildInfo";
 import { ChainRow, chainRows } from "./TransformChain";
 import { isNoRotation } from "./transform";
@@ -734,7 +741,12 @@ function ViewerApp({ account }: { account: Account }) {
   // The environment and mission as they stood when `runResult` arrived. The
   // popup stays open while the user edits the Environment tab, and a result must
   // keep describing the spectra it was computed from, not the ones loaded since.
-  const [runBasis, setRunBasis] = useState<RunBasis | null>(null);
+  // Held as the sources themselves, not a finished basis: the mission duration
+  // is display only, so the open result follows a duration edit without a rerun.
+  const [runSnapshot, setRunSnapshot] = useState<{
+    sources: SourceSummary[];
+    missionName: string | null;
+  } | null>(null);
   // A forward 3D result is per source particle: no environment or mission
   // duration applies to it, so it must not be labelled or scaled with one.
   const [runPerSource, setRunPerSource] = useState(false);
@@ -1574,34 +1586,60 @@ function ViewerApp({ account }: { account: Account }) {
   );
   const liveBasisRef = useRef(liveBasis);
   liveBasisRef.current = liveBasis;
+  // Every job a tab starts records its sources in its own folder (runRecord.ts);
+  // this is where that reads the environment as it stands when the job starts.
+  const runContextRef = useRef({
+    sources: normalizedSources,
+    missionName: activeMission?.name ?? null,
+    duration: { value: mission.durationValue, unit: mission.durationUnit },
+  });
+  runContextRef.current = {
+    sources: normalizedSources,
+    missionName: activeMission?.name ?? null,
+    duration: { value: mission.durationValue, unit: mission.durationUnit },
+  };
+  useEffect(() => {
+    setRunContext(() => runContextRef.current);
+    return () => setRunContext(null);
+  }, []);
   // How the result in the popup is stated, for the exported report: the basis
   // it was run under, or none for a per-source forward 3D result.
+  const runBasis: RunBasis | null = useMemo(
+    () =>
+      runSnapshot
+        ? basisFromSummaries({
+            ...runSnapshot,
+            duration: { value: mission.durationValue, unit: mission.durationUnit },
+          })
+        : null,
+    [runSnapshot, mission.durationValue, mission.durationUnit],
+  );
   const reportBasis = runPerSource ? null : (runBasis ?? liveBasis);
   const reportScale = reportBasis?.scale ?? null;
   // The ray panel's dose is a lookup on a saved curve, whose own unit label
   // says whether it is a rate. Only a rate is multiplied by the mission.
-  const [rayCurveIsRate, setRayCurveIsRate] = useState(false);
+  const [rayCurveLabel, setRayCurveLabel] = useState("");
   useEffect(() => {
-    setRayCurveIsRate(false);
+    setRayCurveLabel("");
     if (!rayCurve) return;
     let stale = false;
     getCurve(rayCurve)
       .then((c) => {
-        if (!stale) setRayCurveIsRate(curveIsRate(c));
+        if (!stale) setRayCurveLabel(c.series[0]?.label ?? "");
       })
       .catch(() => {});
     return () => {
       stale = true;
     };
   }, [rayCurve]);
-  const rayCurveScale = useMemo(
-    () =>
-      missionScaleForRate(rayCurveIsRate, {
-        value: mission.durationValue,
-        unit: mission.durationUnit,
-      }),
-    [rayCurveIsRate, mission.durationValue, mission.durationUnit],
-  );
+  const rayCurveScale = useMemo(() => {
+    const scale = missionScaleForRate(/\/day/.test(rayCurveLabel), {
+      value: mission.durationValue,
+      unit: mission.durationUnit,
+    });
+    // In the curve's own unit: a curve from another tool can be in Gy.
+    return rayCurveLabel ? { ...scale, doseUnit: curveDoseUnit(rayCurveLabel, scale) } : scale;
+  }, [rayCurveLabel, mission.durationValue, mission.durationUnit]);
   const noteMissionApplied = useCallback((m: ActiveMission | null) => {
     activeMissionRef.current = m;
     setActiveMission(m);
@@ -2507,7 +2545,10 @@ function ViewerApp({ account }: { account: Account }) {
             {dockPanel === "detectors" && <DetectorsTab panel={detectorPanel} />}
             {/* Run history. `resultsRefresh` bumps when a job finishes so a new
                 run shows up without reopening the panel. */}
-            {dockPanel === "results" && <ResultsTab refreshKey={resultsRefresh} />}
+            {dockPanel === "results" && <ResultsTab
+                refreshKey={resultsRefresh}
+                duration={{ value: mission.durationValue, unit: mission.durationUnit }}
+              />}
             {dockPanel === "mission" && (
               <MissionPanel
                 active={activeMission?.name ?? null}
@@ -2615,10 +2656,26 @@ function ViewerApp({ account }: { account: Account }) {
                 onDurationChange={setDuration}
                 addTracks={addTracks}
                 clearTracks={clearTracks}
-                onResult={(r, jobId, spectrumFetcher) => {
+                onResult={(r, jobId, spectrumFetcher, species) => {
                   setRunResult(r);
                   setRunPerSource(false);
-                  if (jobId !== runJobId || !runBasis) setRunBasis(liveBasisRef.current);
+                  // A point run has no job id and is always a fresh result; a
+                  // surface job re-fires this for the SAME id when the tab
+                  // remounts, and must keep the sources it was run with. Only
+                  // the species the tab actually ran are in the basis: an
+                  // unticked fluence source does not make a flux run a total.
+                  if (jobId === undefined || jobId !== runJobId || !runSnapshot) {
+                    setRunSnapshot({
+                      sources: (["proton", "electron"] as Species[])
+                        .filter((sp) => !species || species.includes(sp))
+                        .flatMap((sp) =>
+                          normalizedSources[sp]
+                            .filter((x) => x.points.length >= 2)
+                            .map((x) => summarizeSource(sp, x)),
+                        ),
+                      missionName: activeMission?.name ?? null,
+                    });
+                  }
                   setRunJobId(jobId);
                   setRunSpectrumFetcher(() => spectrumFetcher);
                   setResultsOpen(true);
