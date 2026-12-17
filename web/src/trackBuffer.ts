@@ -6,6 +6,12 @@ import type { Track } from "./api";
 // browser memory (and rebuild cost) without limit. Oldest tracks drop first.
 export const MAX_RETAINED_TRACKS = 2000;
 
+// The cap above applies per DETECTOR: a point-adjoint run births histories at
+// each chosen detector, and the viewer shows one detector's tracks at a time,
+// so a single shared cap let the last detectors push the first ones out
+// entirely. This bounds the total across detectors.
+export const MAX_RETAINED_TRACKS_TOTAL = 20000;
+
 export interface TrackBatchKey {
   /// One logical run (one click of "Run adjoint MC" / "Run dose"). A batch with a
   /// NEW runId replaces everything retained from the previous run.
@@ -44,13 +50,25 @@ export function addTrackBatch(
   return { runId: key.runId, batches: [...kept, { batchId, tracks }] };
 }
 
-// Pure: flatten the buffer to the retained track list, dropping oldest tracks
-// beyond `cap`.
+// Pure: flatten the buffer to the retained track list, keeping at most `cap`
+// tracks per detector (tracks with no detector form one group) and `totalCap`
+// overall, dropping oldest first in each case.
 export function flattenTracks(
   buf: TrackRunBuffer,
   cap: number = MAX_RETAINED_TRACKS,
+  totalCap: number = MAX_RETAINED_TRACKS_TOTAL,
 ): Track[] {
   const all: Track[] = [];
   for (const b of buf.batches) all.push(...b.tracks);
-  return all.length > cap ? all.slice(all.length - cap) : all;
+  // Walk newest first, so what each group keeps is its newest `cap`.
+  const seen = new Map<number | null, number>();
+  const keep: Track[] = [];
+  for (let i = all.length - 1; i >= 0 && keep.length < totalCap; i--) {
+    const key = all[i].detector_id ?? null;
+    const n = seen.get(key) ?? 0;
+    if (n >= cap) continue;
+    seen.set(key, n + 1);
+    keep.push(all[i]);
+  }
+  return keep.reverse();
 }

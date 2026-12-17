@@ -713,6 +713,12 @@ range. **Trace** computes them; the **max-thickness slider** filters which rays 
 (default = least-material 10% — the highest-dose directions). Added shielding shapes
 are reflected in the rays.
 
+**Trace** casts a fan from **every point detector** at once (with none, from the scene
+centre), and the scene draws the fan of the **selected** detector (the first one when
+none is selected). Step through them with **◀ ▶** in the panel, or click a detector in
+the scene or tree: no re-trace is needed. A detector added after the trace says
+"Trace again to include it"; one moved since says its rays show where it was.
+
 ---
 
 ## 6. Adjoint MC (Run panel)
@@ -844,6 +850,12 @@ correction:
 - **environments**: check **proton** and/or **electron** — the run applies each loaded
   Environment spectrum as a source and **sums the doses** (the adjoint dose is linear in
   the source). The Results popup shows the total plus a **per-species breakdown**.
+- **trace adjoint tracks**: records the adjoint paths of each detector's run. The
+  **Particle tracks** legend shows the tracks of the **selected** detector (the first
+  one in the run when none is selected); step through the run's detectors with **◀ ▶**
+  in the legend or click one in the scene, and tick **all detectors** to draw them
+  together. A selected detector the run did not include shows no tracks, never another
+  detector's. Up to 2,000 tracks are kept per detector.
 - **modifiers: internal charging (pA/cm²)**: integrates each detector's transported
   **electron** spectrum above an energy cut (default 0.1 MeV) into an **incident current
   density** — the driver for deep-dielectric charging. The number is computed by `srtc`,
@@ -1086,6 +1098,7 @@ Full contract, schema and storage: `docs/MISSION_PROFILES.md`.
 | POST | `/api/geometry/load` | `{deck_text?|path?, shapes[], grid?}` → `SceneModel` |
 | POST | `/api/geometry/save` | `{…, out_path?}` → `{deck_text, bytes, written_path}` |
 | POST | `/api/geometry/rays` | `{…, origin?, n_rays?}` → per-ray areal density |
+| POST | `/api/geometry/rays/many` | `{…, origins, n_rays?}` → `{models}`: one fan per origin (≤ 64), one geometry build |
 | GET | `/api/materials` | SRTC material registry |
 | GET | `/api/curves` | shipped dose-depth curve names |
 | GET | `/api/curves/detail` | `?name=` → `{x_label, series[]}` (main dose table only) |

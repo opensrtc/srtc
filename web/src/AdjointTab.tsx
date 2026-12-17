@@ -619,7 +619,11 @@ export function AdjointTab({
           // Tracks aren't in `r` — fetch them separately (bounded, on demand),
           // only for passes that actually recorded any.
           if (r?.tracks_available) {
-            pendingTracks.push(...(await getJobTracks(id).catch(() => [])));
+            // Tagged with the SCENE detector they were born at, so the viewer
+            // can show one detector's tracks at a time (the engine's own
+            // detector index is a deck position, not the scene id).
+            const got = await getJobTracks(id).catch(() => [] as Track[]);
+            pendingTracks.push(...got.map((t) => ({ ...t, detector_id: det.id })));
           }
           groups = r?.groups ?? groups;
           for (const w of (r?.warnings ?? []) as string[]) warnings.add(w);
@@ -916,8 +920,15 @@ export function AdjointTab({
                 // Keyed by job id: JobRunner re-fires this onResult every time
                 // the tab remounts (persisted-job re-poll), so the same job's
                 // tracks replace themselves instead of appending duplicates.
+                // One coupling surface: nothing to switch between, so these
+                // tracks belong to no detector and always draw.
                 getJobTracks(jobId)
-                  .then((t) => addTracks(t, { runId: jobId }))
+                  .then((t) =>
+                    addTracks(
+                      t.map((x) => ({ ...x, detector_id: null })),
+                      { runId: jobId },
+                    ),
+                  )
                   .catch(() => {});
               }
               // Per-detector spectra are likewise fetched on demand (GET

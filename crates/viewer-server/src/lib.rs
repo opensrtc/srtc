@@ -514,6 +514,7 @@ pub fn app(state: AppState, web_dir: Option<&Path>) -> Router {
         .route("/api/project/load", post(load_project))
         .route("/api/geometry/set_material", post(set_material))
         .route("/api/geometry/rays", post(trace_rays))
+        .route("/api/geometry/rays/many", post(trace_rays_many))
         .route("/api/geometry/integrity", post(check_integrity))
         .route("/api/materials", get(list_materials).post(create_material))
         .route("/api/materials/:id", delete(delete_material))
@@ -1547,22 +1548,101 @@ struct RaysRequest {
     curve: Option<String>,
     #[serde(default)]
     n_rays: Option<usize>,
+    /// `/api/geometry/rays/many` only: one fan per origin, in this order.
+    #[serde(default)]
+    origins: Vec<[f64; 3]>,
 }
+
+/// Most origins one `/api/geometry/rays/many` request may ask for: each is a
+/// full fan, and the response carries every ray of every fan.
+const MAX_RAY_ORIGINS: usize = 64;
 
 async fn trace_rays(
     State(state): State<AppState>,
     user: auth::CurrentUser,
     Json(req): Json<RaysRequest>,
 ) -> Result<Json<rays::RaysModel>, ApiError> {
-    let curve = match &req.curve {
+    let curve = ray_curve(&state, &user, &req)?;
+    // MESH cards in a path-loaded deck resolve relative to the deck's dir.
+    check_shapes(&req.shapes)?;
+    let (base_text, base_dir) = read_base_deck(&user, req.deck_text, req.path)?;
+    let model = rays::trace_rays(
+        base_text.as_deref(),
+        base_dir.as_deref(),
+        &req.shapes,
+        req.origin,
+        req.n_rays.unwrap_or(1000),
+        curve.as_ref(),
+    )
+    .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    Ok(Json(model))
+}
+
+/// One ray fan per origin (`origins`), on one geometry build: the viewer traces
+/// every point detector at once so stepping between detectors needs no request.
+async fn trace_rays_many(
+    State(state): State<AppState>,
+    user: auth::CurrentUser,
+    Json(req): Json<RaysRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if req.origins.is_empty() {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "origins: give at least one point".into(),
+        ));
+    }
+    if req.origins.len() > MAX_RAY_ORIGINS {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            format!(
+                "origins: {} points, at most {MAX_RAY_ORIGINS} per request",
+                req.origins.len()
+            ),
+        ));
+    }
+    let curve = ray_curve(&state, &user, &req)?;
+    check_shapes(&req.shapes)?;
+    let (base_text, base_dir) = read_base_deck(&user, req.deck_text, req.path)?;
+    let n_rays = req.n_rays.unwrap_or(1000);
+    let (shapes, origins) = (req.shapes, req.origins);
+    // A CAD scene's build plus several fans is seconds of CPU: keep it off the
+    // async workers.
+    let models = tokio::task::spawn_blocking(move || {
+        rays::trace_rays_many(
+            base_text.as_deref(),
+            base_dir.as_deref(),
+            &shapes,
+            &origins,
+            n_rays,
+            curve.as_ref(),
+        )
+    })
+    .await
+    .map_err(|e| {
+        ApiError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("ray trace task failed: {e}"),
+        )
+    })?
+    .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    Ok(Json(serde_json::json!({ "models": models })))
+}
+
+/// The request's optional dose-depth curve, read from the user's curve store.
+fn ray_curve(
+    state: &AppState,
+    user: &auth::CurrentUser,
+    req: &RaysRequest,
+) -> Result<Option<rays::RayDoseCurve>, ApiError> {
+    Ok(match &req.curve {
         Some(name) if !name.is_empty() => {
             // Curve names come from /api/curves; forbid path traversal.
             let fname = std::path::Path::new(name)
                 .file_name()
                 .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "bad curve name".into()))?;
             let text = std::fs::read_to_string(resolve_curve_for_read(
-                &state,
-                &user,
+                state,
+                user,
                 &fname.to_string_lossy(),
             )?)
             .map_err(|e| {
@@ -1579,20 +1659,7 @@ async fn trace_rays(
             })?)
         }
         _ => None,
-    };
-    // MESH cards in a path-loaded deck resolve relative to the deck's dir.
-    check_shapes(&req.shapes)?;
-    let (base_text, base_dir) = read_base_deck(&user, req.deck_text, req.path)?;
-    let model = rays::trace_rays(
-        base_text.as_deref(),
-        base_dir.as_deref(),
-        &req.shapes,
-        req.origin,
-        req.n_rays.unwrap_or(1000),
-        curve.as_ref(),
-    )
-    .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
-    Ok(Json(model))
+    })
 }
 
 /// Request for `/api/geometry/integrity`: base deck + shapes, plus optional
@@ -5411,6 +5478,54 @@ fn decimate_points(points: Vec<serde_json::Value>, max: usize) -> Vec<serde_json
 }
 
 #[cfg(test)]
+mod parse_tracks_tests {
+    use super::*;
+
+    fn dump(tracks: Vec<serde_json::Value>) -> tempfile::NamedTempFile {
+        let f = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(
+            f.path(),
+            serde_json::json!({ "tracks": tracks }).to_string(),
+        )
+        .unwrap();
+        f
+    }
+
+    fn track(detector: Option<u64>, ptype: &str, reached: bool) -> serde_json::Value {
+        serde_json::json!({
+            "particle_type": ptype,
+            "adjoint_detector_id": detector,
+            "reached_source": reached,
+            "track_points": [{ "pos": [0.0, 0.0, 0.0] }, { "pos": [1.0, 0.0, 0.0] }],
+        })
+    }
+
+    /// The per-species cap applies per detector: a run that births at two
+    /// detectors keeps tracks of both, even when the first fills its quota.
+    #[test]
+    fn adjoint_cap_is_per_detector_and_tracks_carry_it() {
+        let mut ts: Vec<_> = (0..10).map(|_| track(Some(0), "proton", true)).collect();
+        ts.extend((0..10).map(|_| track(Some(3), "proton", true)));
+        let f = dump(ts);
+        let out = parse_tracks(f.path(), 4, true);
+        let arr = out.as_array().unwrap();
+        let of = |d: u64| arr.iter().filter(|t| t["detector_id"] == d).count();
+        assert_eq!((of(0), of(3)), (4, 4), "{out}");
+        assert!(arr.iter().all(|t| t["mode"] == "adjoint"));
+    }
+
+    /// Forward tracks belong to no detector.
+    #[test]
+    fn forward_tracks_have_no_detector() {
+        let f = dump(vec![track(None, "proton", false)]);
+        let out = parse_tracks(f.path(), 4, false);
+        let t = &out.as_array().unwrap()[0];
+        assert!(t["detector_id"].is_null());
+        assert_eq!(t["mode"], "forward");
+    }
+}
+
+#[cfg(test)]
 mod decimate_tests {
     use super::*;
 
@@ -5442,9 +5557,13 @@ const MAX_FORWARD_TRACKS_RETURNED: usize = 4000;
 
 /// Parse mc3d `tracks.json` into polylines grouped by particle type.
 ///
-/// **Adjoint** runs keep at most `per_type` tracks of each species: adjoint
-/// pseudo-particles are born across all four coupled blocks in group order, so a
-/// flat cap would return electrons only.
+/// **Adjoint** runs keep at most `per_type` tracks of each species PER DETECTOR:
+/// adjoint pseudo-particles are born across all four coupled blocks in group
+/// order, so a flat cap would return electrons only, and a run that births at
+/// several detectors would let the first one take the whole budget and leave
+/// nothing to show when the viewer switches to another. Each adjoint track
+/// carries `detector_id` (the engine's `adjoint_detector_id`) so the viewer can
+/// draw one detector's tracks at a time.
 ///
 /// **Forward** runs return the dump whole (up to [`MAX_FORWARD_TRACKS_RETURNED`]).
 /// The engine already recorded exactly the first N primary histories and their
@@ -5472,8 +5591,8 @@ fn parse_tracks(path: &std::path::Path, per_type: usize, adjoint: bool) -> serde
     } else {
         MAX_FORWARD_TRACKS_RETURNED
     };
-    let mut esc_counts: HashMap<String, usize> = HashMap::new();
-    let mut non_counts: HashMap<String, usize> = HashMap::new();
+    let mut esc_counts: HashMap<(Option<u64>, String), usize> = HashMap::new();
+    let mut non_counts: HashMap<(Option<u64>, String), usize> = HashMap::new();
     let mut out = Vec::new();
     for want_escaping in [true, false] {
         for tr in tracks {
@@ -5492,12 +5611,13 @@ fn parse_tracks(path: &std::path::Path, per_type: usize, adjoint: bool) -> serde
                 .and_then(|p| p.as_str())
                 .unwrap_or("other")
                 .to_string();
+            let detector = tr.get("adjoint_detector_id").and_then(|v| v.as_u64());
             let counts = if reached {
                 &mut esc_counts
             } else {
                 &mut non_counts
             };
-            let n = counts.entry(ptype.clone()).or_insert(0);
+            let n = counts.entry((detector, ptype.clone())).or_insert(0);
             if *n >= per_type {
                 continue;
             }
@@ -5527,11 +5647,14 @@ fn parse_tracks(path: &std::path::Path, per_type: usize, adjoint: bool) -> serde
                 // type, but a surface-coupled run carries BOTH in one dump —
                 // reverse transport out to the environment, then forward back
                 // in — and without this they are indistinguishable.
-                "mode": if tr.get("adjoint_detector_id").map(|v| !v.is_null()).unwrap_or(false) {
+                "mode": if detector.is_some() {
                     "adjoint"
                 } else {
                     "forward"
                 },
+                // The detector this adjoint history was born at; absent on
+                // forward tracks, which belong to no detector.
+                "detector_id": detector,
             }));
         }
     }

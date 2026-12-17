@@ -29,6 +29,7 @@ import {
   SpectrumPoint,
   Track,
   traceRays,
+  traceRaysMany,
   UserShape,
 } from "./api";
 import type { AuthConfig, Me } from "./auth";
@@ -52,6 +53,18 @@ import { ShapeBuilder } from "./ShapeBuilder";
 import { StepImportPanel } from "./StepImportPanel";
 import { SaveDeck } from "./SaveDeck";
 import { RaysPanel } from "./RaysPanel";
+import { DetectorStepper } from "./DetectorStepper";
+import {
+  activeDetector,
+  EMPTY_RAY_SET,
+  raysFor,
+  raySetIsEmpty,
+  stepDetector,
+  trackDetectorIds,
+  tracksForDetector,
+  type PointDetectorRef,
+  type RaySet,
+} from "./detectorView";
 import { ReadinessStrip } from "./ReadinessStrip";
 import type { RaysViewMode } from "./RaysView";
 import { DockPanel, MenuBar } from "./MenuBar";
@@ -579,7 +592,30 @@ function ViewerApp({ account }: { account: Account }) {
   // True when geometry/detectors changed since the last save/download — drives the
   // "unsaved geometry" nudge in the Save-deck panel.
   const [geometryDirty, setGeometryDirty] = useState(false);
-  const [rays, setRays] = useState<RaysModel | null>(null);
+  // One ray fan per point detector (detectorView.ts); the one drawn follows the
+  // selected detector.
+  const [raySet, setRaySet] = useState<RaySet>(EMPTY_RAY_SET);
+  const pointDetectorRefs = useMemo<PointDetectorRef[]>(
+    () =>
+      (scene?.detectors ?? []).flatMap((d) =>
+        d.kind === "point" ? [{ id: d.id, name: d.name, position: d.position }] : [],
+      ),
+    [scene],
+  );
+  // The point detector the overlays follow: the selected one, else the first.
+  const activePoint = useMemo(
+    () => activeDetector(pointDetectorRefs, selectedDetector),
+    [pointDetectorRefs, selectedDetector],
+  );
+  const shownRays = useMemo(() => raysFor(raySet, activePoint), [raySet, activePoint]);
+  const rays = shownRays.kind === "rays" ? shownRays.model : null;
+  const stepPointDetector = useCallback(
+    (step: 1 | -1) => {
+      const next = stepDetector(pointDetectorRefs, activePoint?.id ?? null, step);
+      if (next !== null) setSelectedDetector(next);
+    },
+    [pointDetectorRefs, activePoint],
+  );
   // Master visibility for the raytrace ray overlay: results stay loaded, only
   // the 3D drawing toggles. (Particle tracks have no hide-but-keep toggle:
   // they are retained only while drawn — discard via the legend's ✕.)
@@ -761,6 +797,34 @@ function ViewerApp({ account }: { account: Account }) {
   // actually carry it; otherwise it would silently hide every forward track.
   const hasEscapeFlag = useMemo(() => tracks.some((t) => t.reached_source != null), [tracks]);
   const escapeFilterActive = escapedOnly && hasEscapeFlag;
+  // Point-adjoint tracks belong to the detector each history was born at; the
+  // scene draws one detector's at a time (the selected point detector, else the
+  // first that has tracks), or all of them together when asked.
+  const trackDetectors = useMemo(() => trackDetectorIds(tracks), [tracks]);
+  const [allTrackDetectors, setAllTrackDetectors] = useState(false);
+  const trackDetector =
+    selectedDetector !== null && pointDetectorRefs.some((d) => d.id === selectedDetector)
+      ? selectedDetector
+      : (trackDetectors[0] ?? null);
+  const shownTracks = useMemo(
+    () =>
+      trackDetectors.length > 0
+        ? tracksForDetector(tracks, trackDetector, allTrackDetectors)
+        : tracks,
+    [tracks, trackDetectors, trackDetector, allTrackDetectors],
+  );
+  const trackDetectorRefs = useMemo<PointDetectorRef[]>(
+    () =>
+      trackDetectors.map(
+        (id) =>
+          pointDetectorRefs.find((d) => d.id === id) ?? {
+            id,
+            name: `detector ${id}`,
+            position: [0, 0, 0],
+          },
+      ),
+    [trackDetectors, pointDetectorRefs],
+  );
   const [trackVisible, setTrackVisible] = useState<Record<string, boolean>>({});
   const [runResult, setRunResult] = useState<any | null>(null);
   // Bumped whenever a run finishes, so the Results tab picks up the new folder
@@ -907,7 +971,7 @@ function ViewerApp({ account }: { account: Account }) {
           setSelectedRegion(null);
           setSelectedDetector(null);
           setPopup(null);
-          setRays(null);
+          setRaySet(EMPTY_RAY_SET);
           clearTracks();
           setRunResult(null);
         }
@@ -1962,32 +2026,40 @@ function ViewerApp({ account }: { account: Account }) {
     listCurves().then(setRayCurves).catch(() => {});
   }, []);
 
+  // Trace from EVERY point detector at once (one geometry build server-side),
+  // so stepping between detectors afterwards needs no request; with no point
+  // detector, from the scene centre as before.
   const runTraceRays = useCallback(async () => {
     setRayBusy(true);
     try {
-      const points = scene?.detectors.filter((d) => d.kind === "point") ?? [];
-      const det =
-        points.find((d) => d.id === selectedDetector) ?? points[0] ?? undefined;
-      const origin = det && det.kind === "point" ? det.position : undefined;
-      const model = await traceRays({
-        ...(base ?? {}),
-        shapes,
-        origin,
-        n_rays: nRays,
-        curve: rayCurve || undefined,
-      });
-      setRays(model);
-      // Default: show ALL rays (color encodes thickness — rays crossing extra
-      // detached parts read visibly thicker/blue); slide down to isolate the
-      // least-material cone (p10 marked on the slider).
-      setRayThreshold(model.max_g_cm2);
+      const req = { ...(base ?? {}), shapes, n_rays: nRays, curve: rayCurve || undefined };
+      if (pointDetectorRefs.length === 0) {
+        setRaySet({ byDetector: new Map(), centre: await traceRays(req) });
+      } else {
+        const byDetector = new Map<number, RaysModel>();
+        // The server takes at most 64 origins per request.
+        for (let i = 0; i < pointDetectorRefs.length; i += 64) {
+          const chunk = pointDetectorRefs.slice(i, i + 64);
+          const models = await traceRaysMany({ ...req, origins: chunk.map((d) => d.position) });
+          chunk.forEach((d, k) => byDetector.set(d.id, models[k]));
+        }
+        setRaySet({ byDetector, centre: null });
+      }
       setRayEnabledBands(Array(rayBandCount).fill(true));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setRayBusy(false);
     }
-  }, [base, shapes, nRays, selectedDetector, scene]);
+  }, [base, shapes, nRays, rayCurve, rayBandCount, pointDetectorRefs]);
+
+  // Default: show ALL of the drawn fan's rays (color encodes thickness — rays
+  // crossing extra detached parts read visibly thicker/blue); slide down to
+  // isolate the least-material cone. Reset per fan: each detector's range
+  // differs, and a threshold carried over could hide every ray of the next.
+  useEffect(() => {
+    if (rays) setRayThreshold(rays.max_g_cm2);
+  }, [rays]);
 
   const shownRayCount = useMemo(
     () => (rays ? rays.rays.filter((r) => r.total_g_cm2 <= rayThreshold).length : 0),
@@ -2512,7 +2584,7 @@ function ViewerApp({ account }: { account: Account }) {
           rayMode={rayMode}
           rayBandCount={rayBandCount}
           rayEnabledBands={rayEnabledBands}
-          tracks={tracks}
+          tracks={shownTracks}
           trackVisible={trackVisible}
           escapedOnly={escapeFilterActive}
           renderModes={renderModes}
@@ -2863,11 +2935,29 @@ function ViewerApp({ account }: { account: Account }) {
                 />
                 <RaysPanel
                   rays={rays}
+                  loaded={!raySetIsEmpty(raySet)}
+                  stepper={
+                    raySet.byDetector.size > 0 && activePoint
+                      ? {
+                          name: activePoint.name,
+                          index: pointDetectorRefs.findIndex((d) => d.id === activePoint.id) + 1,
+                          count: pointDetectorRefs.length,
+                          onStep: stepPointDetector,
+                        }
+                      : null
+                  }
+                  notice={
+                    shownRays.kind === "untraced"
+                      ? `${shownRays.detector.name} was added after the trace: Trace again to include it.`
+                      : shownRays.kind === "rays" && shownRays.moved
+                        ? "This detector has moved since the trace: the rays show where it was. Trace again to update."
+                        : null
+                  }
                   busy={rayBusy}
                   nRays={nRays}
                   onNRays={setNRays}
                   onTrace={runTraceRays}
-                  onClear={() => setRays(null)}
+                  onClear={() => setRaySet(EMPTY_RAY_SET)}
                   visible={raysVisible}
                   onVisible={setRaysVisible}
                   threshold={rayThreshold}
@@ -3079,8 +3169,38 @@ function ViewerApp({ account }: { account: Account }) {
               ✕
             </button>
           </div>
+          {trackDetectors.length > 0 && (
+            <>
+              <DetectorStepper
+                name={
+                  pointDetectorRefs.find((d) => d.id === trackDetector)?.name ??
+                  `detector ${trackDetector}`
+                }
+                index={trackDetectors.indexOf(trackDetector ?? -1) + 1}
+                count={trackDetectors.length}
+                onStep={(step) => {
+                  const next = stepDetector(trackDetectorRefs, trackDetector, step);
+                  if (next !== null) setSelectedDetector(next);
+                }}
+                title="adjoint tracks are born at a detector; step through the detectors in this run, or select one in the scene"
+              />
+              {trackDetector !== null && !trackDetectors.includes(trackDetector) && !allTrackDetectors && (
+                <div className="rayhint">No tracks for this detector: the run did not include it.</div>
+              )}
+              {trackDetectors.length > 1 && (
+                <label className="track-legend-row" title="draw every detector's tracks together">
+                  <input
+                    type="checkbox"
+                    checked={allTrackDetectors}
+                    onChange={(e) => setAllTrackDetectors(e.target.checked)}
+                  />
+                  <span style={{ fontSize: 11 }}>all detectors</span>
+                </label>
+              )}
+            </>
+          )}
           {["electron", "photon", "proton", "neutron", "rustino"].map((ty) => {
-            const of = tracks.filter((t) => t.particle_type === ty);
+            const of = shownTracks.filter((t) => t.particle_type === ty);
             const shown = escapeFilterActive
               ? of.filter((t) => t.reached_source !== false).length
               : of.length;
