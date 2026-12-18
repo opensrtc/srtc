@@ -265,9 +265,10 @@ to inference.
   the transported spectra and everything folded from them. The overrun was
   largest at the bottom of the range: 98 keV electrons entering a bare 0.2 mm
   Si ball tracked 9.2e-3 cm uncapped against the ESTAR range 6.7e-3 (capped
-  6.7e-3). It had lifted the 100 keV photon beam's electron flux to 1.29–1.45
-  of Geant4 at 10 / 30 mm (now 0.87 / 0.99) and hidden a deficit at 2 mm, now
-  pinned at 0.58–0.67 (`reference_mono_spectra`).
+  6.7e-3). It had lifted the 100 keV photon beam's electron flux to 1.29 / 1.33
+  of Geant4 at 10 / 30 mm (now 0.87 / 0.99) and, over eight seeds, to
+  1.36 ± 0.12 at 2 mm (now 0.98 ± 0.08). One seed at 2 mm reads anywhere in
+  0.58–1.24, so `reference_mono_spectra` gates that row on a four-seed mean.
 - **The photon-carried electron dose in the 3D adjoint depended on the
   shield's Z (fixed 2026-12-06, issue #23 — bremsstrahlung emission angle;
   next item).** Converged — the adjoint photon pass at

@@ -125,6 +125,22 @@ fn histories(case: &Case) -> usize {
         .unwrap_or(default)
 }
 
+/// Runs averaged per depth. The 100 keV photon beam at 2 mm scores in a
+/// 0.2 mm Si ball that an electron crosses in a few ranges: one seed at 1M
+/// histories reads the electron flux anywhere in 0.58–1.24 of Geant4 (eight
+/// seeds, 2026-12-18: 0.98 ± 0.08), which gates nothing. Four seeds: ± 0.11.
+fn seeds(case: &Case, mm: f64) -> u64 {
+    let default = if case.dir == "mono_g0p1" && mm < 5.0 {
+        4
+    } else {
+        1
+    };
+    std::env::var("SRTC_MONO_SEEDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
 fn tag(mm: f64) -> String {
     format!("{mm}").replace('.', "p")
 }
@@ -259,21 +275,39 @@ fn measure(case: &Case, mg: &MultigroupData, tables: &PhysicsTables) -> Vec<Row>
     let mut rows = Vec::new();
     for &mm in case.depths {
         let det_mm = 0.1f64.max(mm / 10.0);
-        let r = solid_si_sphere_forward_mm(
-            mm - det_mm,
-            det_mm / 10.0,
-            &fluence,
-            case.particle,
-            mg,
-            tables,
-            data,
-            histories(case),
-            1,
-            true,
-            None,
-            HistorySamplingMode::FixedPerBin,
-        )
-        .expect("forward run");
+        let run = |seed: u64| {
+            solid_si_sphere_forward_mm(
+                mm - det_mm,
+                det_mm / 10.0,
+                &fluence,
+                case.particle,
+                mg,
+                tables,
+                data,
+                histories(case),
+                seed,
+                true,
+                None,
+                HistorySamplingMode::FixedPerBin,
+            )
+            .expect("forward run")
+        };
+        // The mean over `seeds` runs (seeds 1..): dose and flux are per source
+        // particle, so the mean of equal-history runs is the pooled estimate.
+        let n_seeds = seeds(case, mm);
+        let mut r = run(1);
+        for seed in 2..=n_seeds {
+            let more = run(seed);
+            r.dose_rad_day += more.dose_rad_day;
+            r.dose_std_rad = r.dose_std_rad.hypot(more.dose_std_rad);
+            for (a, b) in r.flux_by_group.iter_mut().zip(&more.flux_by_group) {
+                *a += b;
+            }
+        }
+        let inv = 1.0 / n_seeds as f64;
+        r.dose_rad_day *= inv;
+        r.dose_std_rad *= inv;
+        r.flux_by_group.iter_mut().for_each(|x| *x *= inv);
         let dose = r.dose_rad_day / (g4_dose(case.dir, mm) / case.width);
         println!(
             "{} {mm:>4} mm  dose SRTC/G4 {dose:.3} ± {:.3}",
@@ -374,16 +408,16 @@ fn band(dir: &str, mm: f64, what: &str) -> Option<(f64, f64, &'static str)> {
         // Dose from the few photons that interact in the Si ball: ±4–13% at
         // 1M histories, and Geant4's own row is a few hundred deposits.
         (d, "dose") if d.starts_with("mono_g") => gate(0.65, 1.45),
-        // Compton/photo-electrons, all below 0.1 MeV for the 100 keV beam: rare-
-        // event tallies on both sides. Until issue #26 (2026-12-17) SRTC read
-        // 1.05–1.33 of Geant4 here, softer (⟨E⟩ 0.65–0.92), because an uncapped
-        // step below the CH-MS range overran the electron's range by ~37% (98
-        // keV electrons into the bare 0.2 mm ball: track length 9.2e-3 cm
-        // against the ESTAR range 6.7e-3; capped 6.7e-3). Capped, 100 keV reads
-        // 0.87 / 0.99 at 10 / 30 mm, but 0.58–0.67 at 2 mm, where the overrun
-        // had hidden it: the 2 mm photoelectron peak (0.09 MeV bin) reads ~0.2
-        // and 21–37 keV ~0.3–0.6 of Geant4. Pinned (open).
-        ("mono_g0p1", "e- flux") if mm < 5.0 => pin(0.45, 0.80),
+        // Compton/photo-electrons: rare-event tallies on both sides. Until
+        // issue #26 (2026-12-17) SRTC read 1.05–1.33 of Geant4 here, softer
+        // (⟨E⟩ 0.65–0.92), because an uncapped step below the CH-MS range
+        // overran the electron's range by ~37% (98 keV electrons into a bare
+        // 0.2 mm Si ball: track length 9.2e-3 cm against the ESTAR range
+        // 6.7e-3; capped 6.7e-3). Eight seeds at 2 mm, 100 keV: uncapped
+        // 1.36 ± 0.12, capped 0.98 ± 0.08. The mean energy still reads ~0.8:
+        // Geant4 scores each step's length at its PRE-step energy
+        // (`sphere_dose.cc`) and SRTC at the post-step one.
+        ("mono_g0p1", "e- flux") if mm < 5.0 => gate(0.70, 1.30),
         (d, "e- flux") if d.starts_with("mono_g") => gate(0.80, 1.45),
         // --- 30 MeV protons -------------------------------------------------
         // Past the mean range Geant4 still sees the straggling tail (proton

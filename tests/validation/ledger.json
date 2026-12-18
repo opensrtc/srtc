@@ -4187,11 +4187,11 @@
    "results": []
   },
   "reference_mono_spectra": {
-   "key": "4eba5d969be00317",
+   "key": "de4f5d6c882f8db4",
    "components": {
     "engine": "77f5fb67210faa92",
     "data": "59851ae4d8407be7",
-    "suite": "d036252e26d5a657"
+    "suite": "5542809bf068d22b"
    },
    "engine_parts": {
     "transport_1d": "3b666475c42088cc",
@@ -4209,11 +4209,11 @@
     "geant4/sphere_dose/reference/mono_p30",
     "tests/reference_mono_spectra.rs"
    ],
-   "recorded_at": "2026-12-18T08:54:44Z",
-   "commit": "6bebb55",
+   "recorded_at": "2026-12-18T15:10:18Z",
+   "commit": "d151b38",
    "cores": 96,
-   "threads": 48,
-   "duration_s": 100.8,
+   "threads": 96,
+   "duration_s": 135.9,
    "passed": 6,
    "ignored": 0,
    "results": [
@@ -5077,23 +5077,23 @@
      "case": "Geant4 mono sphere mono_g0p1 2 mm: dose [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.6537416184098891,
+     "ratio": 0.9221696789157833,
      "lo": 0.65,
      "hi": 1.45
     },
     {
-     "case": "Geant4 mono sphere mono_g0p1 2 mm: e- flux [PINNED]",
+     "case": "Geant4 mono sphere mono_g0p1 2 mm: e- flux [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.5762159174722815,
-     "lo": 0.45,
-     "hi": 0.8
+     "ratio": 0.9395640636823915,
+     "lo": 0.7,
+     "hi": 1.3
     },
     {
      "case": "Geant4 mono sphere mono_g0p1 2 mm: gamma flux [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 1.0080929076063665,
+     "ratio": 1.0059513792669565,
      "lo": 0.95,
      "hi": 1.06
     },
@@ -5101,7 +5101,7 @@
      "case": "Geant4 mono sphere mono_g0p1 2 mm: gamma ks [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.0017928917092228554,
+     "ratio": 0.003792356542549115,
      "lo": 0.0,
      "hi": 0.05
     },
@@ -5109,7 +5109,7 @@
      "case": "Geant4 mono sphere mono_g0p1 2 mm: gamma mean_e [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.9995693779085771,
+     "ratio": 0.9986628776878144,
      "lo": 0.97,
      "hi": 1.03
     },
