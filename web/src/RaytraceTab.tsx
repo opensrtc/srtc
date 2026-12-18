@@ -22,7 +22,7 @@ import { RunProblems } from "./RunProblems";
 import { DetectorMaterialMap, deckMaterialWarnings, runProblems, shieldingVerdict } from "./runValidation";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { SpectrumViewer } from "./SpectrumViewer";
-import { recordRun } from "./runRecord";
+import { newBatchId, recordRun } from "./runRecord";
 import type { RawSpectrum } from "./spectra";
 import { curveDoseUnit, missionScaleForRate, type MissionScale, type Species } from "./spectrumUnits";
 import { describeRunBasis, type RunBasis } from "./runBasis";
@@ -341,6 +341,8 @@ export function RaytraceTab({
       if (blocks.length > 0) throw new Error(blocks.join(" "));
 
       const out: Row[] = [];
+      // Every pass of this launch shares one id (see runRecord.ts `batch`).
+      const batch = newBatchId();
       const totalPasses = chosen.length * speciesToRun.length;
       let passIdx = 0;
       for (let i = 0; i < chosen.length; i++) {
@@ -409,6 +411,7 @@ export function RaytraceTab({
                 : null,
             curve: curve || undefined,
             label: `${d.name} · ${sp}`,
+            batch,
           });
           const r = await awaitJob(id);
           dose += Number(r?.dose_rad_day) || 0;

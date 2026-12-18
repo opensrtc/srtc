@@ -5,6 +5,7 @@ import { materialColor } from "../color";
 import { SpectrumPlot } from "../SpectrumPlot";
 import { differential, fluxBySpecies, GroupStructure, RawSpectrum } from "../spectra";
 import { ReportScene } from "./ReportScene";
+import type { ReportDetector, ReportRunInfo, ReportSummary } from "./runReport";
 
 const MODES: RenderMode[] = ["solid", "wireframe", "hidden"];
 
@@ -88,8 +89,17 @@ function speciesCell(m: Record<string, number> | null | undefined): string {
 export interface ReportData {
   title: string;
   generated: string;
-  scene: SceneModel;
+  /** Absent when the report was written without its geometry. */
+  scene?: SceneModel;
   renderModes: Record<number, RenderMode>;
+  /** The run history entry the report was written from. */
+  run?: ReportRunInfo;
+  /** Why the geometry is missing, when it was asked for and could not be loaded. */
+  sceneNote?: string;
+  /** Per-detector results, one block per run. When present they replace the
+   *  older `adjoint` / `raytrace` tables below, which stay for reports written
+   *  before 2026-12-17 (and still carry the shielding summary). */
+  summaries?: ReportSummary[];
   adjoint?: { detectors: AdjointDetector[]; groups?: GroupStructure };
   /// How the adjoint figures above are stated. The viewer writes them as it
   /// shows them: a flux-sourced run as the total over the mission (see
@@ -344,14 +354,181 @@ function Spectra({ data }: { data: ReportData }) {
   );
 }
 
+const fmt = (v: number | null | undefined, digits = 3) =>
+  v == null || !Number.isFinite(v) ? "n/a" : Number(v).toExponential(digits);
+
+/// "proton 62% · electron 38%": a split as shares of the total, largest first.
+function shares(m: Record<string, number> | undefined, total: number | null): string {
+  if (!m) return "";
+  const sum = total && total > 0 ? total : Object.values(m).reduce((a, b) => a + b, 0);
+  const parts = Object.entries(m)
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => b[1] - a[1]);
+  if (parts.length === 0 || !(sum > 0)) return "";
+  return parts
+    .map(([k, v]) => {
+      const pct = (100 * v) / sum;
+      return `${k} ${pct >= 10 ? pct.toFixed(0) : pct >= 0.01 ? pct.toPrecision(2) : "<0.01"}%`;
+    })
+    .join(" · ");
+}
+
+/// Full split values, for a cell's tooltip.
+function splitTitle(m: Record<string, number> | undefined, unit: string): string {
+  if (!m) return "";
+  return Object.entries(m)
+    .map(([k, v]) => `${k}: ${v.toExponential(3)} ${unit}`)
+    .join("\n");
+}
+
+function DetectorTable({ s }: { s: ReportSummary }) {
+  const hasSource = s.detectors.some((d) => d.bySource && Object.keys(d.bySource).length > 1);
+  const hasDeposit = s.detectors.some((d) => d.byDeposit);
+  const hasParticle = s.detectors.some((d) => d.byParticle);
+  const hasUnc = s.detectors.some((d) => d.unc != null);
+  const hasDdd = s.detectors.some((d) => d.ddd != null);
+  return (
+    <table className="rtable summarytable">
+      <thead>
+        <tr>
+          <th>detector</th>
+          <th>
+            {s.doseLabel} [{s.doseUnit}]
+          </th>
+          {hasUnc && <th title="One standard error of the Monte Carlo estimate, as a share of the dose.">± 1σ</th>}
+          {hasSource && <th title="Which environment species caused the dose, secondaries included.">by source</th>}
+          {hasDeposit && (
+            <th title="Which species deposits the energy at the detector. Differs from the source split wherever a cross-species channel carries the dose: (p,xn) neutrons, bremsstrahlung.">
+              by depositing species
+            </th>
+          )}
+          {hasParticle && <th title="The raytrace's dose split by particle at the detector.">by particle</th>}
+          {hasDdd && <th>DDD [MeV/g{s.perTime}]</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {s.detectors.map((d) => (
+          <tr key={d.name}>
+            <td>
+              <a href={`#det-${encodeURIComponent(s.heading)}-${encodeURIComponent(d.name)}`}>{d.name}</a>
+            </td>
+            <td className="num">{fmt(d.dose)}</td>
+            {hasUnc && (
+              <td className="num" title={d.unc != null ? `${d.unc.toExponential(2)} ${s.doseUnit}` : ""}>
+                {d.unc != null && d.dose ? `${((100 * d.unc) / Math.abs(d.dose)).toFixed(1)}%` : "—"}
+              </td>
+            )}
+            {hasSource && <td title={splitTitle(d.bySource, s.doseUnit)}>{shares(d.bySource, d.dose)}</td>}
+            {hasDeposit && <td title={splitTitle(d.byDeposit, s.doseUnit)}>{shares(d.byDeposit, d.dose)}</td>}
+            {hasParticle && <td title={splitTitle(d.byParticle, s.doseUnit)}>{shares(d.byParticle, d.dose)}</td>}
+            {hasDdd && <td className="num">{d.ddd == null ? "" : fmt(d.ddd)}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function DetectorSpectrum({ s, d }: { s: ReportSummary; d: ReportDetector }) {
+  return (
+    <div className="plotcard" id={`det-${encodeURIComponent(s.heading)}-${encodeURIComponent(d.name)}`}>
+      <div className="plottitle">
+        {d.name}
+        <span className="plotdose">
+          {fmt(d.dose)} {s.doseUnit}
+        </span>
+      </div>
+      {d.spectrum && d.spectrum.length > 0 ? (
+        <SpectrumPlot width={420} height={240} xLabel="Energy [MeV]" yLabel={s.spectrumUnit} series={d.spectrum} />
+      ) : (
+        <div className="nospectrum">{d.spectrumNote ?? "No spectrum."}</div>
+      )}
+    </div>
+  );
+}
+
+function SummaryBlock({ s }: { s: ReportSummary }) {
+  return (
+    <section className="card">
+      <h2>{s.heading}</h2>
+      {s.basis.length > 0 && (
+        <ul className="basis">
+          {s.basis.map((l, i) => (
+            <li key={i}>{l}</li>
+          ))}
+        </ul>
+      )}
+      {s.warnings.map((w, i) => (
+        <div className="rwarn" key={`w${i}`}>
+          ⚠ {w}
+        </div>
+      ))}
+      {s.notes.map((n, i) => (
+        <div className="rnote" key={`n${i}`}>
+          {n}
+        </div>
+      ))}
+      {s.detectors.length === 0 ? (
+        <p className="rhint">No detector results.</p>
+      ) : (
+        <>
+          <DetectorTable s={s} />
+          <h3>Transported spectrum at each detector</h3>
+          <div className="plots">
+            {s.detectors.map((d) => (
+              <DetectorSpectrum key={d.name} s={s} d={d} />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function RunInfo({ data }: { data: ReportData }) {
+  const r = data.run;
+  if (!r) return null;
+  return (
+    <section className="card">
+      <h2>Run</h2>
+      <table className="rtable">
+        <tbody>
+          <tr>
+            <td>type</td>
+            <td>{r.kind}</td>
+          </tr>
+          <tr>
+            <td>started</td>
+            <td>{new Date(r.started).toLocaleString()}</td>
+          </tr>
+          <tr>
+            <td>jobs</td>
+            <td title={r.ids.join("\n")}>
+              {r.ids.length === 1 ? r.ids[0] : `${r.ids.length} (${r.ids[0]} … ${r.ids[r.ids.length - 1]})`}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      {r.sources.length > 0 && (
+        <>
+          <h3>Sources</h3>
+          <pre className="sources">{r.sources.join("\n")}</pre>
+        </>
+      )}
+    </section>
+  );
+}
+
 // Floating details card for the clicked region or detector.
 function InfoCard({
   data,
+  scene,
   selRegion,
   selDetector,
   onClose,
 }: {
   data: ReportData;
+  scene: SceneModel;
   selRegion: number | null;
   selDetector: number | null;
   onClose: () => void;
@@ -359,12 +536,12 @@ function InfoCard({
   // material id → label, so a detector can show what medium it sits in.
   const matName = useMemo(() => {
     const m = new Map<number, string>();
-    for (const r of data.scene.regions) if (!m.has(r.material_id)) m.set(r.material_id, r.material_name);
+    for (const r of scene.regions) if (!m.has(r.material_id)) m.set(r.material_id, r.material_name);
     return m;
-  }, [data.scene]);
+  }, [scene]);
 
   if (selRegion != null) {
-    const r = data.scene.regions.find((x) => x.id === selRegion);
+    const r = scene.regions.find((x) => x.id === selRegion);
     if (!r) return null;
     return (
       <div className="infocard">
@@ -380,12 +557,17 @@ function InfoCard({
   }
 
   if (selDetector != null) {
-    const d = data.scene.detectors.find((x) => x.kind === "point" && x.id === selDetector) as
+    const d = scene.detectors.find((x) => x.kind === "point" && x.id === selDetector) as
       | Extract<SceneModel["detectors"][number], { kind: "point" }>
       | undefined;
     if (!d) return null;
-    const adj = data.adjoint?.detectors.find((x) => x.detector_id === d.id);
-    const rt = data.raytrace?.rows.find((x) => x.name === d.name);
+    // Per-detector summaries match by name: a history run's detector ids are
+    // deck positions, not the scene's.
+    const summed = (data.summaries ?? []).flatMap((s) =>
+      s.detectors.filter((x) => x.name === d.name).map((x) => ({ s, x })),
+    );
+    const adj = summed.length > 0 ? undefined : data.adjoint?.detectors.find((x) => x.detector_id === d.id);
+    const rt = summed.length > 0 ? undefined : data.raytrace?.rows.find((x) => x.name === d.name);
     return (
       <div className="infocard">
         <div className="infohead">
@@ -397,6 +579,25 @@ function InfoCard({
           <span>position</span>
           <span>{d.position.map((v) => v.toPrecision(3)).join(", ")} cm</span>
         </div>
+        {summed.map(({ s, x }) => (
+          <div key={s.heading}>
+            <div className="inforow strong">
+              <span>
+                {s.heading}: {s.doseLabel} [{s.doseUnit}]
+              </span>
+              <span>
+                {fmt(x.dose)}
+                {x.unc != null ? ` ± ${x.unc.toExponential(1)}` : ""}
+              </span>
+            </div>
+            {Object.entries(x.bySource ?? x.byParticle ?? {}).map(([k, v]) => (
+              <div className="inforow sub" key={`${s.heading}-${k}`}>
+                <span>{k}</span>
+                <span>{v.toExponential(2)}</span>
+              </div>
+            ))}
+          </div>
+        ))}
         {adj && (
           <>
             <div className="inforow strong">
@@ -461,19 +662,52 @@ function InfoCard({
             </span>
           </div>
         )}
-        {!adj && !rt && <div className="inforow"><span>dose</span><span>no run results</span></div>}
+        {!adj && !rt && summed.length === 0 && <div className="inforow"><span>dose</span><span>no run results</span></div>}
       </div>
     );
   }
   return null;
 }
 
-export function ReportApp({ data }: { data: ReportData }) {
+function Geometry({ data, scene }: { data: ReportData; scene: SceneModel }) {
   const [selRegion, setSelRegion] = useState<number | null>(null);
   const [selDetector, setSelDetector] = useState<number | null>(null);
   const [renderModes, setRenderModes] = useState<Record<number, RenderMode>>(data.renderModes ?? {});
   const setMode = (id: number, m: RenderMode) => setRenderModes((prev) => ({ ...prev, [id]: m }));
+  return (
+    <section className="card">
+      <h2>Geometry</h2>
+      <div className="scenebox">
+        <ReportScene
+          scene={scene}
+          renderModes={renderModes}
+          selectedRegion={selRegion}
+          selectedDetector={selDetector}
+          onSelectRegion={setSelRegion}
+          onSelectDetector={setSelDetector}
+        />
+        <InfoCard
+          data={data}
+          scene={scene}
+          selRegion={selRegion}
+          selDetector={selDetector}
+          onClose={() => {
+            setSelRegion(null);
+            setSelDetector(null);
+          }}
+        />
+        <LayersPanel regions={scene.regions} modes={renderModes} setMode={setMode} />
+      </div>
+      <p className="rhint">
+        Drag to orbit · scroll to zoom. Click a region or detector for details; clicking a
+        detector shows its dose. Toggle each region solid / wireframe / hidden at right.
+      </p>
+    </section>
+  );
+}
 
+export function ReportApp({ data }: { data: ReportData }) {
+  const summaries = data.summaries ?? [];
   return (
     <div className="report">
       <header className="rhead">
@@ -481,38 +715,30 @@ export function ReportApp({ data }: { data: ReportData }) {
         <span className="rgen">generated {new Date(data.generated).toLocaleString()}</span>
       </header>
 
-      <section className="card">
-        <h2>Geometry</h2>
-        <div className="scenebox">
-          <ReportScene
-            scene={data.scene}
-            renderModes={renderModes}
-            selectedRegion={selRegion}
-            selectedDetector={selDetector}
-            onSelectRegion={setSelRegion}
-            onSelectDetector={setSelDetector}
-          />
-          <InfoCard
-            data={data}
-            selRegion={selRegion}
-            selDetector={selDetector}
-            onClose={() => {
-              setSelRegion(null);
-              setSelDetector(null);
-            }}
-          />
-          <LayersPanel regions={data.scene.regions} modes={renderModes} setMode={setMode} />
-        </div>
-        <p className="rhint">
-          Drag to orbit · scroll to zoom. Click a region or detector for details; clicking a
-          detector shows its dose. Toggle each region solid / wireframe / hidden at right.
-        </p>
-      </section>
+      {summaries.map((s, i) => (
+        <SummaryBlock key={i} s={s} />
+      ))}
 
+      {data.scene ? (
+        <Geometry data={data} scene={data.scene} />
+      ) : (
+        data.sceneNote && (
+          <section className="card">
+            <h2>Geometry</h2>
+            <p className="rhint">{data.sceneNote}</p>
+          </section>
+        )
+      )}
+
+      <RunInfo data={data} />
       <RaysSummary data={data} />
-      <DoseTables data={data} />
-      <Spectra data={data} />
-      <RaytraceSpectra data={data} />
+      {summaries.length === 0 && (
+        <>
+          <DoseTables data={data} />
+          <Spectra data={data} />
+          <RaytraceSpectra data={data} />
+        </>
+      )}
     </div>
   );
 }

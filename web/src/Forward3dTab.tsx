@@ -10,7 +10,7 @@
 // Everything it needs about the geometry arrives as props — `base`, `shapes`,
 // `scene` — and goes back out with the request, exactly like every other run
 // tab. There is no separate geometry state to keep in sync.
-import { recordRun } from "./runRecord";
+import { newBatchId, recordRun } from "./runRecord";
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -219,6 +219,7 @@ export function Forward3dTab({
             (sigmaE > 0 ? ` (σ ${sigmaE} MeV)` : "") +
             `, ${histories.toLocaleString()} histories; no spectrum file`,
       label: `${particle} ${kind}`,
+      batch: newBatchId(),
     });
     return job_id;
   };

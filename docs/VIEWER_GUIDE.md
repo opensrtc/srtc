@@ -1003,6 +1003,8 @@ run gives:
   results popup for an adjoint, Geant4 or forward 3D run (doses, splits, and each
   detector's spectrum on demand), a dose table with a spectrum plot for a raytrace
   pass, and the dose-depth curve viewer for a 1D transport run.
+- **HTML report** — one self-contained HTML file for the run, to send to people
+  who don't have the viewer (see below).
 - **Sources** — a plain printout (with a copy button) of every spectrum file the
   run used and how each was read: species, file name, flux or fluence, time base
   and the factor to per day, energy unit, point count and energy range; the
@@ -1020,6 +1022,47 @@ for flux sources, a total for a fluence) and no mission multiplier.
 
 A past result is shown under the **current** mission duration, like a live one; the
 duration at the time of the run is in the printout.
+
+#### HTML report
+
+**HTML report** on an expanded run opens the report for that run: the file that
+downloads, shown in a frame, so what you check is what you send. It holds:
+- a table with one row per detector: dose, its 1σ as a share, and the splits by
+  source species, by depositing species (SRTC adjoint) or by particle (raytrace),
+  plus DDD when the run folded one
+- each detector's transported spectrum as dN/dE
+- the 3D geometry, optional
+- the run's sources
+
+It opens offline in any browser and needs nothing else. **◀ ▶** (or the arrow
+keys) step to the next run up or down the list as filtered, and **Download HTML**
+saves the file, with its size shown first. Untick **include 3D geometry** for a
+smaller file: an imported CAD model can make it tens of MB.
+
+**One launch is one report.** A point adjoint or a raytrace starts one job per
+detector × source, each in its own folder and its own row. The report gathers every
+job of the launch, from whichever of its rows you open, and the rows it covers are
+marked in the list. It sums each detector's passes the way the tab did when the run
+finished. Runs started since 2026-12-17 carry a launch id (`batch` in
+`run_basis.json`). For older runs the launch is rebuilt from neighbouring rows of
+the same kind and mission, each started within 10 minutes of the last, and is cut
+where a detector · source label repeats.
+
+**Where the spectra come from:**
+- **SRTC point adjoint.** The dose passes score no spectrum. A point detector's
+  spectrum is the forward "spectrum pass" that runs the first time it is opened in
+  the results. If one was run, the report sums those passes over sources. If not,
+  it says so.
+- **Geant4 engine.** Scores dose only, so there is no spectrum.
+- **Raytrace.** The spectrum each pass wrote at the detector.
+
+Units follow the table below and the current mission duration, like the results
+pop-out.
+
+File → **Export HTML report** writes the same kind of file from what is live in the
+session: the current geometry and the latest result. It holds a point detector's
+spectrum only when the result carries it. For a point adjoint's spectra, export
+from the Results tab instead.
 
 ### Units, everywhere a number is shown
 

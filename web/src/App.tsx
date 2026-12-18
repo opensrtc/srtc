@@ -96,6 +96,8 @@ import {
 import { RaytraceTab } from "./RaytraceTab";
 import { Forward3dTab, type ScoringChoice } from "./Forward3dTab";
 import { ResultsTab } from "./ResultsTab";
+import { downloadHtml, reportFileName, reportHtml } from "./report/reportHtml";
+import { summaryFromRaytrace, summaryFromResult, type ReportSummary } from "./report/runReport";
 import { TransportTab } from "./TransportTab";
 import { AdjointTab, SpectrumFetcher } from "./AdjointTab";
 import { DetectorsTab } from "./DetectorsTab";
@@ -1984,23 +1986,15 @@ function ViewerApp({ account }: { account: Account }) {
             }
           : undefined,
       };
-      const url = new URL("report.html", window.location.href).toString();
-      const tmpl = await fetch(url).then((r) => {
-        if (!r.ok) throw new Error("report template missing — rebuild the frontend (npm run build)");
-        return r.text();
-      });
-      if (!tmpl.includes('"__SRTC_REPORT_DATA__"'))
-        throw new Error("report template not built (run npm run build so dist/report.html is inlined)");
-      const json = JSON.stringify(data).replace(/</g, "\\u003c");
-      const html = tmpl.replace('"__SRTC_REPORT_DATA__"', json);
-      const blob = new Blob([html], { type: "text/html" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `srtc_report_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.html`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(a.href);
+      const adjointShown = data.adjointShown;
+      const summaries = [
+        data.adjoint
+          ? summaryFromResult(data.adjoint, adjointShown, runPerSource ? "Forward 3D" : "Adjoint MC")
+          : null,
+        data.raytrace ? summaryFromRaytrace(data.raytrace) : null,
+      ].filter((x): x is ReportSummary => x !== null);
+      const html = await reportHtml({ ...data, summaries });
+      downloadHtml(html, reportFileName());
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
