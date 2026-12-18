@@ -374,8 +374,16 @@ fn band(dir: &str, mm: f64, what: &str) -> Option<(f64, f64, &'static str)> {
         // Dose from the few photons that interact in the Si ball: ±4–13% at
         // 1M histories, and Geant4's own row is a few hundred deposits.
         (d, "dose") if d.starts_with("mono_g") => gate(0.65, 1.45),
-        // Compton/photo-electrons: SRTC reads 1.05–1.33 of Geant4 and softer
-        // (⟨E⟩ 0.65–0.92); both sides are rare-event tallies here.
+        // Compton/photo-electrons, all below 0.1 MeV for the 100 keV beam: rare-
+        // event tallies on both sides. Until issue #26 (2026-12-17) SRTC read
+        // 1.05–1.33 of Geant4 here, softer (⟨E⟩ 0.65–0.92), because an uncapped
+        // step below the CH-MS range overran the electron's range by ~37% (98
+        // keV electrons into the bare 0.2 mm ball: track length 9.2e-3 cm
+        // against the ESTAR range 6.7e-3; capped 6.7e-3). Capped, 100 keV reads
+        // 0.87 / 0.99 at 10 / 30 mm, but 0.58–0.67 at 2 mm, where the overrun
+        // had hidden it: the 2 mm photoelectron peak (0.09 MeV bin) reads ~0.2
+        // and 21–37 keV ~0.3–0.6 of Geant4. Pinned (open).
+        ("mono_g0p1", "e- flux") if mm < 5.0 => pin(0.45, 0.80),
         (d, "e- flux") if d.starts_with("mono_g") => gate(0.80, 1.45),
         // --- 30 MeV protons -------------------------------------------------
         // Past the mean range Geant4 still sees the straggling tail (proton

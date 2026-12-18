@@ -513,6 +513,10 @@ run_physics() {
     # The only gate on the forward e/γ chain outside aluminium. ~2 min on 4
     # cores; SRTC_REF_FWD_FEW_HIST / SRTC_REF_FWD_FEW_SEED override.
     reference_fe_w_forward_3d
+    # Forward electron CSD step (issue #26): on one forward run, the electron
+    # track-length fold Σ φ_g·S(E_g) matches the deposited dose (PE 3 mm, Al 2 mm,
+    # AE9). Uncapped steps read 1.11–1.14. ~50 s on 4 cores.
+    forward_electron_csd_step
     # CAD-scale consistency: curve-mode raytrace vs 3D adjoint in 12 parts of an
     # all-aluminium STEP truck assembly, banded around the published 100-detector
     # study. Skips without the gitignored test_geometry/ import. ~100 s.
