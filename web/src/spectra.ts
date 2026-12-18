@@ -97,3 +97,56 @@ export function fluxBySpecies(flux: number[], groups: GroupStructure): RawSpectr
   // Drop species with no signal so the viewer isn't cluttered.
   return out.filter((s) => s.value.some((v) => v > 0));
 }
+
+// Split the adjoint per-group dose score into deposited dose by species (each coupled
+// block sum). The adjoint_spectrum is already in dose units, so block sums are dose.
+//
+// NOTE ON WHAT THIS MEANS: the adjoint score is binned by BIRTH group — species ×
+// energy AT THE DETECTOR (src/mc3d/workflow.rs) — so these blocks are the species that
+// DEPOSITS the dose, not the environment species that caused it. The two differ
+// wherever a cross-species channel carries the dose: a proton source deposits through
+// secondary neutrons via (p,xn), a neutron source through recoil protons and capture
+// γ, an electron source through bremsstrahlung photons (see
+// `adjoint_species::adjoint_passes_for`). The source-species split is a separate
+// quantity — one adjoint run per (detector × source), accumulated in `bySource` — and
+// the results panel shows both, labelled.
+export function depositedBySpecies(
+  adjSpectrum: number[] | undefined,
+  g:
+    | {
+        n_electron: number;
+        n_photon: number;
+        n_hadron: number;
+        n_neutron?: number;
+        n_alpha?: number;
+        n_he3?: number;
+        n_deuteron?: number;
+        n_triton?: number;
+      }
+    | undefined,
+): Record<string, number> | null {
+  if (!adjSpectrum || !g) return null;
+  const { n_electron: ne, n_photon: ng, n_hadron: nh } = g;
+  const nn = g.n_neutron ?? 0;
+  const na = g.n_alpha ?? 0;
+  const nh3 = g.n_he3 ?? 0;
+  const sum = (a: number, b: number) =>
+    adjSpectrum.slice(a, b).reduce((s, v) => s + (v || 0), 0);
+  const out: Record<string, number> = {
+    electron: sum(0, ne),
+    photon: sum(ne, ne + ng),
+    proton: sum(ne + ng, ne + ng + nh),
+    neutron: sum(ne + ng + nh, ne + ng + nh + nn),
+  };
+  // Helium blocks exist only in multigroup schema-2 libraries.
+  const hb = ne + ng + nh + nn;
+  if (na > 0) out.alpha = sum(hb, hb + na);
+  if (nh3 > 0) out.he3 = sum(hb + na, hb + na + nh3);
+  // Deuteron / triton blocks exist only in multigroup schema-3 libraries.
+  const db = hb + na + nh3;
+  const nd = g.n_deuteron ?? 0;
+  const nt = g.n_triton ?? 0;
+  if (nd > 0) out.deuteron = sum(db, db + nd);
+  if (nt > 0) out.triton = sum(db + nd, db + nd + nt);
+  return out;
+}

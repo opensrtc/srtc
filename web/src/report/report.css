@@ -218,3 +218,67 @@ body {
   color: #9fb0c0;
   margin-bottom: 4px;
 }
+.card h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: #9fb0c0;
+  margin: 16px 0 8px;
+}
+.basis {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  color: #9fb0c0;
+  font-size: 12px;
+}
+.rwarn {
+  border-left: 3px solid #e0a43a;
+  background: #2a2112;
+  padding: 6px 10px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.rnote {
+  color: #9fb0c0;
+  font-size: 12px;
+  margin: 6px 0;
+}
+/* The summary's text columns read left; only the number cells right-align. */
+.summarytable td:nth-child(n + 3),
+.summarytable th:nth-child(n + 3) {
+  text-align: left;
+}
+.summarytable td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.summarytable a {
+  color: #8cc4ff;
+  text-decoration: none;
+}
+.plottitle {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.plotdose {
+  color: #d7dee6;
+  font-variant-numeric: tabular-nums;
+}
+.nospectrum {
+  width: 420px;
+  max-width: 100%;
+  color: #7d8894;
+  font-size: 12px;
+  padding: 16px 4px;
+}
+.sources {
+  white-space: pre-wrap;
+  font-size: 12px;
+  color: #b8c4cf;
+  margin: 0;
+}
+@media print {
+  .scenebox {
+    display: none;
+  }
+}

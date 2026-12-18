@@ -51,6 +51,10 @@ export interface RunRecord {
   sourceNote?: string;
   /** What this pass is, within a multi-job run: "FC1 · proton". */
   label?: string;
+  /** One id for every job a single launch started (each detector × source is
+   *  its own job and folder), so the run history can put them back together.
+   *  Absent before 2026-12-17; see `report/runReport.ts::launchOf`. */
+  batch?: string;
 }
 
 export interface RunContext {
@@ -79,6 +83,14 @@ export interface RecordOptions {
   label?: string;
   /** Tallies per source particle: no environment, time base or mission. */
   perSource?: boolean;
+  /** The launch this job belongs to (`newBatchId`). */
+  batch?: string;
+}
+
+/** A fresh launch id: every job one click starts shares it. */
+export function newBatchId(): string {
+  const rnd = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `launch-${rnd}`;
 }
 
 export function buildRunRecord(kind: RunRecordKind, ctx: RunContext, opts: RecordOptions): RunRecord {
@@ -109,6 +121,7 @@ export function buildRunRecord(kind: RunRecordKind, ctx: RunContext, opts: Recor
     curve: opts.curve,
     sourceNote: opts.sourceNote,
     label: opts.label,
+    batch: opts.batch,
   };
 }
 

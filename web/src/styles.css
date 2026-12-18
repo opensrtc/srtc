@@ -2570,3 +2570,39 @@ button.rm {
 .detector-stepper-of {
   color: var(--muted);
 }
+
+/* Results tab: a run's HTML report, the exported file itself in a frame. */
+.runreport {
+  background: var(--panel-bg);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px 12px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.6);
+  width: min(1100px, 94vw);
+  height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.runreport .winbtns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.runreport-opt {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.runreport-status {
+  padding: 4px 2px;
+}
+.runreport-frame {
+  flex: 1;
+  width: 100%;
+  border: 1px solid var(--border, #26313d);
+  border-radius: 6px;
+  background: #0d1117;
+}
+.resrun.inreport > .resrun-head {
+  box-shadow: inset 3px 0 0 var(--accent);
+}

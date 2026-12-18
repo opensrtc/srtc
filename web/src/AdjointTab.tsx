@@ -31,7 +31,8 @@ import type {
   SpectrumTimeUnit,
 } from "./spectrumUnits";
 import { DurationField } from "./mission/DurationField";
-import { recordRun } from "./runRecord";
+import { newBatchId, recordRun } from "./runRecord";
+import { depositedBySpecies } from "./spectra";
 import { missionDurationDays } from "./mission/useMission";
 import type { TrackBatchKey } from "./trackBuffer";
 import type { ChargingResult } from "./api";
@@ -123,59 +124,6 @@ let pointRunSeq = 0;
 
 // Deposited dose species, in display order.
 const SPECIES = ["electron", "photon", "proton", "neutron"] as const;
-
-// Split the adjoint per-group dose score into deposited dose by species (each coupled
-// block sum). The adjoint_spectrum is already in dose units, so block sums are dose.
-//
-// NOTE ON WHAT THIS MEANS: the adjoint score is binned by BIRTH group — species ×
-// energy AT THE DETECTOR (src/mc3d/workflow.rs) — so these blocks are the species that
-// DEPOSITS the dose, not the environment species that caused it. The two differ
-// wherever a cross-species channel carries the dose: a proton source deposits through
-// secondary neutrons via (p,xn), a neutron source through recoil protons and capture
-// γ, an electron source through bremsstrahlung photons (see
-// `adjoint_species::adjoint_passes_for`). The source-species split is a separate
-// quantity — one adjoint run per (detector × source), accumulated in `bySource` — and
-// the results panel shows both, labelled.
-function depositedBySpecies(
-  adjSpectrum: number[] | undefined,
-  g:
-    | {
-        n_electron: number;
-        n_photon: number;
-        n_hadron: number;
-        n_neutron?: number;
-        n_alpha?: number;
-        n_he3?: number;
-        n_deuteron?: number;
-        n_triton?: number;
-      }
-    | undefined,
-): Record<string, number> | null {
-  if (!adjSpectrum || !g) return null;
-  const { n_electron: ne, n_photon: ng, n_hadron: nh } = g;
-  const nn = g.n_neutron ?? 0;
-  const na = g.n_alpha ?? 0;
-  const nh3 = g.n_he3 ?? 0;
-  const sum = (a: number, b: number) =>
-    adjSpectrum.slice(a, b).reduce((s, v) => s + (v || 0), 0);
-  const out: Record<string, number> = {
-    electron: sum(0, ne),
-    photon: sum(ne, ne + ng),
-    proton: sum(ne + ng, ne + ng + nh),
-    neutron: sum(ne + ng + nh, ne + ng + nh + nn),
-  };
-  // Helium blocks exist only in multigroup schema-2 libraries.
-  const hb = ne + ng + nh + nn;
-  if (na > 0) out.alpha = sum(hb, hb + na);
-  if (nh3 > 0) out.he3 = sum(hb + na, hb + na + nh3);
-  // Deuteron / triton blocks exist only in multigroup schema-3 libraries.
-  const db = hb + na + nh3;
-  const nd = g.n_deuteron ?? 0;
-  const nt = g.n_triton ?? 0;
-  if (nd > 0) out.deuteron = sum(db, db + nd);
-  if (nt > 0) out.triton = sum(db + nd, db + nd + nt);
-  return out;
-}
 
 export function AdjointTab({
   base,
@@ -383,6 +331,11 @@ export function AdjointTab({
   // detector at once) and folds the result into spectrumCache. Shared by the NIEL-eager
   // path in runPoint (NIEL dose needs flux immediately at run time, so can't be
   // deferred) and the on-demand per-detector fetch below.
+  // Launch id of the last point run: its dose passes and the spectrum passes
+  // run for it later (on demand) share it, so the run history can rebuild one
+  // report from all of them.
+  const pointLaunch = useRef<string | undefined>(undefined);
+
   const runForwardPasses = useCallback(
     async (onProgress?: (p: SpectrumProgress) => void) => {
       for (let i = 0; i < doseSources.length; i++) {
@@ -416,6 +369,7 @@ export function AdjointTab({
           species: [src.species as Species],
           sourceIds: [src.sourceId],
           label: `spectrum pass · ${src.label}`,
+          batch: pointLaunch.current,
         });
         const r = await awaitJob(id);
         for (const d of r?.detectors ?? []) {
@@ -510,12 +464,14 @@ export function AdjointTab({
       species: [...new Set(doseSources.map((s) => s.species as Species))],
       sourceIds: doseSources.map((s) => s.sourceId),
       label: scoring ? `surface-coupled · ${scoring.name ?? `region ${scoring.id}`}` : "surface-coupled",
+      batch: newBatchId(),
     });
     return id;
   };
 
   const runPoint = useCallback(async () => {
     setPointBusy(true);
+    pointLaunch.current = newBatchId();
     setPointStatus(null);
     // The track overlay always belongs to the CURRENT run: drop the previous
     // run's tracks even when this run records none, so a stale overlay never
@@ -607,6 +563,7 @@ export function AdjointTab({
             species: [src.species as Species],
             sourceIds: [src.sourceId],
             label: `${det.name} · ${src.label}`,
+            batch: pointLaunch.current,
           });
           const r = await awaitJob(id, 700, (snap) => {
             const gp = parseAdjointGroup(snap.log_tail ?? "");

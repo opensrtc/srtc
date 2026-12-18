@@ -18,6 +18,8 @@ import type {
 } from "./api";
 
 import { CurveViewer } from "./CurveViewer";
+import { forgetAllRuns, forgetRun } from "./report/loadRunReport";
+import { RunReportView } from "./RunReportView";
 import { ResultsPopup } from "./ResultsPopup";
 import { CsvPopup, RaytraceRunPopup } from "./ResultsViews";
 import { basisFromRecord, parseRunRecord, sourceLines, type RunRecord } from "./runRecord";
@@ -32,6 +34,9 @@ type Duration = { value: number; unit: SpectrumTimeUnit };
 // contents only when that file is clicked (the same lazy pattern as the per-detector
 // spectra in ResultsPopup). That matters: the history routinely runs to hundreds of
 // folders and a gigabyte, and a single tracks.json can be tens of MB.
+
+/** Run kinds with detectors to report. A dose-depth run is a curve. */
+const REPORT_KINDS: RunKind[] = ["raytrace", "adjoint_mc", "forward_3d", "geant4_adjoint"];
 
 /** Preview cap. Above this a file is download-only — never inlined into the page. */
 const PREVIEW_CAP = 512 * 1024;
@@ -181,10 +186,12 @@ function RunResults({
   run,
   record,
   duration,
+  onReport,
 }: {
   run: RunSummary;
   record: RunRecord | null;
   duration: Duration;
+  onReport: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [parsed, setParsed] = useState<{ kind: RunKind; result: any } | null>(null);
@@ -219,6 +226,16 @@ function RunResults({
       <button className="btn" onClick={show}>
         Open results
       </button>
+      {REPORT_KINDS.includes(run.kind) && (
+        <button
+          className="btn"
+          style={{ marginLeft: 6 }}
+          title="Every detector's dose and transported spectrum as one HTML file to share. A run of several detectors or sources is one report, gathered from all its jobs."
+          onClick={onReport}
+        >
+          HTML report
+        </button>
+      )}
       {error && <div className="err">{error}</div>}
       {open && isCurve && (
         <CurveViewer curveName={record!.curve!} duration={duration} onClose={() => setOpen(false)} />
@@ -252,14 +269,19 @@ function RunResults({
 function RunRow({
   run,
   expanded,
+  inReport,
   onToggle,
   onDeleted,
+  onReport,
   duration,
 }: {
   run: RunSummary;
   expanded: boolean;
+  /** Part of the launch the open report covers. */
+  inReport: boolean;
   onToggle: () => void;
   onDeleted: () => void;
+  onReport: () => void;
   duration: Duration;
 }) {
   const [detail, setDetail] = useState<RunDetail | null>(null);
@@ -278,7 +300,7 @@ function RunRow({
   }, [expanded, detail, run.id]);
 
   return (
-    <div className={expanded ? "resrun open" : "resrun"}>
+    <div className={`resrun${expanded ? " open" : ""}${inReport ? " inreport" : ""}`} id={`run-${run.id}`}>
       <div className="resrun-head" onClick={onToggle}>
         <span className="caret">{expanded ? "▾" : "▸"}</span>
         <span className={`kindbadge k-${run.kind}`}>{KIND_LABEL[run.kind]}</span>
@@ -297,7 +319,7 @@ function RunRow({
           {!detail && !error && <div className="muted">loading…</div>}
           {detail && (
             <>
-              <RunResults run={run} record={parseRunRecord(detail.basis)} duration={duration} />
+              <RunResults run={run} record={parseRunRecord(detail.basis)} duration={duration} onReport={onReport} />
               <SourcesBlock record={parseRunRecord(detail.basis)} detail={detail} />
               {detail.inputs.length > 0 && (
                 <>
@@ -344,6 +366,7 @@ function RunRow({
                       onClick={async () => {
                         try {
                           await deleteResult(run.id);
+                          forgetRun(run.id);
                           onDeleted();
                         } catch (e) {
                           setError(e instanceof Error ? e.message : String(e));
@@ -523,7 +546,13 @@ export function ResultsTab({ refreshKey, duration }: { refreshKey?: number; dura
   const [kind, setKind] = useState<RunKind | "all">("all");
   const [tick, setTick] = useState(0);
 
-  const reload = useCallback(() => setTick((t) => t + 1), []);
+  const [reportOf, setReportOf] = useState<RunSummary | null>(null);
+  const [reportIds, setReportIds] = useState<string[]>([]);
+
+  const reload = useCallback(() => {
+    forgetAllRuns();
+    setTick((t) => t + 1);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -551,6 +580,29 @@ export function ResultsTab({ refreshKey, duration }: { refreshKey?: number; dura
     [runs, kind],
   );
 
+  // ◀ ▶ in the report: the nearest reportable row above / below the open
+  // launch in the list as filtered, skipping the launch's own rows.
+  const step = useMemo(() => {
+    if (!reportOf) return { prev: undefined, next: undefined };
+    const inLaunch = new Set(reportIds.length > 0 ? reportIds : [reportOf.id]);
+    const idx = shown.map((r, i) => (inLaunch.has(r.id) ? i : -1)).filter((i) => i >= 0);
+    const top = idx.length > 0 ? Math.min(...idx) : shown.findIndex((r) => r.id === reportOf.id);
+    const bottom = idx.length > 0 ? Math.max(...idx) : top;
+    const ok = (r: RunSummary) => REPORT_KINDS.includes(r.kind) && !inLaunch.has(r.id);
+    const prev = top > 0 ? [...shown.slice(0, top)].reverse().find(ok) : undefined;
+    const next = bottom >= 0 ? shown.slice(bottom + 1).find(ok) : undefined;
+    const go = (r: RunSummary | undefined) =>
+      r
+        ? () => {
+            setReportIds([]);
+            setReportOf(r);
+            setOpenId(r.id);
+            document.getElementById(`run-${r.id}`)?.scrollIntoView({ block: "nearest" });
+          }
+        : undefined;
+    return { prev: go(prev), next: go(next) };
+  }, [reportOf, reportIds, shown]);
+
   return (
     <div className="resultstab">
       <div className="reshead">
@@ -564,8 +616,8 @@ export function ResultsTab({ refreshKey, duration }: { refreshKey?: number; dura
       </div>
       <p className="muted small">
         Every run on disk, newest first — including runs from earlier sessions. Expand one
-        for its sources, its results in a pop-out, and its files (each CSV opens as a table
-        or a plot).
+        for its sources, its results in a pop-out, an HTML report of every detector to
+        share, and its files (each CSV opens as a table or a plot).
       </p>
 
       <div className="resfilter">
@@ -597,14 +649,34 @@ export function ResultsTab({ refreshKey, duration }: { refreshKey?: number; dura
             key={r.id}
             run={r}
             expanded={openId === r.id}
+            inReport={!!reportOf && reportIds.includes(r.id)}
             onToggle={() => setOpenId(openId === r.id ? null : r.id)}
             onDeleted={reload}
+            onReport={() => {
+              setReportIds([]);
+              setReportOf(r);
+            }}
             duration={duration}
           />
         ))}
       </div>
 
       {runs && runs.length > 0 && <PrunePanel onPruned={reload} />}
+
+      {reportOf && runs && (
+        <RunReportView
+          anchor={reportOf}
+          runs={runs}
+          duration={duration}
+          onPrev={step.prev}
+          onNext={step.next}
+          onLaunch={setReportIds}
+          onClose={() => {
+            setReportOf(null);
+            setReportIds([]);
+          }}
+        />
+      )}
     </div>
   );
 }
