@@ -251,10 +251,24 @@ to inference.
   0.96–1.06, Cu 1.00–1.17 and W 1.47 at 0.5 mm; W 1–2 mm reads 0.5–0.6 either
   way. A Si slab cap on top of the modelled ball counts stopping twice and read
   every row 4–20% low. The 3D forward's own track-length fold with the
-  uncapped stopping power reads 7–19% above its deposit; that is the forward's
-  long CSD step under a stopping-power tally (S at the pre-step energy), not
-  the adjoint: a 2–5% energy-fraction step cap closes it (0.99–1.03) and moves
-  the ball adjoint by less than its noise.
+  stopping power read 7–19% above its deposit; that was the forward's long CSD
+  step (S at the pre-step energy, and no step limit at all below the CH-MS
+  range), not the adjoint. Since 2026-12-17 (issue #26) a forward
+  multigroup electron step below the CH-MS range (0.1 MeV) is capped at a 5%
+  energy loss: the fold reads 1.002 / 1.006 of the deposit at PE 3 mm / Al 2 mm
+  (gated, `forward_electron_csd_step`; uncapped 1.14 / 1.11). Capping the CH-MS
+  range too cost 6–10% of the 0° flux in `reference_phits_angular`, so it is
+  left to the angular cap there. Against the Geant4 solid rows it was the
+  DEPOSIT that was right: the forward dose moved by about its seed spread
+  (Al 0.5–3 mm 0.92–0.99, PE 3 / 5 mm 1.03 / 1.09, Fe 0.5 / 1 mm 0.98 / 1.01;
+  uncapped 0.95–1.00, 1.03 / 1.09, 0.98 / 0.98), so the cap is a correction to
+  the transported spectra and everything folded from them. The overrun was
+  largest at the bottom of the range: 98 keV electrons entering a bare 0.2 mm
+  Si ball tracked 9.2e-3 cm uncapped against a CSDA range of 7.5e-3 (capped
+  6.7e-3; the shortfall that leaves is a separate double count). It had lifted the 100 keV photon beam's electron flux to 1.29 / 1.33
+  of Geant4 at 10 / 30 mm (now 0.87 / 0.99) and, over eight seeds, to
+  1.36 ± 0.12 at 2 mm (now 0.98 ± 0.08). One seed at 2 mm reads anywhere in
+  0.58–1.24, so `reference_mono_spectra` gates that row on a four-seed mean.
 - **The photon-carried electron dose in the 3D adjoint depended on the
   shield's Z (fixed 2026-12-06, issue #23 — bremsstrahlung emission angle;
   next item).** Converged — the adjoint photon pass at
