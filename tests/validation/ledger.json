@@ -4187,11 +4187,11 @@
    "results": []
   },
   "reference_mono_spectra": {
-   "key": "de4f5d6c882f8db4",
+   "key": "f29e444adf4d8935",
    "components": {
     "engine": "77f5fb67210faa92",
     "data": "59851ae4d8407be7",
-    "suite": "5542809bf068d22b"
+    "suite": "438c01f72ef0fba1"
    },
    "engine_parts": {
     "transport_1d": "3b666475c42088cc",
@@ -4209,11 +4209,11 @@
     "geant4/sphere_dose/reference/mono_p30",
     "tests/reference_mono_spectra.rs"
    ],
-   "recorded_at": "2026-12-18T15:10:18Z",
-   "commit": "d151b38",
+   "recorded_at": "2026-12-18T16:26:51Z",
+   "commit": "3550675",
    "cores": 96,
    "threads": 96,
-   "duration_s": 135.9,
+   "duration_s": 134.2,
    "passed": 6,
    "ignored": 0,
    "results": [

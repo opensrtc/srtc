@@ -412,8 +412,8 @@ fn band(dir: &str, mm: f64, what: &str) -> Option<(f64, f64, &'static str)> {
         // issue #26 (2026-12-17) SRTC read 1.05–1.33 of Geant4 here, softer
         // (⟨E⟩ 0.65–0.92), because an uncapped step below the CH-MS range
         // overran the electron's range by ~37% (98 keV electrons into a bare
-        // 0.2 mm Si ball: track length 9.2e-3 cm against the ESTAR range
-        // 6.7e-3; capped 6.7e-3). Eight seeds at 2 mm, 100 keV: uncapped
+        // 0.2 mm Si ball: track length 9.2e-3 cm against a CSDA range of
+        // 7.5e-3; capped 6.7e-3). Eight seeds at 2 mm, 100 keV: uncapped
         // 1.36 ± 0.12, capped 0.98 ± 0.08. The mean energy still reads ~0.8:
         // Geant4 scores each step's length at its PRE-step energy
         // (`sphere_dose.cc`) and SRTC at the post-step one.

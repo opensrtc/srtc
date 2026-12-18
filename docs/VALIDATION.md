@@ -264,8 +264,8 @@ to inference.
   uncapped 0.95–1.00, 1.03 / 1.09, 0.98 / 0.98), so the cap is a correction to
   the transported spectra and everything folded from them. The overrun was
   largest at the bottom of the range: 98 keV electrons entering a bare 0.2 mm
-  Si ball tracked 9.2e-3 cm uncapped against the ESTAR range 6.7e-3 (capped
-  6.7e-3). It had lifted the 100 keV photon beam's electron flux to 1.29 / 1.33
+  Si ball tracked 9.2e-3 cm uncapped against a CSDA range of 7.5e-3 (capped
+  6.7e-3; the shortfall that leaves is a separate double count). It had lifted the 100 keV photon beam's electron flux to 1.29 / 1.33
   of Geant4 at 10 / 30 mm (now 0.87 / 0.99) and, over eight seeds, to
   1.36 ± 0.12 at 2 mm (now 0.98 ± 0.08). One seed at 2 mm reads anywhere in
   0.58–1.24, so `reference_mono_spectra` gates that row on a four-seed mean.
