@@ -245,6 +245,14 @@ export interface RaysRequest {
   curve?: string;
 }
 
+/// One ray fan per origin, in order, on a single geometry build server-side —
+/// how the viewer traces every point detector in one go.
+export async function traceRaysMany(
+  req: Omit<RaysRequest, "origin"> & { origins: [number, number, number][] },
+): Promise<RaysModel[]> {
+  return (await postJson<{ models: RaysModel[] }>("/api/geometry/rays/many", req)).models;
+}
+
 export async function traceRays(req: RaysRequest): Promise<RaysModel> {
   const res = await fetch(apiUrl("/api/geometry/rays"), {
     method: "POST",
@@ -829,6 +837,10 @@ export interface Track {
   /// batch — `adjoint` is the reverse leg (boundary → environment), `forward`
   /// is the restart (boundary → scoring volume) — so they can be drawn apart.
   mode?: "adjoint" | "forward";
+  /// Scene detector id an adjoint history was born at. Absent on tracks that
+  /// belong to no detector: forward runs, and both legs of a surface-coupled
+  /// run (one coupling surface, nothing to switch between).
+  detector_id?: number | null;
 }
 
 export interface AdjointJobRequest {

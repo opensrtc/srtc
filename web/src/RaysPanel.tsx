@@ -2,13 +2,21 @@ import type { RaysModel } from "./api";
 import { DAMAGE_GRADIENT } from "./colormap";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { CurveSelect } from "./CurveSelect";
+import { DetectorStepper } from "./DetectorStepper";
 import { computeBands } from "./rayBands";
 import { bandColor, RaysViewMode } from "./RaysView";
 import type { DoseDepthSettings } from "./TransportTab";
 import type { MissionScale } from "./spectrumUnits";
 
 interface Props {
+  /// The fan shown: the active detector's (see detectorView.ts).
   rays: RaysModel | null;
+  /// Whether any fan is loaded, for any detector (Clear / show apply to all).
+  loaded: boolean;
+  /// Present once rays are traced and the scene has point detectors.
+  stepper?: { name: string; index: number; count: number; onStep: (s: 1 | -1) => void } | null;
+  /// Why the active detector has no fan, or that it moved since the trace.
+  notice?: string | null;
   busy: boolean;
   nRays: number;
   onNRays: (n: number) => void;
@@ -38,6 +46,9 @@ interface Props {
 // Controls for ray tracing + the max-traversed-thickness filter.
 export function RaysPanel({
   rays,
+  loaded,
+  stepper,
+  notice,
   busy,
   nRays,
   onNRays,
@@ -78,12 +89,12 @@ export function RaysPanel({
         <button disabled={busy} onClick={onTrace}>
           {busy ? "Tracing…" : "Trace"}
         </button>
-        {rays && (
+        {loaded && (
           <button disabled={busy} onClick={onClear}>
             Clear
           </button>
         )}
-        {rays && (
+        {loaded && (
           <label className="num" title="toggle drawing of the ray overlay (results stay loaded)">
             <input
               type="checkbox"
@@ -106,6 +117,14 @@ export function RaysPanel({
           title="dose-depth curve for per-ray dose (re-trace to apply)"
         />
       </div>
+
+      {loaded && stepper && (
+        <DetectorStepper
+          {...stepper}
+          title="rays are traced from every point detector; step through them, or select a detector in the scene"
+        />
+      )}
+      {notice && <div className="rayhint">{notice}</div>}
 
       {rays && (
         <>

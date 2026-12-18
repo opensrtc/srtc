@@ -132,109 +132,163 @@ pub fn trace_rays(
     n_rays: usize,
     curve: Option<&RayDoseCurve>,
 ) -> Result<RaysModel> {
-    let (mut geometry, mut metas, _mesh_display) =
-        build_geometry_and_meta(base_text, base_dir, shapes)?;
+    let scene = RayScene::build(base_text, base_dir, shapes)?;
+    Ok(scene.cast(origin, n_rays, curve))
+}
 
-    // GUI shapes are added shielding, so they should take precedence over the base
-    // cell they overlap. `which_region` returns the first matching region, so move
-    // the appended shape regions to the front (one region per shape).
-    let n_shapes = shapes.len();
-    if n_shapes > 0 && n_shapes < geometry.regions.len() {
-        let base = geometry.regions.len() - n_shapes;
-        let mut old = std::mem::take(&mut geometry.regions);
-        let shape_regions = old.split_off(base);
-        let mut regions = shape_regions;
-        regions.append(&mut old);
-        for (i, r) in regions.iter_mut().enumerate() {
-            r.id = i;
+/// [`trace_rays`] from each of several origins, building the geometry once.
+///
+/// The viewer traces every point detector at once so the user can step between
+/// them without a request per click; on a large CAD scene the geometry build is
+/// most of a trace's cost, so one build per origin would multiply it.
+pub fn trace_rays_many(
+    base_text: Option<&str>,
+    base_dir: Option<&std::path::Path>,
+    shapes: &[UserShape],
+    origins: &[[f64; 3]],
+    n_rays: usize,
+    curve: Option<&RayDoseCurve>,
+) -> Result<Vec<RaysModel>> {
+    let scene = RayScene::build(base_text, base_dir, shapes)?;
+    Ok(origins
+        .iter()
+        .map(|o| scene.cast(Some(*o), n_rays, curve))
+        .collect())
+}
+
+/// The geometry a ray fan is cast through, built once and reused per origin.
+struct RayScene {
+    geometry: Geometry,
+    densities: Vec<f64>,
+    bounds: Aabb,
+}
+
+impl RayScene {
+    fn build(
+        base_text: Option<&str>,
+        base_dir: Option<&std::path::Path>,
+        shapes: &[UserShape],
+    ) -> Result<Self> {
+        let (mut geometry, mut metas, _mesh_display) =
+            build_geometry_and_meta(base_text, base_dir, shapes)?;
+
+        // GUI shapes are added shielding, so they should take precedence over the base
+        // cell they overlap. `which_region` returns the first matching region, so move
+        // the appended shape regions to the front (one region per shape).
+        let n_shapes = shapes.len();
+        if n_shapes > 0 && n_shapes < geometry.regions.len() {
+            let base = geometry.regions.len() - n_shapes;
+            let mut old = std::mem::take(&mut geometry.regions);
+            let shape_regions = old.split_off(base);
+            let mut regions = shape_regions;
+            regions.append(&mut old);
+            for (i, r) in regions.iter_mut().enumerate() {
+                r.id = i;
+            }
+            geometry.regions = regions;
+
+            let shape_metas = metas.split_off(base);
+            let mut reordered = shape_metas;
+            reordered.append(&mut metas);
+            metas = reordered;
         }
-        geometry.regions = regions;
 
-        let shape_metas = metas.split_off(base);
-        let mut reordered = shape_metas;
-        reordered.append(&mut metas);
-        metas = reordered;
+        // Each region at its own density [g/cm³]: two cells of one material may
+        // differ (a solid part and a foam). Indexed by region id after the reorder.
+        let densities = metas.iter().map(|m| m.density).collect();
+        let bounds = scene_bounds(&geometry);
+        Ok(Self {
+            geometry,
+            densities,
+            bounds,
+        })
     }
 
-    // Each region at its own density [g/cm³]: two cells of one material may
-    // differ (a solid part and a foam).
-    let density = |region: &geometry::Region| metas.get(region.id).map_or(0.0, |m| m.density);
+    fn cast(
+        &self,
+        origin: Option<[f64; 3]>,
+        n_rays: usize,
+        curve: Option<&RayDoseCurve>,
+    ) -> RaysModel {
+        let geometry = &self.geometry;
+        let bounds = self.bounds;
+        let density =
+            |region: &geometry::Region| self.densities.get(region.id).copied().unwrap_or(0.0);
+        let origin = origin
+            .map(|o| DVec3::new(o[0], o[1], o[2]))
+            .or_else(|| first_point_detector(geometry))
+            .unwrap_or_else(|| aabb_center(&bounds));
 
-    let bounds = scene_bounds(&geometry);
-    let origin = origin
-        .map(|o| DVec3::new(o[0], o[1], o[2]))
-        .or_else(|| first_point_detector(&geometry))
-        .unwrap_or_else(|| aabb_center(&bounds));
+        let n = n_rays.clamp(16, 20_000);
+        let dirs = fibonacci_sphere(n);
+        let paths = geometry.slant_depths_from_point_by_region(origin, &dirs, &density, 256);
 
-    let n = n_rays.clamp(16, 20_000);
-    let dirs = fibonacci_sphere(n);
-    let paths = geometry.slant_depths_from_point_by_region(origin, &dirs, &density, 256);
+        // Same 4π fan, r²-weighted, gives the model mass for free — reuse the
+        // traced paths instead of casting a second full fan.
+        let d_omega = 4.0 * std::f64::consts::PI / paths.len().max(1) as f64;
+        let mass_g: f64 = paths.iter().map(|p| p.radial_mass_moment() * d_omega).sum();
 
-    // Same 4π fan, r²-weighted, gives the model mass for free — reuse the
-    // traced paths instead of casting a second full fan.
-    let d_omega = 4.0 * std::f64::consts::PI / paths.len().max(1) as f64;
-    let mass_g: f64 = paths.iter().map(|p| p.radial_mass_moment() * d_omega).sum();
-
-    let fallback_len = aabb_diagonal(&bounds);
-    // Simulation boundary for the visualization: every ray is drawn out to the
-    // scene's bounding sphere about the origin, so rays visibly travel through
-    // world gaps (zero density) to a common boundary regardless of which parts
-    // they hit. Thickness/color still encodes the traversed areal density.
-    let boundary_len = {
-        let mut r: f64 = 0.0;
-        let (lo, hi) = (bounds.min, bounds.max);
-        for ix in 0..8usize {
-            let corner = DVec3::new(
-                if ix & 1 == 0 { lo[0] } else { hi[0] },
-                if ix & 2 == 0 { lo[1] } else { hi[1] },
-                if ix & 4 == 0 { lo[2] } else { hi[2] },
-            );
-            if corner.is_finite() {
-                r = r.max((corner - origin).length());
+        let fallback_len = aabb_diagonal(&bounds);
+        // Simulation boundary for the visualization: every ray is drawn out to the
+        // scene's bounding sphere about the origin, so rays visibly travel through
+        // world gaps (zero density) to a common boundary regardless of which parts
+        // they hit. Thickness/color still encodes the traversed areal density.
+        let boundary_len = {
+            let mut r: f64 = 0.0;
+            let (lo, hi) = (bounds.min, bounds.max);
+            for ix in 0..8usize {
+                let corner = DVec3::new(
+                    if ix & 1 == 0 { lo[0] } else { hi[0] },
+                    if ix & 2 == 0 { lo[1] } else { hi[1] },
+                    if ix & 4 == 0 { lo[2] } else { hi[2] },
+                );
+                if corner.is_finite() {
+                    r = r.max((corner - origin).length());
+                }
             }
-        }
-        if r > 0.0 {
-            r * 1.02
-        } else {
-            fallback_len
-        }
-    };
-    let mut rays = Vec::with_capacity(paths.len());
-    let mut totals = Vec::with_capacity(paths.len());
-    for p in &paths {
-        let total = p.total_areal_density_g_cm2();
-        let len = {
-            let l = p.total_geometric_length();
-            if l.is_finite() && l > 1e-6 {
-                l.max(boundary_len)
+            if r > 0.0 {
+                r * 1.02
             } else {
-                boundary_len
+                fallback_len
             }
         };
-        rays.push(RayOut {
-            dir: [p.direction.x, p.direction.y, p.direction.z],
-            total_g_cm2: total,
-            length_cm: len,
-            dose_rad_day: curve.map(|c| c.dose_at(total)),
-        });
-        totals.push(total);
-    }
+        let mut rays = Vec::with_capacity(paths.len());
+        let mut totals = Vec::with_capacity(paths.len());
+        for p in &paths {
+            let total = p.total_areal_density_g_cm2();
+            let len = {
+                let l = p.total_geometric_length();
+                if l.is_finite() && l > 1e-6 {
+                    l.max(boundary_len)
+                } else {
+                    boundary_len
+                }
+            };
+            rays.push(RayOut {
+                dir: [p.direction.x, p.direction.y, p.direction.z],
+                total_g_cm2: total,
+                length_cm: len,
+                dose_rad_day: curve.map(|c| c.dose_at(total)),
+            });
+            totals.push(total);
+        }
 
-    totals.sort_by(f64::total_cmp);
-    let total_dose_rad_day = curve.map(|c| {
-        let _ = c;
-        let n = rays.len().max(1) as f64;
-        rays.iter().filter_map(|r| r.dose_rad_day).sum::<f64>() / n
-    });
-    Ok(RaysModel {
-        origin: [origin.x, origin.y, origin.z],
-        rays,
-        min_g_cm2: totals.first().copied().unwrap_or(0.0),
-        max_g_cm2: totals.last().copied().unwrap_or(0.0),
-        p10_g_cm2: percentile(&totals, 0.10),
-        mass_g,
-        total_dose_rad_day,
-    })
+        totals.sort_by(f64::total_cmp);
+        let total_dose_rad_day = curve.map(|c| {
+            let _ = c;
+            let n = rays.len().max(1) as f64;
+            rays.iter().filter_map(|r| r.dose_rad_day).sum::<f64>() / n
+        });
+        RaysModel {
+            origin: [origin.x, origin.y, origin.z],
+            rays,
+            min_g_cm2: totals.first().copied().unwrap_or(0.0),
+            max_g_cm2: totals.last().copied().unwrap_or(0.0),
+            p10_g_cm2: percentile(&totals, 0.10),
+            mass_g,
+            total_dose_rad_day,
+        }
+    }
 }
 
 fn first_point_detector(geometry: &Geometry) -> Option<DVec3> {
@@ -494,6 +548,38 @@ mod ray_dose_curve_tests {
         assert!(
             plus_z.dose_rad_day.unwrap() < minus_z.dose_rad_day.unwrap(),
             "thicker (+z through the detached sphere) must contribute less dose"
+        );
+    }
+
+    /// One build, several origins: each fan must be exactly what a single-origin
+    /// call from that point returns, in request order.
+    #[test]
+    fn many_origins_match_one_at_a_time() {
+        let deck = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/raytrace/viewer_geometry.mcnp"
+        ))
+        .unwrap();
+        let csv = "depth_g_cm2,dose_rad_day\n0.1,100\n1,50\n3,10\n8,1\n20,0.01\n";
+        let curve = RayDoseCurve::from_csv_text(csv).unwrap();
+        let origins = [[0.0, 0.0, 0.0], [0.5, -0.3, 0.2], [0.0, 0.0, -0.4]];
+        let many = trace_rays_many(Some(&deck), None, &[], &origins, 300, Some(&curve)).unwrap();
+        assert_eq!(many.len(), origins.len());
+        for (o, m) in origins.iter().zip(&many) {
+            let one = trace_rays(Some(&deck), None, &[], Some(*o), 300, Some(&curve)).unwrap();
+            assert_eq!(m.origin, *o);
+            assert_eq!(
+                serde_json::to_string(m).unwrap(),
+                serde_json::to_string(&one).unwrap(),
+                "origin {o:?}"
+            );
+        }
+        // Distinct origins see distinct shielding.
+        assert_ne!(many[0].mass_g.to_bits(), 0);
+        assert!(
+            many.windows(2)
+                .any(|w| w[0].total_dose_rad_day != w[1].total_dose_rad_day),
+            "every origin read the same dose"
         );
     }
 }
