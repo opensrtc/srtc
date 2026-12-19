@@ -2087,6 +2087,14 @@ mod tests {
                     a: Some(4),
                     spectrum: pts(),
                 },
+                // The second light species of a combined launch: its own block
+                // in the same deck, so the fan is traced once for both.
+                RaytraceSource {
+                    particle: "electron".into(),
+                    z: None,
+                    a: None,
+                    spectrum: pts(),
+                },
                 // Too few points to transport — must be skipped, not emitted empty.
                 RaytraceSource {
                     particle: "ion".into(),
@@ -2117,10 +2125,11 @@ mod tests {
             !deck.contains("Z=8"),
             "a single-point spectrum cannot be transported and must be skipped"
         );
+        assert!(deck.contains("SPECTRUM PARTICLE=ELECTRON"));
         assert_eq!(
             deck.matches("END_SPECTRUM").count(),
-            3,
-            "expected proton + 2 transportable ions"
+            4,
+            "expected proton + electron + 2 transportable ions"
         );
     }
 

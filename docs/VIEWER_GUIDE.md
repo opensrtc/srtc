@@ -685,9 +685,9 @@ Solid-angle **dose from a detector point** through the CSG (ray-trace sectoring)
   bins as depth/dose).
 - **transport N heavy-ion species** (checkbox, shown only once a heavy-ion
   environment is selected on the Environment tab). The
-  selected ions ride the **first** species pass as extra `SPECTRUM` blocks, so the
-  whole GCR environment costs one job — attaching them to every pass would count
-  them twice when proton and electron are combined. The results table gains an
+  selected ions ride the detector's one job as extra `SPECTRUM` blocks, beside
+  the proton and electron spectra: the ray fan is traced once per detector and
+  every source is propagated along it. The results table gains an
   **of which ions** column (already included in the dose column), and the run
   writes a silicon **LET spectrum** (`<out>.let.csv`, differential and integral
   above each bin).
@@ -1039,8 +1039,11 @@ keys) step to the next run up or down the list as filtered, and **Download HTML*
 saves the file, with its size shown first. Untick **include 3D geometry** for a
 smaller file: an imported CAD model can make it tens of MB.
 
-**One launch is one report.** A point adjoint or a raytrace starts one job per
-detector × source, each in its own folder and its own row. The report gathers every
+**One launch is one report.** A point adjoint starts one job per detector ×
+source and a raytrace one job per detector (all sources in it since 2026-12-19; one
+per source before), each in its own folder and its own row. A raytrace job that
+carries several sources has no per-source dose split: its report gives the dose by
+particle at the detector instead. The report gathers every
 job of the launch, from whichever of its rows you open, and the rows it covers are
 marked in the list. It sums each detector's passes the way the tab did when the run
 finished. Runs started since 2026-12-17 carry a launch id (`batch` in

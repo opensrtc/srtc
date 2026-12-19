@@ -343,15 +343,18 @@ export function RaytraceTab({
       const out: Row[] = [];
       // Every pass of this launch shares one id (see runRecord.ts `batch`).
       const batch = newBatchId();
-      const totalPasses = chosen.length * speciesToRun.length;
-      let passIdx = 0;
+      // ONE job per detector carries every source: the engine traces the ray
+      // fan once and propagates all of them along each unique material stack.
+      // A job per species traced the same fan again for each.
+      const lightSpecies = speciesToRun.filter(
+        (sp) => (sp === "proton" ? proton : electron).length >= 2,
+      );
+      const primary = lightSpecies[0] ?? speciesToRun[0];
+      const spectrumOf = (sp: string) => (sp === "proton" ? proton : electron);
+      const speciesLabel = (lightSpecies.length > 0 ? lightSpecies : [primary]).join("+");
       for (let i = 0; i < chosen.length; i++) {
         const d = chosen[i];
         let dose = 0;
-        // The curve cross-check depends only on depth + the selected curve file
-        // (already a combined total, not per-particle) — it's identical across
-        // every species pass for this detector, so it's overwritten, not summed,
-        // to avoid double-counting when combining proton + electron.
         let curveDose: number | undefined;
         let curveRate: boolean | undefined;
         let curveLabel: string | undefined;
@@ -360,76 +363,75 @@ export function RaytraceTab({
         let nRays = 0;
         let ionDose: number | undefined;
         const spectraByParticle = new Map<string, RaytraceSpectrum>();
-        for (const sp of speciesToRun) {
-          const first = sp === speciesToRun[0];
-          setProg({ done: passIdx, total: totalPasses, name: `${d.name} · ${sp}` });
-          setStatus(
-            `raytrace @ ${d.name} (${sp}${first && ionsOn ? ` + ${heavyIon!.species.length} ions` : ""})…`,
-          );
-          const id = await startRaytrace({
-            ...(base ?? {}),
-            shapes,
-            detectors,
-            particle: sp,
-            spectrum: sp === "proton" ? proton : electron,
-            // Ions go on the FIRST pass only. They are one set of species, not a
-            // per-light-species quantity, so attaching them to every pass would
-            // count the whole GCR environment twice when proton+electron combine.
-            extra_sources:
-              first && ionsOn
-                ? heavyIon!.species.map((s) => ({
-                    particle: "ion",
-                    z: s.z,
-                    a: s.a,
-                    spectrum: s.points.map((p) => ({
-                      energy_mev: p.energy_mev,
-                      value: p.value,
-                    })),
-                  }))
-                : undefined,
-            // Heavy-ion tracking cut, from the Environment tab — the same number
-            // the Transport tab's curve leg uses, so a curve-mode cross-check
-            // and the per-ray transport agree on which ions exist.
-            ion_min_energy_mev_per_nucleon: heavyIon?.minEnergyMevPerNucleon,
-            curve,
-            detector: d.position,
-            detector_material: detectorMaterials[d.id]?.slug,
-            n_azimuth: nAz,
-            n_polar: nPol,
-            depth_in_mm: depthMm,
-            deterministic,
-          });
-          void recordRun(id, "raytrace", {
-            species: [sp],
-            heavyIon:
-              first && ionsOn
-                ? {
-                    file: heavyIon!.file,
-                    nSpecies: heavyIon!.species.length,
-                    minEnergyMevPerNucleon: heavyIon!.minEnergyMevPerNucleon,
-                  }
-                : null,
-            curve: curve || undefined,
-            label: `${d.name} · ${sp}`,
-            batch,
-          });
-          const r = await awaitJob(id);
-          dose += Number(r?.dose_rad_day) || 0;
-          const idose = Number(r?.dose_ion);
-          if (Number.isFinite(idose) && idose > 0) ionDose = (ionDose ?? 0) + idose;
-          const cd = Number(r?.curve_dose_rad_day);
-          if (Number.isFinite(cd)) {
-            curveDose = cd;
-            curveLabel = String(r?.curve_dose_unit ?? "");
-            curveRate = /\/day/.test(curveLabel);
-          }
-          unit = r?.dose_unit || unit;
-          meanDepth = Number(r?.mean_depth_g_cm2) || meanDepth;
-          nRays = r?.n_rays ?? nRays;
-          for (const s of (r?.spectra as RaytraceSpectrum[] | undefined) ?? []) {
-            spectraByParticle.set(s.particle, s);
-          }
-          passIdx++;
+        setProg({ done: i, total: chosen.length, name: `${d.name} · ${speciesLabel}` });
+        setStatus(
+          `raytrace @ ${d.name} (${speciesLabel}${ionsOn ? ` + ${heavyIon!.species.length} ions` : ""})…`,
+        );
+        const id = await startRaytrace({
+          ...(base ?? {}),
+          shapes,
+          detectors,
+          particle: primary,
+          spectrum: spectrumOf(primary),
+          extra_sources: [
+            ...lightSpecies.slice(1).map((sp) => ({
+              particle: sp,
+              spectrum: spectrumOf(sp).map((p) => ({ energy_mev: p.energy_mev, value: p.value })),
+            })),
+            ...(ionsOn
+              ? heavyIon!.species.map((s) => ({
+                  particle: "ion",
+                  z: s.z,
+                  a: s.a,
+                  spectrum: s.points.map((p) => ({
+                    energy_mev: p.energy_mev,
+                    value: p.value,
+                  })),
+                }))
+              : []),
+          ],
+          // Heavy-ion tracking cut, from the Environment tab — the same number
+          // the Transport tab's curve leg uses, so a curve-mode cross-check
+          // and the per-ray transport agree on which ions exist.
+          ion_min_energy_mev_per_nucleon: heavyIon?.minEnergyMevPerNucleon,
+          curve,
+          detector: d.position,
+          detector_material: detectorMaterials[d.id]?.slug,
+          n_azimuth: nAz,
+          n_polar: nPol,
+          depth_in_mm: depthMm,
+          deterministic,
+        });
+        void recordRun(id, "raytrace", {
+          species: lightSpecies.length > 0 ? lightSpecies : [primary],
+          heavyIon: ionsOn
+            ? {
+                file: heavyIon!.file,
+                nSpecies: heavyIon!.species.length,
+                minEnergyMevPerNucleon: heavyIon!.minEnergyMevPerNucleon,
+              }
+            : null,
+          curve: curve || undefined,
+          label: `${d.name} · ${speciesLabel}`,
+          batch,
+        });
+        const r = await awaitJob(id);
+        dose = Number(r?.dose_rad_day) || 0;
+        const idose = Number(r?.dose_ion);
+        if (Number.isFinite(idose) && idose > 0) ionDose = idose;
+        const cd = Number(r?.curve_dose_rad_day);
+        if (Number.isFinite(cd)) {
+          curveDose = cd;
+          curveLabel = String(r?.curve_dose_unit ?? "");
+          curveRate = /\/day/.test(curveLabel);
+        }
+        unit = r?.dose_unit || unit;
+        meanDepth = Number(r?.mean_depth_g_cm2) || meanDepth;
+        nRays = r?.n_rays ?? nRays;
+        // One spectrum per particle AT the detector, summed over the sources
+        // that made it (photons from the electrons and from the protons).
+        for (const s of (r?.spectra as RaytraceSpectrum[] | undefined) ?? []) {
+          spectraByParticle.set(s.particle, s);
         }
         out.push({
           name: d.name,
