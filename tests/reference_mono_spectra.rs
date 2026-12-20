@@ -130,7 +130,12 @@ fn histories(case: &Case) -> usize {
 /// histories reads the electron flux anywhere in 0.58–1.24 of Geant4 (eight
 /// seeds, 2026-12-18: 0.98 ± 0.08), which gates nothing. Four seeds: ± 0.11.
 fn seeds(case: &Case, mm: f64) -> u64 {
-    let default = if case.dir == "mono_g0p1" && mm < 5.0 {
+    // The electron beams' end-of-range depths likewise: one seed moves the
+    // dose ±10% there (four seeds, 2026-12-18: 2 MeV at 4 mm 0.80 ± 0.05,
+    // 1 MeV at 1.8 mm 0.88 ± 0.06).
+    let end_of_range =
+        (case.dir == "mono_e1" && mm >= 1.75) || (case.dir == "mono_e2" && mm >= 3.5);
+    let default = if (case.dir == "mono_g0p1" && mm < 5.0) || end_of_range {
         4
     } else {
         1
@@ -376,8 +381,12 @@ fn libraries() -> Option<(MultigroupData, PhysicsTables)> {
 /// (lo, hi) for a row key's value, or `None` if the row is not gated. A pin
 /// carries `PINNED` in its label.
 fn band(dir: &str, mm: f64, what: &str) -> Option<(f64, f64, &'static str)> {
-    // Electron depths past ~0.75 of the CSDA range: the deficit SRTC has at
-    // the very end of the electron range (docs/ELECTRON_ADJOINT_CHMS_LOG.md).
+    // Electron depths past ~0.75 of the CSDA range. These were pinned low
+    // (0.55–0.95) for the end-of-range deficit of
+    // docs/ELECTRON_ADJOINT_CHMS_LOG.md; with the CSD step exact (issue #26,
+    // 2026-12-19) four seeds read dose 0.94 / 0.94 and flux 0.91 / 0.92 at
+    // 1 MeV 1.8 mm / 2 MeV 4 mm, ± 0.05, so they are gated, a little wider
+    // than the shallower depths for that spread.
     let end_of_range = (dir == "mono_e1" && mm >= 1.75) || (dir == "mono_e2" && mm >= 3.5);
     let gate = |lo, hi| Some((lo, hi, "gate"));
     let pin = |lo, hi| Some((lo, hi, "PINNED"));
@@ -385,14 +394,14 @@ fn band(dir: &str, mm: f64, what: &str) -> Option<(f64, f64, &'static str)> {
         // --- electron beams -------------------------------------------------
         (d, "dose") if d.starts_with("mono_e") => {
             if end_of_range {
-                pin(0.55, 0.95)
+                gate(0.75, 1.15)
             } else {
                 gate(0.80, 1.15)
             }
         }
         (d, "e- flux") if d.starts_with("mono_e") => {
             if end_of_range {
-                pin(0.55, 0.95)
+                gate(0.75, 1.15)
             } else {
                 gate(0.75, 1.15)
             }

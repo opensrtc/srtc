@@ -114,6 +114,15 @@ struct HotEnvFlags {
     /// Adjoint stays deterministic (mean operator) — reciprocity-checked.
     /// `SRTC_E_3D_STRAGGLE=0` disables (diagnostic).
     e_3d_straggle: bool,
+    /// Forward electron CSD step at the mid-step stopping power (issue #26).
+    /// `SRTC_E_CSD_MIDPOINT=0` restores S at the pre-step energy.
+    e_csd_midpoint: bool,
+    /// Electron collisions below the CH-MS range never draw the CSDA
+    /// neighbour element as their outcome (issue #26): the continuous step
+    /// already carries that loss, and the matrix path was applying it again as
+    /// a whole group jump at a diluted rate. 2 = both modes (default), 1 =
+    /// forward only (`SRTC_E_CSDA_REJECT=fwd`), 0 = off (`=0`).
+    e_csda_reject: u8,
     /// CH-MS magnitude from the Highland width instead of the Molière first
     /// transport cross section (diagnostic; `SRTC_E_MSC_HIGHLAND=1`).
     e_msc_highland: bool,
@@ -246,6 +255,14 @@ fn hot_env() -> &'static HotEnvFlags {
             p_csd_measure: on_unless_zero("SRTC_P_CSD_MEASURE"),
             e_s_measure: on_unless_zero("SRTC_E_S_MEASURE"),
             e_3d_straggle: on_unless_zero("SRTC_E_3D_STRAGGLE"),
+            e_csd_midpoint: on_unless_zero("SRTC_E_CSD_MIDPOINT"),
+            e_csda_reject: std::env::var("SRTC_E_CSDA_REJECT")
+                .map(|v| match v.as_str() {
+                    "0" => 0,
+                    "fwd" => 1,
+                    _ => 2,
+                })
+                .unwrap_or(2),
             e_msc_gs: on_if_one("SRTC_E_MSC_GS"),
             e_msc_highland: on_if_one("SRTC_E_MSC_HIGHLAND"),
             e_msc_no_mott: on_if_one("SRTC_E_MSC_NO_MOTT"),
@@ -329,6 +346,13 @@ const CHMS_E_MIN_MEV: f64 = 0.1;
 /// than its range — and below the CH-MS range nothing else limits the step.
 /// Capped, the loss resolves the range integral the way [`PROTON_CSD_E_FRAC`]
 /// does for protons. Above it the CH-MS angular cap already bounds the step.
+///
+/// With the mean loss taken at the mid-step stopping power
+/// (`apply_electron_mg_csd`) and the CSDA element kept out of the collision
+/// outcome, the track length of a 98 keV electron in silicon is the same at a
+/// 1%, 5% and 20% cap (0.970 / 0.970 / 0.976 of CSDA, for 0.97 of its energy
+/// deposited); uncapped it still overruns (1.17). 5% is kept: it also bounds
+/// how far the collision rate and the scattering law drift along one flight.
 const ELECTRON_CSD_E_FRAC: f64 = 0.05;
 
 /// The electron CSD energy-fraction cap, and whether it was set explicitly.
@@ -1339,6 +1363,7 @@ pub fn track_particle_3d(
                 region,
                 step,
                 electron_csd_loss(particle, pre_csd, xs, opts),
+                Some(pre_csd.0),
             );
             n_vr_roulette_kills += bank_adjoint_photon_track_conversion(
                 particle,
@@ -1612,6 +1637,7 @@ pub fn track_particle_3d(
                 region,
                 step,
                 electron_csd_loss(particle, pre_csd, xs, opts),
+                Some(pre_csd.0),
             );
             n_vr_roulette_kills += bank_adjoint_photon_track_conversion(
                 particle,
@@ -2379,6 +2405,54 @@ pub fn track_particle_3d(
                 }
                 sample
             };
+            // Electron CSD operator split: the continuous step carries the CSDA
+            // neighbour element, so a collision must not apply it again. The
+            // flight rate and the same/cross branch already exclude it; the
+            // same-block outcome did not, and drew it at
+            // σ_csda/(σ_other + σ_csda) per collision — a group jump (3–6% of
+            // the energy) on top of the full continuous loss. Below the CH-MS
+            // range that shortened the track of a 98 keV electron in silicon
+            // to 0.85–0.88 of what the energy it deposited implies (issue #26).
+            // Redraw from the other same-block elements, as the proton split does.
+            let mut sample = sample;
+            let reject_mode = hot_env().e_csda_reject;
+            if particle.particle_type == ParticleType::Electron
+                && sigma_csd > 0.0
+                && (reject_mode == 2
+                    || (reject_mode == 1 && particle.mode == TransportMode::Forward))
+                && matches!(sample.kind, CollisionKind::SameBlockScatter)
+            {
+                if let (Some(mg), Some(neighbor)) = (
+                    xs.as_multigroup(),
+                    csda_neighbor_group(group, particle.mode),
+                ) {
+                    if sample.out_group == neighbor {
+                        let mut out_group = neighbor;
+                        for _ in 0..128 {
+                            out_group = mg.sample_same_block_out_group(
+                                group,
+                                material_id,
+                                particle.mode,
+                                rng,
+                            );
+                            if out_group != neighbor {
+                                break;
+                            }
+                        }
+                        if out_group == neighbor {
+                            out_group = group; // pure-CSDA group: a no-op elastic
+                        }
+                        sample.out_group = out_group;
+                        sample.mu = mg.sample_transfer_mu(
+                            group,
+                            out_group,
+                            material_id,
+                            particle.mode,
+                            rng,
+                        );
+                    }
+                }
+            }
             // Phase 5 (SRTC_E_DISCRETE_BREMS), non-CH-MS adjoint electrons under
             // forced conversion: the transposed discrete-brems up-jump. The
             // forward matrix-path fork now decrements the primary (below), so
@@ -2389,7 +2463,6 @@ pub fn track_particle_3d(
             // (1 − row/σ)/(1 − p) — the toy-proven recipe. The conversion
             // secondary was already spawned with its expected weight above, so
             // overriding the same-block draw is clean.
-            let mut sample = sample;
             if hot_env().e_discrete_brems
                 && hot_env().adj_forced_conv
                 && particle.mode == TransportMode::Adjoint
@@ -3297,21 +3370,41 @@ fn apply_electron_mg_csd(
     let Ok(material) = MaterialKind::from_id(material_id as u16) else {
         return true;
     };
-    let mut s = tables
-        .stopping_power(ParticleType::Electron, material, particle.energy)
-        .unwrap_or(0.0);
-    // Forward δ-ray mode: hard collisions become discrete secondaries, so the
-    // continuous slowdown only removes the soft (restricted) part. Adjoint keeps
-    // full stopping (no forward δ-ray production to compensate).
-    if delta_rays && particle.mode == TransportMode::Forward {
-        s = restricted_collision_stopping(material, particle.energy, s);
+    let restricted = delta_rays && particle.mode == TransportMode::Forward;
+    let stopping_at = |e_mev: f64, rad_rate_mass: f64| {
+        let mut s = tables
+            .stopping_power(ParticleType::Electron, material, e_mev)
+            .unwrap_or(0.0);
+        // Forward δ-ray mode: hard collisions become discrete secondaries, so the
+        // continuous slowdown only removes the soft (restricted) part. Adjoint keeps
+        // full stopping (no forward δ-ray production to compensate).
+        if restricted {
+            s = restricted_collision_stopping(material, e_mev, s);
+        }
+        // Phase 5: the discrete forks carry the radiative share (both modes — the
+        // adjoint must climb at the same collision-only rate for reciprocity).
+        if rad_rate_mass > 0.0 {
+            s = (s - rad_rate_mass).max(0.05 * s);
+        }
+        s
+    };
+    let s = stopping_at(particle.energy, rad_rate_mass);
+    let rho_step = material.density_g_cm3() * step;
+    let mut de = s * rho_step;
+    // Forward: the mean loss at the MID-step stopping power (issue #26). S
+    // climbs as the electron slows, so S at the pre-step energy under-removes
+    // energy in proportion to the step's fractional loss and lets the electron
+    // overrun its range; the midpoint rule's error is second order in it. The
+    // adjoint keeps its own validated climb.
+    if particle.mode == TransportMode::Forward && hot_env().e_csd_midpoint {
+        let e_mid = (particle.energy - 0.5 * de).max(cuts_electron_min());
+        // `rad_rate_mass` is the radiative stopping at the PRE-step energy.
+        // Radiative stopping goes as E, so taking that fixed rate off the
+        // total at a lower energy removes collisional loss with it (50 MeV in
+        // Al, a 10% step: 5% of the continuous loss). Scale it to the midpoint.
+        let rad_mid = rad_rate_mass * e_mid / particle.energy;
+        de = stopping_at(e_mid, rad_mid) * rho_step;
     }
-    // Phase 5: the discrete forks carry the radiative share (both modes — the
-    // adjoint must climb at the same collision-only rate for reciprocity).
-    if rad_rate_mass > 0.0 {
-        s = (s - rad_rate_mass).max(0.05 * s);
-    }
-    let de = s * material.density_g_cm3() * step;
     match particle.mode {
         TransportMode::Forward => {
             // Landau-shaped collision straggling (same construction as the 1D
@@ -3780,6 +3873,7 @@ fn deposit_electron_residual(
         region,
         step,
         Some(pre_csd.0),
+        None,
     );
 }
 
@@ -3796,6 +3890,7 @@ fn deposit_volume_csd(
     region: usize,
     step: f64,
     loss_override: Option<f64>,
+    e_from: Option<f64>,
 ) {
     if step <= 0.0 {
         return;
@@ -3878,16 +3973,111 @@ fn deposit_volume_csd(
         energy_loss,
     );
     if has_volume_detector {
-        detectors.score_volume(
-            particle,
-            geometry,
-            xs,
-            region,
-            step,
-            energy_loss,
-            let_mev_cm2_mg,
-        );
+        if let Some(parts) = csd_step_by_group(particle, xs, stopping, material_id, e_from) {
+            // A forward electron CSD step that crossed group boundaries: its
+            // track length and deposit go to the groups it slowed through.
+            let mut p = particle.clone();
+            let last = parts.len() - 1;
+            for (k, &(e_group, f_len, f_loss)) in parts.iter().enumerate() {
+                p.energy = e_group;
+                detectors.score_volume(
+                    &p,
+                    geometry,
+                    xs,
+                    region,
+                    step * f_len,
+                    energy_loss * f_loss,
+                    // The LET tally counts steps, not length: once per step.
+                    if k == last { let_mev_cm2_mg } else { 0.0 },
+                );
+            }
+        } else {
+            detectors.score_volume(
+                particle,
+                geometry,
+                xs,
+                region,
+                step,
+                energy_loss,
+                let_mev_cm2_mg,
+            );
+        }
     }
+}
+
+/// Split of one forward multigroup electron CSD step, which took the electron
+/// from `e_from` down to `particle.energy`, over the energy groups it slowed
+/// through: `(group energy, share of the track length, share of the energy
+/// lost)` per group, top group first. `None` when the step stayed in one group
+/// (or is not such a step), and the caller scores it whole.
+///
+/// The tally used to score the whole step in the group of the POST-step
+/// energy, which shifts a slowing-down spectrum down by up to a step's loss and
+/// empties the top of a line: a 98 keV photoelectron's first 5% step scored
+/// nothing above 93 keV (issue #26). For a continuous slowing down
+/// `dℓ = dE / (S·ρ)`, so a group's share of the length is its share of the
+/// energy interval over its stopping power; the deposit divides by energy.
+/// Group edges are the midpoints of neighbouring group energies, which is how
+/// `group_of_energy_for` assigns an energy.
+fn csd_step_by_group(
+    particle: &Particle,
+    xs: &dyn CrossSections,
+    stopping: Option<&XsDatabase>,
+    material_id: usize,
+    e_from: Option<f64>,
+) -> Option<Vec<(f64, f64, f64)>> {
+    let e_hi = e_from?;
+    let e_lo = particle.energy;
+    if particle.mode != TransportMode::Forward
+        || particle.particle_type != ParticleType::Electron
+        || !(e_hi > e_lo && e_lo > 0.0)
+    {
+        return None;
+    }
+    let mg = xs.as_multigroup()?;
+    let g_hi = mg.group_of_energy_for(e_hi, ParticleType::Electron);
+    let g_lo = mg.group_of_energy_for(e_lo, ParticleType::Electron);
+    if g_hi == g_lo {
+        return None;
+    }
+    let (first, last) = (g_hi.min(g_lo), g_hi.max(g_lo));
+    let material = MaterialKind::from_id(material_id as u16).ok()?;
+    let tables = stopping?;
+    let mut parts = Vec::with_capacity(last - first + 1);
+    let mut len_norm = 0.0;
+    for g in first..=last {
+        let e_g = xs.energy_of_group(g);
+        // The group's own interval (edges only toward groups the step
+        // reached), clipped to the step's below.
+        let (mut lo_edge, mut hi_edge) = (f64::NEG_INFINITY, f64::INFINITY);
+        for other in [
+            g.checked_sub(1).filter(|&o| o >= first),
+            Some(g + 1).filter(|&o| o <= last),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let e_o = xs.energy_of_group(other);
+            let edge = 0.5 * (e_g + e_o);
+            if e_o > e_g {
+                hi_edge = hi_edge.min(edge);
+            } else {
+                lo_edge = lo_edge.max(edge);
+            }
+        }
+        let de = (hi_edge.min(e_hi) - lo_edge.max(e_lo)).max(0.0);
+        let s = tables
+            .stopping_power(ParticleType::Electron, material, e_g)
+            .unwrap_or(0.0);
+        let w = if s > 0.0 { de / s } else { de };
+        len_norm += w;
+        parts.push((e_g, w, de / (e_hi - e_lo)));
+    }
+    if !(len_norm > 0.0) {
+        return None;
+    }
+    parts.iter_mut().for_each(|p| p.1 /= len_norm);
+    Some(parts)
 }
 
 /// Score localized energy deposition (e.g. photon inelastic scatter) without track length.
