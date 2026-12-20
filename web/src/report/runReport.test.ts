@@ -234,6 +234,41 @@ describe("summarizeLaunch, raytrace", () => {
   });
 });
 
+describe("summarizeLaunch, raytrace with one job for every source", () => {
+  const bins = { bin_low_MeV: [1, 10], bin_high_MeV: [10, 100], fluence: [9, 90] };
+  const members: LaunchMember[] = [
+    {
+      run: run("rc", 100, "raytrace"),
+      record: rec("raytrace", "FC1 · proton+electron", { sources: [src("proton"), src("electron")] }),
+      result: {
+        dose_rad_day: 8,
+        dose_proton: 2,
+        dose_electron: 5,
+        dose_photon: 1,
+        spectra: [
+          { particle: "proton", ...bins },
+          { particle: "electron", ...bins },
+          { particle: "photon", ...bins },
+        ],
+      },
+    },
+  ];
+
+  it("reports the detector under its own name with both sources listed", () => {
+    const { summary, run: info } = summarizeLaunch(members, new Map(), ONE_DAY);
+    expect(summary.detectors).toHaveLength(1);
+    const d = summary.detectors[0];
+    expect(d.name).toBe("FC1");
+    expect(d.dose).toBe(8);
+    expect(d.byParticle).toEqual({ proton: 2, electron: 5, photon: 1 });
+    // One trace carries both sources: no per-source split to state.
+    expect(d.bySource).toEqual({ "proton + electron": 8 });
+    expect(d.spectrum!.map((s) => s.label)).toEqual(["proton", "electron", "photon"]);
+    expect(info.sources.join("\n")).toMatch(/proton\.dat/);
+    expect(info.sources.join("\n")).toMatch(/electron\.dat/);
+  });
+});
+
 describe("raytraceSeries", () => {
   it("divides the per-bin fluence by the bin width and sums repeated particles", () => {
     const s = { particle: "photon", bin_low_MeV: [1], bin_high_MeV: [3], fluence: [4] };
