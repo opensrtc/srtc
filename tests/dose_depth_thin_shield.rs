@@ -387,7 +387,13 @@ fn band(particle: &str, leg: &str, shell_um: f64) -> (f64, f64) {
         ("proton", "1d") => (0.88, 1.04),
         ("proton", _) => (0.92, 1.06),
         ("electron", "1d") => [(0.99, 1.10), (1.20, 1.38), (1.05, 1.25), (1.15, 1.33)][depth],
-        ("electron", _) => [(0.97, 1.19), (1.03, 1.37), (0.82, 1.10), (0.78, 1.00)][depth],
+        // 100 µm and 1 mm moved 2026-12-19 (issue #25). The four-seed ranges
+        // above (0.90–1.02, 0.85–0.92) were 2 000-history values of a
+        // heavy-tailed estimator, which reads low when short: at 64 000
+        // histories the same code reads 1.05 / 1.00. Births that cannot reach
+        // the source are no longer born, and 2 000 histories now read
+        // 1.06 / 1.03 (64 000: 1.06 / 1.01).
+        ("electron", _) => [(0.97, 1.19), (1.03, 1.37), (0.92, 1.18), (0.88, 1.12)][depth],
         other => panic!("no band for {other:?}"),
     }
 }

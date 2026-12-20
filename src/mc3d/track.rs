@@ -74,6 +74,9 @@ struct HotEnvFlags {
     /// geometry from it, not when it first enters it (see `track_particle_3d`).
     /// `SRTC_ADJ_FOLD_AT_ESCAPE=0` restores fold-on-entry, for A/B only.
     adj_fold_at_escape: bool,
+    /// Adjoint photon collision weight not clamped at 1 (issue #25);
+    /// `SRTC_ADJ_PHOTON_UNCLAMPED=0` restores the clamp.
+    adj_photon_unclamped: bool,
     adj_conv_boost: bool,
     /// `SRTC_ADJ_CONV_SPLIT=k`: split the adjoint cross-species branch
     /// deterministically into `k` daughters instead of sampling it once. 0 = off
@@ -230,6 +233,7 @@ fn hot_env() -> &'static HotEnvFlags {
             adj_g_measure: on_if_one("SRTC_ADJ_G_MEASURE"),
             adj_hadron_jump_measure: on_unless_zero("SRTC_ADJ_HADRON_JUMP_MEASURE"),
             adj_fold_at_escape: on_unless_zero("SRTC_ADJ_FOLD_AT_ESCAPE"),
+            adj_photon_unclamped: on_unless_zero("SRTC_ADJ_PHOTON_UNCLAMPED"),
             adj_conv_boost: on_unless_zero("SRTC_ADJ_CONV_BOOST"),
             adj_conv_split: std::env::var("SRTC_ADJ_CONV_SPLIT")
                 .ok()
@@ -2190,6 +2194,20 @@ pub fn track_particle_3d(
                 // iron: MC/operator 1.28, the source group itself 1.07).
                 fwd_neutron_factor = (sigma_s / sigma_collision.max(1.0e-30)).max(0.0);
                 Ok(particle.weight)
+            } else if particle.mode == TransportMode::Adjoint
+                && particle.particle_type == ParticleType::Photon
+                && xs.as_multigroup().is_some()
+                && hot_env().adj_photon_unclamped
+            {
+                // Adjoint photons: the numerator is the IN-scatter (column) sum,
+                // which exceeds σ_t where forward photons pile up — every
+                // high-energy photon backscatters into 0.2–0.26 MeV, so in iron
+                // the ratio is 1.25 at 0.27 MeV. `implicit_capture` clamps it at
+                // 1, which removed that weight at each collision there: a
+                // 300 keV photon line behind 10 mm Fe read 0.84 of its forward
+                // fold in the groups one Compton scatter below the line, with
+                // both directions scattering isotropically (issue #25).
+                Ok(particle.weight * (sigma_s / sigma_collision.max(1.0e-30)).max(0.0))
             } else {
                 weight::implicit_capture(particle.weight, sigma_s, sigma_collision, particle.mode)
             };

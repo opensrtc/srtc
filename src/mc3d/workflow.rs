@@ -870,13 +870,63 @@ impl WorkflowRunner {
         }
     }
 
+    /// Zero the birth response of every group that cannot reach the source
+    /// (`MultigroupXs::adjoint_groups_reaching`): those histories score nothing
+    /// with certainty, so dropping them changes no expectation and spends the
+    /// histories where a score is possible. Under a 300 keV photon line most
+    /// response-weighted births sat above the line (issue #25).
+    /// `SRTC_ADJ_REACH_MASK=0` turns it off.
+    fn mask_unreachable_births(&self, response: &mut [f64]) {
+        if std::env::var("SRTC_ADJ_REACH_MASK").as_deref() == Ok("0") {
+            return;
+        }
+        let (Some(src), Some(mg)) = (self.source_spectrum.as_ref(), self.xs.as_multigroup()) else {
+            return;
+        };
+        // A volumetric photon source scores along the flight, not at arrival.
+        if src.photon_volume_source.is_some() || src.current.len() != response.len() {
+            return;
+        }
+        let targets: Vec<bool> = src.current.iter().map(|&j| j > 0.0).collect();
+        if !targets.iter().any(|&t| t) {
+            return;
+        }
+        let mut materials: Vec<usize> = self
+            .geometry
+            .regions
+            .iter()
+            .map(|r| r.material_id)
+            .collect();
+        materials.sort_unstable();
+        materials.dedup();
+        let reach = mg.adjoint_groups_reaching(&materials, &targets);
+        let (mut kept, mut dropped) = (0usize, 0usize);
+        for (r, ok) in response.iter_mut().zip(&reach) {
+            if *r > 0.0 {
+                if *ok {
+                    kept += 1;
+                } else {
+                    *r = 0.0;
+                    dropped += 1;
+                }
+            }
+        }
+        if dropped > 0 {
+            println!(
+                "[workflow] adjoint births: {dropped} of {} response groups cannot reach the source and are not born",
+                kept + dropped
+            );
+        }
+    }
+
     fn run_pure_adjoint(&mut self, rng: &mut impl Rng) -> WorkflowResult {
         let start = Instant::now();
         self.reset_memory_counters();
         let mut diag = WeightDiagnostics::new();
 
         let source = self.point_adjoint_source();
-        let response = self.config.weight.detector_response.clone();
+        let mut response = self.config.weight.detector_response.clone();
+        self.mask_unreachable_births(&mut response);
         let n_hpg = self.config.n_histories;
 
         match self.config.source_sampling {

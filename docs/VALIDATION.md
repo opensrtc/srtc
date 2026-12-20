@@ -269,6 +269,33 @@ to inference.
   of Geant4 at 10 / 30 mm (now 0.87 / 0.99) and, over eight seeds, to
   1.36 ± 0.12 at 2 mm (now 0.98 ± 0.08). One seed at 2 mm reads anywhere in
   0.58–1.24, so `reference_mono_spectra` gates that row on a four-seed mean.
+- **The adjoint photon operator was not the transpose of the forward one
+  (fixed 2026-12-19, issue #25).** Two differences. The adjoint multiplies a
+  photon's weight by in-scatter ÷ σ_t at each collision and clamped that
+  ratio at 1; it exceeds 1 where forward photons pile up (every high-energy
+  photon backscatters into 0.2–0.26 MeV: 1.25 at 0.27 MeV in iron). And the
+  adjoint scattered photons isotropically where the forward uses the
+  Klein–Nishina moments. For a ±10% photon line onto a Si ball, adjoint ÷
+  forward photon kerma read 0.922 / 0.963 / 0.941 at 300 keV behind Fe 10 mm /
+  Al 8 mm / W 5 mm and 0.997 / 1.003 / 0.974 at 1 MeV; it now reads 0.993 /
+  0.998 at 300 keV (Fe, Al) and 0.996 / 1.001 / 1.000 at 1 MeV, ± 0.004–0.010
+  (gated at ± 5%, `photon_reciprocity_3d`). With the clamp gone, isotropic
+  adjoint scatter alone reads 0.974 behind Fe at 300 keV. The issue's 15–25%
+  was mostly noise: with a narrow source line, adjoint births in proportion
+  to the response fall almost all in keV groups that never reach the line
+  (± 5% for the histories that give ± 0.7% stratified by group). Adjoint
+  births that cannot reach the source through the operator are no longer
+  born, which changes no expectation; it showed two pins to be
+  under-converged draws of a heavy-tailed estimator, which reads low when
+  short: AE9 behind 100 µm / 1 mm Al, 0.90 / 0.90 at 2 000 histories and
+  1.05 / 1.00 at 64 000 (now 1.06 / 1.03 at 2 000), and the Fe 5 mm
+  neutron share of an AP9 adjoint, 1e-5 at 2 000 and 1.5e-4–2e-4 at 64 000.
+  Rows that moved with it, all inside their bands: adjoint W 0.5 mm electrons
+  1.80 → 1.94 of Geant4 (already pinned high), Fe 0.5 mm 0.99 → 1.04, Cu
+  0.5 mm 0.97 → 0.92, PE 5 mm 0.92 → 0.96, plasma electrons behind 10–200 µm
+  Al 1.12–1.38 → 1.24–1.57 (already pinned high). Not checked: the production
+  mesh estimator (`SRTC_ADJ_BREMS_MESH`) and the wall-electron response under
+  a narrow line, which is too noisy to gate (0.85 ± 0.10 at 6M histories).
 - **The photon-carried electron dose in the 3D adjoint depended on the
   shield's Z (fixed 2026-12-06, issue #23 — bremsstrahlung emission angle;
   next item).** Converged — the adjoint photon pass at

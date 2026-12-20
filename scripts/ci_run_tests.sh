@@ -711,9 +711,11 @@ run_physics() {
   # tens of minutes on a 4-core hosted runner: the nightly job and a release
   # run set SRTC_CI_SLOW=1; a pull request does not pay for them.
   if [[ "${SRTC_CI_SLOW:-0}" == "1" ]]; then
-    tests+=(reciprocity_absolute_3d raytrace_vs_adjoint_shapes)
+    # photon_reciprocity_3d (issue #25): the same absolute check for a photon
+    # line behind Fe / Al / W. ~3 min on 96 cores.
+    tests+=(reciprocity_absolute_3d raytrace_vs_adjoint_shapes photon_reciprocity_3d)
   else
-    echo "==> [physics] reciprocity_absolute_3d, raytrace_vs_adjoint_shapes: not run (set SRTC_CI_SLOW=1)"
+    echo "==> [physics] reciprocity_absolute_3d, raytrace_vs_adjoint_shapes, photon_reciprocity_3d: not run (set SRTC_CI_SLOW=1)"
   fi
 
   # Keep only this shard's targets (all of them when the tier runs whole).
