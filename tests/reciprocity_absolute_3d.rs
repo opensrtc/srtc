@@ -148,48 +148,58 @@ struct RecipCase {
     material: MaterialKind,
     e0_mev: f64,
     shield_mm: f64,
-    /// Pinned band on adjoint ÷ forward fold (target 1).
+    /// Band on adjoint ÷ forward fold (target 1).
     lo: f64,
     hi: f64,
 }
 
-// Measured 2026-11-29 (forward 4 × 40 000, adjoint 4 × 20 000 histories),
-// adjoint ÷ forward fold, mean ± σ; bands ± max(4σ, 10%) around the mean:
+// Measured 2026-12-20 (issue #27; forward 8 × 40 000, adjoint 8 × 20 000
+// histories), adjoint ÷ forward fold, mean ± σ:
 //
-//   Al 1 MeV 0.7 mm   1.016 ± 0.021      Fe 2 MeV 0.5 mm   1.079 ± 0.029
-//   Al 1 MeV 1.4 mm   0.848 ± 0.018      Fe 2 MeV 1.0 mm   1.054 ± 0.035
-//   W  2 MeV 0.25 mm  1.304 ± 0.022      W  2 MeV 0.5 mm   0.915 ± 0.122
+//   Al 1 MeV 0.7 mm   1.010 ± 0.016      Fe 2 MeV 0.5 mm   0.990 ± 0.011
+//   Al 1 MeV 1.4 mm   0.995 ± 0.039      Fe 2 MeV 1.0 mm   0.970 ± 0.024
+//   W  2 MeV 0.25 mm  0.977 ± 0.009      W  2 MeV 0.5 mm   0.901 ± 0.051
+//   W  4 MeV 0.5 mm   0.988 ± 0.018      Cu 2 MeV 0.5 mm   0.997 ± 0.011
 //
-// Two rows are genuine forward/adjoint gaps, OPEN and pinned rather than
-// hidden: tungsten at a third of the range reads 30% high, aluminium at two
-// thirds 15% low (docs/ELECTRON_ADJOINT_CHMS_LOG.md M17). A band that starts
-// failing toward 1 is a fix: re-measure and tighten it.
+// Until then two rows were open gaps, pinned: tungsten at a third of the
+// range read 1.30–1.35 and aluminium at two thirds 0.85. Three differences
+// between the adjoint and the forward electron operators made them (see
+// `hot_env` in src/mc3d/track.rs): the adjoint's bremsstrahlung event fired at
+// the γ→e column rate instead of the bremsstrahlung row rate, the adjoint had
+// no collision straggling, and its climb toll took the radiative rate of the
+// pre-step group at both ends of a step.
 //
-// 2026-12-04: only the ⅓-range row of each material is gated (the 15-minute
-// validation budget; this test was ~500 s). The ⅔-range rows last read, on
-// the run that dropped them: Al 1.4 mm 0.861 (pinned gap, band 0.76–0.935),
-// Fe 1 mm 1.032, W 0.5 mm 0.802 (band 0.42–1.41, too noisy to gate usefully).
-const RECIP_CASES: [RecipCase; 3] = [
+// Gated: the ⅓-range row of each material and aluminium at ⅔ (the old gap).
+// Bands are 1 ± max(4σ of a four-seed run, 8%). Fe 1 mm and W 0.5 mm are left
+// out for the validation time budget; W 0.5 mm is too noisy to gate usefully.
+const RECIP_CASES: [RecipCase; 4] = [
     RecipCase {
         material: MaterialKind::Al,
         e0_mev: 1.0,
         shield_mm: 0.7,
-        lo: 0.915,
-        hi: 1.12,
+        lo: 0.92,
+        hi: 1.08,
+    },
+    RecipCase {
+        material: MaterialKind::Al,
+        e0_mev: 1.0,
+        shield_mm: 1.4,
+        lo: 0.82,
+        hi: 1.18,
     },
     RecipCase {
         material: MaterialKind::Iron,
         e0_mev: 2.0,
         shield_mm: 0.5,
-        lo: 0.96,
-        hi: 1.2,
+        lo: 0.92,
+        hi: 1.08,
     },
     RecipCase {
         material: MaterialKind::Tungsten,
         e0_mev: 2.0,
         shield_mm: 0.25,
-        lo: 1.17,
-        hi: 1.435,
+        lo: 0.92,
+        hi: 1.08,
     },
 ];
 

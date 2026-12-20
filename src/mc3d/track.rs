@@ -114,6 +114,13 @@ struct HotEnvFlags {
     /// Adjoint stays deterministic (mean operator) — reciprocity-checked.
     /// `SRTC_E_3D_STRAGGLE=0` disables (diagnostic).
     e_3d_straggle: bool,
+    /// The same straggling on the ADJOINT electron step (issue #27).
+    /// `SRTC_ADJ_E_STRAGGLE=0` restores the deterministic climb.
+    adj_e_straggle: bool,
+    /// Adjoint electron climb toll with the radiative rate of the arrival
+    /// group at its upper end (issue #27). `SRTC_ADJ_TOLL_RAD=0` restores the
+    /// pre-step group's rate at both ends.
+    adj_toll_rad: bool,
     /// Forward electron CSD step at the mid-step stopping power (issue #26).
     /// `SRTC_E_CSD_MIDPOINT=0` restores S at the pre-step energy.
     e_csd_midpoint: bool,
@@ -129,12 +136,18 @@ struct HotEnvFlags {
     /// Drop the McKinley–Feshbach Mott factors from the Molière CH-MS split
     /// (diagnostic; `SRTC_E_MSC_NO_MOTT=1`).
     e_msc_no_mott: bool,
-    /// Opt-in (`SRTC_ADJ_CHMS_TRANSPOSE=1`): the channel-by-channel transpose
-    /// of the forward CH-MS discrete processes for adjoint electrons. Derived
-    /// and implemented 2026-11-24 but NOT the default: against the Geant4
-    /// references it is no better in Al/Fe and 12x worse on the Al/Fe/W
-    /// multilayer than the legacy single-event conversion it would replace
-    /// (ELECTRON_ADJOINT_CHMS_LOG.md M9). Kept so that question can be settled.
+    /// The channel-by-channel transpose of the forward CH-MS discrete
+    /// processes for adjoint electrons: bremsstrahlung removes the adjoint
+    /// electron at the forward ROW rate and re-creates it, up-jumped, at the
+    /// column rate; the transposed γ→e production forks an adjoint photon and
+    /// costs the electron nothing. DEFAULT ON since 2026-12-20 (issue #27).
+    /// The single event it replaces fired both at the γ→e column rate, which
+    /// is 10–20× below the bremsstrahlung row rate at 0.5–4 MeV (W 1.3 against
+    /// 28 per cm at 2 MeV), so adjoint electrons climbed at the collision-only
+    /// stopping and all but skipped the radiative loss: adjoint ÷ forward 1.34
+    /// for 2 MeV electrons behind 0.25 mm of tungsten. When first tried
+    /// (2026-11-24, log M9) it was judged against rows that other faults then
+    /// dominated. `SRTC_ADJ_CHMS_TRANSPOSE=0` restores the single event.
     adj_chms_transpose: bool,
     /// Diagnostic (`SRTC_ADJ_CONV_MATRIX_MU=1`): sample the γ†→e† conversion
     /// angle from the matrix instead of collinear.
@@ -255,6 +268,8 @@ fn hot_env() -> &'static HotEnvFlags {
             p_csd_measure: on_unless_zero("SRTC_P_CSD_MEASURE"),
             e_s_measure: on_unless_zero("SRTC_E_S_MEASURE"),
             e_3d_straggle: on_unless_zero("SRTC_E_3D_STRAGGLE"),
+            adj_e_straggle: on_unless_zero("SRTC_ADJ_E_STRAGGLE"),
+            adj_toll_rad: on_unless_zero("SRTC_ADJ_TOLL_RAD"),
             e_csd_midpoint: on_unless_zero("SRTC_E_CSD_MIDPOINT"),
             e_csda_reject: std::env::var("SRTC_E_CSDA_REJECT")
                 .map(|v| match v.as_str() {
@@ -266,7 +281,7 @@ fn hot_env() -> &'static HotEnvFlags {
             e_msc_gs: on_if_one("SRTC_E_MSC_GS"),
             e_msc_highland: on_if_one("SRTC_E_MSC_HIGHLAND"),
             e_msc_no_mott: on_if_one("SRTC_E_MSC_NO_MOTT"),
-            adj_chms_transpose: on_if_one("SRTC_ADJ_CHMS_TRANSPOSE"),
+            adj_chms_transpose: on_unless_zero("SRTC_ADJ_CHMS_TRANSPOSE"),
             adj_conv_matrix_mu: on_if_one("SRTC_ADJ_CONV_MATRIX_MU"),
             e_msc_wentzel: on_if_one("SRTC_E_MSC_WENTZEL"),
             e_msc_hard_scale: scale("SRTC_E_MSC_HARD_SCALE"),
@@ -1099,13 +1114,13 @@ pub fn track_particle_3d(
         } else {
             None
         };
-        // Adjoint CH-MS, opt-in exact transpose (`SRTC_ADJ_CHMS_TRANSPOSE=1`):
+        // Adjoint CH-MS, exact transpose (`SRTC_ADJ_CHMS_TRANSPOSE=0` to restore):
         // forward, an electron in `group` radiates at the brems ROW rate and
         // continues at E − k, so its adjoint is removed at that row rate and
         // re-created, up-jumped, at the COLUMN rate. `chms_cross` is a
         // different thing in this mode — the transposed γ→e production column,
-        // a pure gain that forks an adjoint photon. The default (legacy) path
-        // runs both through one event at the `chms_cross` rate.
+        // a pure gain that forks an adjoint photon. The legacy path ran both
+        // through one event at the `chms_cross` rate.
         let chms_adj_brems = if msc.is_some()
             && particle.mode == TransportMode::Adjoint
             && hot_env().adj_chms_transpose
@@ -1321,6 +1336,7 @@ pub fn track_particle_3d(
                     opts.electron_delta_rays,
                     opts.electron_csd_exact_adjoint,
                     electron_discrete_brems_rad(xs, particle, material_id, group),
+                    &|e_mev| electron_brems_rad_at(xs, material_id, e_mev),
                     rng,
                 )
             {
@@ -1595,6 +1611,7 @@ pub fn track_particle_3d(
                     opts.electron_delta_rays,
                     opts.electron_csd_exact_adjoint,
                     electron_discrete_brems_rad(xs, particle, material_id, group),
+                    &|e_mev| electron_brems_rad_at(xs, material_id, e_mev),
                     rng,
                 )
             {
@@ -1701,8 +1718,7 @@ pub fn track_particle_3d(
                     && pick >= split.sigma_hard_cm1
                 {
                     // Adjoint discrete channels, each the transpose of ONE forward
-                    // process. Opt-in: see `adj_chms_transpose` for why this is
-                    // not the default despite being the cleaner derivation.
+                    // process (default; see `adj_chms_transpose`).
                     if pick < split.sigma_hard_cm1 + chms_cross {
                         // Transposed γ→e production (Compton / photo / pair
                         // electron). Forward, making that electron costs the
@@ -3312,6 +3328,24 @@ fn electron_discrete_brems_rad(
     xs.electron_brems_radiative_rate(group, material_id)
 }
 
+/// The same rate for the electron group holding `e_mev`.
+fn electron_brems_rad_at(
+    xs: &dyn super::mgxs::CrossSections,
+    material_id: usize,
+    e_mev: f64,
+) -> f64 {
+    if !hot_env().e_discrete_brems {
+        return 0.0;
+    }
+    match xs.as_multigroup() {
+        Some(mg) => xs.electron_brems_radiative_rate(
+            mg.group_of_energy_for(e_mev, ParticleType::Electron),
+            material_id,
+        ),
+        None => 0.0,
+    }
+}
+
 /// Standard-normal via Box-Muller.
 fn sample_standard_normal(rng: &mut impl Rng) -> f64 {
     let u1: f64 = rng.gen::<f64>().max(1e-300);
@@ -3358,6 +3392,7 @@ fn apply_electron_mg_csd(
     delta_rays: bool,
     exact_adjoint: bool,
     rad_rate_mass: f64,
+    rad_at: &dyn Fn(f64) -> f64,
     rng: &mut impl Rng,
 ) -> bool {
     if particle.particle_type != ParticleType::Electron {
@@ -3451,6 +3486,23 @@ fn apply_electron_mg_csd(
             } else {
                 e_low + de
             };
+            // The forward's collision straggling, mirrored (issue #27): the
+            // forward step loses ΔE + f with f the zero-mean Landau-shaped
+            // fluctuation, so its transpose gains ΔE + f. Without it the
+            // adjoint is the mean-loss operator and under-reads past about
+            // half the range, where the forward dose is carried by electrons
+            // that lost less than the mean (Al 1 MeV at 1.4 mm: 0.85 of the
+            // forward fold; 1.03 with it). The measure toll below telescopes
+            // over whatever energy the step lands on.
+            let e_high = if hot_env().adj_e_straggle && hot_env().e_3d_straggle {
+                let xi = crate::physics::geometry::common::electron_landau_xi_mev(
+                    material,
+                    material.density_g_cm3() * step,
+                );
+                (e_high + landau_fluctuation_mev(rng, xi, e_high)).max(e_low)
+            } else {
+                e_high
+            };
             particle.energy = e_high;
             // Phase-2 experiment (docs/ADJOINT_FIX_STRATEGY.md): energy-MEASURE
             // Jacobian. The adjoint source fold contracts with group-INTEGRATED
@@ -3480,7 +3532,20 @@ fn apply_electron_mg_csd(
                         .stopping_power(ParticleType::Electron, material, e_high)
                         .unwrap_or(s);
                     if rad_rate_mass > 0.0 {
-                        s_high = (s_high - rad_rate_mass).max(0.05 * s_high);
+                        // The radiative rate of the group the step LANDS in
+                        // (issue #27). It is tabulated per group, so with the
+                        // pre-step group's rate at both ends the product of
+                        // these ratios over a climb skipped the step in
+                        // S − rad at every group boundary it crossed and did
+                        // not telescope to S_c(arrival)/S_c(birth): the
+                        // weight came out high by about Δrad/S_c, 10% for a
+                        // climb to 2 MeV in tungsten and 25% to 4 MeV.
+                        let r = if hot_env().adj_toll_rad {
+                            rad_at(e_high)
+                        } else {
+                            rad_rate_mass
+                        };
+                        s_high = (s_high - r).max(0.05 * s_high);
                     }
                     if s_high > 0.0 {
                         (s_high / s).clamp(1.0e-3, 1.0e3)

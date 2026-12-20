@@ -651,10 +651,19 @@ const BANDS_ELECTRON_FE: [Band; 2] = [
 // 2026-12-19 (issue #26): with the CSDA neighbour no longer drawn as a
 // collision outcome the row reads 1.73 (RSD 4%; 1.80–1.82 without it), toward
 // Geant4. The floor moves down with it; the row stays pinned high.
+// 2026-12-20 (issue #27): 1.27 (RSD 2.8%; 1.92 just before, with the adjoint
+// photon weight of issue #25 unclamped). Most of the excess was the adjoint
+// electron operator, not shared physics: its bremsstrahlung loss fired at a
+// twentieth of the forward's rate, it had no straggling, and its climb toll
+// skipped the step in the radiative rate at each group boundary
+// (`reciprocity_absolute_3d`: W 2 MeV 0.25 mm adjoint ÷ forward 1.34 → 0.98).
+// What is left is close to the 3D forward's own 1.18 on the solid row
+// (`reference_fe_w_forward_3d`), so the row stays pinned high, at
+// ± max(5σ, 12%).
 const BANDS_ELECTRON_W: [Band; 1] = [Band {
     shield_mm: 0.5,
-    lo: 1.60,
-    hi: 2.04,
+    lo: 1.10,
+    hi: 1.45,
 }];
 
 #[test]
