@@ -318,15 +318,69 @@ const GS_ANG_STEP: f64 = 0.5;
 /// trajectory. Fall back to the coarse path there — it deposits locally.
 const CHMS_E_MIN_MEV: f64 = 0.1;
 
-/// Diagnostic electron CSD energy-fraction step cap (`SRTC_E_CSD_E_FRAC`).
-fn electron_csd_e_frac() -> Option<f64> {
-    static V: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
-    *V.get_or_init(|| {
-        std::env::var("SRTC_E_CSD_E_FRAC")
-            .ok()
-            .and_then(|v| v.parse::<f64>().ok())
-            .filter(|v| v.is_finite() && *v > 0.0)
+/// Forward electron CSD step cap below the CH-MS range ([`CHMS_E_MIN_MEV`]):
+/// the most a step may lose, as a fraction of the electron's energy (issue
+/// #26). The CSD step removes `S(E_before)·ρ·step` and S climbs as the electron
+/// slows, so a long step under-removes energy and carries the electron further
+/// than its range — and below the CH-MS range nothing else limits the step.
+/// Capped, the loss resolves the range integral the way [`PROTON_CSD_E_FRAC`]
+/// does for protons. Above it the CH-MS angular cap already bounds the step.
+const ELECTRON_CSD_E_FRAC: f64 = 0.05;
+
+/// The electron CSD energy-fraction cap, and whether it was set explicitly.
+/// Default: [`ELECTRON_CSD_E_FRAC`], forward electrons below the CH-MS range
+/// only — the adjoint climbs by its own transpose step and is validated as it
+/// is. `SRTC_E_CSD_E_FRAC=<f>` sets the fraction for both modes and inside the
+/// CH-MS range too (the pre-issue-#26 diagnostic covered only that range);
+/// `=0` turns the cap off.
+fn electron_csd_e_frac() -> (Option<f64>, bool) {
+    static V: std::sync::OnceLock<(Option<f64>, bool)> = std::sync::OnceLock::new();
+    *V.get_or_init(|| match std::env::var("SRTC_E_CSD_E_FRAC") {
+        Ok(v) => (
+            v.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0),
+            true,
+        ),
+        Err(_) => (Some(ELECTRON_CSD_E_FRAC), false),
     })
+}
+
+/// Step length at which a multigroup electron's CSD loss reaches the cap, or
+/// infinity when no cap applies to it.
+fn electron_csd_cap_cm(
+    particle: &Particle,
+    stopping: Option<&XsDatabase>,
+    material_id: usize,
+    multigroup: bool,
+    opts: &TrackOptions,
+) -> f64 {
+    if particle.particle_type != ParticleType::Electron
+        || !multigroup
+        || opts.disable_electron_csd
+        || material_id == super::mgxs::VOID_MATERIAL
+    {
+        return f64::INFINITY;
+    }
+    let (frac, both_modes) = electron_csd_e_frac();
+    let Some(f) = frac else {
+        return f64::INFINITY;
+    };
+    if particle.mode != TransportMode::Forward && !both_modes {
+        return f64::INFINITY;
+    }
+    match (stopping, MaterialKind::from_id(material_id as u16)) {
+        (Some(tables), Ok(mat)) => {
+            let s = tables
+                .stopping_power(ParticleType::Electron, mat, particle.energy)
+                .unwrap_or(0.0)
+                * mat.density_g_cm3();
+            if s > 0.0 {
+                f * particle.energy / s
+            } else {
+                f64::INFINITY
+            }
+        }
+        _ => f64::INFINITY,
+    }
 }
 
 /// [`CHMS_E_MIN_MEV`], overridable for diagnosis (`SRTC_CHMS_E_MIN=<MeV>`).
@@ -1055,31 +1109,47 @@ pub fn track_particle_3d(
             } else {
                 CHMS_ANG_STEP / split.g1_soft_cm1.max(super::EPSILON)
             };
-            // Diagnostic electron CSD energy-fraction cap (`SRTC_E_CSD_E_FRAC=<f>`,
-            // off by default): ΔE ≤ f·E per step, independent of the angular cap
-            // above — which vanishes when the scattering is scaled to zero. A
-            // step it shortens is soft-only, like an angular-capped one.
-            let s_e = match (
-                electron_csd_e_frac(),
-                stopping,
-                MaterialKind::from_id(material_id as u16),
-            ) {
-                (Some(f), Some(tables), Ok(mat)) => {
-                    let s = tables
-                        .stopping_power(ParticleType::Electron, mat, particle.energy)
-                        .unwrap_or(0.0)
-                        * mat.density_g_cm3();
-                    if s > 0.0 {
-                        f * particle.energy / s
-                    } else {
-                        f64::INFINITY
-                    }
-                }
-                _ => f64::INFINITY,
+            // Electron CSD energy-fraction cap inside the CH-MS range: only when
+            // set explicitly (`SRTC_E_CSD_E_FRAC=<f>`, the diagnostic). The
+            // angular cap above already keeps these steps short, and capping
+            // them further cost 6–10% of the 0° flux behind 5 cm of Al under a
+            // 50 MeV beam (`reference_phits_angular`, 1.06 → 0.96 of PHITS).
+            // A step it shortens is soft-only, like an angular-capped one.
+            let s_e = if electron_csd_e_frac().1 {
+                electron_csd_cap_cm(
+                    particle,
+                    stopping,
+                    material_id,
+                    xs.as_multigroup().is_some(),
+                    opts,
+                )
+            } else {
+                f64::INFINITY
             };
             let s_cap = s_ang.min(s_e);
             if s_cap < collision_distance {
                 collision_distance = s_cap;
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        // Below the CH-MS range the same cap is the only limit on an electron's
+        // step (issue #26). A step it shortens is CSD-only: no discrete
+        // collision at its end, and the next step samples afresh, which the
+        // exponential's lack of memory allows.
+        let electron_csd_capped = if msc.is_none() {
+            let s_e = electron_csd_cap_cm(
+                particle,
+                stopping,
+                material_id,
+                xs.as_multigroup().is_some(),
+                opts,
+            );
+            if s_e < collision_distance {
+                collision_distance = s_e;
                 true
             } else {
                 false
@@ -1767,6 +1837,10 @@ pub fn track_particle_3d(
                     }
                 }
                 record!(region, TrackEvent::Collision);
+                continue;
+            }
+            if electron_csd_capped {
+                // Capped CSD step below the CH-MS range: slowing down only.
                 continue;
             }
             collisions += 1;
