@@ -39,6 +39,8 @@ inputs = ["test_spectrums/350x350x53_export"]
 name = "forward_electron_csd_step"
 inputs = ["test_spectrums/350x350x53_export"]
 [[suite]]
+name = "photon_reciprocity_3d"
+[[suite]]
 name = "neutron_transport_consistency"
 [[suite]]
 name = "reference_phits_neutron_iron"

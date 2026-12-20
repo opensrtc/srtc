@@ -363,6 +363,7 @@ fn run_adjoint_material(
         });
     }
 
+    let mut pass_mask = None;
     let r_si = if crate::mc3d::coupled::is_light_ion(particle) {
         // Light ions: the forward tracker deposits the slow-remnant energy of
         // their reactions locally, so the response carries its transpose.
@@ -375,14 +376,20 @@ fn run_adjoint_material(
             detector_areal_g_cm2,
         )
     } else if particle == ParticleType::Photon {
-        photon_pass_response(
+        // The response and its operator go together: the wall-electron
+        // response is born in ELECTRON groups and reaches a photon source only
+        // through the transposed γ→e block, on the lepton operator. Passing the
+        // response without its mask left those births on the default operator
+        // (issue #25: a photon line read 0.02–0.2 of its forward fold).
+        let (r, mask) = photon_pass_response(
             shield_m,
             tables,
             detector_areal_g_cm2,
             false,
             ball_cm.is_some_and(|b| b > 0.0),
-        )
-        .0
+        );
+        pass_mask = mask;
+        r
     } else {
         particle_si_response(shield_m, tables, particle, detector_areal_g_cm2)
     };
@@ -400,7 +407,7 @@ fn run_adjoint_material(
         n_histories,
         seed,
         None,
-        None,
+        pass_mask,
         ball_cm,
     )
 }
@@ -675,7 +682,16 @@ fn run_adjoint_species_pass_with(
         output_path: std::path::PathBuf::from("spherical_stub.h5"),
         track_output: None,
         forward_source: None,
-        source_sampling: HistorySamplingMode::Population,
+        // `SRTC_SPHERE_ADJ_STRAT=1`: equal births per response group instead
+        // of births in proportion to the response. Under a narrow source line
+        // almost every response-weighted photon birth falls in keV groups
+        // that never reach the line: the same histories gave ±5% against
+        // ±0.7% stratified (issue #25).
+        source_sampling: if std::env::var("SRTC_SPHERE_ADJ_STRAT").as_deref() == Ok("1") {
+            HistorySamplingMode::FixedPerBin
+        } else {
+            HistorySamplingMode::Population
+        },
         weight: WeightConfig {
             detector_response: r_si,
             weight_diagnostics: false,

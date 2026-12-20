@@ -213,6 +213,14 @@ fn sample_mu_isotropic(rng: &mut dyn RngCore) -> f64 {
 
 /// `SRTC_PHOTON_ISO_SCATTER=1` forces the pre-2026-08 isotropic photon scatter.
 /// Read once per process — this is on the per-collision path.
+/// Adjoint photon scatter angle from the stored Legendre moments, as the
+/// forward samples it (default since 2026-12-19, issue #25);
+/// `SRTC_ADJ_PHOTON_MU=iso` restores isotropic.
+fn adj_photon_legendre() -> bool {
+    static F: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *F.get_or_init(|| std::env::var("SRTC_ADJ_PHOTON_MU").as_deref() != Ok("iso"))
+}
+
 fn photon_iso_scatter() -> bool {
     static F: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *F.get_or_init(|| {
@@ -341,16 +349,19 @@ fn sample_mu_from_transfer(
     // transport-corrected, and sampling it anisotropically would double-count the
     // forward peak already folded into `sigma_transport`.
     //
-    // FORWARD ONLY. The adjoint photon path stays isotropic: the adjoint
-    // operator's angular model is calibrated against the Geant4-adjoint sphere
-    // references (the same reasoning as the hadron branch below), and switching
-    // it to Legendre moves the pinned 10 mm electron ratio from inside its band
-    // to 1.255 — the e→γ→e bremsstrahlung importance chain is sensitive to it.
-    // Re-validating the adjoint angular model is its own piece of work.
+    // BOTH MODES since 2026-12-19 (issue #25). The adjoint used to scatter
+    // photons isotropically, on the grounds that its angular model was
+    // calibrated against the Geant4-adjoint sphere references. It is the
+    // transpose of the forward operator only if it scatters through the same
+    // angles: with a 300 keV photon line behind 10 mm Fe the adjoint read 0.974
+    // of the forward's own fold isotropic and 1.006 from these moments (the
+    // groups one scatter below the line 0.88 and 1.01), once the collision
+    // weight was no longer clamped (`track.rs`). `SRTC_ADJ_PHOTON_MU=iso`
+    // restores the old adjoint;
     // `SRTC_PHOTON_ISO_SCATTER=1` restores isotropic in forward mode too, for A/B.
     if from >= m.photon_base()
         && from < m.hadron_base()
-        && (mode == TransportMode::Adjoint || photon_iso_scatter())
+        && ((mode == TransportMode::Adjoint && !adj_photon_legendre()) || photon_iso_scatter())
     {
         return sample_mu_isotropic(rng);
     }
@@ -1306,6 +1317,53 @@ impl MultigroupXs {
             return 0.0;
         };
         self.volume_macroscopic(transfer_p0_coupling(m, mode, from, to), material_id)
+    }
+
+    /// Coupled groups from which an ADJOINT history can still reach one of
+    /// `targets` (the groups its source is non-zero in), through any chain of
+    /// transfers this operator allows in `material_ids`.
+    ///
+    /// An adjoint history scores only when it arrives in a source group, and an
+    /// adjoint lepton never loses energy, so a birth above the source's highest
+    /// energy scores nothing with certainty. Edges are the non-zero adjoint
+    /// transfer elements of every material, plus each group's higher-energy
+    /// neighbour (the continuous climb of charged particles, which is not a
+    /// collision). Read from the operator, not from a physics rule, so a
+    /// channel that does raise the energy (neutron capture γ) stays reachable.
+    pub fn adjoint_groups_reaching(&self, material_ids: &[usize], targets: &[bool]) -> Vec<bool> {
+        let n = self.n_total;
+        let mut reach: Vec<bool> = (0..n)
+            .map(|g| targets.get(g).copied().unwrap_or(false))
+            .collect();
+        // rev[to] = groups with an adjoint edge into `to`.
+        let mut rev: Vec<Vec<u32>> = vec![Vec::new(); n];
+        for &id in material_ids {
+            let Some(m) = self.matrices(id) else { continue };
+            for from in 0..n {
+                for (to, r) in rev.iter_mut().enumerate() {
+                    if to != from
+                        && self.allows(m, TransportMode::Adjoint, from, to)
+                        && transfer_p0_coupling(m, TransportMode::Adjoint, from, to) > 0.0
+                    {
+                        r.push(from as u32);
+                    }
+                }
+                if from > 0 && block_range(m, from) == block_range(m, from - 1) {
+                    rev[from - 1].push(from as u32);
+                }
+            }
+        }
+        let mut stack: Vec<usize> = (0..n).filter(|&g| reach[g]).collect();
+        while let Some(to) = stack.pop() {
+            for &from in &rev[to] {
+                let from = from as usize;
+                if !reach[from] {
+                    reach[from] = true;
+                    stack.push(from);
+                }
+            }
+        }
+        reach
     }
 
     /// Sample a same-block out-group for the primary leg after cross-species production.
