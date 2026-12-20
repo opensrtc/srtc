@@ -409,7 +409,8 @@ const RT_DOSE_COLUMNS: [string, string][] = [
   ["heavy ions", "dose_ion"],
 ];
 
-/** A raytrace launch: per detector, the sum over its particle passes. */
+/** A raytrace launch: per detector, its job (or, for an older launch, the
+ * sum over its per-source jobs). */
 function raytraceDetectors(members: LaunchMember[], k: number): ReportDetector[] {
   type Acc = { name: string; dose: number; bySource: Record<string, number>; byParticle: Record<string, number>; spectra: RaytraceSpectrumRows[] };
   const acc = new Map<string, Acc>();
@@ -420,9 +421,12 @@ function raytraceDetectors(members: LaunchMember[], k: number): ReportDetector[]
     const e = acc.get(name) ?? { name, dose: 0, bySource: {}, byParticle: {}, spectra: [] };
     const d = Number(r.dose_rad_day) || 0;
     e.dose += d;
-    addTo(e.bySource, m.record?.sources[0]?.species ?? "source", d);
+    // One job now carries every source (one trace of the fan), so its dose
+    // has no per-source split; a launch from before that ran one job a source.
+    const species = [...new Set((m.record?.sources ?? []).map((x) => x.species))];
+    addTo(e.bySource, species.length > 0 ? species.join(" + ") : "source", d);
     for (const [label, col] of RT_DOSE_COLUMNS) addTo(e.byParticle, label, Number(r[col]) || 0);
-    const source = m.record?.sources[0]?.species;
+    const source = species.length === 1 ? species[0] : undefined;
     e.spectra.push(...((r.spectra ?? []) as RaytraceSpectrumRows[]).map((x) => ({ ...x, source })));
     acc.set(name, e);
   }
