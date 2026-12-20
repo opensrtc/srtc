@@ -269,6 +269,35 @@ to inference.
   of Geant4 at 10 / 30 mm (now 0.87 / 0.99) and, over eight seeds, to
   1.36 ± 0.12 at 2 mm (now 0.98 ± 0.08). One seed at 2 mm reads anywhere in
   0.58–1.24, so `reference_mono_spectra` gates that row on a four-seed mean.
+  **Follow-up (2026-12-18), the larger error below 0.1 MeV:** a collision in
+  the matrix path could draw the CSDA neighbour element as its outcome, a
+  whole group jump (3–6% of the energy) on top of the continuous step that
+  already carries that loss. For the same 97% of its energy deposited, a
+  98 keV electron's track in silicon read 0.85–0.95 of its CSDA range
+  depending on the step cap; with that element kept out of the outcome (both
+  modes), the mean loss taken at the mid-step stopping power, and each step's
+  track length scored in the groups it slowed through, it reads 0.970 at any
+  cap from 1% to 20% (gated, `forward_electron_csd_step`). Forward dose
+  against the Geant4 solid rows is unchanged (Al 0.5–3 mm 0.95–1.02, PE 3 / 5
+  mm 1.01 / 1.07, Fe 0.5 / 1 mm 0.99 / 1.00). The 100 keV photon beam's
+  electron flux now reads 1.12–1.16 of Geant4: its photoelectric rate is the
+  group average over 94–100 keV, ~9% above the 100 keV line's own. Two
+  cautions for these rows: Geant4 scores each step at its PRE-step energy, so
+  its electron mean energy reads high (SRTC 0.83–0.90 of it); and the
+  end-of-range mono-electron rows are ±5% even at four seeds. Those rows,
+  pinned low until now, read dose 0.94 / 0.94 and electron flux 0.91 / 0.92
+  of Geant4 at 1 MeV 1.8 mm / 2 MeV 4 mm and are gated on four seeds
+  (0.75–1.15). The mid-step rule scales the radiative rate carried by the
+  discrete bremsstrahlung forks to the mid-step energy: holding it at its
+  pre-step value took collisional loss off with it at high energy and raised
+  the 50 MeV Al electron flux at 0° from 1.07 to 1.13 of PHITS (1.09 ± 0.02
+  as shipped, 1.6M histories). The adjoint W 0.5 mm electron row moves
+  1.80–1.82 → 1.73 with the neighbour element out of the outcome.
+  **Open:** the 3D adjoint's plasma-electron rows depend on the step size
+  below 0.1 MeV. With the 5% cap forced on the adjoint
+  (`SRTC_E_CSD_E_FRAC=0.05`) the 20–200 µm rows read 0.97–1.16 of Geant4
+  (default 1.23–1.59) but the 1–5 µm rows 1.32–1.84 (default 1.07–1.20), so
+  the cap is not applied there; neither the CSDA fix nor the cap closes it.
 - **The photon-carried electron dose in the 3D adjoint depended on the
   shield's Z (fixed 2026-12-06, issue #23 — bremsstrahlung emission angle;
   next item).** Converged — the adjoint photon pass at

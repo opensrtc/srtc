@@ -648,9 +648,12 @@ const BANDS_ELECTRON_FE: [Band; 2] = [
 // seeds 1–4, 1.886 (0.030), band ± max(5σ, 6%). The rise is the photon-carried
 // part, now counted in full, carrying the shared photon-carried excess of
 // issue #23. Fe 0.5 / 1 mm do not move (1.005 / 1.008).
+// 2026-12-19 (issue #26): with the CSDA neighbour no longer drawn as a
+// collision outcome the row reads 1.73 (RSD 4%; 1.80–1.82 without it), toward
+// Geant4. The floor moves down with it; the row stays pinned high.
 const BANDS_ELECTRON_W: [Band; 1] = [Band {
     shield_mm: 0.5,
-    lo: 1.73,
+    lo: 1.60,
     hi: 2.04,
 }];
 

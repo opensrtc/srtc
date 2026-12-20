@@ -8,18 +8,39 @@
 //! the deposit on the same run (AE9, PE 3 mm / Al 2 mm / Fe 2 mm). Below the
 //! CH-MS range (0.1 MeV) nothing limited the step at all.
 //!
-//! The forward tracker now caps a multigroup electron step BELOW the CH-MS
-//! range at a 5% energy loss (`track.rs::ELECTRON_CSD_E_FRAC`; a capped step is
-//! CSD-only). Above it the CH-MS angular cap already keeps steps short, and
-//! capping them too cost 6–10% of the 0° flux behind 5 cm of Al under a 50 MeV
-//! beam (`reference_phits_angular`). Measured 2026-12-17, AE9, two seeds:
+//! Three things in the forward tracker answer it (`track.rs`):
+//!
+//! 1. **A step cap below the CH-MS range**: a 5% energy loss
+//!    (`ELECTRON_CSD_E_FRAC`; a capped step is CSD-only). Above it the CH-MS
+//!    angular cap already keeps steps short, and capping them too cost 6–10% of
+//!    the 0° flux behind 5 cm of Al under a 50 MeV beam
+//!    (`reference_phits_angular`).
+//! 2. **The mid-step stopping power** for the mean loss (`SRTC_E_CSD_MIDPOINT`),
+//!    which takes the step's range error from ~2% to ~0.1% at that cap, and
+//!    **the tally split**: a step's track length and deposit go to the groups
+//!    it slowed through (`csd_step_by_group`), not all to the post-step one.
+//! 3. **No CSDA element in a collision's outcome** (`SRTC_E_CSDA_REJECT`, both
+//!    modes). Below the CH-MS range the matrix path drew the CSDA neighbour
+//!    element at a diluted rate: a whole group jump on top of the continuous
+//!    loss. That was the larger error, and what made the result depend on the
+//!    cap. 98 keV electrons stopping in a bare Si ball
+//!    (`low_energy_track_matches_deposited_energy`), track ÷ CSDA range
+//!    against the deposited share of E₀ (0.97; the rest leaves the ball):
+//!
+//! | track ÷ CSDA at cap | 1% | 5% | 20% | none |
+//! |---|---|---|---|---|
+//! | before (S at the pre-step energy, CSDA drawn) | 0.849 | 0.896 | — | 1.242 |
+//! | mid-step S, CSDA drawn | 0.849 | 0.883 | 0.945 | 1.145 |
+//! | mid-step S, CSDA rejected (now) | 0.970 | 0.970 | 0.976 | 1.168 |
+//!
+//! Measured 2026-12-17/18, AE9, two seeds (first two rows: 0.1 mm ball, cap
+//! at every energy):
 //!
 //! | fold ÷ deposit | PE 3 mm | Al 2 mm | Fe 2 mm |
 //! |---|---|---|---|
-//! | no cap (0.1 mm ball) | 1.19 / 1.11 | 1.08 / 1.11 | 1.11 / 1.11 |
-//! | 5% at every energy (0.1 mm ball) | 0.96 / 1.00 | 0.99 / 1.04 | 1.01 / 1.07 |
-//! | no cap (0.5 mm ball, the gate) | 1.141 / 1.135 | 1.110 / 1.108 | |
-//! | 5% below 0.1 MeV (default, 0.5 mm ball) | 1.002 | 1.006 | |
+//! | no cap | 1.19 / 1.11 | 1.08 / 1.11 | 1.11 / 1.11 |
+//! | 5% cap alone | 0.96 / 1.00 | 0.99 / 1.04 | 1.01 / 1.07 |
+//! | now (0.5 mm ball, the gate) | 1.003 | 1.015 | |
 //!
 //! Which was right against Geant4: the DEPOSIT. The forward dose in the solid
 //! spheres (`probe_solid_vs_geant4`, 4 seeds × 40 000 per bin) moves by about
@@ -28,14 +49,13 @@
 //! | SRTC ÷ Geant4 | Al 0.5 | Al 1 | Al 2 | Al 3 | PE 3 | PE 5 | Fe 0.5 | Fe 1 |
 //! |---|---|---|---|---|---|---|---|---|
 //! | no cap | 0.980 | 0.952 | 0.961 | 0.999 | 1.030 | 1.089 | 0.981 | 0.980 |
-//! | 5% below 0.1 MeV (default) | 0.973 | 0.956 | 0.921 | 0.993 | 1.027 | 1.091 | 0.983 | 1.010 |
-//! | 5% at every energy | 0.973 | 0.956 | 0.921 | 0.995 | 1.019 | 1.080 | 0.983 | 1.010 |
-//! | 2% at every energy | 0.970 | 0.942 | 0.945 | 1.018 | 1.000 | 1.057 | 0.980 | 0.980 |
+//! | 5% cap below 0.1 MeV alone | 0.973 | 0.956 | 0.921 | 0.993 | 1.027 | 1.091 | 0.983 | 1.010 |
+//! | now | 0.970 | 0.959 | 0.951 | 1.020 | 1.014 | 1.070 | 0.986 | 0.999 |
 //!
-//! So the cap is about the FLUX — the transported spectra, the charging current
+//! So this is about the FLUX — the transported spectra, the charging current
 //! folded from them and the forward fold of the reciprocity checks.
-//! `SRTC_E_CSD_E_FRAC=<f>` sets the fraction at every energy and for the
-//! adjoint too (`=0` turns the cap off).
+//! `SRTC_E_CSD_E_FRAC=<f>` sets the cap fraction at every energy and for the
+//! adjoint too (`=0` turns it off).
 //!
 //! Run: `cargo test --release --features geometry_3d --test forward_electron_csd_step`.
 #![cfg(feature = "geometry_3d")]
@@ -57,7 +77,8 @@ const AE9_EXPORT: &str =
 /// Band on fold ÷ deposit (mean over seeds), in a 0.5 mm ball. 2026-12-17,
 /// 2 seeds × 20 000 per bin: capped 1.004 / 1.006 (PE 3 mm / Al 2 mm, the seeds
 /// within 0.001 of each other), uncapped (`SRTC_E_CSD_E_FRAC=0`) 1.138 / 1.109.
-/// The default, 1 seed × 10 000 per bin on 4 workers (~50 s): 1.008 / 1.007.
+/// The default, 1 seed × 10 000 per bin: 1.003 / 1.015 with the mid-step
+/// stopping power, the tally split and the CSDA element rejected.
 const FOLD_BAND: (f64, f64) = (0.97, 1.03);
 
 fn hist(var: &str, default: usize) -> usize {
@@ -236,4 +257,89 @@ fn probe_solid_vs_geant4() {
         let mean = v.iter().sum::<f64>() / v.len() as f64;
         eprintln!("{mat:?} {mm} mm: SRTC/Geant4 {mean:.3} (seeds {v:.3?})");
     }
+}
+
+/// 98 keV electrons stopping in a bare Si ball: their track length over the
+/// CSDA range (`∫ dE / S` from the electron cut) equals the share of their
+/// energy they deposit there — every MeV lost went through the continuous
+/// step, once. Both read 0.97 (the rest backscatters out, or is spent in the
+/// 1 µm shell the harness needs); before the CSDA element was kept out of the
+/// collision outcome the track read 0.88 for the same deposit.
+/// `SRTC_PROBE_E0` [MeV] moves the energy (below ~50 keV the shell takes a
+/// visible share of the track and the two part).
+#[test]
+fn low_energy_track_matches_deposited_energy() {
+    use srtc_rs::mc3d::spherical_forward_run::solid_si_sphere_forward_mm;
+    let data = Path::new(DATA_DIR);
+    if !data.join("multigroup_coupled.h5").is_file() {
+        srtc_rs::testsupport::note_skip("multigroup data unavailable");
+        return;
+    }
+    std::env::set_var("SRTC_SPHERE_NO_EXIT_CORR", "1");
+    let mg = MultigroupData::load(data).expect("multigroup");
+    let tables = PhysicsTables::load(data).expect("tables");
+    let n_e = mg.material(MaterialKind::Si.id()).expect("Si").n_e();
+    let e0: f64 = std::env::var("SRTC_PROBE_E0")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.098);
+    let (shell_mm, ball_cm) = (0.001, 0.05);
+    // CSDA range in Si [cm] from 1 keV, log-spaced midpoint rule.
+    let range_cm: f64 = {
+        let (n, lo) = (4000, 1.0e-3f64);
+        let h = (e0 / lo).ln() / n as f64;
+        (0..n)
+            .map(|i| {
+                let e = lo * ((i as f64 + 0.5) * h).exp();
+                let s = tables
+                    .stopping_power(ParticleType::Electron, MaterialKind::Si, e)
+                    .unwrap_or(f64::INFINITY);
+                e * h / (s * 2.33)
+            })
+            .sum()
+    };
+    let fluence = [SpectrumPoint {
+        energy_mev: e0,
+        value: 1.0,
+    }];
+    let t0 = std::time::Instant::now();
+    let r = solid_si_sphere_forward_mm(
+        shell_mm,
+        ball_cm,
+        &fluence,
+        ParticleType::Electron,
+        &mg,
+        &tables,
+        data,
+        hist("SRTC_PROBE_HIST", 200_000),
+        1,
+        true,
+        None,
+        HistorySamplingMode::FixedPerBin,
+    )
+    .expect("forward run");
+    let volume = 4.0 / 3.0 * std::f64::consts::PI * ball_cm.powi(3);
+    let track = r.flux_by_group[..n_e].iter().sum::<f64>() * volume;
+    // Energy deposited in the ball per source electron: the harness states the
+    // dose per unit fluence (× π·R_out²).
+    let r_out = shell_mm / 10.0 + ball_cm;
+    let deposited = r.dose_mev_per_kg_by_group.iter().sum::<f64>() / 1000.0 * volume * 2.33
+        / (std::f64::consts::PI * r_out * r_out);
+    let (track_share, energy_share) = (track / range_cm, deposited / e0);
+    eprintln!(
+        "RANGE e0 {e0} MeV: track {track:.4e} cm / CSDA {range_cm:.4e} cm = {track_share:.3}; deposited / E0 = {energy_share:.3} ({:.1}s)",
+        t0.elapsed().as_secs_f64()
+    );
+    let ratio = track_share / energy_share;
+    let (lo, hi) = (0.97, 1.03);
+    srtc_rs::testsupport::record_ratio(
+        &format!("3D forward e- {e0} MeV in Si: track / CSDA range over deposited / E0"),
+        ratio,
+        lo,
+        hi,
+    );
+    assert!(
+        (lo..=hi).contains(&ratio),
+        "track / CSDA {track_share:.3} against deposited / E0 {energy_share:.3}: ratio {ratio:.3} outside {lo}–{hi}"
+    );
 }
