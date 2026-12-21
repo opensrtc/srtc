@@ -150,6 +150,16 @@ pub struct PhotonGroupXS {
     pub compton: Vec<f64>,
     pub pair: Vec<f64>,
     pub photoelectric: Vec<f64>,
+    /// Per photon group, the photoelectrons a photoelectric absorption frees:
+    /// `(electron energy [eV], share of the group's photoelectric σ)`, one entry
+    /// per atomic subshell that absorbs in the group, the electron energy being
+    /// the absorption-weighted mean of `E − E_binding` over the group. An empty
+    /// list (no subshell data) means one electron at the full photon energy.
+    pub photoelectrons: Vec<Vec<(f64, f64)>>,
+    /// Per photon group, the mean binding energy [eV] of the subshells that
+    /// absorb in it — what a photoelectric absorption leaves behind. Empty, or
+    /// zero, where there is no subshell data.
+    pub photoelectric_binding_ev: Vec<f64>,
 }
 
 /// Group-collapsed coarse hadron cross sections (macroscopic, cm^2/g).
@@ -201,6 +211,10 @@ pub struct CoupledMatrices {
     /// group (local index). Kept out of `t_forward`: see
     /// [`crate::types::MultigroupMatrices::annihilation_gamma`].
     pub annihilation_gamma: Vec<f64>,
+    /// Binding energy photoelectric absorption leaves at the site [MeV·cm²/g],
+    /// one entry per photon group
+    /// ([`crate::types::MultigroupMatrices::photoelectric_binding`]).
+    pub photoelectric_binding: Vec<f64>,
 }
 
 impl CoupledMatrices {
@@ -237,6 +251,7 @@ impl CoupledMatrices {
             sigma_transport: self.sigma_transport.clone(),
             annihilation_gamma: self.annihilation_gamma.clone(),
             nuclear_local_mev: self.nuclear_local_mev.clone(),
+            photoelectric_binding: self.photoelectric_binding.clone(),
         }
     }
 }
@@ -498,6 +513,7 @@ pub fn build_coupled(
     let mut sigma_total = vec![0.0; n];
     let mut sigma_scatter = vec![0.0; n];
     let mut annihilation_gamma = vec![0.0; layout.n_g];
+    let mut photoelectric_binding = vec![0.0; layout.n_g];
 
     let k_min_ev = gs_g.bounds_ev[gs_g.n_groups()].max(1.0); // lowest photon bound
 
@@ -642,7 +658,12 @@ pub fn build_coupled(
 
         // Photoelectric: photon -> photo-electron.
         if g_xs.photoelectric[gg] > 0.0 {
-            let emissions = kernels::photoelectric_emissions(e_in, l_max);
+            let shells = g_xs
+                .photoelectrons
+                .get(gg)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let emissions = kernels::photoelectric_emissions(e_in, shells, l_max);
             deposit_block_cross(
                 &mut t,
                 gs_e,
@@ -652,6 +673,14 @@ pub fn build_coupled(
                 from,
             );
             sigma_total[from] += g_xs.photoelectric[gg];
+            // What the photo-electrons above do not carry stays at the site.
+            let binding_ev = g_xs
+                .photoelectric_binding_ev
+                .get(gg)
+                .copied()
+                .unwrap_or(0.0);
+            photoelectric_binding[gg] =
+                g_xs.photoelectric[gg] * binding_ev.clamp(0.0, e_in) * 1.0e-6;
         }
     }
 
@@ -1264,6 +1293,7 @@ pub fn build_coupled(
         sigma_transport,
         sigma_scatter,
         annihilation_gamma,
+        photoelectric_binding,
     }
 }
 
@@ -1642,6 +1672,8 @@ mod tests {
             // MeV). A pair σ below threshold is unphysical, and gate 9 now says so.
             pair: (0..ng).map(|g| if g < 8 { 0.02 } else { 0.0 }).collect(),
             photoelectric: vec![0.03; ng],
+            photoelectrons: Vec::new(),
+            photoelectric_binding_ev: Vec::new(),
         };
         let h_xs = HadronGroupXS {
             elastic: vec![0.3; nh],

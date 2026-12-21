@@ -29,6 +29,12 @@
 //!   it as that transpose; a format-1/2 file with the group present still
 //!   reads it as stored.
 //!
+//! Since 2026-12-20 a material also carries `photoelectric_binding`, the atomic
+//! binding energy photoelectric absorption leaves at the site [MeV·cm²/g] per
+//! photon group (see [`MultigroupMatrices::photoelectric_binding`]). Optional,
+//! like `annihilation_gamma`, and no format change: a file without it reads
+//! with the vector empty, and its photo-electrons carry the full photon energy.
+//!
 //! Schema versions (root attribute `schema_version`; absent ⇒ 1) version the
 //! BLOCK layout, independently of the format: 2 adds `group_bounds_alpha` /
 //! `group_bounds_he3`, 3 adds `group_bounds_deuteron` / `group_bounds_triton`
@@ -183,6 +189,11 @@ impl MultigroupWriter {
                 .with_data(&Array1::from(m.annihilation_gamma.clone()))
                 .create("annihilation_gamma")?;
         }
+        if !m.photoelectric_binding.is_empty() {
+            mat.new_dataset_builder()
+                .with_data(&Array1::from(m.photoelectric_binding.clone()))
+                .create("photoelectric_binding")?;
+        }
 
         let shape = (m.l_max + 1, m.n_total, m.n_total);
         let fwd =
@@ -297,6 +308,8 @@ fn read_selected(
         let group_bounds_deuteron = optional("group_bounds_deuteron")?;
         let group_bounds_triton = optional("group_bounds_triton")?;
         let nuclear_local_mev = optional("nuclear_local_mev")?;
+        // Absent before 2026-12-20: the photo-electron then carries it all.
+        let photoelectric_binding = optional("photoelectric_binding")?;
         let sigma_total: Vec<f64> = mat.dataset("sigma_total")?.read_raw()?;
         let sigma_transport: Vec<f64> = mat.dataset("sigma_transport")?.read_raw()?;
         // Format 2: absent in a format-1 library → empty (no annihilation term).
@@ -346,6 +359,7 @@ fn read_selected(
             sigma_transport,
             annihilation_gamma,
             nuclear_local_mev,
+            photoelectric_binding,
         });
     }
     out.sort_by_key(|m| m.material_id);

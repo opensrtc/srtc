@@ -141,7 +141,14 @@ production is disabled below 1.022 MeV.
   vertex — with the transposed column for adjoint photons in the 0.511 MeV group
   (`docs/adjoint-multigroup.md` §4, `docs/ADJOINT_FIX_STRATEGY.md` Phase 7).
 - **Photon → electron in the multigroup (3D) stack**: the γ→e row holds the Compton recoil,
-  the photo-electron (full photon energy, binding neglected) and both pair leptons. Since
+  the photo-electron and both pair leptons. The photo-electron leaves with the photon
+  energy less the binding energy of the subshell that absorbed it, from the evaluation's
+  own subshell photoionization sections (MF23 MT534–572, each with its edge energy); the
+  binding energy is deposited where the photon collided (`photoelectric_binding` in the
+  library), because no fluorescence photon or Auger electron is transported. Until
+  2026-12-20 the electron carried the full photon energy, which in tungsten (K edge
+  69.5 keV) over-read the dose photons deliver through a wall 3.6× at 150 keV
+  (`tests/photon_wall_electrons_3d.rs`). Since
   2026-11-28 each forward photon collision banks one electron from that row at
   `w·cross/σ_t` (weight before implicit capture), so each channel's electrons carry their
   own rate, and the photon scores no local `E − E′` beside them — the electrons deposit it

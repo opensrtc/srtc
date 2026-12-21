@@ -616,6 +616,11 @@ run_physics() {
     # budget (local + electrons born + escaped = E0, nothing scored twice), and the
     # adjoint forced conversion at the transposed rate. ~1 min.
     photon_electron_production_3d
+    # Photon dose through a thin high-Z wall vs Geant4 (photon lines, 0.2 mm W
+    # and Cu shells, 0.1 mm Si ball): the photo-electron's energy, photon energy
+    # less the subshell binding energy (issue #101). W 150 keV pinned high.
+    # ~3 min on 4 cores; SRTC_PHOTON_WALL_HIST / SRTC_PHOTON_WALL_SEED override.
+    photon_wall_electrons_3d
     # The transport operator exported as an HDF5 response kernel: folding a
     # spectrum against it must reproduce transporting that spectrum. A kernel
     # that silently disagrees with the engine it was exported from is the one

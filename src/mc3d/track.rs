@@ -1939,6 +1939,23 @@ pub fn track_particle_3d(
                         opts.max_secondaries_emitted,
                         rng,
                     );
+                    // The binding energy of the subshell a photoelectric
+                    // absorption empties: the photo-electron banked below does
+                    // not carry it and nothing transports the fluorescence or
+                    // Auger emission, so it is deposited here, in expectation
+                    // (`w·Σ_pe⟨E_b⟩/σ_coll` per collision, pre-capture weight,
+                    // like the annihilation photons above). Forward only: an
+                    // adjoint photon's dose is its detector response.
+                    if particle.mode == TransportMode::Forward && sigma_collision > 0.0 {
+                        let local =
+                            mg.photoelectric_binding_mev_cm1(group, material_id) / sigma_collision;
+                        if local > 0.0 {
+                            deposit_inelastic_energy(
+                                particle, geometry, xs, detectors, region, local,
+                            );
+                            detectors.score_mesh_point(particle, particle.position, local);
+                        }
+                    }
                 }
             }
 

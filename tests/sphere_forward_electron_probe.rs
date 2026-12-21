@@ -372,7 +372,9 @@ fn ae9_material_sphere_forward_and_adjoint() {
     use srtc_rs::mc3d::spherical_run::spherical_adjoint_dose_material_cm;
     use srtc_rs::validation::shield2dose::parse_irene_fluence;
 
-    let data = Path::new(DATA_DIR);
+    // SRTC_PROBE_DATA_DIR=<dir>: another library (a scratch rebuild).
+    let data_dir = std::env::var("SRTC_PROBE_DATA_DIR").unwrap_or_else(|_| DATA_DIR.to_string());
+    let data = Path::new(&data_dir);
     let fl_path =
         Path::new("test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt");
     if !data.join("multigroup_coupled.h5").is_file() || !fl_path.is_file() {
@@ -440,7 +442,13 @@ fn ae9_material_sphere_forward_and_adjoint() {
             if shell { mm } else { mm - det_mm },
             det_mm / 10.0,
             &fluence,
-            ParticleType::Electron,
+            // SRTC_PROBE_SOURCE=photon: a photon source for the forward leg
+            // (photon → wall electron → Si checks; leave SRTC_PROBE_HIST_A unset).
+            if std::env::var("SRTC_PROBE_SOURCE").as_deref() == Ok("photon") {
+                ParticleType::Photon
+            } else {
+                ParticleType::Electron
+            },
             &mg,
             &tables,
             data,
@@ -462,7 +470,14 @@ fn ae9_material_sphere_forward_and_adjoint() {
                 &mg,
                 &tables,
                 data,
-                det_mm / 10.0,
+                // SRTC_PROBE_ADJ_THICK_MM=<mm>: the thin-detector response's
+                // slab (0 = the gated `reference_fe_w_dose_depth` convention;
+                // default the ball radius, which caps stopping a second time).
+                std::env::var("SRTC_PROBE_ADJ_THICK_MM")
+                    .ok()
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .unwrap_or(det_mm)
+                    / 10.0,
                 hist_a,
                 seed,
             )
