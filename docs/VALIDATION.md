@@ -298,6 +298,53 @@ to inference.
   (`SRTC_E_CSD_E_FRAC=0.05`) the 20–200 µm rows read 0.97–1.16 of Geant4
   (default 1.23–1.59) but the 1–5 µm rows 1.32–1.84 (default 1.07–1.20), so
   the cap is not applied there; neither the CSDA fix nor the cap closes it.
+- **The adjoint electron operator was not the transpose of the forward one
+  behind high-Z shields or near the end of range (fixed 2026-12-20, issue
+  #27).** Three differences, each found by switching one piece of physics off
+  in both directions and reading adjoint ÷ forward for a mono-energetic line
+  onto a 0.1 mm Si ball:
+  1. *Bremsstrahlung.* The forward electron radiates at the bremsstrahlung row
+     rate and carries on at E − k. The adjoint ran its transpose and the
+     transposed γ→e production through one event at the γ→e column rate,
+     which is 10–20× lower at 0.5–4 MeV in every material (tungsten at 2 MeV:
+     1.3 against 28 per cm). So adjoint electrons climbed at the
+     collision-only stopping power and all but skipped the radiative loss,
+     which is ~20% of the stopping in tungsten at 2 MeV and 2–4% in aluminium.
+     The channel-by-channel transpose that existed as an opt-in
+     (`SRTC_ADJ_CHMS_TRANSPOSE`) is now the default.
+  2. *Straggling.* The forward step carries zero-mean collision straggling;
+     the adjoint was the mean-loss operator. Past half the range the forward
+     dose is carried by electrons that lost less than the mean, and the
+     adjoint read low. The adjoint step now gains the same fluctuation.
+  3. *The climb toll.* The adjoint weight carries S_c(arrival)/S_c(birth),
+     built as a product over steps, with S_c the stopping less the radiative
+     rate carried by the discrete events. That rate is tabulated per group and
+     the pre-step group's value was used at both ends of a step, so the
+     product skipped the step in S_c at every group boundary: the weight came
+     out high by about Δrad/S_c, 10% for a climb to 2 MeV in tungsten and 25%
+     to 4 MeV. The upper end now takes the rate of the group it lands in.
+
+  The first two had been cancelling near the end of range. Adjoint ÷ forward,
+  before → after (eight seeds, ± 1–4%; W 0.5 mm ± 6%):
+
+  | Row | Before | After |
+  |---|---|---|
+  | Al 1 MeV, 0.7 / 1.4 mm | 1.01 / 0.85 | 1.01 / 1.00 |
+  | Fe 2 MeV, 0.5 / 1 mm | 1.04 / 1.03 | 0.99 / 0.97 |
+  | Cu 2 MeV, 0.5 mm | — | 1.00 |
+  | W 2 MeV, 0.25 / 0.5 mm | 1.34 / 0.85 | 0.98 / 0.90 |
+  | W 4 MeV, 0.5 mm | 1.23 (with 1 and 2 only) | 0.99 |
+
+  `reciprocity_absolute_3d` gates Al 0.7 / 1.4 mm, Fe 0.5 mm and W 0.25 mm at
+  ± 8% (Al 1.4 mm ± 18%, its four-seed noise); the tungsten and the aluminium
+  1.4 mm rows had been pinned open gaps. Against Geant4 under AE9 the adjoint
+  behind 0.5 mm of tungsten reads 1.27 (was 1.92), close to the 3D forward's
+  1.18 on the solid row, so what is left there is shared forward physics; Fe
+  0.5 / 1 mm read 1.00 / 0.97. Other rows that moved, all inside their bands:
+  Cu 0.3 / 0.5 mm 0.91 / 0.96 → 0.95 / 0.91, PE 5 mm 0.97 → 1.04, plasma
+  electrons behind 2 / 20 / 200 µm Al 1.17 / 1.43 / 1.16 → 1.11 / 1.49 / 1.35
+  (already pinned high). Not re-measured: the Cu 1–2 mm and W 1–2 mm adjoint
+  rows of issue #27, and the production mesh estimator.
 - **The adjoint photon operator was not the transpose of the forward one
   (fixed 2026-12-19, issue #25).** Two differences. The adjoint multiplies a
   photon's weight by in-scatter ÷ σ_t at each collision and clamped that
