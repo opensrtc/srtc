@@ -660,10 +660,19 @@ const BANDS_ELECTRON_FE: [Band; 2] = [
 // What is left is close to the 3D forward's own 1.18 on the solid row
 // (`reference_fe_w_forward_3d`), so the row stays pinned high, at
 // ± max(5σ, 12%).
+// 2026-12-21 (issue #101): 1.11. The rest of the excess was photon-carried
+// and shared with the forward run: the multigroup γ→e row gave a photo-electron
+// the photon's full energy, where it leaves with that less the binding energy
+// of the subshell (69.5 keV for tungsten's K shell), so the electrons soft
+// bremsstrahlung knocks out of the tungsten wall into the ball carried several
+// times too much (`photon_wall_electrons_3d`: 3.6× Geant4 at 150 keV, now 1.7;
+// 1.38 at 300 keV, now 1.04). Photon-carried share of this row 0.44 → 0.28 of
+// Geant4's total; the electron-carried 0.90 did not move. Band ± 12% about the
+// new value; what is left is the sub-200 keV photon residual of that test.
 const BANDS_ELECTRON_W: [Band; 1] = [Band {
     shield_mm: 0.5,
-    lo: 1.10,
-    hi: 1.45,
+    lo: 0.98,
+    hi: 1.24,
 }];
 
 #[test]

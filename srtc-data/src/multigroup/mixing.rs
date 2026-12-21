@@ -24,7 +24,8 @@ use anyhow::Result;
 
 use crate::electron_endf::parse_electron_endf;
 use crate::endf6::{
-    barn_to_cm2_g, parse_mf23_photon_sections, parse_mf3_sections, read_dat_from_zip, XsTable,
+    barn_to_cm2_g, parse_mf23_photon_sections, parse_mf3_sections, read_dat_from_zip,
+    PhotoSubshell, XsTable,
 };
 use crate::endf_catalog::{element_symbol, EndfCatalog};
 use crate::endf_mf2::{augment_with_resonances, parse_mf2, ResonanceRange};
@@ -103,6 +104,7 @@ pub fn photon_group_xs(
     let mut compton_tab: Vec<XsTable> = Vec::new();
     let mut pair_tab: Vec<XsTable> = Vec::new();
     let mut pe_tab: Vec<XsTable> = Vec::new();
+    let mut shells: Vec<(PhotoSubshell, f64, f64)> = Vec::new();
     let mut weight_fracs: Vec<f64> = Vec::new();
     let mut masses: Vec<f64> = Vec::new();
 
@@ -113,7 +115,14 @@ pub fn photon_group_xs(
             compton_tab.push(sections.compton_barn);
             pair_tab.push(sections.pair_barn);
             pe_tab.push(sections.photoelectric_barn);
-            weight_fracs.push(element.weight_fraction * share.weight_share);
+            let weight = element.weight_fraction * share.weight_share;
+            shells.extend(
+                sections
+                    .subshells
+                    .into_iter()
+                    .map(|s| (s, weight, share.mass)),
+            );
+            weight_fracs.push(weight);
             masses.push(share.mass);
         }
     }
@@ -126,7 +135,79 @@ pub fn photon_group_xs(
         compton: mix(&compton_tab),
         pair: mix(&pair_tab),
         photoelectric: mix(&pe_tab),
+        photoelectric_binding_ev: photoelectric_binding_groups(gs, &shells),
+        photoelectrons: photoelectron_groups(gs, &shells),
     })
+}
+
+/// The photoelectrons each photon group frees, by atomic subshell: `(mean
+/// electron energy [eV], share of the group's photoelectric absorptions)`.
+///
+/// `shells` are every element's subshells with that element's weight fraction
+/// and atomic mass, so a share is the subshell's macroscopic cross section over
+/// the sum of all of them, both group-averaged like the cross sections
+/// themselves. The electron energy is the mean of `E − E_binding` over the
+/// group weighted by that subshell's absorption, which stays right in the group
+/// an edge falls inside (the subshell only absorbs above its edge there).
+/// Subshells that do not absorb in a group are left out; a group no subshell
+/// reaches (or an evaluation without subshell sections) gets an empty list.
+fn photoelectron_groups(
+    gs: &GroupStructure,
+    shells: &[(PhotoSubshell, f64, f64)],
+) -> Vec<Vec<(f64, f64)>> {
+    (0..gs.n_groups())
+        .map(|g| {
+            let rates: Vec<(f64, f64)> = shells
+                .iter()
+                .filter_map(|(shell, weight, mass)| {
+                    let sigma = |e_ev: f64| weight * barn_to_cm2_g(shell.at(e_ev), *mass);
+                    let rate = gs.group_average(g, sigma, GROUP_SUBNODES);
+                    if rate <= 0.0 {
+                        return None;
+                    }
+                    let energy = gs.group_average(
+                        g,
+                        |e_ev| sigma(e_ev) * (e_ev - shell.binding_ev).max(0.0),
+                        GROUP_SUBNODES,
+                    ) / rate;
+                    Some((energy, rate))
+                })
+                .collect();
+            let total: f64 = rates.iter().map(|(_, rate)| rate).sum();
+            rates
+                .into_iter()
+                .map(|(energy, rate)| (energy, rate / total))
+                .collect()
+        })
+        .collect()
+}
+
+/// The mean binding energy [eV] a photoelectric absorption leaves behind in
+/// each photon group: `Σ_i σ_i E_i / Σ_i σ_i` over the subshells, with the same
+/// group averages as [`photoelectron_groups`]. Zero where no subshell absorbs.
+fn photoelectric_binding_groups(
+    gs: &GroupStructure,
+    shells: &[(PhotoSubshell, f64, f64)],
+) -> Vec<f64> {
+    (0..gs.n_groups())
+        .map(|g| {
+            let (mut rate, mut energy) = (0.0, 0.0);
+            for (shell, weight, mass) in shells {
+                let r = gs.group_average(
+                    g,
+                    |e_ev| weight * barn_to_cm2_g(shell.at(e_ev), *mass),
+                    GROUP_SUBNODES,
+                );
+                rate += r;
+                energy += r * shell.binding_ev;
+            }
+            if rate > 0.0 {
+                energy / rate
+            } else {
+                0.0
+            }
+        })
+        .collect()
 }
 
 /// Group-collapsed electron cross sections for a material.
@@ -1813,6 +1894,93 @@ mod tests {
         const AVOGADRO: f64 = 6.022_140_76e23;
         let recovered_barn = cm2g * a / (1.0e-24 * AVOGADRO);
         assert!((recovered_barn - sigma_barn).abs() / sigma_barn < 1e-9);
+    }
+
+    /// A photoelectron leaves with the photon energy less the binding energy of
+    /// the subshell that absorbed it, and a subshell absorbs nothing below its
+    /// edge — even though its table, read raw, holds its first value there.
+    #[test]
+    fn photoelectrons_leave_with_the_photon_energy_less_the_binding_energy() {
+        // One element, two shells: "K" at 70 keV taking 4 barn, "L" at 10 keV
+        // taking 1 barn, both flat above their edges.
+        let shell = |binding_ev: f64, barn: f64| PhotoSubshell {
+            binding_ev,
+            barn: XsTable::lin_lin(vec![(binding_ev, barn), (1.0e8, barn)]),
+        };
+        let shells = [
+            (shell(7.0e4, 4.0), 1.0, 184.0),
+            (shell(1.0e4, 1.0), 1.0, 184.0),
+        ];
+        let gs = GroupStructure::make_log_structure(1.0e3, 1.0e8, 100);
+        let groups = photoelectron_groups(&gs, &shells);
+        assert_eq!(groups.len(), gs.n_groups());
+
+        for (g, list) in groups.iter().enumerate() {
+            let (lo, hi) = (gs.bounds_ev[g + 1], gs.bounds_ev[g]);
+            let mid = gs.midpoint_energy(g);
+            let total: f64 = list.iter().map(|(_, share)| share).sum();
+            if hi <= 1.0e4 {
+                assert!(list.is_empty(), "group {g} below every edge: {list:?}");
+                continue;
+            }
+            assert!(
+                (total - 1.0).abs() < 1e-12,
+                "group {g} shares sum to {total}"
+            );
+            for &(energy, _) in list {
+                assert!(
+                    energy > 0.0 && energy < hi,
+                    "group {g}: electron at {energy} eV"
+                );
+            }
+            if lo >= 7.0e4 {
+                // Clear of both edges: K takes 4/5 and its electron is 70 keV
+                // down, L takes 1/5 and its electron 10 keV down.
+                assert_eq!(list.len(), 2);
+                assert!((list[0].1 - 0.8).abs() < 1e-9, "K share {}", list[0].1);
+                assert!((list[0].0 - (mid - 7.0e4)).abs() < 0.02 * mid, "K electron");
+                assert!((list[1].0 - (mid - 1.0e4)).abs() < 0.02 * mid, "L electron");
+            } else if hi <= 7.0e4 && lo >= 1.0e4 {
+                // Between the edges only L absorbs.
+                assert_eq!(list.len(), 1, "group {g}: K absorbing below its edge");
+                assert!((list[0].0 - (mid - 1.0e4)).abs() < 0.02 * mid, "L electron");
+            }
+        }
+    }
+
+    /// The evaluated tungsten file carries its subshells: the K edge at
+    /// 69.5 keV, K taking about four fifths of the absorptions above it, and the
+    /// subshells adding up to the total photoionization (MT522).
+    #[test]
+    fn tungsten_subshells_are_read_from_the_evaluation_if_present() {
+        let zip =
+            std::path::PathBuf::from("../data/reference/endf/jendl-5/photo/photo_074-W-0_7400.zip");
+        if !zip.exists() {
+            return;
+        }
+        let text = read_dat_from_zip(&zip).expect("tungsten photo-atomic file");
+        let sections = parse_mf23_photon_sections(&text);
+        let k = sections
+            .subshells
+            .iter()
+            .max_by(|a, b| a.binding_ev.total_cmp(&b.binding_ev))
+            .expect("subshell sections");
+        assert!(
+            (k.binding_ev - 69_529.0).abs() < 50.0,
+            "K edge {}",
+            k.binding_ev
+        );
+        assert_eq!(k.at(6.9e4), 0.0, "K shell absorbing below its edge");
+        for e_ev in [2.0e4, 1.0e5, 3.0e5, 1.0e6] {
+            let sum: f64 = sections.subshells.iter().map(|s| s.at(e_ev)).sum();
+            let total = sections.photoelectric_barn.at(e_ev);
+            assert!(
+                (sum / total - 1.0).abs() < 0.01,
+                "subshells sum to {sum} barn at {e_ev} eV, MT522 is {total}"
+            );
+        }
+        let share = k.at(1.0e5) / sections.photoelectric_barn.at(1.0e5);
+        assert!((0.75..0.90).contains(&share), "K share at 100 keV: {share}");
     }
 
     #[test]

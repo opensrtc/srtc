@@ -308,20 +308,50 @@ pub fn pair_emissions(e_in_ev: f64, l_max: usize) -> Vec<KernelEmission> {
 // Photoelectric, photon -> photo-electron
 // ------------------------------------------------------------------------
 
-/// Photoelectric photo-electron emission for incident photon `e_in_ev`. At the
-/// >=1 keV energies of interest the electron carries essentially the full
-/// photon energy (binding neglected, coarse phase-1 treatment). The photo-
-/// electron is emitted with a mild forward bias that increases with energy.
-pub fn photoelectric_emissions(e_in_ev: f64, l_max: usize) -> Vec<KernelEmission> {
-    let e_mev = ev_to_mev(e_in_ev);
-    if e_mev <= 0.0 {
+/// Photoelectric photo-electron emission for incident photon `e_in_ev`.
+///
+/// `shells` lists the photoelectrons of the photon's group as `(electron
+/// energy [eV], share of σ_pe)`: one per atomic subshell, the electron leaving
+/// with the photon energy less that subshell's binding energy
+/// ([`crate::multigroup::matrices::PhotonGroupXS::photoelectrons`]). The
+/// binding energy itself is not emitted: no fluorescence photon or Auger
+/// electron is transported, so it is absorbed where the photon was.
+///
+/// Until 2026-12-20 the electron carried the full photon energy whatever the
+/// shell. In tungsten (K edge 69.5 keV, ~80% of absorptions above it) that
+/// freed electrons with twice the energy and several times the range at
+/// 100–200 keV, and the dose photons deliver to silicon through a tungsten wall
+/// read 9.8 / 3.6 / 1.4× Geant4 at 100 / 150 / 300 keV. With no subshell data
+/// (`shells` empty) it still does.
+///
+/// The photo-electron is emitted with a mild forward bias that increases with
+/// its energy.
+pub fn photoelectric_emissions(
+    e_in_ev: f64,
+    shells: &[(f64, f64)],
+    l_max: usize,
+) -> Vec<KernelEmission> {
+    if e_in_ev <= 0.0 {
         return Vec::new();
     }
-    let gamma = 1.0 + e_mev / ELECTRON_REST_MEV;
-    let beta = (1.0 - 1.0 / (gamma * gamma)).max(0.0).sqrt();
-    // Low energy: ~ dipole (slightly forward); high energy: strongly forward.
-    let mu = (0.3 + 0.7 * beta).clamp(0.0, 0.999);
-    vec![KernelEmission::forward(e_in_ev, 1.0, mu, l_max)]
+    let emit = |e_out_ev: f64, share: f64| {
+        let gamma = 1.0 + ev_to_mev(e_out_ev) / ELECTRON_REST_MEV;
+        let beta = (1.0 - 1.0 / (gamma * gamma)).max(0.0).sqrt();
+        // Low energy: ~ dipole (slightly forward); high energy: strongly forward.
+        let mu = (0.3 + 0.7 * beta).clamp(0.0, 0.999);
+        KernelEmission::forward(e_out_ev, share, mu, l_max)
+    };
+    let total: f64 = shells.iter().map(|(_, share)| share).sum();
+    if total <= 0.0 {
+        return vec![emit(e_in_ev, 1.0)];
+    }
+    // An electron below the mesh lands in its lowest group (the deposit clamps),
+    // so every absorption still frees exactly one.
+    shells
+        .iter()
+        .filter(|(_, share)| *share > 0.0)
+        .map(|&(e_out_ev, share)| emit(e_out_ev.max(1.0), share / total))
+        .collect()
 }
 
 // ------------------------------------------------------------------------
@@ -451,7 +481,7 @@ mod tests {
         // Sum of lepton kinetic energies equals E - 2 m_e c^2.
         assert!((total_e - (5.0 - 2.0 * ELECTRON_REST_MEV)).abs() < 1e-9);
 
-        let pe = photoelectric_emissions(1.0e5, 1);
+        let pe = photoelectric_emissions(1.0e5, &[], 1);
         assert_eq!(pe.len(), 1);
         assert!((pe[0].e_out_ev - 1.0e5).abs() < 1e-6);
 

@@ -414,7 +414,13 @@ Notable known gaps (not regressions):
   AE9 electron dose (solid-sphere convention, seeds 1–4) reads 0.95–1.08 of Geant4 at 0.5–5 mm Al
   (was 1.04–1.15) and 0.98 / 1.01 / 0.93 at Fe 0.5 / 1 / 2 mm (gated:
   `reference_fe_w_forward_3d`); deep photon-carried Fe reads high (10 mm 1.76 ± 0.49, matching the
-  adjoint's 1.38–1.49 direction) and W 0.5 / 1 mm reads 1.18 / 1.43 (log M15)
+  adjoint's 1.38–1.49 direction) and W 0.5 / 1 mm reads 1.18 / 1.43 (log M15). **2026-12-21 (issue #101):**
+  the tungsten excess was photon-carried — photo-electrons left with the photon's full
+  energy; they now leave with it less the subshell binding energy (evaluated MF23
+  MT534–572; binding energy deposited on the spot, `photoelectric_binding` in the library).
+  Ball adjoint vs Geant4 shell rows W 0.5 / 1 / 2 / 5 mm 1.34 / 1.62 / 1.17 / 1.09 →
+  1.18 / 1.28 / 1.14 / 1.06; photon lines through a 0.2 mm W wall 3.6× → 1.7× at 150 keV
+  (pinned, open) and 1.38 → 1.02 at 300 keV (`photon_wall_electrons_3d`)
 - Deterministic raytrace electrons (2026-12-12, issue #79): the march is straight-ahead
   (no scattering), which alone reads 1.1–11× Geant4 at 0.2–3 mm and 5–44× deeper.
   `srtc raytrace` now applies the 1D `Spherical4Pi` exit correction per ray

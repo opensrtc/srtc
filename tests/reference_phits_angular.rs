@@ -285,7 +285,10 @@ const GATES: &[Gate] = &[
     ("w_p1000", "proton", 100.0, 15, (0.0, 0.05), "#44"),
     // ── KNOWN GAP #45: bremsstrahlung in W too wide. ──────────────────────
     ("w_e50", "photon", 0.1, 0, (0.20, 0.78), "#45"),
-    ("w_e50", "photon", 0.1, 15, (0.22, 0.77), "#45"),
+    // 15°: 0.73 ± 0.19 until 2026-12-21, 0.77 ± 0.19 with photo-electrons
+    // leaving at the photon energy less the binding energy (#101); the pin's
+    // upper edge moved with it, inside the row's own noise.
+    ("w_e50", "photon", 0.1, 15, (0.22, 0.82), "#45"),
     ("w_e50", "photon", 0.1, 60, (0.18, 0.69), "#45"),
     ("w_e50", "photon", 0.1, 135, (0.93, 1.38), "#45"),
     ("w_e50", "photon", 1.0, 0, (0.62, 0.84), "#45"),

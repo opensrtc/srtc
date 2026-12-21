@@ -44,6 +44,7 @@ fn material(id: u16, seed: f64) -> MultigroupMatrices {
         sigma_transport: (0..n_total).map(|g| seed + 0.5 * g as f64).collect(),
         annihilation_gamma: vec![seed * 2.0; n_g],
         nuclear_local_mev: vec![0.25; n_h],
+        photoelectric_binding: vec![seed * 3.0; n_g],
     }
 }
 
@@ -57,6 +58,7 @@ fn same(a: &[MultigroupMatrices], b: &[MultigroupMatrices]) {
         assert_eq!(x.sigma_transport, y.sigma_transport);
         assert_eq!(x.annihilation_gamma, y.annihilation_gamma);
         assert_eq!(x.nuclear_local_mev, y.nuclear_local_mev);
+        assert_eq!(x.photoelectric_binding, y.photoelectric_binding);
         assert_eq!(x.group_bounds_triton, y.group_bounds_triton);
         assert_eq!(x.schema_version, y.schema_version);
     }

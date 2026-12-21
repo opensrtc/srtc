@@ -320,7 +320,9 @@ fn photon_birth_balance(
 }
 
 /// Gate 2: photon-side energy conservation. Every MeV a photon loses goes to
-/// the electrons it banks (or out of the ball); none is scored locally as well.
+/// the electrons it banks (or out of the ball) and none of that is scored
+/// locally as well; the one local deposit is the binding energy of a
+/// photoelectric absorption, which the photo-electron does not carry.
 #[test]
 fn photon_energy_goes_to_electrons_once() {
     let Some(data) = library() else { return };
@@ -329,6 +331,10 @@ fn photon_energy_goes_to_electrons_once() {
         (MaterialKind::Al, 30.0, 0.1),
         (tungsten(), 5.0, 1.0),
         (tungsten(), 5.0, 6.0),
+        // Just above tungsten's K edge (69.5 keV): most of the photon's energy
+        // is the K-shell binding energy, which the photo-electron does not
+        // carry and the collision deposits on the spot.
+        (tungsten(), 5.0, 0.1),
     ]
     .into_iter()
     .enumerate()
@@ -361,11 +367,28 @@ fn photon_energy_goes_to_electrons_once() {
             "{mat:?} {e0} MeV: photon energy budget {ratio:.4} of E0 \
              (local {d:.4e}, electrons {b:.4e}, escaped {x:.4e})"
         );
+        // The only energy a photon collision leaves on the spot is the binding
+        // energy of the subshell a photoelectric absorption empties: under 2 keV
+        // per absorption in aluminium, tens of keV in tungsten (the 100 keV row
+        // sits just above the K edge and leaves over half of it).
+        let local_max = match (mat == MaterialKind::Al, e0 < 0.5) {
+            (true, false) => 0.01,
+            (true, true) => 0.03,
+            (false, false) => 0.12,
+            (false, true) => 0.80,
+        };
         assert!(
-            d / e0 < 0.01,
-            "{mat:?} {e0} MeV: photon collisions still deposit {:.4} of E0 locally",
+            d / e0 < local_max,
+            "{mat:?} {e0} MeV: photon collisions deposit {:.4} of E0 locally (limit {local_max})",
             d / e0
         );
+        if mat != MaterialKind::Al && e0 < 0.5 {
+            assert!(
+                d / e0 > 0.40,
+                "{mat:?} {e0} MeV: only {:.4} of E0 left as binding energy",
+                d / e0
+            );
+        }
     }
 }
 

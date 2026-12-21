@@ -221,6 +221,16 @@ pub struct MultigroupMatrices {
     /// schema-1/2 library, which deposits none (the energy left the problem).
     #[serde(default)]
     pub nuclear_local_mev: Vec<f64>,
+    /// Atomic binding energy photoelectric absorption leaves at the absorption
+    /// site [MeV·cm²/g], one entry per PHOTON group (local index, length
+    /// `n_g`): `Σ_pe(g) · ⟨E_binding⟩`, the mean taken over the subshells that
+    /// absorb in the group. The photo-electron in `t_forward` carries the
+    /// photon energy less that binding energy; no fluorescence photon or Auger
+    /// electron is transported, so the forward tracker deposits this where the
+    /// photon collided. Empty for a library built before 2026-12-20, whose
+    /// photo-electrons carry the full photon energy.
+    #[serde(default)]
+    pub photoelectric_binding: Vec<f64>,
 }
 
 /// Current `multigroup_coupled.h5` format: 2 adds the per-material
@@ -283,6 +293,11 @@ impl MultigroupMatrices {
     /// schema-1/2 library or outside the light-ion blocks).
     pub fn nuclear_local(&self, g: usize) -> f64 {
         self.nuclear_local_mev.get(g).copied().unwrap_or(0.0)
+    }
+    /// Binding energy photoelectric absorption leaves on the spot [MeV·cm²/g]
+    /// for local photon group `g` (0 for an older library or out of range).
+    pub fn photoelectric_binding(&self, g: usize) -> f64 {
+        self.photoelectric_binding.get(g).copied().unwrap_or(0.0)
     }
 
     #[inline]

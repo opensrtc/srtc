@@ -960,6 +960,24 @@ impl MultigroupXs {
             .unwrap_or(0.0)
     }
 
+    /// Binding energy a photon in coupled `group` leaves at the site through
+    /// photoelectric absorption [MeV/cm]: `Σ_pe·⟨E_binding⟩·ρ`
+    /// (`MultigroupMatrices::photoelectric_binding`). Zero for non-photon
+    /// groups, in void, or for a library built before the term existed (whose
+    /// photo-electrons carry the full photon energy).
+    pub fn photoelectric_binding_mev_cm1(&self, group: usize, material_id: usize) -> f64 {
+        if material_id == VOID_MATERIAL {
+            return 0.0;
+        }
+        self.matrices(material_id)
+            .and_then(|m| {
+                let g = group.checked_sub(m.photon_base())?;
+                (g < m.n_g()).then(|| m.photoelectric_binding(g))
+            })
+            .map(|b| self.volume_macroscopic(b, material_id))
+            .unwrap_or(0.0)
+    }
+
     /// Transposed (adjoint) annihilation rate [1/cm] for an adjoint photon in
     /// coupled `group`: `Σ_g 2·Σ_pair(g)·ρ` in the 0.511 MeV group, else zero.
     pub fn annihilation_adjoint_rate_cm1(&self, group: usize, material_id: usize) -> f64 {

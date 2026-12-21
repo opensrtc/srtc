@@ -345,6 +345,42 @@ to inference.
   electrons behind 2 / 20 / 200 µm Al 1.17 / 1.43 / 1.16 → 1.11 / 1.49 / 1.35
   (already pinned high). Not re-measured: the Cu 1–2 mm and W 1–2 mm adjoint
   rows of issue #27, and the production mesh estimator.
+- **Photo-electrons carried the photon's full energy (fixed 2026-12-21, issue
+  #101).** The multigroup γ→e row ignored atomic binding. A photo-electron
+  leaves with the photon energy less the binding energy of the subshell that
+  absorbed it: negligible in iron or copper (K edges 7–9 keV), not in tungsten
+  (69.5 keV, four fifths of the absorptions above it). The builder now reads
+  each subshell's cross section and edge from the evaluation (JENDL-5 MF23
+  MT534–572) and the forward tracker deposits the binding energy where the
+  photon collided (no fluorescence or Auger emission is transported). Dose from
+  photon lines in a 0.1 mm Si ball behind a 0.2 mm wall, SRTC 3D forward ÷
+  Geant4 (`photon_wall_electrons_3d`):
+
+  | Photon | W before | W after | Cu before | Cu after |
+  |---|---|---|---|---|
+  | 100 keV | 9.78 | 1.94 | 1.56 | 1.27 |
+  | 150 keV | 3.58 | 1.70 | 1.12 | 1.08 |
+  | 300 keV | 1.38 | 1.02 | 0.95 | 0.93 |
+  | 600 keV | 1.04 | 0.96 | 0.95 | 0.95 |
+  | 1.25 MeV | 0.96 | 0.94 | 0.94 | 0.94 |
+
+  Gated from 300 keV up and for copper at 150 keV; tungsten at 150 keV is
+  pinned high and the 100 keV rows are not run. This was the photon-carried
+  excess behind tungsten under AE9: the 3D ball adjoint against the Geant4
+  shell rows (four seeds, thin-detector response) reads
+
+  | W shield | 0.5 mm | 1 mm | 2 mm | 5 mm |
+  |---|---|---|---|---|
+  | before | 1.34 ± 0.02 | 1.62 ± 0.06 | 1.17 ± 0.07 | 1.09 ± 0.11 |
+  | after | 1.18 ± 0.02 | 1.28 ± 0.09 | 1.14 ± 0.12 | 1.06 ± 0.18 |
+
+  and the gated W 0.5 mm row (`reference_fe_w_dose_depth`) 1.27 → 1.11, its
+  band moved from a pin at 1.10–1.45 to 0.98–1.24. Copper 1 / 2 mm read 0.98 /
+  0.98 and iron 0.5 / 2 mm 0.98 / 0.97 (two seeds), which closes the Cu 1–2 mm
+  rows of issue #27 (1.12–1.17 before the adjoint fix of #100). Open: the
+  sub-200 keV residual in tungsten, W 1 mm at 1.28, and the photon-carried
+  Fe / Cu 5 mm rows at 0.80 / 0.85. The 1D engine and the deterministic
+  raytrace do not read this row and are unchanged.
 - **The adjoint photon operator was not the transpose of the forward one
   (fixed 2026-12-19, issue #25).** Two differences. The adjoint multiplies a
   photon's weight by in-scatter ÷ σ_t at each collision and clamped that

@@ -135,6 +135,29 @@ pub struct PhotonCrossSections {
     pub photoelectric_barn: XsTable,
     pub compton_barn: XsTable,
     pub pair_barn: XsTable,
+    /// Per-subshell photoionization (MT534–572), in file order. Their sum is
+    /// MT522 above the K edge; empty when the evaluation carries none.
+    pub subshells: Vec<PhotoSubshell>,
+}
+
+/// Photoionization of one atomic subshell: its binding energy and its cross
+/// section, which is zero below that energy (the table starts at the edge, and
+/// [`XsTable::at`] holds the first value below it — use [`Self::at`]).
+#[derive(Debug, Clone)]
+pub struct PhotoSubshell {
+    pub binding_ev: f64,
+    pub barn: XsTable,
+}
+
+impl PhotoSubshell {
+    /// Cross section [barn] at `e_ev`; zero below the edge.
+    pub fn at(&self, e_ev: f64) -> f64 {
+        if e_ev < self.binding_ev {
+            0.0
+        } else {
+            self.barn.at(e_ev)
+        }
+    }
 }
 
 /// Point budget for a table that gets **stored** in a runtime HDF5 library.
@@ -194,6 +217,13 @@ pub fn parse_mf23_photon_sections(text: &str) -> PhotonCrossSections {
             522 => out.photoelectric_barn = table,
             504 => out.compton_barn = table,
             516 => out.pair_barn = table,
+            // MT534–572: photoionization of one subshell (K, L1, L2, …). The
+            // section's C1 is EPE, that subshell's binding energy [eV], which
+            // is also its first tabulated energy.
+            534..=572 if section.qm > 0.0 => out.subshells.push(PhotoSubshell {
+                binding_ev: section.qm,
+                barn: table,
+            }),
             _ => {}
         }
     }
