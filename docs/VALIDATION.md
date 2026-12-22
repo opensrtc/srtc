@@ -345,6 +345,24 @@ to inference.
   electrons behind 2 / 20 / 200 µm Al 1.17 / 1.43 / 1.16 → 1.11 / 1.49 / 1.35
   (already pinned high). Not re-measured: the Cu 1–2 mm and W 1–2 mm adjoint
   rows of issue #27, and the production mesh estimator.
+- **The raytrace and the 3D adjoint disagreed 2.5× on electrons behind a hollow
+  wall (fixed 2026-12-22).** A detector inside a 1 mm aluminium shell with a gap
+  around it read 273 rad/day under AE9 in `srtc raytrace` and 110 in the point
+  adjoint. New Geant4 rows for a detector in a cavity
+  (`geant4/sphere_dose/reference/cavity_ae9`) give 138 ± 3. Two separate errors:
+  1. *Raytrace, high.* Its electron correction is fitted to solid balls and did not
+     know about the gap. Twenty rows (PE, Al, Fe, Cu, W; gaps 0.3–29 mm) read
+     1.16–4.28 and now read 0.88–1.19 (gated, `deterministic_raytrace`; table and
+     limits in `RAYTRACE_DETERMINISTIC.md`). Solid rows are unchanged.
+  2. *Adjoint, low, in `srtc mc3d` and the viewer.* A config with `shield_mm`
+     applied the 1D exit correction on top of the scattering the adjoint already
+     transports. The validated sphere harness had dropped it; production had not.
+     Whether it acted depended on the order of the regions in the deck: the
+     viewer's example shell got it, a shell drawn in the viewer did not. Behind
+     0.5 / 1 / 2 mm of aluminium it took the electron dose to 0.75 / 0.63 / 0.54 of
+     the uncorrected run (10 mm cavity). Without it the point adjoint reads
+     0.80–0.95 of the cavity rows, and 0.78–0.79 of the solid point rows.
+     `SRTC_ADJ_EXIT_CORR=1` restores it for diagnosis.
 - **Photo-electrons carried the photon's full energy (fixed 2026-12-21, issue
   #101).** The multigroup γ→e row ignored atomic binding. A photo-electron
   leaves with the photon energy less the binding energy of the subshell that

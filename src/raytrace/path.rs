@@ -17,6 +17,37 @@ pub struct MaterialSegment {
 pub struct RayPathDepth {
     pub segments: Vec<MaterialSegment>,
     pub total_g_cm2: f64,
+    /// How far the material stands off from the detector, 0 to 1 ([`standoff`]):
+    /// 0 when it starts at the detector, towards 1 across a wide gap.
+    pub standoff: f64,
+}
+
+/// Standoff of a ray's material from the detector.
+///
+/// `lengths` is the ray in order from the detector outwards, as (geometric
+/// length, areal density), gaps having no areal density. Each piece of material
+/// counts V / (V + S), V being the open length between it and the detector and S
+/// the material length of the whole ray; the pieces are averaged by areal
+/// density. One wall of thickness t behind a gap c gives c / (c + t). A gap much
+/// thinner than the material changes nothing, and neither does cutting a piece
+/// in two.
+pub fn standoff(lengths: impl IntoIterator<Item = (f64, f64)>) -> f64 {
+    let (mut open, mut solid, mut total) = (0.0, 0.0, 0.0);
+    let mut pieces = Vec::new();
+    for (length, areal) in lengths {
+        if areal > 0.0 {
+            pieces.push((open, areal));
+            solid += length;
+            total += areal;
+        } else {
+            open += length;
+        }
+    }
+    if total <= 0.0 || solid <= 0.0 {
+        return 0.0;
+    }
+    let weighted: f64 = pieces.iter().map(|(v, a)| a * v / (v + solid)).sum();
+    weighted / total
 }
 
 impl RayPathDepth {
@@ -27,6 +58,7 @@ impl RayPathDepth {
                 thickness_g_cm2,
             }],
             total_g_cm2: thickness_g_cm2,
+            standoff: 0.0,
         }
     }
 
@@ -35,7 +67,14 @@ impl RayPathDepth {
         Self {
             segments,
             total_g_cm2,
+            standoff: 0.0,
         }
+    }
+
+    /// The same path with its material standing off from the detector.
+    pub fn with_standoff(mut self, standoff: f64) -> Self {
+        self.standoff = standoff;
+        self
     }
 }
 
@@ -174,5 +213,39 @@ mod tests {
         let cu = MaterialKind::from_str("copper").unwrap();
         let path = spherical_shell_path(&[(al, 0.1), (cu, 0.2)]);
         assert!((path.total_g_cm2 - 0.3).abs() < 1e-12);
+    }
+}
+
+#[cfg(test)]
+mod standoff_tests {
+    use super::standoff;
+
+    #[test]
+    fn one_wall_is_gap_over_gap_plus_wall() {
+        assert_eq!(standoff([(2.0, 5.0)]), 0.0);
+        assert!((standoff([(3.0, 0.0), (1.0, 2.7)]) - 0.75).abs() < 1e-12);
+        assert_eq!(standoff([(3.0, 0.0)]), 0.0);
+        assert_eq!(standoff([]), 0.0);
+        // Space beyond the last wall is not a gap in front of anything.
+        assert_eq!(standoff([(2.0, 5.0), (90.0, 0.0)]), 0.0);
+    }
+
+    #[test]
+    fn hairline_gaps_and_cuts_change_nothing() {
+        let solid = standoff([(1.0, 2.7), (1.0, 2.7)]);
+        let hairline = standoff([(1.0, 2.7), (1e-6, 0.0), (1.0, 2.7)]);
+        assert!((solid - hairline).abs() < 1e-6, "{solid} {hairline}");
+        let whole = standoff([(3.0, 0.0), (1.0, 2.7)]);
+        let cut = standoff([(3.0, 0.0), (0.3, 0.81), (0.7, 1.89)]);
+        assert!((whole - cut).abs() < 1e-12, "{whole} {cut}");
+    }
+
+    /// A chip around the detector counts as solid; the box wall beyond the gap
+    /// stands off.
+    #[test]
+    fn a_wall_beyond_a_chip_stands_off_by_its_share() {
+        let h = standoff([(0.1, 0.233), (2.0, 0.0), (0.2, 0.54)]);
+        let wall = 2.0 / 2.3;
+        assert!((h - wall * 0.54 / 0.773).abs() < 1e-12, "{h}");
     }
 }

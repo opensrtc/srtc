@@ -602,6 +602,29 @@ pub struct DeterministicEngine {
     exit_geometry: TransportGeometry,
 }
 
+/// Correction strength for material that stands off from the detector.
+///
+/// `solid` is the ramp strength, fitted to solid balls: there an electron scattered
+/// near the detector is still on its way out, because the ball curves away from
+/// it. Behind a gap the wall is nearly flat on the scale of its own thickness, a
+/// scattered electron has further to go and more are lost. The strength then
+/// covers `0.60 + 0.34 solid` of what separates `solid` from 1, reached as
+/// [`hollow_weight`] goes to 1.
+///
+/// Fitted 2026-12-22 to twenty Geant4 rows behind a cavity
+/// (`geant4/sphere_dose/reference/cavity_ae9`: PE, Al, Fe, Cu and W, gaps of 0.3 to
+/// 29 mm), which read 0.88-1.19; with the solid strength they read 1.16-4.28.
+fn standoff_strength(solid: f64, standoff: f64) -> f64 {
+    let share = (0.60 + 0.34 * solid) * hollow_weight(standoff);
+    solid + (1.0 - solid) * share.clamp(0.0, 1.0)
+}
+
+/// How far a standoff (`path::standoff`) is towards the far-wall limit, 0 to 1.
+pub(super) fn hollow_weight(standoff: f64) -> f64 {
+    const RATE: f64 = 1.5;
+    (1.0 - (-RATE * standoff.clamp(0.0, 1.0)).exp()) / (1.0 - (-RATE).exp())
+}
+
 impl DeterministicEngine {
     /// Apply the 1D engine's geometry exit correction for `geometry`.
     ///
@@ -636,7 +659,12 @@ impl DeterministicEngine {
     /// cross: [`Self::electron_exit_transmission`] at the energy it reaches the
     /// detector with (CSDA through `ahead`), as the 1D engine weights a
     /// secondary. One that stops on the way is dropped by the march itself.
-    fn born_electron_transmission(&self, g: usize, ahead: &[(MaterialKind, f64)]) -> f64 {
+    fn born_electron_transmission(
+        &self,
+        g: usize,
+        ahead: &[(MaterialKind, f64)],
+        standoff: f64,
+    ) -> f64 {
         let edges = self.grid.edges();
         let mut e = Some(self.mids[g]);
         for &(m, t) in ahead {
@@ -646,12 +674,19 @@ impl DeterministicEngine {
                 (r > tb.r_floor).then(|| tb.e_of_r(edges, r))
             });
         }
-        e.map_or(1.0, |e| self.electron_exit_transmission(e, ahead))
+        e.map_or(1.0, |e| self.electron_exit_transmission(e, ahead, standoff))
     }
 
     /// Electron transmission through `ahead` (in travel order) at `energy_mev`:
-    /// `spherical_4pi::electron_transmission`, on this engine's own tables.
-    fn electron_exit_transmission(&self, energy_mev: f64, ahead: &[(MaterialKind, f64)]) -> f64 {
+    /// `spherical_4pi::electron_transmission`, on this engine's own tables, with
+    /// the strength raised for material that stands off from the detector
+    /// ([`standoff_strength`]).
+    fn electron_exit_transmission(
+        &self,
+        energy_mev: f64,
+        ahead: &[(MaterialKind, f64)],
+        standoff: f64,
+    ) -> f64 {
         use crate::physics::geometry::common::{
             gaussian_angle_acceptance, highland_theta0_rad, radiation_length_g_cm2,
             ELECTRON_DETOUR_MAX,
@@ -697,8 +732,9 @@ impl DeterministicEngine {
             e = tables.e_of_r(edges, range - path);
         }
         let full = (angular * range_factor).clamp(0.0, 1.0);
-        let strength =
+        let solid =
             crate::physics::geometry::spherical_4pi::ramp_strength(rad_lengths, scattering_z);
+        let strength = standoff_strength(solid, standoff);
         (1.0 - strength * (1.0 - full)).clamp(0.0, 1.0)
     }
 
@@ -876,18 +912,21 @@ impl DeterministicEngine {
     /// Propagate all sources through `segments` (ordered detector → outward, as
     /// `RayPathDepth.segments` are) and fold the detector dose.
     pub fn propagate_segments(&self, segments: &[MaterialSegment]) -> Result<RayResult> {
-        let (states, chars, ion_chars) = self.march(segments)?;
+        let (states, chars, ion_chars) = self.march(segments, 0.0)?;
         Ok(self.fold(&states, &chars, &ion_chars))
     }
 
     /// [`Self::propagate_segments`], also returning what arrives at the
     /// detector, so the dose can be folded again for a different detector
     /// chord ([`Self::dose_at_chord_scale`]) without marching the path twice.
+    /// `standoff` is the path's (`RayPathDepth::standoff`);
+    /// [`Self::propagate_segments`] takes the material to start at the detector.
     pub fn propagate_field(
         &self,
         segments: &[MaterialSegment],
+        standoff: f64,
     ) -> Result<(RayResult, ArrivingField)> {
-        let (states, chars, ion_chars) = self.march(segments)?;
+        let (states, chars, ion_chars) = self.march(segments, standoff)?;
         let result = self.fold(&states, &chars, &ion_chars);
         Ok((
             result,
@@ -974,7 +1013,7 @@ impl DeterministicEngine {
         segments: &[MaterialSegment],
     ) -> Result<Vec<IonTransmissionRow>> {
         let entry = self.source_ion_chars()?;
-        let (_, _, ion_chars) = self.march(segments)?;
+        let (_, _, ion_chars) = self.march(segments, 0.0)?;
 
         Ok(ion_chars
             .into_iter()
@@ -1043,6 +1082,7 @@ impl DeterministicEngine {
     fn march(
         &self,
         segments: &[MaterialSegment],
+        standoff: f64,
     ) -> Result<([Vec<f64>; N_STATES], Vec<(Species, f64, f64)>, Vec<IonChar>)> {
         // Source-first order: the particle traverses the outermost segment first.
         let path: Vec<(MaterialKind, f64)> = segments
@@ -1102,6 +1142,7 @@ impl DeterministicEngine {
                     tau,
                     n_sub,
                     &path[index + 1..],
+                    standoff,
                     &mut states,
                     &mut chars,
                     &mut ion_chars,
@@ -1123,7 +1164,7 @@ impl DeterministicEngine {
             // Source electrons: the whole path, at the energy they arrive with.
             for (sp, e, w) in chars.iter_mut() {
                 if *sp == Species::Electron {
-                    *w *= self.electron_exit_transmission(*e, &path);
+                    *w *= self.electron_exit_transmission(*e, &path, standoff);
                 }
             }
             for phi in states[Species::Photon.index()].iter_mut() {
@@ -1145,6 +1186,7 @@ impl DeterministicEngine {
         tau: f64,
         n_sub: usize,
         behind: &[(MaterialKind, f64)],
+        standoff: f64,
         states: &mut [Vec<f64>; N_STATES],
         chars: &mut Vec<(Species, f64, f64)>,
         ion_chars: &mut Vec<IonChar>,
@@ -1304,7 +1346,7 @@ impl DeterministicEngine {
                 ahead[0].1 = (tau - (sub as f64 + 1.0) * d_tau).max(0.0);
                 for (g, w) in inj[Species::Electron.index()].iter_mut().enumerate() {
                     if *w > 0.0 {
-                        *w *= crossing(g) * self.born_electron_transmission(g, &ahead);
+                        *w *= crossing(g) * self.born_electron_transmission(g, &ahead, standoff);
                     }
                 }
                 apply_charged_step(&electron_op, &mut states[PHOTON_ELECTRONS]);
@@ -1316,7 +1358,7 @@ impl DeterministicEngine {
                             states[PHOTON_ELECTRONS][g] += w
                                 * SPHERICAL_PHOTON_TRANSMISSION
                                 * crossing(g)
-                                * self.born_electron_transmission(g, &ahead);
+                                * self.born_electron_transmission(g, &ahead, standoff);
                         }
                     }
                 }

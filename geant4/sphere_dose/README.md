@@ -231,6 +231,15 @@ MG adjoint electron dose is badly broken** — over-predicts 5–160× through ~
 then collapses to ~0 beyond 15 mm (crossover ~10–15 mm). Separate open issue in
 the 3D multigroup electron adjoint, not the 1D transport.
 
+## Cavity rows — `reference/cavity_ae9/`
+
+`scripts/run_cavity_reference.py` produces the electron dose at the centre of an
+evacuated cavity inside the shield (GEOMETRY=cavity), the electronics-box case. The
+detector is silicon at 10⁻³ of its density, so it can be a tenth of the cavity
+across without shielding itself. Twenty rows under AE9: PE, Al, Fe, Cu and W walls
+behind gaps of 0.3–29 mm, 1–10% standard error. With the wall far away the dose is
+0.2–0.5 of the solid row of the same thickness.
+
 ## Point rows — `reference/point_ae9/`
 
 `scripts/run_point_reference.py` produces the dose a point engine computes (SRTC
