@@ -13,6 +13,75 @@ the site pages:
 - Write for someone deciding whether to download, not for the commit log. What
   they can now do, and what is known not to work.
 
+## v0.1.8-beta
+
+**3D adjoint electrons and photons corrected.** The adjoint was not the exact reverse
+of the forward calculation for bremsstrahlung, energy straggling and photon
+scattering. Adjoint ÷ forward for single-energy electrons now reads 0.97–1.01 in
+aluminium, iron, copper and tungsten (0.90 for 2 MeV behind 0.5 mm of tungsten), and
+0.99–1.00 for 300 keV and 1 MeV photons behind aluminium, iron and tungsten. Under a
+trapped-electron spectrum the adjoint behind 0.5 mm of tungsten reads 1.11 of Geant4,
+down from 1.8.
+
+**Photo-electrons in heavy shields.** A photo-electron now leaves with the photon's
+energy less the binding energy of the shell that absorbed it, read from JENDL-5.
+Dose from 300 keV photons through a 0.2 mm tungsten wall reads 1.02 of Geant4 (was
+1.38), and the trapped-electron dose behind 1 mm of tungsten 1.28 (was 1.62). This
+changes the physics library: the installers download the new one.
+
+**Forward 3D electrons below 100 keV.** A 98 keV electron's track in silicon read
+0.85–0.95 of its range depending on the step size and now reads 0.97 at any step.
+Dose at the end of range of 1 and 2 MeV electrons in aluminium reads 0.94 of Geant4.
+
+**IGES import and CAD repair.** `srtc-cad import` and the viewer read IGES files as
+well as STEP, with assemblies. Mesh repair closes more parts: on two real models the
+parts left open fell from 17 to 5 and from 23 to 6. The Python package gains
+`srtc.Assembly` for setting materials and placing detectors per part.
+
+**Viewer: large assemblies.** Parts can be filtered, multi-selected, bulk-edited and
+inspected, and left out at import. A material edit on a 1,127-part assembly takes
+0.1 s instead of 258 s. Parts without a material are drawn instead of hidden.
+
+**Viewer: results.** Flux results are shown as mission totals beside the average
+rate, each labelled with its span. A spectrum file's units are detected on import and
+can be overridden. The run history reopens any run's results and lists the sources it
+used, and each run exports as one self-contained HTML report. Rays and adjoint tracks
+follow the selected detector. A raytrace runs once per detector for all sources.
+
+**Uninstall.** `scripts/uninstall.sh` removes everything the source installers put
+on a machine, after listing it. It leaves system packages and, unless asked, Rust.
+
+### Validation in this release
+
+The repository records every reference comparison in a validation ledger: 75 suites
+against Geant4, PHITS, OLTARIS, Shield2Dose, NIST and closed forms, re-run for this
+release. `docs/VALIDATION.md` holds the measured ratios.
+
+### Known limitations
+
+The main ones for this release. The full list, with numbers, is at the end of the
+Physics page and in the repository README.
+
+- **Electron dose behind tungsten reads high in the 3D engines**: 1.18× Geant4 at
+  0.5 mm and 1.28× at 1 mm in the adjoint. Photons below about 200 keV carry the
+  excess (1.7× at 150 keV through a 0.2 mm wall). No fluorescence or Auger emission
+  is transported.
+- **Plasma and trapped electrons behind thin flat or spherical shields read high**:
+  1.1× Geant4 at 1 µm of aluminium rising to 2.4× at 100 µm and 4.4× at 200 µm for the
+  plasma spectrum.
+- **Raytrace electrons behind thin tungsten** read 0.48–0.53 of Geant4 at 1–2 mm, and
+  1.85–2.00 behind 20–50 mm of polyethylene.
+- **The flat-detector option** exists in `srtc raytrace` only, not in the 3D adjoint
+  or the viewer.
+- **Production adjoint runs** (`srtc mc3d`, the viewer) under-read the
+  bremsstrahlung-carried electron dose behind thick shields. Use the 3D forward
+  engine there.
+- **The downloaded physics library has no neutron transport.** Neutrons made by
+  protons are produced but not transported, and neutron sources are refused. Build
+  with `--neutrons` for those.
+- **Light fragments from galactic cosmic rays** read 0.4–0.7 of OLTARIS at 20 g/cm².
+- **No ions heavier than helium in the 3D engines**; use the 1D engine for those.
+
 ## v0.1.7-beta
 
 **One-command install from source.** `scripts/install_linux.sh` and
