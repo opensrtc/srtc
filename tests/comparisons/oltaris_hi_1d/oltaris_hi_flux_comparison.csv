@@ -1,4 +1,4 @@
-# srtc_commit=50395042eaec generated_unix=1797189466
+# srtc_commit=c15481a0bc2b generated_unix=1797909655
 depth_g_cm2,reference_file,particle,oltaris_name,oltaris_integral_per_cm2_day,srtc_integral_per_cm2_day,ratio_srtc_to_oltaris,rel_error_pct,histories_per_species
 0.1,hi_Flux_0p1gcm2.dat,photon,photon,243.24342384754587,125.86622509929273,0.5174496523210431,-48.255034767895694,20000
 0.1,hi_Flux_0p1gcm2.dat,electron,electron,0.5186334705086311,0,0,-100,20000

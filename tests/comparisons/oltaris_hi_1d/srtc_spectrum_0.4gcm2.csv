@@ -1,4 +1,4 @@
-# srtc_commit=50395042eaec generated_unix=1797189468
+# srtc_commit=c15481a0bc2b generated_unix=1797909657
 depth_g_cm2,particle,bin_low_MeV,bin_high_MeV,weighted_counts
 0.4,proton,0.39810717055349726,0.4786300923226385,1.4481469761750583
 0.4,proton,2.08929613085404,2.5118864315095797,8.64100060239905
