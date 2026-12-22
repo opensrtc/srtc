@@ -21,7 +21,13 @@
 //                      around the detector, so every radial ray crosses exactly R
 //                      -- the convention of a 1D solid-sphere / point-detector
 //                      calculation (SRTC Spherical4Pi, OLTARIS, Shield2Dose).
+//                      cavity: shield shell from CAVITY_RADIUS_MM to
+//                      CAVITY_RADIUS_MM + R, vacuum inside, detector at the centre
+//                      -- a wall that stands off from the detector.
 //                      box: slab (see README).
+//   CAVITY_RADIUS_MM   GEOMETRY=cavity only          (default 10)
+//   DET_DENSITY_SCALE  GEOMETRY=cavity only: detector density over the material's
+//                      own, so a large ball does not shield itself (default 1)
 //   DET_RADIUS_MM      central Si detector radius    (default 0.05)
 //   SOURCE_GAP_MM      R_s = R_Al + gap              (default 0.5)
 //   PARTICLE           proton | e-                   (default proton)
@@ -310,6 +316,7 @@ public:
     fRshield_mm = envd("SPHERE_RADIUS_MM", 1.0);
     fRdet_mm    = envd("DET_RADIUS_MM", 0.05);
     fRouter_mm  = fGeom == "shell" ? fRdet_mm + fRshield_mm : fRshield_mm;
+    if (fGeom == "cavity") fRouter_mm = envd("CAVITY_RADIUS_MM", 10.0) + fRshield_mm;
     fRsource_mm = fRouter_mm + envd("SOURCE_GAP_MM", 0.5);
     // Slab (box) parameters, matching the SRTC slab: Al thickness, thin Si behind,
     // large lateral extent (near-infinite), source just in front of the Al.
@@ -354,9 +361,21 @@ public:
     auto* alLog = new G4LogicalVolume(alSolid, al, "al");
     new G4PVPlacement(nullptr, {}, alLog, "al", wLog, false, 0);
 
+    G4LogicalVolume* mother = alLog;
+    if (fGeom == "cavity") {
+      auto* cs = new G4Sphere("cav", 0, envd("CAVITY_RADIUS_MM", 10.0) * mm, 0, twopi, 0, pi);
+      mother = new G4LogicalVolume(cs, vac, "cav");
+      new G4PVPlacement(nullptr, {}, mother, "cav", alLog, false, 0);
+      const double k = envd("DET_DENSITY_SCALE", 1.0);
+      if (k != 1.0) {
+        auto* thin = new G4Material("thin_detector", si->GetDensity() * k, 1);
+        thin->AddMaterial(si, 1.0);
+        si = thin;
+      }
+    }
     auto* siSolid = new G4Sphere("si", 0, fRdet_mm * mm, 0, twopi, 0, pi);
     fSi = new G4LogicalVolume(siSolid, si, "SensitiveVolume");
-    new G4PVPlacement(nullptr, {}, fSi, "si", alLog, false, 0);
+    new G4PVPlacement(nullptr, {}, fSi, "si", mother, false, 0);
     return wPhys;
   }
 };

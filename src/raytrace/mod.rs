@@ -49,7 +49,7 @@ pub use hi_depth::{
 pub use let_spectrum::{let_si_kev_um, LetGrid};
 #[cfg(feature = "geometry_3d")]
 pub use mcnp::McnpRaytraceModel;
-pub use path::{MaterialSegment, RayPathDepth};
+pub use path::{standoff, MaterialSegment, RayPathDepth};
 pub use runner::{
     load_curve_at_path, load_curve_for_config, load_spectrum_for_config, resolve_curve_path,
     resolve_spectrum_path, DeterministicFanResult, RaytraceResult, RaytraceRunner,

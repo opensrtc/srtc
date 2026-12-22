@@ -1,0 +1,29 @@
+# CAVITY reference: e- dose at the centre of an evacuated spherical cavity inside a
+# shield shell of thickness wall_mm, under isotropic AE9 (spectra/ae9_electron.txt).
+# The electronics-box case: the wall stands off from the detector by cavity_mm.
+# Geant4 11.4 sphere_dose GEOMETRY=cavity, FTFP_BERT_EMZ, track-length energy-deposit
+# estimator (edep_tl) in a Si ball of radius det_mm at 1e-3 of silicon density
+# (DET_DENSITY_SCALE), so the ball does not shield itself; sem is chunk to chunk.
+# The solid counterpart of each wall is reference/point_ae9 (gap 0).
+# Generated 2026-12-22 by scripts/run_cavity_reference.py.
+material,wall_mm,cavity_mm,det_mm,geant4_rad_day,sem_rad_day,events
+al,0.5,29,2.9,568.2,7,36000000
+al,0.5,10,1,566.8,8.3,36000000
+al,0.5,1,0.1,631.3,14.3,54000000
+al,1,29,2.9,137.7,3.4,36000000
+al,1,10,1,138.4,3.7,36000000
+al,1,1,0.1,165.2,5.4,90000000
+al,1,0.3,0.05,235.2,12.2,108000000
+al,2,29,2.9,20,1.2,36000000
+al,2,10,1,20.7,1.3,36000000
+al,2,1,0.1,38.5,3.7,54000000
+al,3,29,2.9,5.2,0.5,90000000
+pe,3,29,2.9,121.1,3.3,36000000
+pe,3,3,0.3,152.3,6.7,54000000
+pe,5,29,2.9,31.8,1.4,54000000
+fe,0.5,29,2.9,37.4,1.6,36000000
+fe,0.5,0.5,0.08,54.8,2.4,72000000
+fe,1,29,2.9,3.2,0.3,108000000
+cu,0.5,29,2.9,24.5,1.1,54000000
+w,0.2,29,2.9,24.3,1.1,54000000
+w,0.3,29,2.9,6.1,0.4,108000000

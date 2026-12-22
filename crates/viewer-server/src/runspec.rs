@@ -853,7 +853,8 @@ pub struct PureAdjointSpec {
     // `shield_mm` has no serde default, so it is still *required* of a client and
     // cannot simply be deleted without a wire-compatibility decision. Resolve
     // together (see docs/OPEN_SOURCE_RELEASE_PLAN.md).
-    /// Shield thickness [mm] for the spherical 4π exit correction.
+    /// Shield thickness [mm]. Nothing reads it: the adjoint transports the
+    /// shield's scattering and takes no exit correction.
     #[allow(dead_code)]
     pub shield_mm: f64,
     /// Inner (detector cavity) region id.
@@ -929,10 +930,6 @@ pub fn build_pure_adjoint_config(
         )
     })?;
 
-    // Geometry is the deck's: measure the spherical shield (thickness + cavity/shell
-    // regions) from it rather than taking a thickness from the request.
-    let (shield_mm, inner, shield) = measure_shield(&geometry);
-
     let importances: Vec<String> = geometry
         .regions
         .iter()
@@ -963,9 +960,6 @@ region_id = {src}
 particle = "{particle}"
 fluence_file = "source.csv"
 transport_geometry = "spherical_4pi"
-shield_mm = {shield_mm}
-inner_region = {inner}
-shield_region = {shield}
 
 [weight]
 detector_response_material = "{resp}"
@@ -979,9 +973,6 @@ adjoint_full_species = {full}
         data = data_dir,
         src = source_region,
         particle = spec.particle,
-        shield_mm = fmt_f(shield_mm),
-        inner = inner,
-        shield = shield,
         resp = spec.response_material,
         areal = fmt_f(spec.detector_areal_g_cm2),
         imps = importances.join(", "),
@@ -1039,45 +1030,6 @@ fn fmt_f(v: f64) -> String {
     } else {
         format!("{s}.0")
     }
-}
-
-/// Measure the spherical shield from the deck geometry: the thinnest material (non-void)
-/// shell and the void cavity inside it → `(shield_mm, inner_region, shield_region)`.
-/// Falls back to a 1 mm shell (regions 0/1) when it isn't a clear concentric shell.
-fn measure_shield(geometry: &geometry::Geometry) -> (f64, usize, usize) {
-    let outer_radius = |id: usize| -> Option<f64> {
-        let a = geometry.region_aabb(id)?;
-        let mut r: f64 = 0.0;
-        for i in 0..3 {
-            for v in [a.min[i], a.max[i]] {
-                if v.is_finite() {
-                    r = r.max(v.abs());
-                }
-            }
-        }
-        (r > 0.0 && r.is_finite()).then_some(r)
-    };
-    // Shell = non-void, non-kill region with the smallest finite outer radius.
-    let shield = geometry
-        .regions
-        .iter()
-        .filter(|reg| !reg.is_void && reg.importance > 0.0)
-        .filter_map(|reg| outer_radius(reg.id).map(|r| (reg.id, r)))
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    let Some((shield_id, shell_outer)) = shield else {
-        return (1.0, 0, 1);
-    };
-    // Cavity = the largest void region strictly inside the shell.
-    let inner = geometry
-        .regions
-        .iter()
-        .filter(|reg| reg.is_void && reg.importance > 0.0)
-        .filter_map(|reg| outer_radius(reg.id).map(|r| (reg.id, r)))
-        .filter(|(_, r)| *r < shell_outer - 1e-9)
-        .max_by(|a, b| a.1.total_cmp(&b.1));
-    let (inner_id, shell_inner) = inner.unwrap_or((0, 0.0));
-    let shield_mm = ((shell_outer - shell_inner) * 10.0).max(0.0);
-    (shield_mm, inner_id, shield_id)
 }
 
 /// Write `geometry.mcnp` + `source.csv` (IRENE fluence) + `config.toml` (pure_forward).
@@ -1487,7 +1439,11 @@ mod tests {
                 .unwrap();
             std::fs::read_to_string(dir.path().join("config.toml")).unwrap()
         };
-        assert!(!build(&spec).contains("[displacement_damage]"));
+        let off = build(&spec);
+        assert!(!off.contains("[displacement_damage]"));
+        // The adjoint transports the shield's scattering. Sending it a shield
+        // thickness turned on a correction for the same loss a second time.
+        assert!(!off.contains("shield_mm"), "{off}");
 
         spec.niel_proton = curve;
         let on = build(&spec);

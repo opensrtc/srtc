@@ -110,7 +110,51 @@ numbers). Point rows (`reference/point_ae9`, centre of a sphere behind R):
 | Copper | 0.3 / 0.5 / 1 | 1.03 / 0.98 / 1.10 | 3.09 / 3.34 / 5.50 |
 | Tungsten | 0.2 / 0.3 | 1.28 / 1.19 | 8.87 / 11.32 |
 
-Deeper, photon-carried, against the shell rows (`reference/shell_ae9`, a Si ball
+### Walls that stand off from the detector (2026-12-22)
+
+The ramp is fitted to solid balls. Behind a gap, which is what an electronics box
+is, more is lost: the wall is nearly flat on the scale of its own thickness, so a
+scattered electron has further to go to get out than one in a ball that curves
+away around the detector. Geant4 gives 0.2–0.5 of the solid dose with the wall far
+away. The raytrace ignored the gap and read 1.2–4.3× Geant4.
+
+Each ray now carries a **standoff** (`raytrace::path::standoff`): c / (c + t) for a
+wall of thickness t behind a gap c, and the areal-density average over the pieces
+of a longer path. A hairline gap between touching parts, or cutting a part in two,
+does not change it. The strength s of the ramp becomes
+
+    s + (1 − s)(0.60 + 0.34 s) w,   w = (1 − e^(−1.5 h)) / (1 − e^(−1.5)),   h = standoff
+
+fitted to the twenty rows of `reference/cavity_ae9`. Raytrace ÷ Geant4 (1–10%
+standard error):
+
+| Wall | Gap (mm) | Before | Now |
+|---|---|---|---|
+| Aluminium 0.5 mm | 1 / 10 / 29 | 1.60 / 1.78 / 1.78 | 0.95 / 0.91 / 0.89 |
+| Aluminium 1 mm | 0.3 / 1 / 10 / 29 | 1.16 / 1.65 / 1.97 / 1.98 | 0.91 / 1.02 / 0.91 / 0.88 |
+| Aluminium 2 mm | 1 / 10 / 29 | 1.41 / 2.62 / 2.71 | 0.96 / 1.10 / 1.05 |
+| Aluminium 3 mm | 29 | 3.27 | 1.06 |
+| Polyethylene 3 mm | 3 / 29 | 1.54 / 1.94 | 1.06 / 1.08 |
+| Polyethylene 5 mm | 29 | 2.29 | 1.19 |
+| Iron 0.5 mm | 0.5 / 29 | 1.74 / 2.56 | 0.99 / 0.94 |
+| Iron 1 mm | 29 | 4.28 | 1.16 |
+| Copper 0.5 mm | 29 | 2.82 | 0.99 |
+| Tungsten 0.2 / 0.3 mm | 29 | 2.95 / 3.51 | 1.00 / 1.15 |
+
+These are fitted, so they show the form is adequate, not that it predicts. Two
+checks do: refitted without one material it gives that material's rows at
+0.83–1.03 (Al), 0.94–1.16 (Fe), 0.99 (Cu), 1.03–1.20 (W) and 1.16–1.39 (PE); and
+in a flat-walled aluminium box (0.5 / 1 / 2 mm, 40 mm inside), which the fit never
+saw, the raytrace reads 0.90 / 0.85 / 0.83 of the 3D adjoint, where the adjoint
+itself reads 0.80 / 0.80 / 0.90 of Geant4 in the spherical cavity.
+
+Not covered: walls thick enough for the dose to be carried by photons, and a
+detector near one wall of a large box. The 1D `Spherical4Pi` engine still computes
+the solid ball, so its curve reads 2–4× a hollow box for electrons.
+
+### Deeper
+
+Photon-carried, against the shell rows (`reference/shell_ae9`, a Si ball
 of radius R/10 behind R):
 
 | Shield | Depth (mm) | Corrected | Straight ahead |

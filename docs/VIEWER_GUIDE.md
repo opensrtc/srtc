@@ -859,8 +859,8 @@ correction:
   It returns **dose only**: the transported-spectrum plot, the charging current and the
   adjoint track view need the SRTC engine. The choice is remembered per browser.
 - **point det**: the `FC … POINT` detector; **source region**: the void the environment
-  fills (e.g. the surrounding space cell); **shield (mm Al)**: the shell thickness for the
-  exit correction; **histories**.
+  fills (e.g. the surrounding space cell); **histories**. The shield is the model's
+  geometry: no thickness is asked for or corrected for.
 - **environments**: check **proton** and/or **electron** — the run applies each loaded
   Environment spectrum as a source and **sums the doses** (the adjoint dose is linear in
   the source). The Results popup shows the total plus a **per-species breakdown**.
@@ -885,8 +885,6 @@ correction:
     default for a newly loaded spectrum **is** fluence, so this normally appears; a
     5-year mission fluence left at 1 day overstates the current by ~1800×.
   See [`INTERNAL_CHARGING.md`](INTERNAL_CHARGING.md).
-- *Advanced*: the inner (cavity) and shield region ids for the exit correction (default
-  0 and 1, matching the default deck).
 - **Detector**: the response volume is the **same 0.01 cm slab of the response material
   the Raytrace and 1D dose-depth decks score** (`runspec::DETECTOR_THICKNESS_CM`), so an
   adjoint dose and a raytrace dose are two estimates of one quantity. They were not always:

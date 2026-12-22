@@ -5420,7 +5420,25 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                 fwd.region_id, fwd.particle
             );
         }
-        if fwd.transport_geometry == Some(TransportGeometry::Spherical4Pi) {
+        // The semi-analytic exit correction stands in for shield scattering. The
+        // adjoint transports that scattering itself, so applying it there counts the
+        // loss twice: electron dose behind 0.5-2 mm of aluminium read 0.53-0.75 of
+        // the same run without it. The sphere harness dropped it from the adjoint
+        // for the same reason; SRTC_ADJ_EXIT_CORR=1 restores it, for diagnosis.
+        let exit_correction_applies = config.mode == srtc_rs::mc3d::TransportMode::Forward
+            || std::env::var("SRTC_ADJ_EXIT_CORR").is_ok_and(|v| v == "1");
+        if fwd.transport_geometry == Some(TransportGeometry::Spherical4Pi)
+            && !exit_correction_applies
+            && fwd.shield_mm.is_some()
+        {
+            println!(
+                "[mc3d] shield_mm is not used in an adjoint run: the shield's scattering is \
+                 transported, not corrected for"
+            );
+        }
+        if fwd.transport_geometry == Some(TransportGeometry::Spherical4Pi)
+            && exit_correction_applies
+        {
             if let Some(shield_mm) = fwd.shield_mm {
                 if let Some(tables) = runner.stopping.clone() {
                     let inner = fwd.inner_region.unwrap_or(0);
