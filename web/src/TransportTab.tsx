@@ -1,3 +1,4 @@
+import { CURVE_GEOMETRY, environmentKey } from "./curveSource";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MaterialEntry, SpectrumPoint } from "./api";
 import { awaitJob, listForwardMaterials, startDoseDepthCurve } from "./api";
@@ -57,11 +58,12 @@ export function emptyDoseDepthSettings(): DoseDepthSettings {
     name: "mission_1d",
     outputFolder: "",
     depthUnit: "mm",
-    depths: genDepthLadder(0, 50, 10, "linear"),
+    // Dose falls fastest in the first millimetre, so most of the points are there.
+    depths: genDepthLadder(0, 50, 22, "log"),
     depthMin: 0,
     depthMax: 50,
-    numPoints: 10,
-    spacing: "linear",
+    numPoints: 22,
+    spacing: "log",
     spectra: false,
     gcm2Set: "0,0.1,0.5,1,2,5,10,20",
     materialSlug: "",
@@ -93,7 +95,8 @@ interface Props {
 /// Auto-fill a target-depth ladder from min → max (inclusive), linearly or
 /// log-spaced. Feeds the depths textarea; the user is free to hand-edit the
 /// result afterward (a later min/max/points/spacing change overwrites it again).
-function genDepthLadder(
+/// A log ladder from 0 is the bare detector, then three decades up to max.
+export function genDepthLadder(
   min: number,
   max: number,
   points: number,
@@ -103,7 +106,10 @@ function genDepthLadder(
   const lo = Math.min(min, max);
   const hi = Math.max(min, max);
   if (spacing === "log") {
-    // log-spacing needs a strictly positive floor; 0 has no logarithm.
+    if (lo <= 0 && hi > 0) {
+      // 0 has no logarithm: keep it as the first depth and space the rest.
+      return n === 2 ? [0, hi] : [0, ...genDepthLadder(hi / 1000, hi, n - 1, "log")];
+    }
     const logLo = Math.log(Math.max(lo, 1e-6));
     const logHi = Math.log(Math.max(hi, 1e-6));
     return Array.from({ length: n }, (_, i) => Math.exp(logLo + ((logHi - logLo) * i) / (n - 1)));
@@ -333,6 +339,8 @@ export function TransportTab({
         material: material?.slug,
         density: material?.density_g_cm3,
         detector_material: detectorMaterial?.slug,
+        transport_geometry: CURVE_GEOMETRY,
+        environment_key: environmentKey(readySources, ionsOn ? heavyIon : null),
         folder: outputFolder.trim() || undefined,
         rate,
         niel_proton: nielOn && nielProton.length >= 2 ? nielProton : undefined,
@@ -370,7 +378,7 @@ export function TransportTab({
           ionsOn ? ` + ${heavyIon!.species.length} ions` : ""
         })${spectra ? " + spectra vs depth" : ""}${
           ionsOn ? " + LET vs depth" : ""
-        } — select it in the Raytrace tab`,
+        } — the Raytrace tab shows it beside its own dose`,
       );
       setReadyCurve(curve);
       setViewCurve(curve);
@@ -391,6 +399,7 @@ export function TransportTab({
           environment. All of it is transported through the same depth ladder in one run,
           doses are summed at each depth, and the per-particle breakdown (including the
           heavy-ion column and the LET spectrum vs depth) is shown when you view the curve.
+          Each depth is the dose at the centre of a <b>solid sphere</b> of that radius.
         </div>
         <div className="row" style={{ alignItems: "center", gap: 12 }}>
           <span className="k">dose curve species</span>

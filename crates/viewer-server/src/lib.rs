@@ -2297,11 +2297,74 @@ async fn list_curves(
         .collect();
     curves.sort();
     mine.sort();
+    let sources: std::collections::BTreeMap<&String, CurveRecord> = curves
+        .iter()
+        .filter_map(|c| {
+            let dir = if mine.contains(c) {
+                &my_dir
+            } else {
+                &state.curves_dir
+            };
+            Some((c, read_curve_source(&dir.join(c))?))
+        })
+        .collect();
     Json(serde_json::json!({
         "curves": curves,
+        // What each curve was made from, for those that record it.
+        "sources": sources,
         // Which of them this user may overwrite or delete; the rest are shipped.
         "writable": mine,
     }))
+}
+
+/// What a generated curve was made from. A curve file itself holds depths and
+/// doses only, so this sits beside it as `<curve>.csv.source.json`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
+struct CurveRecord {
+    environment: String,
+    transport_geometry: String,
+    material: String,
+    detector_material: String,
+}
+
+/// [`CurveRecord`] as stored: with the size of the curve it describes, so a curve
+/// replaced by other means is not credited with the old one's source.
+#[derive(serde::Serialize, Deserialize)]
+struct StoredCurveRecord {
+    curve_bytes: u64,
+    #[serde(flatten)]
+    source: CurveRecord,
+}
+
+fn curve_source_path(curve: &std::path::Path) -> PathBuf {
+    let mut name = curve.as_os_str().to_owned();
+    name.push(".source.json");
+    PathBuf::from(name)
+}
+
+/// Record what `curve` was made from; without a source, drop any older record.
+/// Best effort: the curve is good either way, it is only not matched later.
+fn write_curve_source(curve: &std::path::Path, source: Option<&CurveRecord>) {
+    let path = curve_source_path(curve);
+    let stored = source
+        .zip(std::fs::metadata(curve).ok())
+        .and_then(|(source, meta)| {
+            serde_json::to_string(&StoredCurveRecord {
+                curve_bytes: meta.len(),
+                source: source.clone(),
+            })
+            .ok()
+        });
+    let _ = match stored {
+        Some(text) => std::fs::write(&path, text),
+        None => std::fs::remove_file(&path),
+    };
+}
+
+fn read_curve_source(curve: &std::path::Path) -> Option<CurveRecord> {
+    let text = std::fs::read_to_string(curve_source_path(curve)).ok()?;
+    let stored: StoredCurveRecord = serde_json::from_str(&text).ok()?;
+    (std::fs::metadata(curve).ok()?.len() == stored.curve_bytes).then_some(stored.source)
 }
 
 /// Resolve a curve for *reading*, preferring the user's own copy.
@@ -3496,6 +3559,10 @@ struct DoseDepthCurveRequest {
     /// spherical_4pi matches the 3D adjoint point-detector's solid-sphere convention.
     #[serde(default)]
     transport_geometry: Option<String>,
+    /// The client's fingerprint of the sources, kept beside the curve so it can
+    /// later be matched to the environment it was made from ([`CurveRecord`]).
+    #[serde(default)]
+    environment_key: Option<String>,
     /// Output subfolder under the curves dir (e.g. `leo_600km`), for organizing
     /// a mission's curve set. Sanitized; `..`/absolute segments are stripped.
     #[serde(default)]
@@ -3757,7 +3824,23 @@ async fn start_dose_depth_curve(
 
     let returned = curve_name.clone();
     let out_disp = out_path.clone();
+    let source = req.environment_key.clone().map(|environment| CurveRecord {
+        environment,
+        transport_geometry: req
+            .transport_geometry
+            .clone()
+            .unwrap_or_else(|| "straight_ahead".to_string()),
+        material: req
+            .material
+            .clone()
+            .unwrap_or_else(|| "aluminum".to_string()),
+        detector_material: req
+            .detector_material
+            .clone()
+            .unwrap_or_else(|| "silicon".to_string()),
+    });
     let parse: ResultParser = Box::new(move || {
+        write_curve_source(&out_disp, source.as_ref());
         Ok(serde_json::json!({
             "curve": returned,
             "path": out_disp.to_string_lossy(),
@@ -6366,6 +6449,34 @@ mod curve_listing_tests {
     fn an_empty_file_is_not_a_curve() {
         assert!(!text_looks_like_dose_curve(""));
         assert!(!text_looks_like_dose_curve("\n# only a comment\n"));
+    }
+
+    /// The record follows the curve it describes: matched while the file is the one
+    /// the job wrote, ignored once it is replaced, dropped by a job without one,
+    /// and never listed as a curve itself.
+    #[test]
+    fn a_curve_record_belongs_to_the_file_it_was_written_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let curve = dir.path().join("mission_1d.csv");
+        std::fs::write(&curve, "depth (mm Aluminum), dose (rad/day)\n0,2\n1,1\n").unwrap();
+        let record = CurveRecord {
+            environment: "abc".into(),
+            transport_geometry: "spherical_4pi".into(),
+            material: "aluminum".into(),
+            detector_material: "silicon".into(),
+        };
+        assert_eq!(read_curve_source(&curve), None);
+        write_curve_source(&curve, Some(&record));
+        assert_eq!(read_curve_source(&curve), Some(record.clone()));
+        let mut listed = Vec::new();
+        collect_curves_recursive(dir.path(), dir.path(), &mut listed);
+        assert_eq!(listed, ["mission_1d.csv"]);
+
+        std::fs::write(&curve, "depth (mm Aluminum), dose (rad/day)\n0,20\n1,10\n").unwrap();
+        assert_eq!(read_curve_source(&curve), None);
+        write_curve_source(&curve, Some(&record));
+        write_curve_source(&curve, None);
+        assert_eq!(read_curve_source(&curve), None);
     }
 }
 

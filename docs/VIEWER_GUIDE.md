@@ -25,8 +25,7 @@ detector" setup). Walk through it to learn the workflow:
    highlight it in 3D.
 2. **Environment tab** — the default AP9 proton / AE9 electron 350 km spectra are
    already loaded and plotted.
-3. **Run ▸ Raytrace** — pick the `ap9_proton_al.csv` curve, particle **proton**, and the
-   **FC1** detector (or type `0 0 0`). **Run raytrace**: it casts rays from the point
+3. **Run ▸ Raytrace** — tick the **FC1** detector. **Run raytrace**: it casts rays from the point
    detector out through the shell — every ray traverses **0.27 g/cm² = exactly 1 mm Al**
    — and reports a **dose** (≈0.05 Gy/day for the default proton environment). This is
    a **point-detector** calculation end to end.
@@ -602,6 +601,14 @@ The curve viewer grows a **heavy ions (GCR) vs depth** panel for such a curve: a
 depth picker, the LET spectrum (integral-above by default — the SEE convention, since
 an event rate is a rate above a threshold) and the per-species table sorted by dose.
 
+Each depth is the dose at the centre of a **solid sphere** of that radius
+(`spherical_4pi`), the 1D geometry closest to a raytrace. Until 2026-12-22 the curve was
+made `straight_ahead`, which reads 1.4–2.3× higher for trapped electrons behind
+0.5–3 mm of aluminium; regenerate older curves before comparing. The default ladder is
+0 and then 0.05–50 mm in even logarithmic steps, because dose falls fastest in the first
+millimetre. A curve remembers what it was made from in `<curve>.csv.source.json` beside
+it, which is how the Raytrace tab recognises it.
+
 The ion leg transports **exactly the species ticked on the Environment tab**, which by
 default includes the environment's own **H and He** rows. Those are GCR protons and
 alphas — a different population from a trapped-proton spectrum loaded as a source, so
@@ -665,11 +672,16 @@ Solid-angle **dose from a detector point** through the CSG (ray-trace sectoring)
   it — `docs/RAYTRACE_DETERMINISTIC.md`). Since 2026-11-27 there is no
   alternative: the dose-depth-curve lookup read every material as aluminium of
   equal g/cm², and was removed as a dose method (the checkbox went with it).
-- **curve** (optional): a dose-depth curve whose lookup on the same rays is
-  reported beside the dose as a **cross-check column** only. The default is
-  **`ap9_proton_oltaris_al.csv`** — the OLTARIS-derived AP9 proton dose-to-Si vs Al
-  depth (rad/day vs g/cm²); its lookup reads **0.213 rad/day** behind 1 mm Al
-  (0.27 g/cm²) vs OLTARIS **0.207** (the other shipped curves are toy placeholders).
+- **1D curve to compare**: a dose-depth curve looked up on the same rays and shown
+  beside the dose. It never changes the dose. **Automatic** (the default) takes the
+  curve made on the 1D Transport tab from exactly what this run transports (same
+  spectra, ions and cut, and detector material), or none if there is no such curve.
+  Picking another curve by hand is allowed; the panel says why it does not compare.
+  For a solid sphere the two agree: 1 mm of aluminium around a silicon detector reads
+  within 4% (the 1D is a Monte Carlo, the raytrace is not). A curve knows only a ray's
+  thickness, so it reads the same with or without a gap between wall and detector.
+  Until 2026-12-22 the default was a shipped OLTARIS proton curve, whatever the
+  environment, and the lookup was linear between depths (10% high at 1 mm).
 
   The list is **scoped to the applied mission**: the curves directory is cumulative
   (every run adds to it, nothing is removed), so once a spacecraft has been flown
@@ -694,8 +706,8 @@ Solid-angle **dose from a detector point** through the CSG (ray-trace sectoring)
 - **particle**: proton/electron (uses the matching Environment spectrum).
 - **detector**: pick a scene point detector or type x/y/z.
 - **n azimuth / n polar**: angular sampling density.
-- **curve depth is mm Al**: on for mm-depth curves; **off** for the OLTARIS curve (g/cm²),
-  set automatically when an OLTARIS curve is the default.
+- **curve depth is mm Al**: only for a curve file with no header. A curve made here, and
+  every shipped one with a units header, states its own depth unit, which wins.
 - **Run raytrace** launches `srtc raytrace`; a **progress bar** tracks completion, then
   the result shows the mission dose (rad) with the rate (rad/day) beside it for flux
   sources, mean traversed depth, and ray count.

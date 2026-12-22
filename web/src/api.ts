@@ -1,5 +1,6 @@
 // Types mirroring the Rust `SceneModel` JSON, plus the load call.
 
+import type { CurveRecord } from "./curveSource";
 import { reportUnauthorized } from "./authEvents";
 
 // Configurable API base so a separate frontend container can target the backend
@@ -475,7 +476,16 @@ export async function listForwardMaterials(): Promise<MaterialEntry[]> {
 }
 
 export async function listCurves(): Promise<string[]> {
-  return (await getJson<{ curves: string[] }>("/api/curves")).curves;
+  return (await listCurvesWithSources()).curves;
+}
+
+/** The curves, and for those that record it, what each was made from. */
+export async function listCurvesWithSources(): Promise<{
+  curves: string[];
+  sources: Record<string, CurveRecord>;
+}> {
+  const r = await getJson<{ curves: string[]; sources?: Record<string, CurveRecord> }>("/api/curves");
+  return { curves: r.curves, sources: r.sources ?? {} };
 }
 
 /** One dose column from a curve CSV — the total, or one particle type's contribution. */
@@ -754,6 +764,10 @@ export interface DoseDepthCurveRequest {
   density?: number;
   /** Detector material (compendium slug); default silicon. */
   detector_material?: string;
+  /** 1D geometry; the server's own default is straight_ahead. */
+  transport_geometry?: string;
+  /** `environmentKey` of `sources` and the ions, kept beside the curve. */
+  environment_key?: string;
   /** Output subfolder under the curves dir, for organizing a mission's curve set. */
   folder?: string;
   /** Whether the combined source is a rate (flux, dose labeled rad/day) or already

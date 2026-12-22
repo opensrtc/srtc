@@ -3,7 +3,7 @@ import {
   awaitJob,
   DetectorDoseRow,
   DetectorSpectrumRow,
-  listCurves,
+  listCurvesWithSources,
   PointDetector,
   RaytraceSpectrum,
   SceneModel,
@@ -13,7 +13,14 @@ import {
   UserShape,
 } from "./api";
 import { CollapsibleSection } from "./CollapsibleSection";
-import { CurveSelect } from "./CurveSelect";
+import { AUTO_CURVE, CurveSelect } from "./CurveSelect";
+import {
+  CURVE_GEOMETRY,
+  curveMismatch,
+  environmentKey,
+  matchingCurve,
+  type CurveRecord,
+} from "./curveSource";
 import { DetectorChecklist, usePointDetectorSelection } from "./DetectorChecklist";
 import type { HeavyIonSelection } from "./HeavyIonPanel";
 import { OutputExport } from "./OutputExport";
@@ -28,7 +35,7 @@ import { curveDoseUnit, missionScaleForRate, type MissionScale, type Species } f
 import { describeRunBasis, type RunBasis } from "./runBasis";
 import { RunBasisBlock } from "./RunBasisBlock";
 import type { NormalizedSpectrumSource, SpectrumTimeUnit } from "./spectrumUnits";
-import type { DoseDepthSettings } from "./TransportTab";
+import { curveNameFor, type DoseDepthSettings } from "./TransportTab";
 import { usePersisted } from "./usePersisted";
 
 const PARTICLE_COLOR: Record<string, string> = {
@@ -170,6 +177,8 @@ interface Row {
   curveRate?: boolean;
   /** The curve's dose column label, e.g. "dose (rad/day)" or "dose (Gy)". */
   curveLabel?: string;
+  /** The curve is a 1D solid sphere (from its record; unknown for older files). */
+  curveSolidSphere?: boolean;
   /** Heavy-ion contribution to `dose`, when ions were transported. */
   ionDose?: number;
   spectra?: RaytraceSpectrum[];
@@ -193,7 +202,10 @@ export function RaytraceTab({
   const [curves, setCurves] = useState<string[]>([]);
   // Run-config knobs persist across an accidental refresh (localStorage) —
   // never the run results (busy/status/rows/prog stay plain useState below).
-  const [curve, setCurve] = usePersisted("srtc.raytrace.curve", "");
+  const [curveSources, setCurveSources] = useState<Record<string, CurveRecord>>({});
+  // `auto`, a curve name, or "" for none. A new key: the old one held the shipped
+  // OLTARIS curve in every browser that had opened this tab.
+  const [curveChoice, setCurveChoice] = usePersisted("srtc.raytrace.curveChoice", AUTO_CURVE);
   const [particle, setParticle] = usePersisted<"proton" | "electron">(
     "srtc.raytrace.particle",
     "proton",
@@ -226,14 +238,10 @@ export function RaytraceTab({
   const [prog, setProg] = useState<{ done: number; total: number; name: string } | null>(null);
 
   useEffect(() => {
-    listCurves()
+    listCurvesWithSources()
       .then((c) => {
-        setCurves(c);
-        // Prefer an OLTARIS-normalized curve (absolute rad/day, depth in g/cm²) over the
-        // toy placeholders so the default raytrace dose is physical.
-        const preferred = c.find((x) => x.toLowerCase().includes("oltaris")) ?? c[0] ?? "";
-        setCurve((prev) => prev || preferred);
-        if (preferred.toLowerCase().includes("oltaris")) setDepthMm(false);
+        setCurves(c.curves);
+        setCurveSources(c.sources);
       })
       .catch(() => undefined);
   }, []);
@@ -266,6 +274,27 @@ export function RaytraceTab({
     return [particle];
   }, [combine, proton, electron, particle]);
   const bothLoaded = proton.length >= 2 && electron.length >= 2;
+  // The curve beside the dose: the one made from exactly what this run
+  // transports, unless the user picked one.
+  const curveNeed = useMemo(
+    () => ({
+      environment: environmentKey(
+        speciesToRun
+          .map((species) => ({ species, points: species === "proton" ? proton : electron }))
+          .filter((s) => s.points.length >= 2),
+        ionsOn ? heavyIon : null,
+      ),
+      detectorMaterials: [...sel.selected].map((id) => detectorMaterials[id]?.slug ?? "silicon"),
+    }),
+    [speciesToRun, proton, electron, ionsOn, heavyIon, sel.selected, detectorMaterials],
+  );
+  const autoCurve = useMemo(
+    () => matchingCurve(curves, curveSources, curveNeed, curveNameFor(doseDepth)),
+    [curves, curveSources, curveNeed, doseDepth],
+  );
+  const curve = curveChoice === AUTO_CURVE ? autoCurve : curveChoice;
+  const curveProblem =
+    curve && curves.includes(curve) ? curveMismatch(curveSources[curve], curveNeed) : null;
   // What the doses below are doses of. The raytrace reads `proton` / `electron`,
   // which are the first loaded source of each species, so that is what is named.
   const liveBasis = useMemo(
@@ -442,6 +471,7 @@ export function RaytraceTab({
           curveDose,
           curveRate,
           curveLabel,
+          curveSolidSphere: curveSources[curve]?.transport_geometry === CURVE_GEOMETRY,
           ionDose,
           spectra: spectraByParticle.size > 0 ? [...spectraByParticle.values()] : undefined,
         });
@@ -509,11 +539,9 @@ export function RaytraceTab({
     <CollapsibleSection title="Raytrace dose (per detector)" className="tabpanel">
       <p className="rayhint">
         Solid-angle raytrace through the geometry from each selected detector.
-        Deterministic transport propagates the source spectrum through each ray's
-        material stack (multi-material aware); uncheck it to fold slant depths with a
-        1D dose-depth curve instead. Runs one pass per selected detector per species —
-        two passes when combining proton + electron, so the total is comparable to the
-        Environment tab's combined mission dose-depth curve.
+        Each source spectrum is transported through each ray's own materials, once per
+        detector. A 1D dose-depth curve can be looked up on the same rays and shown
+        beside the dose; it does not change it.
       </p>
 
       {ionsAvailable && (
@@ -534,12 +562,22 @@ export function RaytraceTab({
 
       <CurveSelect
         curves={curves}
-        value={curve}
-        onChange={setCurve}
+        value={curveChoice}
+        onChange={setCurveChoice}
         doseDepth={doseDepth}
-        label={`curve${deterministic ? " (optional cross-check)" : ""}`}
-        noneLabel={deterministic ? "(none)" : undefined}
+        label="1D curve to compare"
+        autoLabel={`automatic: ${autoCurve || "none made from this environment"}`}
+        noneLabel="(none)"
+        title="automatic picks the curve made on the 1D Transport tab from exactly the sources this run transports"
       />
+      {curveChoice === AUTO_CURVE && !autoCurve && (
+        <div className="rayhint">Generate one on the 1D Transport tab to compare with.</div>
+      )}
+      {curveProblem && (
+        <div className="specimport-warn">
+          ⚠ {curve} {curveProblem}: its dose is not comparable with this raytrace.
+        </div>
+      )}
 
       {bothLoaded && (
         <label className="checkrow">
@@ -630,8 +668,15 @@ export function RaytraceTab({
                   </th>
                 )}
                 {rows.some((r) => r.curveDose !== undefined) && (
-                  <th title="dose-depth-curve lookup on the same rays, in the curve file's own unit">
-                    curve dose [{curveDoseUnit(rows.find((r) => r.curveLabel !== undefined)?.curveLabel ?? "", curveScale)}]
+                  <th
+                    title={
+                      "1D dose-depth curve looked up at each ray's thickness, in the curve file's own unit." +
+                      (rows.some((r) => r.curveSolidSphere)
+                        ? " The 1D puts the detector inside solid material; a curve knows a ray's thickness, not the gaps along it."
+                        : "")
+                    }
+                  >
+                    curve dose{rows.some((r) => r.curveSolidSphere) ? ", 1D solid sphere" : ""} [{curveDoseUnit(rows.find((r) => r.curveLabel !== undefined)?.curveLabel ?? "", curveScale)}]
                   </th>
                 )}
                 <th>mean depth [g/cm²]</th>
