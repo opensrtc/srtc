@@ -2933,9 +2933,9 @@
    ]
   },
   "layered_shields": {
-   "key": "8c4d17f8aa41f6ac",
+   "key": "7f8cca43c26dab01",
    "components": {
-    "engine": "e4f0b412eb87732c",
+    "engine": "f7124f0842950849",
     "data": "3e5674ac1a3d3066",
     "suite": "ca34ad3256488e61"
    },
@@ -2948,11 +2948,11 @@
    "inputs": [
     "tests/layered_shields.rs"
    ],
-   "recorded_at": "2026-12-22T21:39:21Z",
-   "commit": "fc189c7",
+   "recorded_at": "2026-12-22T21:43:44Z",
+   "commit": "84329e9",
    "cores": 96,
    "threads": 96,
-   "duration_s": 15.1,
+   "duration_s": 15.0,
    "passed": 2,
    "ignored": 0,
    "results": [
