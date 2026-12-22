@@ -47,6 +47,9 @@ export interface RunRecord {
   engineBasis: "per_day" | "total" | "mixed" | "per_source";
   /** Dose-depth curve the run wrote (dose-depth) or folded against (raytrace). */
   curve?: string;
+  /** Fingerprint of the sources (`curveSource.ts::environmentKey`), to recognise
+   *  the dose-depth curves made from the same ones. */
+  environmentKey?: string;
   /** A source that is not a spectrum file: a forward 3D beam, say. */
   sourceNote?: string;
   /** What this pass is, within a multi-job run: "FC1 · proton". */
@@ -79,6 +82,7 @@ export interface RecordOptions {
   sourceIds?: number[];
   heavyIon?: HeavyIonRecord | null;
   curve?: string;
+  environmentKey?: string;
   sourceNote?: string;
   label?: string;
   /** Tallies per source particle: no environment, time base or mission. */
@@ -119,6 +123,7 @@ export function buildRunRecord(kind: RunRecordKind, ctx: RunContext, opts: Recor
           ? "total"
           : "per_day",
     curve: opts.curve,
+    environmentKey: opts.environmentKey,
     sourceNote: opts.sourceNote,
     label: opts.label,
     batch: opts.batch,

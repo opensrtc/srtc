@@ -600,6 +600,7 @@ pub fn app(state: AppState, web_dir: Option<&Path>) -> Router {
         .route("/api/results/:id", get(get_result).delete(delete_result))
         .route("/api/results/:id/file", get(get_result_file))
         .route("/api/results/:id/result", get(get_result_parsed))
+        .route("/api/results/:id/curve-doses", post(result_curve_doses))
         .route("/api/results/:id/spectrum", get(get_result_spectrum))
         // STEP uploads are large; the 2 MB axum default is far too small.
         .layer(axum::extract::DefaultBodyLimit::max(1 << 30))
@@ -1634,32 +1635,107 @@ fn ray_curve(
     user: &auth::CurrentUser,
     req: &RaysRequest,
 ) -> Result<Option<rays::RayDoseCurve>, ApiError> {
-    Ok(match &req.curve {
-        Some(name) if !name.is_empty() => {
-            // Curve names come from /api/curves; forbid path traversal.
-            let fname = std::path::Path::new(name)
-                .file_name()
-                .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "bad curve name".into()))?;
-            let text = std::fs::read_to_string(resolve_curve_for_read(
-                state,
-                user,
-                &fname.to_string_lossy(),
-            )?)
-            .map_err(|e| {
-                ApiError(
-                    StatusCode::BAD_REQUEST,
-                    format!("reading curve {name}: {e}"),
-                )
-            })?;
-            Some(rays::RayDoseCurve::from_csv_text(&text).map_err(|e| {
+    match req.curve.as_deref().filter(|n| !n.is_empty()) {
+        Some(name) => read_dose_curve(state, user, name, &curve_densities(state, user)?)
+            .map(Some)
+            .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e)),
+        None => Ok(None),
+    }
+}
+
+/// Density by material name or slug, as a curve's units header spells it.
+fn curve_densities(
+    state: &AppState,
+    user: &auth::CurrentUser,
+) -> Result<HashMap<String, f64>, ApiError> {
+    let mut mats = materials::load_materials(&state.materials_csv)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    mats.extend(materials::load_user_materials(user.home()));
+    Ok(mats
+        .iter()
+        .flat_map(|m| [&m.name, &m.slug].map(|n| (material_key(n), m.density_g_cm3)))
+        .collect())
+}
+
+/// Letters and digits only, lower case: `Water_liquid` and `water_liquid` agree.
+fn material_key(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// A curve by the name `/api/curves` lists it under, folder included.
+fn read_dose_curve(
+    state: &AppState,
+    user: &auth::CurrentUser,
+    name: &str,
+    densities: &HashMap<String, f64>,
+) -> Result<rays::RayDoseCurve, String> {
+    let path = resolve_curve_for_read(state, user, name).map_err(|e| e.1)?;
+    let text = std::fs::read_to_string(path).map_err(|e| format!("reading curve {name}: {e}"))?;
+    rays::RayDoseCurve::from_csv_text(&text, &|m| densities.get(&material_key(m)).copied())
+        .map_err(|e| format!("curve {name}: {e}"))
+}
+
+#[derive(Debug, Deserialize)]
+struct CurveDosesRequest {
+    curves: Vec<String>,
+}
+
+/// Fold dose-depth curves through a finished raytrace: what each would give on that
+/// run's own rays. Geometry only, so any number of curves costs one ray trace, and
+/// a curve that cannot be read reports why instead of failing the rest.
+async fn result_curve_doses(
+    State(state): State<AppState>,
+    user: auth::CurrentUser,
+    AxPath(id): AxPath<String>,
+    Json(req): Json<CurveDosesRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    // A run just finished is known by its job id, one reopened later by its folder.
+    let dir = match state.jobs.dir(&id, &user.owner_key()) {
+        Some(dir) => dir,
+        None => results::find_file(user.home(), &id, "raytrace.deck")
+            .map_err(results_err)?
+            .and_then(|deck| deck.parent().map(PathBuf::from))
+            .ok_or_else(|| {
                 ApiError(
                     StatusCode::UNPROCESSABLE_ENTITY,
-                    format!("curve {name}: {e}"),
+                    format!("run '{id}' is not a raytrace"),
                 )
-            })?)
-        }
-        _ => None,
-    })
+            })?,
+    };
+    let densities = curve_densities(&state, &user)?;
+    let curves: Vec<_> = req
+        .curves
+        .iter()
+        .take(500)
+        .map(|name| {
+            (
+                name.clone(),
+                read_dose_curve(&state, &user, name, &densities),
+            )
+        })
+        .collect();
+    let depths = tokio::task::spawn_blocking(move || rays::run_ray_depths(&dir))
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    let n = depths.len().max(1) as f64;
+    let doses: serde_json::Map<String, serde_json::Value> = curves
+        .into_iter()
+        .map(|(name, curve)| {
+            let value = match curve {
+                Ok(c) => serde_json::json!({
+                    "dose": depths.iter().map(|d| c.dose_at(*d)).sum::<f64>() / n,
+                    "label": c.dose_label,
+                }),
+                Err(e) => serde_json::json!({ "error": e }),
+            };
+            (name, value)
+        })
+        .collect();
+    Ok(Json(serde_json::json!({ "doses": doses })))
 }
 
 /// Request for `/api/geometry/integrity`: base deck + shapes, plus optional
@@ -2321,7 +2397,10 @@ async fn list_curves(
 /// doses only, so this sits beside it as `<curve>.csv.source.json`.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
 struct CurveRecord {
+    /// Fingerprint of the sources, and the same in words.
     environment: String,
+    #[serde(default)]
+    made_from: String,
     transport_geometry: String,
     material: String,
     detector_material: String,
@@ -2398,13 +2477,16 @@ fn resolve_curve_path(
 }
 
 /// A curve file's main dose-vs-depth table ends at the first blank line or a
-/// line starting with `#` (the `# SPECTRA ...` section marker); everything
+/// line starting with `#` (the `# SPECTRA ...` section marker) after its first
+/// row; comments between the header and the rows belong to it. Everything
 /// from there on is the appended spectrum-vs-depth section, read separately.
 fn curve_main_table(text: &str) -> &str {
     let mut offset = 0usize;
+    let mut in_rows = false;
     for line in text.split_inclusive('\n') {
         let trimmed = line.trim_end_matches('\n').trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
+        in_rows |= trimmed.starts_with(|c: char| c.is_ascii_digit() || c == '.');
+        if in_rows && (trimmed.is_empty() || trimmed.starts_with('#')) {
             return &text[..offset];
         }
         offset += line.len();
@@ -3563,6 +3645,9 @@ struct DoseDepthCurveRequest {
     /// later be matched to the environment it was made from ([`CurveRecord`]).
     #[serde(default)]
     environment_key: Option<String>,
+    /// The same sources in words, shown wherever the curve is offered.
+    #[serde(default)]
+    made_from: Option<String>,
     /// Output subfolder under the curves dir (e.g. `leo_600km`), for organizing
     /// a mission's curve set. Sanitized; `..`/absolute segments are stripped.
     #[serde(default)]
@@ -3826,6 +3911,7 @@ async fn start_dose_depth_curve(
     let out_disp = out_path.clone();
     let source = req.environment_key.clone().map(|environment| CurveRecord {
         environment,
+        made_from: req.made_from.clone().unwrap_or_default(),
         transport_geometry: req
             .transport_geometry
             .clone()
@@ -6461,6 +6547,7 @@ mod curve_listing_tests {
         std::fs::write(&curve, "depth (mm Aluminum), dose (rad/day)\n0,2\n1,1\n").unwrap();
         let record = CurveRecord {
             environment: "abc".into(),
+            made_from: "proton a.csv".into(),
             transport_geometry: "spherical_4pi".into(),
             material: "aluminum".into(),
             detector_material: "silicon".into(),

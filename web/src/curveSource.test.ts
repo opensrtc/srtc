@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { curveMismatch, environmentKey, matchingCurve, type CurveRecord } from "./curveSource";
+import { curveMismatch, environmentKey, environmentLabel, matchingCurve, type CurveRecord } from "./curveSource";
 import { withoutOldLadder } from "./mission/useMission";
 import { emptyDoseDepthSettings, genDepthLadder } from "./TransportTab";
 
@@ -35,9 +35,25 @@ describe("environmentKey", () => {
   });
 });
 
+describe("environmentLabel", () => {
+  it("names every file, by species, and counts the ions", () => {
+    const light = [
+      { species: "proton", file: "ap9.csv" },
+      { species: "electron", file: "e.dat (shipped example)" },
+      { species: "proton", file: "solar.csv" },
+    ];
+    expect(environmentLabel(light, 6)).toBe(
+      "proton ap9.csv + solar.csv · electron e.dat (example) · 6 GCR ions",
+    );
+    expect(environmentLabel([], 1)).toBe("1 GCR ion");
+    expect(environmentLabel([], 0)).toBe("no spectrum");
+  });
+});
+
 describe("the curve beside a raytrace", () => {
   const rec = (patch: Partial<CurveRecord> = {}): CurveRecord => ({
     environment: "k",
+    made_from: "proton a.csv",
     transport_geometry: "spherical_4pi",
     material: "aluminum",
     detector_material: "silicon",

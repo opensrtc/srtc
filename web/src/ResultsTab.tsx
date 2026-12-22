@@ -247,6 +247,8 @@ function RunResults({
         <RaytraceRunPopup
           title={title}
           result={parsed.result}
+          runId={run.id}
+          environmentKey={record?.environmentKey}
           basis={basis ?? undefined}
           duration={duration}
           onClose={() => setOpen(false)}

@@ -2606,3 +2606,17 @@ button.rm {
 .resrun.inreport > .resrun-head {
   box-shadow: inset 3px 0 0 var(--accent);
 }
+
+/* Raytrace: 1D curves beside the dose. The first column says what each is for. */
+.curve-compare .curve-head td {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-bottom: none;
+}
+.curve-same {
+  color: #5fd38d;
+}
+.curve-other {
+  color: #e0c56b;
+}

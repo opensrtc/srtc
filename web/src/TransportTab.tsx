@@ -1,4 +1,4 @@
-import { CURVE_GEOMETRY, environmentKey } from "./curveSource";
+import { CURVE_GEOMETRY, environmentKey, environmentLabel } from "./curveSource";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MaterialEntry, SpectrumPoint } from "./api";
 import { awaitJob, listForwardMaterials, startDoseDepthCurve } from "./api";
@@ -341,6 +341,10 @@ export function TransportTab({
         detector_material: detectorMaterial?.slug,
         transport_geometry: CURVE_GEOMETRY,
         environment_key: environmentKey(readySources, ionsOn ? heavyIon : null),
+        made_from: environmentLabel(
+          readySources.map((s) => ({ species: s.species, file: s.label })),
+          ionsOn ? heavyIon!.species.length : 0,
+        ),
         folder: outputFolder.trim() || undefined,
         rate,
         niel_proton: nielOn && nielProton.length >= 2 ? nielProton : undefined,
@@ -378,7 +382,7 @@ export function TransportTab({
           ionsOn ? ` + ${heavyIon!.species.length} ions` : ""
         })${spectra ? " + spectra vs depth" : ""}${
           ionsOn ? " + LET vs depth" : ""
-        } — the Raytrace tab shows it beside its own dose`,
+        }`,
       );
       setReadyCurve(curve);
       setViewCurve(curve);

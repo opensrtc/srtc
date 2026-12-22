@@ -488,6 +488,20 @@ export async function listCurvesWithSources(): Promise<{
   return { curves: r.curves, sources: r.sources ?? {} };
 }
 
+export type CurveDose = { dose: number; label: string } | { error: string };
+
+/** What each curve gives on a finished raytrace's own rays, by curve name. */
+export async function fetchCurveDoses(
+  runId: string,
+  curves: string[],
+): Promise<Record<string, CurveDose>> {
+  const r = await postJson<{ doses: Record<string, CurveDose> }>(
+    `/api/results/${encodeURIComponent(runId)}/curve-doses`,
+    { curves },
+  );
+  return r.doses;
+}
+
 /** One dose column from a curve CSV — the total, or one particle type's contribution. */
 export interface CurveSeries {
   label: string;
@@ -768,6 +782,8 @@ export interface DoseDepthCurveRequest {
   transport_geometry?: string;
   /** `environmentKey` of `sources` and the ions, kept beside the curve. */
   environment_key?: string;
+  /** `environmentLabel` of the same. */
+  made_from?: string;
   /** Output subfolder under the curves dir, for organizing a mission's curve set. */
   folder?: string;
   /** Whether the combined source is a rate (flux, dose labeled rad/day) or already

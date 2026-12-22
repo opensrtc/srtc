@@ -51,14 +51,24 @@ pub struct RaysModel {
 pub struct RayDoseCurve {
     depths_g_cm2: Vec<f64>,
     doses_rad_day: Vec<f64>,
+    /// The dose column's own label, e.g. `dose (rad/day)`; `dose` without a header.
+    pub dose_label: String,
 }
 
 impl RayDoseCurve {
-    pub fn from_csv_text(text: &str) -> Result<Self> {
+    /// `density_of` gives a material's density [g/cm³] by the name in the units
+    /// header: depths in mm mean nothing without the right one.
+    pub fn from_csv_text(text: &str, density_of: &dyn Fn(&str) -> Option<f64>) -> Result<Self> {
+        let mut dose_label = "dose".to_string();
         let mut depth_scale = 1.0; // multiplier converting column-1 into g/cm²
         let mut depths = Vec::new();
         let mut doses = Vec::new();
         for line in text.lines().map(str::trim) {
+            // A comment after the first depth opens an appended section (spectra,
+            // heavy ions, LET), whose rows are not depths and doses.
+            if line.starts_with('#') && !depths.is_empty() {
+                break;
+            }
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
@@ -72,14 +82,20 @@ impl RayDoseCurve {
                 .is_some_and(|c| c.is_alphabetic() || c == '"')
             {
                 // Units header, e.g. `depth (mm Iron), dose (rad/day)`.
+                dose_label = cols[1].to_string();
                 let lower = cols[0].to_ascii_lowercase();
                 if lower.contains("mm") {
-                    let rho = ["aluminum", "iron", "tungsten", "silicon"]
-                        .iter()
-                        .zip([2.699, 7.874, 19.3, 2.33])
-                        .find(|(name, _)| lower.contains(*name))
-                        .map(|(_, rho)| rho)
-                        .unwrap_or(2.699); // curve depths default to mm Al
+                    let name = cols[0]
+                        .split_once("mm")
+                        .map_or("", |(_, rest)| rest)
+                        .trim_matches(|c: char| !c.is_alphanumeric());
+                    // `depth (mm)` and `depth_mm` name no material: aluminium.
+                    let name = if name.is_empty() { "aluminum" } else { name };
+                    let rho = density_of(name).ok_or_else(|| {
+                        anyhow::anyhow!(
+                            "its depths are in mm of '{name}', which is not a known material"
+                        )
+                    })?;
                     depth_scale = rho / 10.0; // mm → g/cm²
                 }
                 continue;
@@ -96,6 +112,7 @@ impl RayDoseCurve {
         Ok(Self {
             depths_g_cm2: depths,
             doses_rad_day: doses,
+            dose_label,
         })
     }
 
@@ -120,6 +137,55 @@ impl RayDoseCurve {
             y0 + t * (y1 - y0)
         }
     }
+}
+
+/// What each ray of a finished `srtc raytrace` crossed [g/cm²], from the geometry
+/// and the ray grid in its run folder. All rays carry the same solid angle, so a
+/// curve's dose at the detector is its plain mean over these. Tracing again is
+/// cheap (no transport), and the run keeps only a 200-bin histogram, too coarse
+/// for electrons.
+pub fn run_ray_depths(run_dir: &std::path::Path) -> Result<Vec<f64>> {
+    let deck = std::fs::read_to_string(run_dir.join("raytrace.deck"))?;
+    let card = deck
+        .lines()
+        .find(|l| l.starts_with("RAYTRACE "))
+        .ok_or_else(|| anyhow::anyhow!("the run's deck has no RAYTRACE card"))?;
+    let field = |key: &str| -> Result<f64> {
+        card.split_whitespace()
+            .find_map(|w| w.strip_prefix(key)?.strip_prefix('=')?.parse().ok())
+            .ok_or_else(|| anyhow::anyhow!("the run's RAYTRACE card has no {key}"))
+    };
+    let origin = DVec3::new(
+        field("DETECTOR_X")?,
+        field("DETECTOR_Y")?,
+        field("DETECTOR_Z")?,
+    );
+    let text = std::fs::read_to_string(run_dir.join("geometry.mcnp"))?;
+    let scene = RayScene::build(Some(&text), Some(run_dir), &[])?;
+    let density =
+        |region: &geometry::Region| scene.densities.get(region.id).copied().unwrap_or(0.0);
+    let dirs = engine_ray_grid(field("N_AZIMUTH")? as usize, field("N_POLAR")? as usize);
+    Ok(scene
+        .geometry
+        .slant_depths_from_point_by_region(origin, &dirs, &density, 256)
+        .iter()
+        .map(|p| p.total_areal_density_g_cm2())
+        .collect())
+}
+
+/// The engine's ray grid (`srtc::raytrace::RayGrid`): midpoints uniform in cos θ
+/// and in azimuth.
+fn engine_ray_grid(n_azimuth: usize, n_polar: usize) -> Vec<DVec3> {
+    let mut dirs = Vec::with_capacity(n_azimuth * n_polar);
+    for i in 0..n_polar {
+        let mu = -1.0 + (i as f64 + 0.5) * 2.0 / n_polar as f64;
+        let sin_theta = (1.0 - mu * mu).max(0.0).sqrt();
+        for j in 0..n_azimuth {
+            let phi = (j as f64 + 0.5) * std::f64::consts::TAU / n_azimuth as f64;
+            dirs.push(DVec3::new(sin_theta * phi.cos(), sin_theta * phi.sin(), mu));
+        }
+    }
+    dirs
 }
 
 /// Cast `n_rays` over a Fibonacci 4π sphere from `origin` (or the first point
@@ -509,11 +575,74 @@ mod user_deck_regression {
 mod ray_dose_curve_tests {
     use super::*;
 
+    fn density_of(name: &str) -> Option<f64> {
+        match name.to_ascii_lowercase().as_str() {
+            "aluminum" => Some(2.699),
+            "copper" => Some(8.96),
+            _ => None,
+        }
+    }
+
+    /// Depths in mm are converted at the shield's own density. A curve in copper was
+    /// read at aluminium's, 3.3 times too shallow.
+    #[test]
+    fn mm_depths_take_the_named_materials_density() {
+        let read =
+            |h: &str| RayDoseCurve::from_csv_text(&format!("{h}\n1,50\n2,20\n"), &density_of);
+        let cu = read("depth (mm Copper), dose (rad/day)").unwrap();
+        assert!((cu.dose_at(0.896) - 50.0).abs() < 1e-9);
+        assert_eq!(cu.dose_label, "dose (rad/day)");
+        let bare = read("depth (mm), dose (Gy)").unwrap();
+        assert!((bare.dose_at(0.2699) - 50.0).abs() < 1e-9);
+        let err = read("depth (mm Unobtainium), dose (rad)").unwrap_err();
+        assert!(err.to_string().contains("Unobtainium"), "{err}");
+    }
+
+    /// A curve made with heavy ions carries LET tables after the doses. Read on, they
+    /// halved the dose at 1 mm.
+    #[test]
+    fn appended_sections_are_not_read_as_doses() {
+        let doses = "depth (mm Aluminum), dose (rad/day)\n# made up\n0.5,100\n1,50\n2,20\n";
+        let plain = RayDoseCurve::from_csv_text(doses, &density_of).unwrap();
+        let with_let =
+            format!("{doses}\n# LET depth_g_cm2,let_low,let_high\n0.1,0.2,0.3\n0.4,9e9,1\n");
+        let with_let = RayDoseCurve::from_csv_text(&with_let, &density_of).unwrap();
+        for depth in [0.1, 0.2699, 0.3, 5.0] {
+            assert_eq!(plain.dose_at(depth), with_let.dose_at(depth));
+        }
+        assert!((plain.dose_at(0.2699) - 50.0).abs() < 1e-9);
+    }
+
+    /// Rays along the engine's own grid, through the run's own geometry: a slab
+    /// covering half the sky, so the depths depend on direction.
+    #[test]
+    fn a_finished_runs_rays_are_traced_again_from_its_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("geometry.mcnp"),
+            "c slab above the detector\n1 RPP -500 500 -500 500 1 2\n2 SO 2000\n\
+             10 182 -2.0 -1 imp=1.0\n20 0 1 -2 imp=1.0\n30 0 2 imp=0.0\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("raytrace.deck"),
+            "RAYTRACE N_AZIMUTH=8 N_POLAR=4 GEOMETRY=MCNP DETECTOR_X=0 DETECTOR_Y=0 DETECTOR_Z=0 DETERMINISTIC=1\n",
+        )
+        .unwrap();
+        let depths = run_ray_depths(dir.path()).unwrap();
+        assert_eq!(depths.len(), 32);
+        // cos θ = -0.75, -0.25, 0.25, 0.75: nothing below, 2 g/cm² / cos θ above.
+        for (i, d) in depths.iter().enumerate() {
+            let want = [0.0, 0.0, 8.0, 2.0 / 0.75][i / 8];
+            assert!((d - want).abs() < 1e-5, "ray {i}: {d} vs {want}");
+        }
+    }
+
     #[test]
     fn curve_parses_mm_header_and_interpolates() {
         // dose-depth-curve output format: mm depths with a material units header.
         let csv = "depth (mm Aluminum), dose (rad/day)\n0.5,100.0\n1,50\n2,20\n5,5\n10,1\n";
-        let c = RayDoseCurve::from_csv_text(csv).unwrap();
+        let c = RayDoseCurve::from_csv_text(csv, &density_of).unwrap();
         // 1 mm Al = 0.2699 g/cm²; clamped ends; log-log interior.
         assert!((c.dose_at(0.2699) - 50.0).abs() < 1e-9);
         assert!((c.dose_at(0.0) - 100.0).abs() < 1e-9);
@@ -532,7 +661,7 @@ mod ray_dose_curve_tests {
         ))
         .unwrap();
         let csv = "depth_g_cm2,dose_rad_day\n0.1,100\n1,50\n3,10\n8,1\n20,0.01\n";
-        let curve = RayDoseCurve::from_csv_text(csv).unwrap();
+        let curve = RayDoseCurve::from_csv_text(csv, &density_of).unwrap();
         let model = trace_rays(Some(&deck), None, &[], None, 1000, Some(&curve)).unwrap();
         assert!(model.total_dose_rad_day.unwrap() > 0.0);
         let plus_z = model
@@ -561,7 +690,7 @@ mod ray_dose_curve_tests {
         ))
         .unwrap();
         let csv = "depth_g_cm2,dose_rad_day\n0.1,100\n1,50\n3,10\n8,1\n20,0.01\n";
-        let curve = RayDoseCurve::from_csv_text(csv).unwrap();
+        let curve = RayDoseCurve::from_csv_text(csv, &density_of).unwrap();
         let origins = [[0.0, 0.0, 0.0], [0.5, -0.3, 0.2], [0.0, 0.0, -0.4]];
         let many = trace_rays_many(Some(&deck), None, &[], &origins, 300, Some(&curve)).unwrap();
         assert_eq!(many.len(), origins.len());

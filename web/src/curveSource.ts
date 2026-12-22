@@ -16,10 +16,28 @@ export const CURVE_GEOMETRY = "spherical_4pi";
 export interface CurveRecord {
   /** `environmentKey` of the sources the curve was transported from. */
   environment: string;
+  /** `environmentLabel` of the same sources. */
+  made_from: string;
   transport_geometry: string;
   /** Compendium slugs. */
   material: string;
   detector_material: string;
+}
+
+/** A set of sources in words, short enough for a table row or a menu entry:
+ *  `proton ap9.csv + solar.csv · electron ae9.csv · 6 GCR ions`. */
+export function environmentLabel(
+  light: { species: string; file: string }[],
+  nIons: number,
+): string {
+  const files = new Map<string, string[]>();
+  for (const s of light) {
+    const file = s.file.replace(" (shipped example)", " (example)");
+    files.set(s.species, [...(files.get(s.species) ?? []), file]);
+  }
+  const parts = [...files].map(([species, f]) => `${species} ${f.join(" + ")}`);
+  if (nIons > 0) parts.push(`${nIons} GCR ion${nIons === 1 ? "" : "s"}`);
+  return parts.join(" · ") || "no spectrum";
 }
 
 /**

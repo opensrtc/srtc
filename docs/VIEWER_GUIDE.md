@@ -592,7 +592,7 @@ What the ion leg adds to the same curve file:
 
 | Where | Contents |
 |---|---|
-| `heavy_ion (rad/day)` column | ion dose at each depth, summed over the selected species, **inside the curve's total** — so a raytrace's curve cross-check includes GCR dose with no extra step |
+| `heavy_ion (rad/day)` column | ion dose at each depth, summed over the selected species, **inside the curve's total** — so comparing it with a raytrace includes GCR dose with no extra step |
 | `# HI` section | per depth and species: integral flux, dose, mean silicon LET |
 | `# LET` section | silicon **LET spectrum vs depth**, differential and integral-above per bin |
 | `# SPECTRA` section (only with *also spectrum vs depth*) | per-species ion flux vs depth, as `ion_<species>` alongside the `proton`/`electron`/`neutron`/`photon` rows |
@@ -672,29 +672,22 @@ Solid-angle **dose from a detector point** through the CSG (ray-trace sectoring)
   it — `docs/RAYTRACE_DETERMINISTIC.md`). Since 2026-11-27 there is no
   alternative: the dose-depth-curve lookup read every material as aluminium of
   equal g/cm², and was removed as a dose method (the checkbox went with it).
-- **1D curve to compare**: a dose-depth curve looked up on the same rays and shown
-  beside the dose. It never changes the dose. **Automatic** (the default) takes the
-  curve made on the 1D Transport tab from exactly what this run transports (same
-  spectra, ions and cut, and detector material), or none if there is no such curve.
-  Picking another curve by hand is allowed; the panel says why it does not compare.
-  For a solid sphere the two agree: 1 mm of aluminium around a silicon detector reads
-  within 4% (the 1D is a Monte Carlo, the raytrace is not). A curve knows only a ray's
-  thickness, so it reads the same with or without a gap between wall and detector.
-  Until 2026-12-22 the default was a shipped OLTARIS proton curve, whatever the
-  environment, and the lookup was linear between depths (10% high at 1 mm).
-
-  The list is **scoped to the applied mission**: the curves directory is cumulative
-  (every run adds to it, nothing is removed), so once a spacecraft has been flown
-  against several missions a flat list buries the curve that belongs to the mission
-  in hand. It offers the mission's own curve — the file its dose-depth settings
-  generate, plus anything under its output folder — and puts the rest behind a
-  **`+ N other curves`** toggle, since a run against a shipped reference is a
-  legitimate cross-check. Whatever is currently selected is always listed, so
-  narrowing the list can never quietly change which curve a run uses, and a mission
-  whose curve has not been generated yet still sees all of them. Only dose-depth
-  curves are listed at all: a `--spectra` run writes ~40 spectrum-vs-depth files
-  beside them, which used to show up as curves (and, if picked, parsed their energy
-  bins as depth/dose).
+- **will use**: every spectrum the run transports, by species and file, plus the GCR
+  ions. All loaded sources of a species are used (only the first was, silently, until
+  2026-12-22). The same line heads the result, with what the dose covers; how each file
+  was read and scaled is under **details**.
+- **compare with 1D curves** (after the run, and on any past raytrace opened from
+  Results): dose-depth curves looked up on that run's own rays, as a dose and a ratio to
+  the raytrace. The curve made from the same environment is there already, marked
+  **✓ same environment**; add any others from the menu, which names what each was made
+  from. A curve from another environment shows that environment with a ⚠, and shipped or
+  older curves say it was not recorded. Nothing is run again, so switching is immediate.
+  - For a solid sphere the two agree: 1 mm of aluminium around a silicon detector reads
+    within 4% (the 1D is a Monte Carlo, the raytrace is not).
+  - A curve knows only a ray's thickness, so it reads the same with or without a gap
+    between wall and detector.
+  - "Same environment" means the same spectra after conversion, the same ions and cut,
+    the solid-sphere geometry and, for a run just finished, the same detector material.
 - **transport N heavy-ion species** (checkbox, shown only once a heavy-ion
   environment is selected on the Environment tab). The
   selected ions ride the detector's one job as extra `SPECTRUM` blocks, beside
@@ -706,15 +699,13 @@ Solid-angle **dose from a detector point** through the CSG (ray-trace sectoring)
 - **particle**: proton/electron (uses the matching Environment spectrum).
 - **detector**: pick a scene point detector or type x/y/z.
 - **n azimuth / n polar**: angular sampling density.
-- **curve depth is mm Al**: only for a curve file with no header. A curve made here, and
-  every shipped one with a units header, states its own depth unit, which wins.
 - **Run raytrace** launches `srtc raytrace`; a **progress bar** tracks completion, then
   the result shows the mission dose (rad) with the rate (rad/day) beside it for flux
   sources, mean traversed depth, and ray count.
 
 **Absolute normalization.** The Environment spectra are absolute differential fluence
 (`per_day_cm2_mev`); deterministic doses are physical **rad/day** directly from them.
-A selected curve's cross-check column carries its own absolute dose-vs-depth. (An
+A compared curve carries its own absolute dose-vs-depth. (An
 OLTARIS electron curve is not yet shipped — only the proton reference exists in-repo.)
 
 ### Ray visualization (dose-entry directions)
@@ -1178,6 +1169,7 @@ Full contract, schema and storage: `docs/MISSION_PROFILES.md`.
 | GET | `/api/jobs/:id` | `{status, log_tail, result, error}` |
 | POST | `/api/jobs/:id/basis` | store the run's sources and units as `run_basis.json` in its folder |
 | GET | `/api/results/:id/result` | a past run's result, rebuilt from its folder: `{kind, result}` |
+| POST | `/api/results/:id/curve-doses` | `{curves[]}` → `{doses: {name: {dose, label} or {error}}}`: dose-depth curves folded through a past or just-finished raytrace's own rays |
 | GET | `/api/results/:id/spectrum?detector=N` | one detector's spectrum from a past run's `tally.json` |
 | GET | `/api/jobs` | job summaries |
 

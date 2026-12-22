@@ -1,10 +1,8 @@
 import { useMemo } from "react";
 import { missionCurveScope, visibleCurves } from "./mission/missionCurves";
+import type { CurveRecord } from "./curveSource";
 import type { DoseDepthSettings } from "./TransportTab";
 import { usePersisted } from "./usePersisted";
-
-/** `value` when the caller chooses the curve (see `autoLabel`). */
-export const AUTO_CURVE = "auto";
 
 interface Props {
   /** Every curve the server offers (shipped + this user's generated set). */
@@ -16,8 +14,8 @@ interface Props {
   label: string;
   /** Offer an explicit "no curve" entry (deterministic transport needs none). */
   noneLabel?: string;
-  /** Offer a first entry with this label and value `AUTO_CURVE`: the caller picks. */
-  autoLabel?: string;
+  /** What each curve was made from (`listCurvesWithSources`), shown under the pick. */
+  sources: Record<string, CurveRecord>;
   title?: string;
 }
 
@@ -32,11 +30,11 @@ interface Props {
  * cross-check, and `visibleCurves` keeps whatever is currently selected on the
  * list so narrowing it can never quietly change which curve a run uses.
  */
-export function CurveSelect({ curves, value, onChange, doseDepth, label, noneLabel, autoLabel, title }: Props) {
+export function CurveSelect({ curves, value, onChange, doseDepth, label, noneLabel, sources, title }: Props) {
   const [showAll, setShowAll] = usePersisted("srtc.curves.showAll", false);
   const scope = useMemo(() => missionCurveScope(curves, doseDepth), [curves, doseDepth]);
   const shown = useMemo(
-    () => visibleCurves(scope, value === AUTO_CURVE ? "" : value, showAll),
+    () => visibleCurves(scope, value, showAll),
     [scope, value, showAll],
   );
   const hidden = curves.length - shown.length;
@@ -46,7 +44,6 @@ export function CurveSelect({ curves, value, onChange, doseDepth, label, noneLab
       <label className="fieldrow">
         <span>{label}</span>
         <select value={value} onChange={(e) => onChange(e.target.value)} title={title}>
-          {autoLabel !== undefined && <option value={AUTO_CURVE}>{autoLabel}</option>}
           {noneLabel !== undefined && <option value="">{noneLabel}</option>}
           {shown.map((c) => (
             <option key={c} value={c}>
@@ -55,6 +52,9 @@ export function CurveSelect({ curves, value, onChange, doseDepth, label, noneLab
           ))}
         </select>
       </label>
+      {value && (
+        <div className="k">made from: {sources[value]?.made_from || "not recorded"}</div>
+      )}
       {(hidden > 0 || showAll) && (
         <div className="row" style={{ justifyContent: "flex-end" }}>
           <button
