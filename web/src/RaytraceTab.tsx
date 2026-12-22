@@ -28,7 +28,6 @@ import type { MissionScale, Species } from "./spectrumUnits";
 import { describeRunBasis, type RunBasis } from "./runBasis";
 import { RunBasisBlock } from "./RunBasisBlock";
 import type { NormalizedSpectrumSource, SpectrumTimeUnit } from "./spectrumUnits";
-import { curveNameFor, type DoseDepthSettings } from "./TransportTab";
 import { usePersisted } from "./usePersisted";
 
 const PARTICLE_COLOR: Record<string, string> = {
@@ -151,8 +150,6 @@ interface Props {
   missionName: string | null;
   /** Mission duration: a flux-sourced result is shown as the total over it. */
   duration: { value: number; unit: SpectrumTimeUnit };
-  /** The applied mission's dose-depth settings — scopes the curve picker to it. */
-  doseDepth: DoseDepthSettings;
   onReport?: (r: { particle: string; rows: Row[]; doseLabel: string; perTime: string; basis: string[] }) => void;
 }
 
@@ -181,7 +178,6 @@ export function RaytraceTab({
   sources,
   missionName,
   duration,
-  doseDepth,
   onReport,
 }: Props) {
   // Run-config knobs persist across an accidental refresh (localStorage) —
@@ -627,7 +623,6 @@ export function RaytraceTab({
           need={ranNeed}
           scale={basis.scale}
           duration={duration}
-          ownCurve={curveNameFor(doseDepth)}
         />
       )}
 

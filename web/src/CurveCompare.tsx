@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { fetchCurveDoses, listCurvesWithSources, type CurveDose } from "./api";
+import { fetchCurveDoses, listCurvesWithSources, type CurveDoses } from "./api";
 import {
+  curveMaterialNote,
   curveMismatch,
-  matchingCurve,
   type CurveNeed,
   type CurveRecord,
 } from "./curveSource";
@@ -24,29 +24,31 @@ export interface ComparedRun {
  * folds every curve through the run's ray thicknesses at once, so picking another
  * environment's curve is immediate. A curve from the run's own environment says so;
  * any other names the environment its dose is for.
+ *
+ * A curve is also for one material. Behind several, the run's own environment's
+ * curves are combined layer by layer, one per material, and a single curve says it
+ * reads all the shielding as its own.
  */
 export function CurveCompare({
   runs,
   need,
   scale,
   duration,
-  ownCurve,
 }: {
   runs: ComparedRun[];
   /** What a comparable curve must match; null when the run did not record it. */
   need: CurveNeed | null;
   scale: MissionScale | undefined;
   duration: { value: number; unit: SpectrumTimeUnit };
-  /** The applied mission's own curve, preferred among those that match. */
-  ownCurve?: string;
 }) {
   const [curves, setCurves] = useState<string[]>([]);
   const [records, setRecords] = useState<Record<string, CurveRecord>>({});
-  const [doses, setDoses] = useState<Record<string, Record<string, CurveDose>>>({});
+  const [doses, setDoses] = useState<Record<string, CurveDoses>>({});
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const ids = runs.map((r) => r.jobId).join(",");
+  const needKey = JSON.stringify(need);
   useEffect(() => {
     let alive = true;
     setChosen(null);
@@ -58,7 +60,7 @@ export function CurveCompare({
       setCurves(curves);
       setRecords(sources);
       for (const id of ids.split(",").filter(Boolean)) {
-        const d = await fetchCurveDoses(id, curves);
+        const d = await fetchCurveDoses(id, curves, need);
         if (!alive) return;
         setDoses((prev) => ({ ...prev, [id]: d }));
       }
@@ -66,14 +68,31 @@ export function CurveCompare({
     return () => {
       alive = false;
     };
-  }, [ids]);
+    // `needKey` stands for `need`, which callers rebuild every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids, needKey]);
 
-  const auto = useMemo(
-    () => (need ? matchingCurve(curves, records, need, ownCurve ?? "") : ""),
-    [curves, records, need, ownCurve],
-  );
+  const ready = runs.length > 0 && runs.every((r) => doses[r.jobId]);
+  // Every material any of these runs crosses.
+  const shield = useMemo(() => {
+    const seen = new Map<string, CurveDoses["shield"][number]>();
+    for (const r of runs)
+      for (const m of doses[r.jobId]?.shield ?? []) if (!seen.has(m.slug)) seen.set(m.slug, m);
+    return [...seen.values()];
+  }, [runs, doses]);
+  const layers = shield.length > 1;
+  const missing = shield.filter((m) => !m.curve);
+  const combined = need !== null && layers && ready && missing.length === 0;
+  const auto = !layers ? (shield[0]?.curve ?? "") : "";
   const shown = chosen ?? (auto ? [auto] : []);
-  const same = (c: string) => need !== null && curveMismatch(records[c], need) === null;
+  const problem = (c: string) => {
+    const lines = [];
+    if (need && curveMismatch(records[c], need)) lines.push(madeFrom(c));
+    const material = curveMaterialNote(records[c], shield);
+    if (material) lines.push(material);
+    return lines;
+  };
+  const same = (c: string) => need !== null && records[c] !== undefined && problem(c).length === 0;
   const madeFrom = (c: string) => records[c]?.made_from || "environment not recorded";
   const unit = scale?.doseUnit ?? "";
   const k = scale?.factor ?? 1;
@@ -81,8 +100,7 @@ export function CurveCompare({
     .filter((c) => !shown.includes(c))
     .sort((a, b) => Number(same(b)) - Number(same(a)) || a.localeCompare(b));
 
-  const cell = (run: ComparedRun, curve: string) => {
-    const d = doses[run.jobId]?.[curve];
+  const cell = (run: ComparedRun, d: { dose: number; label: string } | { error: string } | null | undefined) => {
     if (!d) return "…";
     if ("error" in d) return <span title={d.error}>unreadable</span>;
     const s = missionScaleForRate(/\/day/.test(d.label), duration);
@@ -125,12 +143,33 @@ export function CurveCompare({
               ))}
             </tr>
           </tbody>
+          {combined && (
+            <tbody>
+              <tr className="curve-head">
+                <td colSpan={runs.length}>
+                  <b>1D curves, layer by layer</b>{" "}
+                  <span className="curve-same">✓ same environment</span>
+                  <div className="k">{shield.map((m) => `${m.name}: ${m.curve}`).join(" · ")}</div>
+                  {runs.some((r) => (doses[r.jobId]?.layered?.doubtful_share ?? 0) > 0.1) && (
+                    <div className="curve-other">
+                      ⚠ past the electrons' range: can be off several times, trust the raytrace
+                    </div>
+                  )}
+                </td>
+              </tr>
+              <tr>
+                {runs.map((r) => (
+                  <td key={r.jobId}>{cell(r, doses[r.jobId]?.layered)}</td>
+                ))}
+              </tr>
+            </tbody>
+          )}
           {shown.map((c) => {
-            const why = need ? curveMismatch(records[c], need) : null;
+            const why = problem(c);
             return (
               <tbody key={c}>
                 <tr className="curve-head">
-                  <td colSpan={runs.length} title={why ? `${c} ${why}` : madeFrom(c)}>
+                  <td colSpan={runs.length} title={madeFrom(c)}>
                     <button
                       className="rm"
                       style={{ float: "right" }}
@@ -140,19 +179,18 @@ export function CurveCompare({
                       ✕
                     </button>
                     <b>{c}</b>{" "}
-                    {need && !why ? (
-                      <span className="curve-same">✓ same environment</span>
-                    ) : (
-                      <div className={need ? "curve-other" : "k"}>
-                        {need && "⚠ "}
-                        {madeFrom(c)}
+                    {same(c) && <span className="curve-same">✓ same environment</span>}
+                    {!need && <div className="k">{madeFrom(c)}</div>}
+                    {why.map((w) => (
+                      <div className="curve-other" key={w}>
+                        ⚠ {w}
                       </div>
-                    )}
+                    ))}
                   </td>
                 </tr>
                 <tr>
                   {runs.map((r) => (
-                    <td key={r.jobId}>{cell(r, c)}</td>
+                    <td key={r.jobId}>{cell(r, doses[r.jobId]?.doses[c])}</td>
                   ))}
                 </tr>
               </tbody>
@@ -160,10 +198,11 @@ export function CurveCompare({
           })}
         </table>
       </div>
-      {need && !auto && curves.length > 0 && (
+      {need && ready && missing.length > 0 && (
         <div className="rayhint">
-          No curve from this environment yet: make one on the 1D Transport tab, then open this run
-          from Results.
+          No {missing.map((m) => `${m.name} (${Math.max(1, Math.round(m.share * 100))}% of the shielding)`).join(" or ")}{" "}
+          curve from this environment yet: make {missing.length > 1 ? "them" : "one"} on the 1D
+          Transport tab, then open this run from Results.
         </div>
       )}
       <select
@@ -181,7 +220,7 @@ export function CurveCompare({
         ))}
       </select>
       <div className="k" style={{ marginTop: 4 }}>
-        A curve is the 1D dose behind solid material of each ray's thickness; it does not see gaps.
+        A curve is the 1D dose behind solid material; it does not see gaps.
       </div>
     </div>
   );

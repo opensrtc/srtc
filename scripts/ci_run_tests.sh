@@ -563,6 +563,9 @@ run_physics() {
     # pinned at the known deep-electron adjoint deficit, tight target
     # #[ignore]d). ~8 s; SRTC_DET_RT_HIST / SRTC_DET_RT_ADJ_HIST override.
     deterministic_raytrace
+    # The raytrace through shields of several materials, both orders, vs the 1D
+    # MC through the same layers. SRTC_LAYERED_HIST overrides.
+    layered_shields
     # SRTC 3D forward cell tallies (F4 flux / F6 dose) vs committed PHITS 3.33
     # region tallies for a 100 MeV proton pencil beam. Also gates the scoring
     # cell's Monte-Carlo volume against PHITS's own. ~45 s;

@@ -2771,6 +2771,112 @@
     }
    ]
   },
+  "layered_shields": {
+   "key": "8c4d17f8aa41f6ac",
+   "components": {
+    "engine": "e4f0b412eb87732c",
+    "data": "3e5674ac1a3d3066",
+    "suite": "ca34ad3256488e61"
+   },
+   "engine_parts": {
+    "transport_1d": "3b666475c42088cc",
+    "mc3d": "24c90ea6b5f9603a",
+    "geometry": "b99ff9da02638bd0",
+    "physics": "d94816e38a0c5b29"
+   },
+   "inputs": [
+    "tests/layered_shields.rs"
+   ],
+   "recorded_at": "2026-12-22T21:39:21Z",
+   "commit": "fc189c7",
+   "cores": 96,
+   "threads": 96,
+   "duration_s": 15.1,
+   "passed": 2,
+   "ignored": 0,
+   "results": [
+    {
+     "case": "raytrace ELECTRON behind Al 1 + Cu 0.2 + PE 2 mm, vs 1D through the layers",
+     "srtc": 28.153901664643545,
+     "reference": 27.381641236457448,
+     "ratio": 1.028203584347525,
+     "lo": 0.85,
+     "hi": 1.2
+    },
+    {
+     "case": "raytrace ELECTRON behind Al 1 + W 0.1 mm, vs 1D through the layers",
+     "srtc": 54.691039897140655,
+     "reference": 55.21177314876372,
+     "ratio": 0.9905684381803861,
+     "lo": 0.85,
+     "hi": 1.2
+    },
+    {
+     "case": "raytrace ELECTRON behind Al 2 + PE 3 mm, vs 1D through the layers",
+     "srtc": 13.99205275184359,
+     "reference": 14.052581996261312,
+     "ratio": 0.995692660293046,
+     "lo": 0.85,
+     "hi": 1.2
+    },
+    {
+     "case": "raytrace ELECTRON behind PE 3 + Al 2 mm, vs 1D through the layers",
+     "srtc": 14.808064320564828,
+     "reference": 14.883470317434355,
+     "ratio": 0.9949335742766122,
+     "lo": 0.85,
+     "hi": 1.2
+    },
+    {
+     "case": "raytrace ELECTRON behind W 0.1 + Al 1 mm, vs 1D through the layers",
+     "srtc": 53.08180873925062,
+     "reference": 49.30505101363179,
+     "ratio": 1.076599813771101,
+     "lo": 0.85,
+     "hi": 1.2
+    },
+    {
+     "case": "raytrace PROTON behind Al 1 + Cu 0.2 + PE 2 mm, vs 1D through the layers",
+     "srtc": 2.231001139951983,
+     "reference": 2.2429993181843,
+     "ratio": 0.9946508328669357,
+     "lo": 0.92,
+     "hi": 1.08
+    },
+    {
+     "case": "raytrace PROTON behind Al 1 + W 0.1 mm, vs 1D through the layers",
+     "srtc": 3.643692966994481,
+     "reference": 3.6688819936090513,
+     "ratio": 0.9931344135193098,
+     "lo": 0.92,
+     "hi": 1.08
+    },
+    {
+     "case": "raytrace PROTON behind Al 2 + PE 3 mm, vs 1D through the layers",
+     "srtc": 1.8984385397548231,
+     "reference": 1.8625825152135584,
+     "ratio": 1.0192507039276881,
+     "lo": 0.92,
+     "hi": 1.08
+    },
+    {
+     "case": "raytrace PROTON behind PE 3 + Al 2 mm, vs 1D through the layers",
+     "srtc": 1.8678404579710854,
+     "reference": 1.90224995677821,
+     "ratio": 0.9819111580554833,
+     "lo": 0.92,
+     "hi": 1.08
+    },
+    {
+     "case": "raytrace PROTON behind W 0.1 + Al 1 mm, vs 1D through the layers",
+     "srtc": 3.4201724437045304,
+     "reference": 3.4433116851931644,
+     "ratio": 0.9932799457022329,
+     "lo": 0.92,
+     "hi": 1.08
+    }
+   ]
+  },
   "light_ion_curve_adjoint": {
    "key": "b1407cc64545d584",
    "components": {

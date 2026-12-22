@@ -2837,6 +2837,15 @@ function ViewerApp({ account }: { account: Account }) {
                 nielProton={nielProton}
                 nielElectron={nielElectron}
                 heavyIon={heavyIon}
+                modelMaterials={[
+                  ...new Set(
+                    (scene?.regions ?? []).flatMap((r) =>
+                      r.is_world || !r.material_id
+                        ? []
+                        : (materials.find((m) => m.id === r.material_id)?.slug ?? []),
+                    ),
+                  ),
+                ]}
                 settings={mission.doseDepth}
                 onSettingsChange={setDoseDepthSettings}
                 activeMission={activeMission?.name ?? null}
@@ -2924,7 +2933,6 @@ function ViewerApp({ account }: { account: Account }) {
                   sources={normalizedSources}
                   missionName={activeMission?.name ?? null}
                   duration={{ value: mission.durationValue, unit: mission.durationUnit }}
-                  doseDepth={mission.doseDepth}
                   onReport={(r) => {
                     setRaytraceReport(r);
                     noteRunFinished();

@@ -1681,6 +1681,13 @@ fn read_dose_curve(
 #[derive(Debug, Deserialize)]
 struct CurveDosesRequest {
     curves: Vec<String>,
+    /// The run's own environment (its `environment_key`): with it, the curves made
+    /// from the same sources are combined layer by layer, one per material.
+    #[serde(default)]
+    environment: Option<String>,
+    /// Response materials the combined curves must score in; empty for any.
+    #[serde(default)]
+    detector_materials: Vec<String>,
 }
 
 /// Fold dose-depth curves through a finished raytrace: what each would give on that
@@ -1717,13 +1724,64 @@ async fn result_curve_doses(
             )
         })
         .collect();
-    let depths = tokio::task::spawn_blocking(move || rays::run_ray_depths(&dir))
+    let stacks = tokio::task::spawn_blocking(move || rays::run_ray_stacks(&dir))
         .await
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    let depths: Vec<f64> = stacks
+        .iter()
+        .map(|s| s.iter().map(|(_, t)| t).sum())
+        .collect();
     let n = depths.len().max(1) as f64;
+
+    // What the rays cross, by share of the shielding, and the matching curve of each.
+    let mut areal: HashMap<usize, f64> = HashMap::new();
+    for (material, t) in stacks.iter().flatten() {
+        *areal.entry(*material).or_default() += t;
+    }
+    let total: f64 = areal.values().sum();
+    let mut mats = materials::load_materials(&state.materials_csv)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    mats.extend(materials::load_user_materials(user.home()));
+    let mut shield: Vec<(usize, f64)> = areal.into_iter().collect();
+    shield.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut per_material: HashMap<usize, &rays::RayDoseCurve> = HashMap::new();
+    let mut shield_json = Vec::new();
+    for (id, t) in &shield {
+        let entry = mats.iter().find(|m| m.id == *id);
+        let slug = entry.map_or_else(|| format!("m{id}"), |m| m.slug.clone());
+        let own = curves.iter().find_map(|(name, curve)| {
+            let path = resolve_curve_for_read(&state, &user, name).ok()?;
+            let r = read_curve_source(&path)?;
+            let fits = Some(&r.environment) == req.environment.as_ref()
+                && r.transport_geometry == "spherical_4pi"
+                && material_key(&r.material) == material_key(&slug)
+                && req
+                    .detector_materials
+                    .iter()
+                    .all(|m| *m == r.detector_material);
+            fits.then_some((name, curve.as_ref().ok()?))
+        });
+        if let Some((_, curve)) = own {
+            per_material.insert(*id, curve);
+        }
+        shield_json.push(serde_json::json!({
+            "slug": slug,
+            "name": entry.map_or_else(|| format!("material {id}"), |m| m.name.clone()),
+            "share": t / total,
+            "curve": own.map(|(name, _)| name),
+        }));
+    }
+    let layered = rays::layered_dose(&stacks, &per_material).map(|d| {
+        serde_json::json!({
+            "dose": d.dose,
+            "doubtful_share": d.doubtful_share,
+            "label": per_material.values().next().map(|c| c.dose_label.clone()),
+        })
+    });
+
     let doses: serde_json::Map<String, serde_json::Value> = curves
-        .into_iter()
+        .iter()
         .map(|(name, curve)| {
             let value = match curve {
                 Ok(c) => serde_json::json!({
@@ -1732,10 +1790,15 @@ async fn result_curve_doses(
                 }),
                 Err(e) => serde_json::json!({ "error": e }),
             };
-            (name, value)
+            (name.clone(), value)
         })
         .collect();
-    Ok(Json(serde_json::json!({ "doses": doses })))
+    Ok(Json(serde_json::json!({
+        "doses": doses,
+        // Materials the rays cross, most first, each with its matching curve.
+        "shield": shield_json,
+        "layered": layered,
+    })))
 }
 
 /// Request for `/api/geometry/integrity`: base deck + shapes, plus optional

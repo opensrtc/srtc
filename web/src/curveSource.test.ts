@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { curveMismatch, environmentKey, environmentLabel, matchingCurve, type CurveRecord } from "./curveSource";
+import { curveMaterialNote, curveMismatch, environmentKey, environmentLabel, type CurveRecord } from "./curveSource";
 import { withoutOldLadder } from "./mission/useMission";
 import { emptyDoseDepthSettings, genDepthLadder } from "./TransportTab";
 
@@ -61,15 +61,14 @@ describe("the curve beside a raytrace", () => {
   });
   const need = { environment: "k", detectorMaterials: ["silicon"] };
 
-  it("is none rather than a shipped or unrecorded curve", () => {
-    expect(matchingCurve(["ap9_proton_oltaris_al.csv"], {}, need, "mission_1d.csv")).toBe("");
-  });
-  it("prefers the mission's own, then aluminium", () => {
-    const s = { "a_w.csv": rec({ material: "tungsten" }), "b_al.csv": rec(), "own.csv": rec() };
-    const names = Object.keys(s);
-    expect(matchingCurve(names, s, need, "own.csv")).toBe("own.csv");
-    expect(matchingCurve(names, s, need, "x.csv")).toBe("b_al.csv");
-    expect(matchingCurve(["a_w.csv"], s, need, "x.csv")).toBe("a_w.csv");
+  it("is for one material", () => {
+    const al = { slug: "aluminum", name: "Aluminum" };
+    const w = { slug: "tungsten", name: "Tungsten" };
+    expect(curveMaterialNote(rec(), [al])).toBeNull();
+    expect(curveMaterialNote(rec(), [al, w])).toBe("reads all shielding as Aluminum");
+    expect(curveMaterialNote(rec({ material: "tungsten" }), [al])).toBe("reads all shielding as tungsten");
+    expect(curveMaterialNote(undefined, [al, w])).toBeNull();
+    expect(curveMaterialNote(rec(), [])).toBeNull();
   });
   it("says why a chosen curve does not compare", () => {
     expect(curveMismatch(rec(), need)).toBeNull();

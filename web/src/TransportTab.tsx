@@ -1,3 +1,4 @@
+import { usePersisted } from "./usePersisted";
 import { CURVE_GEOMETRY, environmentKey, environmentLabel } from "./curveSource";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MaterialEntry, SpectrumPoint } from "./api";
@@ -84,6 +85,8 @@ interface Props {
   /// Heavy-ion environment picked on the Environment tab. Transported on the
   /// same depth ladder, in the same run, as the proton/electron dose curve.
   heavyIon: HeavyIonSelection | null;
+  /** Slugs of the materials the model is made of. */
+  modelMaterials: string[];
   settings: DoseDepthSettings;
   onSettingsChange: (patch: Partial<DoseDepthSettings>) => void;
   /// Applied mission profile, and the action that writes the live setup into
@@ -198,6 +201,7 @@ export function TransportTab({
   nielProton,
   nielElectron,
   heavyIon,
+  modelMaterials,
   settings,
   onSettingsChange: set,
   activeMission,
@@ -308,6 +312,13 @@ export function TransportTab({
 
   const ionsOn = withIons && (heavyIon?.species.length ?? 0) > 0;
 
+  // A curve is for one material. A layered model needs one of each to be compared
+  // with its raytrace, on the same ladder in g/cm².
+  const [perMaterial, setPerMaterial] = usePersisted("srtc.transport.perMaterial", true);
+  const otherMaterials = materials.filter(
+    (m) => m.slug !== materialSlug && modelMaterials.includes(m.slug),
+  );
+
   const gen = async () => {
     if (readySources.length === 0) {
       setError("load at least one proton or electron spectrum on the Environment tab (≥2 points)");
@@ -330,7 +341,7 @@ export function TransportTab({
       // g/cm² overrides mm in the CLI; the spectra preset only applies when the
       // curve itself is laddered in mm (otherwise one areal-density sweep serves both).
       const gcm2 = depthUnit === "g/cm²" ? ladder : spectra ? gcm2Set : undefined;
-      const { job_id, curve } = await startDoseDepthCurve({
+      const request = {
         sources: readySources.map((s) => ({ particle: s.species, spectrum: s.points })),
         depths_mm: depthUnit === "mm" ? ladder : undefined,
         name,
@@ -363,8 +374,9 @@ export function TransportTab({
         hi_min_energy_mev_per_nucleon: ionsOn
           ? heavyIon!.minEnergyMevPerNucleon
           : undefined,
-      });
-      void recordRun(job_id, "dose_depth", {
+      };
+      const { job_id, curve } = await startDoseDepthCurve(request);
+      const recordOptions = {
         species: [...new Set(readySources.map((s) => s.species))],
         heavyIon: ionsOn
           ? {
@@ -373,12 +385,36 @@ export function TransportTab({
               minEnergyMevPerNucleon: heavyIon!.minEnergyMevPerNucleon,
             }
           : null,
+      };
+      void recordRun(job_id, "dose_depth", {
+        ...recordOptions,
         curve,
         label: `${material?.name ?? "aluminum"} shield, ${depths.length} depths`,
       });
       await awaitJob(job_id, 1500);
+      const more: string[] = [];
+      for (const m of perMaterial ? otherMaterials : []) {
+        setStatus(`${curve} ready; generating the ${m.name} curve…`);
+        const factor = depthUnit === "mm" ? (material?.density_g_cm3 ?? 2.6989) / 10 : 1;
+        const extra = await startDoseDepthCurve({
+          ...request,
+          name: `${curve.split("/").pop()!.replace(/\.csv$/, "")}_${m.slug}`,
+          material: m.slug,
+          density: m.density_g_cm3,
+          depths_mm: undefined,
+          depths_g_cm2: depths.map((d) => d * factor).join(","),
+          spectra: false,
+        });
+        void recordRun(extra.job_id, "dose_depth", {
+          ...recordOptions,
+          curve: extra.curve,
+          label: `${m.name} shield, ${depths.length} depths`,
+        });
+        await awaitJob(extra.job_id, 1500);
+        more.push(extra.curve);
+      }
       setStatus(
-        `✓ ${curve} ready (${readySources.length} source${readySources.length > 1 ? "s" : ""}${
+        `✓ ${[curve, ...more].join(", ")} ready (${readySources.length} source${readySources.length > 1 ? "s" : ""}${
           ionsOn ? ` + ${heavyIon!.species.length} ions` : ""
         })${spectra ? " + spectra vs depth" : ""}${
           ionsOn ? " + LET vs depth" : ""
@@ -534,6 +570,19 @@ export function TransportTab({
             </select>
           </label>
         </div>
+        {otherMaterials.length > 0 && (
+          <label className="checkrow">
+            <input
+              type="checkbox"
+              checked={perMaterial}
+              onChange={(e) => setPerMaterial(e.target.checked)}
+            />
+            <span>
+              also one for each other material in the model:{" "}
+              {otherMaterials.map((m) => m.name).join(", ")}
+            </span>
+          </label>
+        )}
         <div className="row" style={{ alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <label className="num">
             <span>depth unit</span>

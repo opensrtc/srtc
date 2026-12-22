@@ -90,16 +90,17 @@ export function curveMismatch(source: CurveRecord | undefined, need: CurveNeed):
   return null;
 }
 
-/** The curve to show beside a raytrace: one that matches it, preferring the
- *  applied mission's own, then an aluminium one. Empty when none does. */
-export function matchingCurve(
-  curves: string[],
-  sources: Record<string, CurveRecord>,
-  need: CurveNeed,
-  own: string,
-): string {
-  const fits = curves.filter((c) => curveMismatch(sources[c], need) === null);
-  return (
-    fits.find((c) => c === own) ?? fits.find((c) => sources[c].material === "aluminum") ?? fits[0] ?? ""
-  );
+/**
+ * What is wrong with reading a curve through this shielding, or null. A curve is
+ * for one material; its lookup takes every g/cm² on a ray as that one, which is up
+ * to an order of magnitude off once tungsten or tantalum is in the way.
+ */
+export function curveMaterialNote(
+  source: CurveRecord | undefined,
+  shield: { slug: string; name: string }[],
+): string | null {
+  if (!source || shield.length === 0) return null;
+  if (shield.every((m) => m.slug === source.material)) return null;
+  const name = shield.find((m) => m.slug === source.material)?.name ?? source.material;
+  return `reads all shielding as ${name}`;
 }

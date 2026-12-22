@@ -68,6 +68,8 @@ name = "reference_oltaris_spectra"
 [[suite]]
 name = "deterministic_raytrace"
 [[suite]]
+name = "layered_shields"
+[[suite]]
 name = "reference_forward_3d"
 [[suite]]
 name = "forward_3d_normalization"

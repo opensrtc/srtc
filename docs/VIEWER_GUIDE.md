@@ -606,7 +606,9 @@ Each depth is the dose at the centre of a **solid sphere** of that radius
 made `straight_ahead`, which reads 1.4–2.3× higher for trapped electrons behind
 0.5–3 mm of aluminium; regenerate older curves before comparing. The default ladder is
 0 and then 0.05–50 mm in even logarithmic steps, because dose falls fastest in the first
-millimetre. A curve remembers what it was made from in `<curve>.csv.source.json` beside
+millimetre. For a model of several materials, **also one for each other material in the
+model** makes the set a layered comparison needs, on the same ladder in g/cm². A curve
+remembers what it was made from in `<curve>.csv.source.json` beside
 it, which is how the Raytrace tab recognises it.
 
 The ion leg transports **exactly the species ticked on the Environment tab**, which by
@@ -684,6 +686,15 @@ Solid-angle **dose from a detector point** through the CSG (ray-trace sectoring)
   older curves say it was not recorded. Nothing is run again, so switching is immediate.
   - For a solid sphere the two agree: 1 mm of aluminium around a silicon detector reads
     within 4% (the 1D is a Monte Carlo, the raytrace is not).
+  - **Several materials.** A curve is for one material; read through others at the same
+    g/cm² it is wrong (aluminium behind 0.1–0.5 mm of tungsten: 1.5–16× high for trapped
+    electrons, 0.8× for protons), and the row says "reads all shielding as Aluminum".
+    With a curve of the environment in every material the rays cross, the comparison is
+    **layer by layer** instead: each layer continues on its own material's curve from
+    the depth giving the dose so far, electrons and protons separately. Against 1D runs
+    through the real layers it reads 1.00–1.16 for electrons and 0.95–1.05 for protons.
+    Past the electrons' range it can be off several times either way, and says so; the
+    raytrace's own dose transports every layer and does not use it.
   - A curve knows only a ray's thickness, so it reads the same with or without a gap
     between wall and detector.
   - "Same environment" means the same spectra after conversion, the same ions and cut,
@@ -1169,7 +1180,7 @@ Full contract, schema and storage: `docs/MISSION_PROFILES.md`.
 | GET | `/api/jobs/:id` | `{status, log_tail, result, error}` |
 | POST | `/api/jobs/:id/basis` | store the run's sources and units as `run_basis.json` in its folder |
 | GET | `/api/results/:id/result` | a past run's result, rebuilt from its folder: `{kind, result}` |
-| POST | `/api/results/:id/curve-doses` | `{curves[]}` → `{doses: {name: {dose, label} or {error}}}`: dose-depth curves folded through a past or just-finished raytrace's own rays |
+| POST | `/api/results/:id/curve-doses` | `{curves[], environment?}` → `{doses: {name: {dose, label} or {error}}, shield[], layered}`: dose-depth curves folded through a past or just-finished raytrace's own rays, singly and layer by layer |
 | GET | `/api/results/:id/spectrum?detector=N` | one detector's spectrum from a past run's `tally.json` |
 | GET | `/api/jobs` | job summaries |
 
