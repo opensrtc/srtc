@@ -980,8 +980,7 @@ export function AdjointTab({
             </select>
           </label>
           <div className="rayhint">
-            Shield geometry comes from the input deck (edit it on the Geometry tab / add
-            CSGs). The shell thickness is measured from the deck — not set here.
+            Shield geometry comes from the model: edit it on the Geometry tab.
           </div>
           <div className="row" style={{ alignItems: "flex-start", gap: 6 }}>
             {(["proton", "electron"] as Species[]).map((species) => (

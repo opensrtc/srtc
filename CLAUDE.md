@@ -429,7 +429,10 @@ Notable known gaps (not regressions):
   electron SPECTRUM but not the dose, because the photon response is already the kerma). Against Geant4 under AE9:
   point rows 0.86–1.28 (14 rows, gated), deep Al 8 mm 1.32, Fe/Cu 5–10 mm 0.97–1.05, W
   5/10 mm 0.81/0.93. Pinned open: W 1/2 mm 0.48/0.53 (high-Z wall electrons unseen by a kerma response), PE
-  20/50 mm 2.00/1.85 (end-of-range source electrons, 10–30 keV photons). `DeterministicEngine::build`
+  20/50 mm 2.00/1.85 (end-of-range source electrons, 10–30 keV photons). Walls behind a gap
+  (2026-12-22): the correction takes each ray's standoff (`path::standoff`), fitted to
+  `reference/cavity_ae9`, 0.88–1.19 (was 1.16–4.28; the 1D curve is still a solid ball). The
+  adjoint takes no exit correction (`shield_mm` is ignored in adjoint runs). `DeterministicEngine::build`
   alone is still straight-ahead (parity tests); `SRTC_RAYTRACE_STRAIGHT_AHEAD=1` for
   diagnosis. The old "20× deep-electron adjoint deficit" on the Al/Fe/W multilayer was the
   straight-ahead engine, not the adjoint (`docs/RAYTRACE_DETERMINISTIC.md`)

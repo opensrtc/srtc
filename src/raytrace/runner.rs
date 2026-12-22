@@ -7,7 +7,7 @@ use anyhow::{bail, Context, Result};
 use glam::DVec3;
 
 use super::curve::{default_curve_density, from_csv_with_header, CurveLoadOptions, DoseDepthCurve};
-use super::deterministic::{ArrivingField, DeterministicEngine, RayResult};
+use super::deterministic::{hollow_weight, ArrivingField, DeterministicEngine, RayResult};
 use super::grid::{RayGrid, WeightedDirection};
 use super::path::{
     cube_layered_z_path, cube_uniform_path, slab_stack_path, spherical_shell_path, MaterialSegment,
@@ -356,10 +356,11 @@ impl<'a> RaytraceRunner<'a> {
 
         // Collapse the fan to distinct material stacks (0.25% areal-density
         // quantisation) so shells cost one propagation and CAD scenes reuse
-        // repeated stacks.
+        // repeated stacks. The electron correction also depends on the standoff,
+        // which is quantised by its effect on it.
         let mut key_of_ray = Vec::with_capacity(paths.len());
-        let mut unique: HashMap<Vec<(u16, i32)>, usize> = HashMap::new();
-        let mut reps: Vec<Vec<MaterialSegment>> = Vec::new();
+        let mut unique: HashMap<(Vec<(u16, i32)>, i32), usize> = HashMap::new();
+        let mut reps: Vec<(Vec<MaterialSegment>, f64)> = Vec::new();
         for path in &paths {
             let merged = merge_adjacent_segments(&path.segments);
             let key: Vec<(u16, i32)> = merged
@@ -371,8 +372,9 @@ impl<'a> RaytraceRunner<'a> {
                     )
                 })
                 .collect();
-            let idx = *unique.entry(key).or_insert_with(|| {
-                reps.push(merged);
+            let hollow = (hollow_weight(path.standoff) * 50.0).round() as i32;
+            let idx = *unique.entry((key, hollow)).or_insert_with(|| {
+                reps.push((merged, path.standoff));
                 reps.len() - 1
             });
             key_of_ray.push(idx);
@@ -386,8 +388,8 @@ impl<'a> RaytraceRunner<'a> {
                 let done = std::sync::atomic::AtomicUsize::new(0);
                 let n = reps.len();
                 reps.par_iter()
-                    .map(|segments| {
-                        let r = engine.propagate_field(segments);
+                    .map(|(segments, standoff)| {
+                        let r = engine.propagate_field(segments, *standoff);
                         let i = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                         let step = (n / 20).max(1);
                         if i.is_multiple_of(step) || i == n {
@@ -400,7 +402,7 @@ impl<'a> RaytraceRunner<'a> {
             #[cfg(not(feature = "geometry_3d"))]
             {
                 reps.iter()
-                    .map(|segments| engine.propagate_field(segments))
+                    .map(|(segments, standoff)| engine.propagate_field(segments, *standoff))
                     .collect::<Result<_>>()?
             }
         };

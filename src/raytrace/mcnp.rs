@@ -10,7 +10,7 @@ use crate::cell_density::cell_density_g_cm3;
 use crate::io::{GeometryConfig, McnpGeometryConfig};
 use crate::physics::MaterialKind;
 
-use super::path::{MaterialSegment, RayPathDepth};
+use super::path::{standoff, MaterialSegment, RayPathDepth};
 
 /// Parsed MCNP geometry ready for ray-trace queries.
 #[derive(Debug, Clone)]
@@ -78,6 +78,11 @@ impl McnpRaytraceModel {
             .geometry
             .trace_ray_by_region(origin, dir, &density, 256);
 
+        let standoff = standoff(
+            path.segments
+                .iter()
+                .map(|s| (s.geometric_length, s.areal_density_g_cm2)),
+        );
         let mut segments = Vec::new();
         for seg in &path.segments {
             if seg.areal_density_g_cm2 <= 0.0 {
@@ -91,7 +96,7 @@ impl McnpRaytraceModel {
                 thickness_g_cm2: seg.areal_density_g_cm2,
             });
         }
-        RayPathDepth::from_segments(segments)
+        RayPathDepth::from_segments(segments).with_standoff(standoff)
     }
 
     fn resolve_material(&self, material_id: usize) -> Option<MaterialKind> {

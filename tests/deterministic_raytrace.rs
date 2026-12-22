@@ -22,6 +22,7 @@ use srtc_rs::physics::{MaterialKind, PhysicsTables};
 use srtc_rs::raytrace::deterministic::{DeterministicEngine, SourceCharacteristics};
 use srtc_rs::raytrace::MaterialSegment;
 use srtc_rs::transport::{RunRequest, TransportEngine};
+use std::str::FromStr;
 
 /// The physics library these tests read: `SRTC_DATA_DIR` when set (CI points it
 /// at the evaluated data/processed/jendl-5 build), else the `data/processed` root
@@ -540,15 +541,18 @@ fn electron_sphere_matches_1d_transport() {
     }
 }
 
-/// AE9 electron dose behind one material, deterministic engine against a
-/// Geant4 reference directory under `geant4/sphere_dose/reference`. Returns
-/// `(label, total, electron, photon, geant4)` per row [rad/day], or None
-/// without a library.
-fn ae9_electron_rows(
-    reference: &str,
-    geometry: srtc_rs::io::TransportGeometry,
-) -> Option<Vec<(String, f64, f64, f64, f64)>> {
-    use std::str::FromStr;
+/// The five shields of the Geant4 AE9 rows: material, file tag, density [g/cm³].
+const AE9_SHIELDS: [(&str, &str, f64); 5] = [
+    ("polyethylene", "pe", 0.94),
+    ("aluminum", "al", 2.699),
+    ("iron", "fe", 7.874),
+    ("copper", "cu", 8.96),
+    ("tungsten", "w", 19.3),
+];
+
+/// The AE9 electron spectrum of the Geant4 rows, the physics tables and the cuts,
+/// or None without a library.
+fn ae9_electron_inputs() -> Option<(Spectrum, PhysicsTables, ParticleCuts)> {
     // Five materials, so the standard library: the build-written root that
     // `data_dir()` falls back to holds only the seed materials. Same directory
     // as the 1D point gate in `dose_depth_materials.rs`.
@@ -569,38 +573,54 @@ fn ae9_electron_rows(
             Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
         })
         .collect();
-    let spectrum = Spectrum::from_points(points);
+    Some((Spectrum::from_points(points), tables, cuts))
+}
+
+/// The raytrace engine for one shield material under that spectrum.
+fn ae9_electron_engine(
+    spectrum: &Spectrum,
+    tables: &PhysicsTables,
+    cuts: ParticleCuts,
+    material: MaterialKind,
+    geometry: srtc_rs::io::TransportGeometry,
+) -> DeterministicEngine {
     // The 0.01 mm Si slab of the 1D point gate (`point_e_1d_matches_geant4_point_rows`).
     let detector_areal = 0.001 * MaterialKind::Si.density_g_cm3();
+    let source = SourceCharacteristics::from_spectrum(
+        spectrum,
+        srtc_rs::physics::ParticleKind::Electron,
+        512,
+    )
+    .expect("source characteristics");
+    DeterministicEngine::build(
+        tables,
+        &[material],
+        MaterialKind::Si,
+        detector_areal,
+        cuts,
+        vec![source],
+    )
+    .expect("deterministic engine")
+    .with_exit_geometry(geometry)
+}
+
+/// AE9 electron dose behind one material, deterministic engine against a
+/// Geant4 reference directory under `geant4/sphere_dose/reference`. Returns
+/// `(label, total, electron, photon, geant4)` per row [rad/day], or None
+/// without a library.
+fn ae9_electron_rows(
+    reference: &str,
+    geometry: srtc_rs::io::TransportGeometry,
+) -> Option<Vec<(String, f64, f64, f64, f64)>> {
+    let (spectrum, tables, cuts) = ae9_electron_inputs()?;
     let mut out = Vec::new();
-    for (slug, tag, density) in [
-        ("polyethylene", "pe", 0.94),
-        ("aluminum", "al", 2.699),
-        ("iron", "fe", 7.874),
-        ("copper", "cu", 8.96),
-        ("tungsten", "w", 19.3),
-    ] {
+    for (slug, tag, density) in AE9_SHIELDS {
         let material = MaterialKind::from_str(slug).expect("material");
         let rows = std::fs::read_to_string(format!(
             "geant4/sphere_dose/reference/{reference}/ae9_electron_{tag}.csv"
         ))
         .expect("Geant4 rows");
-        let source = SourceCharacteristics::from_spectrum(
-            &spectrum,
-            srtc_rs::physics::ParticleKind::Electron,
-            512,
-        )
-        .expect("source characteristics");
-        let engine = DeterministicEngine::build(
-            &tables,
-            &[material],
-            MaterialKind::Si,
-            detector_areal,
-            cuts,
-            vec![source],
-        )
-        .expect("deterministic engine")
-        .with_exit_geometry(geometry);
+        let engine = ae9_electron_engine(&spectrum, &tables, cuts, material, geometry);
         for line in rows.lines().filter(|l| l.starts_with("e-,")) {
             let cols: Vec<&str> = line.split(',').collect();
             let mm: f64 = cols[1].parse().expect("shield_mm");
@@ -690,6 +710,55 @@ fn electron_dose_matches_geant4_point_rows() {
             band("w 0.3 mm"),
         ],
     );
+}
+
+/// The electronics-box case: the wall stands off from the detector across a gap
+/// (`reference/cavity_ae9`: the centre of an evacuated cavity in PE, Al, Fe, Cu or
+/// W, gaps of 0.3 to 29 mm, AE9). An electron scattered in a wall that is far away
+/// has further to go to get out than one in a ball around the detector, so the dose
+/// is 0.2-0.5 of the solid one. The raytrace ignored the gap until 2026-12-22 and
+/// read 1.16-4.28 of these rows. It now reads 0.88-1.19 with the 0.1 mm detector it
+/// was fitted with (what the viewer sends) and 0.93-1.26 with the 0.01 mm one here.
+/// The strength is fitted to these rows, so this gate holds a fit, not a prediction.
+#[test]
+fn electron_dose_behind_a_gap_matches_geant4_cavity_rows() {
+    let Some((spectrum, tables, cuts)) = ae9_electron_inputs() else {
+        return;
+    };
+    let rows = std::fs::read_to_string("geant4/sphere_dose/reference/cavity_ae9/ae9_electron.csv")
+        .expect("Geant4 cavity rows");
+    let mut out = Vec::new();
+    for (slug, tag, density) in AE9_SHIELDS {
+        let material = MaterialKind::from_str(slug).expect("material");
+        let engine = ae9_electron_engine(&spectrum, &tables, cuts, material, SPHERICAL);
+        for line in rows.lines().filter(|l| l.starts_with(&format!("{tag},"))) {
+            let c: Vec<f64> = line
+                .split(',')
+                .skip(1)
+                .map(|v| v.parse().expect("number"))
+                .collect();
+            let (wall, gap, geant4) = (c[0], c[1], c[3]);
+            let areal = wall * density / 10.0;
+            let standoff = srtc_rs::raytrace::standoff([(gap, 0.0), (wall, areal)]);
+            let segment = MaterialSegment {
+                material,
+                thickness_g_cm2: areal,
+            };
+            let (det, _) = engine
+                .propagate_field(&[segment], standoff)
+                .expect("propagate");
+            out.push((
+                format!("{tag} {wall} mm behind {gap} mm"),
+                det.dose_rad_day,
+                det.dose_by_species[1],
+                det.dose_by_species[2],
+                geant4,
+            ));
+        }
+    }
+    assert_eq!(out.len(), 20, "every cavity row is compared");
+    let bands: Vec<(&str, f64, f64)> = out.iter().map(|r| (r.0.as_str(), 0.80, 1.33)).collect();
+    assert_ae9_rows("vs Geant4 cavity", &out, &bands);
 }
 
 /// Deeper, where the dose is carried by bremsstrahlung photons, against the
