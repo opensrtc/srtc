@@ -2,6 +2,7 @@ import type { RaysModel } from "./api";
 import { DAMAGE_GRADIENT } from "./colormap";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { CurveSelect } from "./CurveSelect";
+import type { CurveRecord } from "./curveSource";
 import { DetectorStepper } from "./DetectorStepper";
 import { computeBands } from "./rayBands";
 import { bandColor, RaysViewMode } from "./RaysView";
@@ -32,6 +33,7 @@ interface Props {
   enabledBands: boolean[];
   onEnabledBands: (b: boolean[]) => void;
   curves: string[];
+  curveSources: Record<string, CurveRecord>;
   curve: string;
   onCurve: (c: string) => void;
   /** The applied mission's dose-depth settings — scopes the curve picker to it. */
@@ -64,6 +66,7 @@ export function RaysPanel({
   enabledBands,
   onEnabledBands,
   curves,
+  curveSources,
   curve,
   onCurve,
   doseDepth,
@@ -109,6 +112,7 @@ export function RaysPanel({
       <div className="raycurve">
         <CurveSelect
           curves={curves}
+          sources={curveSources}
           value={curve}
           onChange={onCurve}
           doseDepth={doseDepth}

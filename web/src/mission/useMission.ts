@@ -84,6 +84,20 @@ function readLegacy<T>(key: string, fallback: T): T {
   }
 }
 
+/// Drop the depth ladder an earlier build defaulted to (0 to 50 mm in ten even
+/// steps, nothing between 0 and 5.6 mm) from a browser's saved settings, so the
+/// current default replaces it. A ladder the user set in any way is kept.
+export function withoutOldLadder(d: Partial<DoseDepthSettings>): Partial<DoseDepthSettings> {
+  const old =
+    d.depthUnit !== "g/cm²" &&
+    d.spacing === "linear" &&
+    d.depths?.length === 10 &&
+    d.depths.every((v, i) => Math.abs(v - (50 * i) / 9) < 1e-3);
+  if (!old) return d;
+  const { depths: _d, depthMin: _a, depthMax: _b, numPoints: _n, spacing: _s, ...rest } = d;
+  return rest;
+}
+
 /// Merge a stored object over the defaults one level deep, so a build that adds
 /// a field reads an older browser's saved settings without losing it to
 /// `undefined`.
@@ -102,7 +116,7 @@ function hydrate(stored: unknown): MissionSettings {
     durationUnit:
       typeof s.durationValue === "number" && s.durationUnit ? s.durationUnit : "days",
     heavyIon: { ...base.heavyIon, ...(s.heavyIon ?? {}) },
-    doseDepth: { ...base.doseDepth, ...(s.doseDepth ?? {}) },
+    doseDepth: { ...base.doseDepth, ...withoutOldLadder(s.doseDepth ?? {}) },
     charging: { ...base.charging, ...(s.charging ?? {}) },
   };
 }

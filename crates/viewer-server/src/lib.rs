@@ -600,6 +600,7 @@ pub fn app(state: AppState, web_dir: Option<&Path>) -> Router {
         .route("/api/results/:id", get(get_result).delete(delete_result))
         .route("/api/results/:id/file", get(get_result_file))
         .route("/api/results/:id/result", get(get_result_parsed))
+        .route("/api/results/:id/curve-doses", post(result_curve_doses))
         .route("/api/results/:id/spectrum", get(get_result_spectrum))
         // STEP uploads are large; the 2 MB axum default is far too small.
         .layer(axum::extract::DefaultBodyLimit::max(1 << 30))
@@ -1634,32 +1635,170 @@ fn ray_curve(
     user: &auth::CurrentUser,
     req: &RaysRequest,
 ) -> Result<Option<rays::RayDoseCurve>, ApiError> {
-    Ok(match &req.curve {
-        Some(name) if !name.is_empty() => {
-            // Curve names come from /api/curves; forbid path traversal.
-            let fname = std::path::Path::new(name)
-                .file_name()
-                .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "bad curve name".into()))?;
-            let text = std::fs::read_to_string(resolve_curve_for_read(
-                state,
-                user,
-                &fname.to_string_lossy(),
-            )?)
-            .map_err(|e| {
-                ApiError(
-                    StatusCode::BAD_REQUEST,
-                    format!("reading curve {name}: {e}"),
-                )
-            })?;
-            Some(rays::RayDoseCurve::from_csv_text(&text).map_err(|e| {
+    match req.curve.as_deref().filter(|n| !n.is_empty()) {
+        Some(name) => read_dose_curve(state, user, name, &curve_densities(state, user)?)
+            .map(Some)
+            .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e)),
+        None => Ok(None),
+    }
+}
+
+/// Density by material name or slug, as a curve's units header spells it.
+fn curve_densities(
+    state: &AppState,
+    user: &auth::CurrentUser,
+) -> Result<HashMap<String, f64>, ApiError> {
+    let mut mats = materials::load_materials(&state.materials_csv)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    mats.extend(materials::load_user_materials(user.home()));
+    Ok(mats
+        .iter()
+        .flat_map(|m| [&m.name, &m.slug].map(|n| (material_key(n), m.density_g_cm3)))
+        .collect())
+}
+
+/// Letters and digits only, lower case: `Water_liquid` and `water_liquid` agree.
+fn material_key(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// A curve by the name `/api/curves` lists it under, folder included.
+fn read_dose_curve(
+    state: &AppState,
+    user: &auth::CurrentUser,
+    name: &str,
+    densities: &HashMap<String, f64>,
+) -> Result<rays::RayDoseCurve, String> {
+    let path = resolve_curve_for_read(state, user, name).map_err(|e| e.1)?;
+    let text = std::fs::read_to_string(path).map_err(|e| format!("reading curve {name}: {e}"))?;
+    rays::RayDoseCurve::from_csv_text(&text, &|m| densities.get(&material_key(m)).copied())
+        .map_err(|e| format!("curve {name}: {e}"))
+}
+
+#[derive(Debug, Deserialize)]
+struct CurveDosesRequest {
+    curves: Vec<String>,
+    /// The run's own environment (its `environment_key`): with it, the curves made
+    /// from the same sources are combined layer by layer, one per material.
+    #[serde(default)]
+    environment: Option<String>,
+    /// Response materials the combined curves must score in; empty for any.
+    #[serde(default)]
+    detector_materials: Vec<String>,
+}
+
+/// Fold dose-depth curves through a finished raytrace: what each would give on that
+/// run's own rays. Geometry only, so any number of curves costs one ray trace, and
+/// a curve that cannot be read reports why instead of failing the rest.
+async fn result_curve_doses(
+    State(state): State<AppState>,
+    user: auth::CurrentUser,
+    AxPath(id): AxPath<String>,
+    Json(req): Json<CurveDosesRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    // A run just finished is known by its job id, one reopened later by its folder.
+    let dir = match state.jobs.dir(&id, &user.owner_key()) {
+        Some(dir) => dir,
+        None => results::find_file(user.home(), &id, "raytrace.deck")
+            .map_err(results_err)?
+            .and_then(|deck| deck.parent().map(PathBuf::from))
+            .ok_or_else(|| {
                 ApiError(
                     StatusCode::UNPROCESSABLE_ENTITY,
-                    format!("curve {name}: {e}"),
+                    format!("run '{id}' is not a raytrace"),
                 )
-            })?)
+            })?,
+    };
+    let densities = curve_densities(&state, &user)?;
+    let curves: Vec<_> = req
+        .curves
+        .iter()
+        .take(500)
+        .map(|name| {
+            (
+                name.clone(),
+                read_dose_curve(&state, &user, name, &densities),
+            )
+        })
+        .collect();
+    let stacks = tokio::task::spawn_blocking(move || rays::run_ray_stacks(&dir))
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    let depths: Vec<f64> = stacks
+        .iter()
+        .map(|s| s.iter().map(|(_, t)| t).sum())
+        .collect();
+    let n = depths.len().max(1) as f64;
+
+    // What the rays cross, by share of the shielding, and the matching curve of each.
+    let mut areal: HashMap<usize, f64> = HashMap::new();
+    for (material, t) in stacks.iter().flatten() {
+        *areal.entry(*material).or_default() += t;
+    }
+    let total: f64 = areal.values().sum();
+    let mut mats = materials::load_materials(&state.materials_csv)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    mats.extend(materials::load_user_materials(user.home()));
+    let mut shield: Vec<(usize, f64)> = areal.into_iter().collect();
+    shield.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut per_material: HashMap<usize, &rays::RayDoseCurve> = HashMap::new();
+    let mut shield_json = Vec::new();
+    for (id, t) in &shield {
+        let entry = mats.iter().find(|m| m.id == *id);
+        let slug = entry.map_or_else(|| format!("m{id}"), |m| m.slug.clone());
+        let own = curves.iter().find_map(|(name, curve)| {
+            let path = resolve_curve_for_read(&state, &user, name).ok()?;
+            let r = read_curve_source(&path)?;
+            let fits = Some(&r.environment) == req.environment.as_ref()
+                && r.transport_geometry == "spherical_4pi"
+                && material_key(&r.material) == material_key(&slug)
+                && req
+                    .detector_materials
+                    .iter()
+                    .all(|m| *m == r.detector_material);
+            fits.then_some((name, curve.as_ref().ok()?))
+        });
+        if let Some((_, curve)) = own {
+            per_material.insert(*id, curve);
         }
-        _ => None,
-    })
+        shield_json.push(serde_json::json!({
+            "slug": slug,
+            "name": entry.map_or_else(|| format!("material {id}"), |m| m.name.clone()),
+            "share": t / total,
+            "curve": own.map(|(name, _)| name),
+        }));
+    }
+    let layered = rays::layered_dose(&stacks, &per_material).map(|d| {
+        serde_json::json!({
+            "dose": d.dose,
+            "doubtful_share": d.doubtful_share,
+            "label": per_material.values().next().map(|c| c.dose_label.clone()),
+        })
+    });
+
+    let doses: serde_json::Map<String, serde_json::Value> = curves
+        .iter()
+        .map(|(name, curve)| {
+            let value = match curve {
+                Ok(c) => serde_json::json!({
+                    "dose": depths.iter().map(|d| c.dose_at(*d)).sum::<f64>() / n,
+                    "label": c.dose_label,
+                }),
+                Err(e) => serde_json::json!({ "error": e }),
+            };
+            (name.clone(), value)
+        })
+        .collect();
+    Ok(Json(serde_json::json!({
+        "doses": doses,
+        // Materials the rays cross, most first, each with its matching curve.
+        "shield": shield_json,
+        "layered": layered,
+    })))
 }
 
 /// Request for `/api/geometry/integrity`: base deck + shapes, plus optional
@@ -2297,11 +2436,77 @@ async fn list_curves(
         .collect();
     curves.sort();
     mine.sort();
+    let sources: std::collections::BTreeMap<&String, CurveRecord> = curves
+        .iter()
+        .filter_map(|c| {
+            let dir = if mine.contains(c) {
+                &my_dir
+            } else {
+                &state.curves_dir
+            };
+            Some((c, read_curve_source(&dir.join(c))?))
+        })
+        .collect();
     Json(serde_json::json!({
         "curves": curves,
+        // What each curve was made from, for those that record it.
+        "sources": sources,
         // Which of them this user may overwrite or delete; the rest are shipped.
         "writable": mine,
     }))
+}
+
+/// What a generated curve was made from. A curve file itself holds depths and
+/// doses only, so this sits beside it as `<curve>.csv.source.json`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
+struct CurveRecord {
+    /// Fingerprint of the sources, and the same in words.
+    environment: String,
+    #[serde(default)]
+    made_from: String,
+    transport_geometry: String,
+    material: String,
+    detector_material: String,
+}
+
+/// [`CurveRecord`] as stored: with the size of the curve it describes, so a curve
+/// replaced by other means is not credited with the old one's source.
+#[derive(serde::Serialize, Deserialize)]
+struct StoredCurveRecord {
+    curve_bytes: u64,
+    #[serde(flatten)]
+    source: CurveRecord,
+}
+
+fn curve_source_path(curve: &std::path::Path) -> PathBuf {
+    let mut name = curve.as_os_str().to_owned();
+    name.push(".source.json");
+    PathBuf::from(name)
+}
+
+/// Record what `curve` was made from; without a source, drop any older record.
+/// Best effort: the curve is good either way, it is only not matched later.
+fn write_curve_source(curve: &std::path::Path, source: Option<&CurveRecord>) {
+    let path = curve_source_path(curve);
+    let stored = source
+        .zip(std::fs::metadata(curve).ok())
+        .and_then(|(source, meta)| {
+            serde_json::to_string(&StoredCurveRecord {
+                curve_bytes: meta.len(),
+                source: source.clone(),
+            })
+            .ok()
+        });
+    let _ = match stored {
+        Some(text) => std::fs::write(&path, text),
+        None => std::fs::remove_file(&path),
+    };
+}
+
+fn read_curve_source(curve: &std::path::Path) -> Option<CurveRecord> {
+    let text = std::fs::read_to_string(curve_source_path(curve)).ok()?;
+    let stored: StoredCurveRecord = serde_json::from_str(&text).ok()?;
+    (std::fs::metadata(curve).ok()?.len() == stored.curve_bytes).then_some(stored.source)
 }
 
 /// Resolve a curve for *reading*, preferring the user's own copy.
@@ -2335,13 +2540,16 @@ fn resolve_curve_path(
 }
 
 /// A curve file's main dose-vs-depth table ends at the first blank line or a
-/// line starting with `#` (the `# SPECTRA ...` section marker); everything
+/// line starting with `#` (the `# SPECTRA ...` section marker) after its first
+/// row; comments between the header and the rows belong to it. Everything
 /// from there on is the appended spectrum-vs-depth section, read separately.
 fn curve_main_table(text: &str) -> &str {
     let mut offset = 0usize;
+    let mut in_rows = false;
     for line in text.split_inclusive('\n') {
         let trimmed = line.trim_end_matches('\n').trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
+        in_rows |= trimmed.starts_with(|c: char| c.is_ascii_digit() || c == '.');
+        if in_rows && (trimmed.is_empty() || trimmed.starts_with('#')) {
             return &text[..offset];
         }
         offset += line.len();
@@ -3496,6 +3704,13 @@ struct DoseDepthCurveRequest {
     /// spherical_4pi matches the 3D adjoint point-detector's solid-sphere convention.
     #[serde(default)]
     transport_geometry: Option<String>,
+    /// The client's fingerprint of the sources, kept beside the curve so it can
+    /// later be matched to the environment it was made from ([`CurveRecord`]).
+    #[serde(default)]
+    environment_key: Option<String>,
+    /// The same sources in words, shown wherever the curve is offered.
+    #[serde(default)]
+    made_from: Option<String>,
     /// Output subfolder under the curves dir (e.g. `leo_600km`), for organizing
     /// a mission's curve set. Sanitized; `..`/absolute segments are stripped.
     #[serde(default)]
@@ -3757,7 +3972,24 @@ async fn start_dose_depth_curve(
 
     let returned = curve_name.clone();
     let out_disp = out_path.clone();
+    let source = req.environment_key.clone().map(|environment| CurveRecord {
+        environment,
+        made_from: req.made_from.clone().unwrap_or_default(),
+        transport_geometry: req
+            .transport_geometry
+            .clone()
+            .unwrap_or_else(|| "straight_ahead".to_string()),
+        material: req
+            .material
+            .clone()
+            .unwrap_or_else(|| "aluminum".to_string()),
+        detector_material: req
+            .detector_material
+            .clone()
+            .unwrap_or_else(|| "silicon".to_string()),
+    });
     let parse: ResultParser = Box::new(move || {
+        write_curve_source(&out_disp, source.as_ref());
         Ok(serde_json::json!({
             "curve": returned,
             "path": out_disp.to_string_lossy(),
@@ -6366,6 +6598,35 @@ mod curve_listing_tests {
     fn an_empty_file_is_not_a_curve() {
         assert!(!text_looks_like_dose_curve(""));
         assert!(!text_looks_like_dose_curve("\n# only a comment\n"));
+    }
+
+    /// The record follows the curve it describes: matched while the file is the one
+    /// the job wrote, ignored once it is replaced, dropped by a job without one,
+    /// and never listed as a curve itself.
+    #[test]
+    fn a_curve_record_belongs_to_the_file_it_was_written_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let curve = dir.path().join("mission_1d.csv");
+        std::fs::write(&curve, "depth (mm Aluminum), dose (rad/day)\n0,2\n1,1\n").unwrap();
+        let record = CurveRecord {
+            environment: "abc".into(),
+            made_from: "proton a.csv".into(),
+            transport_geometry: "spherical_4pi".into(),
+            material: "aluminum".into(),
+            detector_material: "silicon".into(),
+        };
+        assert_eq!(read_curve_source(&curve), None);
+        write_curve_source(&curve, Some(&record));
+        assert_eq!(read_curve_source(&curve), Some(record.clone()));
+        let mut listed = Vec::new();
+        collect_curves_recursive(dir.path(), dir.path(), &mut listed);
+        assert_eq!(listed, ["mission_1d.csv"]);
+
+        std::fs::write(&curve, "depth (mm Aluminum), dose (rad/day)\n0,20\n1,10\n").unwrap();
+        assert_eq!(read_curve_source(&curve), None);
+        write_curve_source(&curve, Some(&record));
+        write_curve_source(&curve, None);
+        assert_eq!(read_curve_source(&curve), None);
     }
 }
 

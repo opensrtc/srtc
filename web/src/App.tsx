@@ -8,7 +8,7 @@ import {
 } from "./runBasis";
 import {
   getDefaultSpectra,
-  listCurves,
+  listCurvesWithSources,
   listMaterials,
   startBuildAdjointData,
   startBuildMaterial,
@@ -628,7 +628,10 @@ function ViewerApp({ account }: { account: Account }) {
   const [rayMode, setRayMode] = useState<RaysViewMode>("rays");
   const [rayBandCount, setRayBandCount] = useState(6);
   const [rayEnabledBands, setRayEnabledBands] = useState<boolean[]>(Array(6).fill(true));
-  const [rayCurves, setRayCurves] = useState<string[]>([]);
+  const [rayCurves, setRayCurves] = useState<Awaited<ReturnType<typeof listCurvesWithSources>>>({
+    curves: [],
+    sources: {},
+  });
   const [rayCurve, setRayCurve] = useState("");
 
   const [dockPanel, setDockPanel] = useState<DockPanel | null>(null);
@@ -2017,7 +2020,7 @@ function ViewerApp({ account }: { account: Account }) {
   // scene (so a single detector near the edge is used even if it isn't clicked), else
   // the scene centre.
   useEffect(() => {
-    listCurves().then(setRayCurves).catch(() => {});
+    listCurvesWithSources().then(setRayCurves).catch(() => {});
   }, []);
 
   // Trace from EVERY point detector at once (one geometry build server-side),
@@ -2834,6 +2837,15 @@ function ViewerApp({ account }: { account: Account }) {
                 nielProton={nielProton}
                 nielElectron={nielElectron}
                 heavyIon={heavyIon}
+                modelMaterials={[
+                  ...new Set(
+                    (scene?.regions ?? []).flatMap((r) =>
+                      r.is_world || !r.material_id
+                        ? []
+                        : (materials.find((m) => m.id === r.material_id)?.slug ?? []),
+                    ),
+                  ),
+                ]}
                 settings={mission.doseDepth}
                 onSettingsChange={setDoseDepthSettings}
                 activeMission={activeMission?.name ?? null}
@@ -2921,7 +2933,6 @@ function ViewerApp({ account }: { account: Account }) {
                   sources={normalizedSources}
                   missionName={activeMission?.name ?? null}
                   duration={{ value: mission.durationValue, unit: mission.durationUnit }}
-                  doseDepth={mission.doseDepth}
                   onReport={(r) => {
                     setRaytraceReport(r);
                     noteRunFinished();
@@ -2964,7 +2975,8 @@ function ViewerApp({ account }: { account: Account }) {
                   enabledBands={rayEnabledBands}
                   onEnabledBands={setRayEnabledBands}
                   doseScale={rayCurveScale}
-                  curves={rayCurves}
+                  curves={rayCurves.curves}
+                  curveSources={rayCurves.sources}
                   curve={rayCurve}
                   onCurve={setRayCurve}
                   doseDepth={mission.doseDepth}

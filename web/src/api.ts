@@ -1,5 +1,6 @@
 // Types mirroring the Rust `SceneModel` JSON, plus the load call.
 
+import type { CurveNeed, CurveRecord } from "./curveSource";
 import { reportUnauthorized } from "./authEvents";
 
 // Configurable API base so a separate frontend container can target the backend
@@ -475,7 +476,43 @@ export async function listForwardMaterials(): Promise<MaterialEntry[]> {
 }
 
 export async function listCurves(): Promise<string[]> {
-  return (await getJson<{ curves: string[] }>("/api/curves")).curves;
+  return (await listCurvesWithSources()).curves;
+}
+
+/** The curves, and for those that record it, what each was made from. */
+export async function listCurvesWithSources(): Promise<{
+  curves: string[];
+  sources: Record<string, CurveRecord>;
+}> {
+  const r = await getJson<{ curves: string[]; sources?: Record<string, CurveRecord> }>("/api/curves");
+  return { curves: r.curves, sources: r.sources ?? {} };
+}
+
+export type CurveDose = { dose: number; label: string } | { error: string };
+
+export interface CurveDoses {
+  /** What each curve gives on the run's own rays, by curve name. */
+  doses: Record<string, CurveDose>;
+  /** Materials the rays cross, most first, as shares of the areal density, each
+   *  with the curve of the run's own environment made in it, if there is one. */
+  shield: { slug: string; name: string; share: number; curve: string | null }[];
+  /** Those curves combined layer by layer; null when a material has none.
+   *  `doubtful_share`: the part of the dose where electrons have run out of range
+   *  and combining is known to fail. */
+  layered: { dose: number; doubtful_share: number; label: string } | null;
+}
+
+/** Fold dose-depth curves through a finished raytrace. */
+export async function fetchCurveDoses(
+  runId: string,
+  curves: string[],
+  need: CurveNeed | null,
+): Promise<CurveDoses> {
+  return postJson<CurveDoses>(`/api/results/${encodeURIComponent(runId)}/curve-doses`, {
+    curves,
+    environment: need?.environment,
+    detector_materials: need?.detectorMaterials ?? [],
+  });
 }
 
 /** One dose column from a curve CSV — the total, or one particle type's contribution. */
@@ -754,6 +791,12 @@ export interface DoseDepthCurveRequest {
   density?: number;
   /** Detector material (compendium slug); default silicon. */
   detector_material?: string;
+  /** 1D geometry; the server's own default is straight_ahead. */
+  transport_geometry?: string;
+  /** `environmentKey` of `sources` and the ions, kept beside the curve. */
+  environment_key?: string;
+  /** `environmentLabel` of the same. */
+  made_from?: string;
   /** Output subfolder under the curves dir, for organizing a mission's curve set. */
   folder?: string;
   /** Whether the combined source is a rate (flux, dose labeled rad/day) or already

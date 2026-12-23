@@ -125,7 +125,6 @@ export interface ReportData {
   };
   raytrace?: {
     particle: string;
-    curve: string;
     /// Heading and fluence time base of the rows, which are already as shown.
     doseLabel?: string;
     perTime?: string;
@@ -285,7 +284,7 @@ function DoseTables({ data }: { data: ReportData }) {
       {rt && rt.rows.length > 0 && (
         <section className="card">
           <h2>
-            Raytrace {rt.doseLabel ?? "dose"} ({rt.particle}, curve: {rt.curve})
+            Raytrace {rt.doseLabel ?? "dose"} ({rt.particle})
           </h2>
           {rt.basis && rt.basis.length > 0 && (
             <ul className="basis">

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { missionCurveScope, visibleCurves } from "./mission/missionCurves";
+import type { CurveRecord } from "./curveSource";
 import type { DoseDepthSettings } from "./TransportTab";
 import { usePersisted } from "./usePersisted";
 
@@ -13,6 +14,8 @@ interface Props {
   label: string;
   /** Offer an explicit "no curve" entry (deterministic transport needs none). */
   noneLabel?: string;
+  /** What each curve was made from (`listCurvesWithSources`), shown under the pick. */
+  sources: Record<string, CurveRecord>;
   title?: string;
 }
 
@@ -27,7 +30,7 @@ interface Props {
  * cross-check, and `visibleCurves` keeps whatever is currently selected on the
  * list so narrowing it can never quietly change which curve a run uses.
  */
-export function CurveSelect({ curves, value, onChange, doseDepth, label, noneLabel, title }: Props) {
+export function CurveSelect({ curves, value, onChange, doseDepth, label, noneLabel, sources, title }: Props) {
   const [showAll, setShowAll] = usePersisted("srtc.curves.showAll", false);
   const scope = useMemo(() => missionCurveScope(curves, doseDepth), [curves, doseDepth]);
   const shown = useMemo(
@@ -49,6 +52,9 @@ export function CurveSelect({ curves, value, onChange, doseDepth, label, noneLab
           ))}
         </select>
       </label>
+      {value && (
+        <div className="k">made from: {sources[value]?.made_from || "not recorded"}</div>
+      )}
       {(hidden > 0 || showAll) && (
         <div className="row" style={{ justifyContent: "flex-end" }}>
           <button

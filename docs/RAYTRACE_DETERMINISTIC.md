@@ -166,6 +166,21 @@ of radius R/10 behind R):
 | Tungsten | 1 / 2 | **0.48 / 0.53** | 16.6 / 4.8 |
 | Polyethylene | 20 / 50 | **2.00 / 1.85** | 5.8 / 10.4 |
 
+### Several materials
+
+`tests/layered_shields.rs` holds the raytrace to the 1D Monte Carlo through the same
+layers, in both orders, `Spherical4Pi`, AE9 electrons and AP9 protons (2026-12-22):
+
+| Shield, outside in (mm) | Electrons | Protons |
+|---|---|---|
+| Al 1 + W 0.1 / W 0.1 + Al 1 | 0.99 / 1.08 | 0.99 / 0.99 |
+| Al 2 + PE 3 / PE 3 + Al 2 | 1.00 / 0.99 | 1.02 / 0.98 |
+| Al 1 + Cu 0.2 + PE 2 | 1.03 | 0.99 |
+
+Not gated: electrons past their range, where bremsstrahlung carries the dose. There
+the two part ways (Al 2 + W 0.5: 1.39, W 0.5 + Al 2: 0.63, Al 3 + W 1 + Al 1: 0.39) and
+neither is a reference for the other.
+
 Open, and pinned in the gates:
 
 - **Tungsten 1–2 mm reads about half.** The photon flux there is 1.3–1.6×

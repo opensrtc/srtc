@@ -5,7 +5,13 @@ import type {
   CurveSpectrumData,
   CurveSpectrumFile,
 } from "./api";
-import { getCurve, getCurveHeavyIons, getCurveSpectrum, listCurveSpectra } from "./api";
+import {
+  getCurve,
+  getCurveHeavyIons,
+  getCurveSpectrum,
+  listCurveSpectra,
+  listCurvesWithSources,
+} from "./api";
 import { colorForZ, LET_KEV_UM_PER_MEV_CM2_MG, LET_UNIT, letToMevCm2Mg } from "./heavyIonSpectra";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { MissionNote } from "./SpectrumViewer";
@@ -44,6 +50,7 @@ interface Props {
 export function CurveViewer({ curveName, duration, onClose }: Props) {
   const [curve, setCurve] = useState<CurveData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [madeFrom, setMadeFrom] = useState("");
   const [table, setTable] = useState(false);
   const [files, setFiles] = useState<CurveSpectrumFile[]>([]);
   const [selected, setSelected] = useState<string>("");
@@ -102,6 +109,10 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
     getCurve(curveName)
       .then(setCurve)
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    setMadeFrom("");
+    listCurvesWithSources()
+      .then((c) => setMadeFrom(c.sources[curveName]?.made_from || "not recorded"))
+      .catch(() => {});
     listCurveSpectra(curveName)
       .then(setFiles)
       .catch(() => setFiles([]));
@@ -232,6 +243,7 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
       <div className="spectrum-viewer" onClick={(e) => e.stopPropagation()}>
         <div className="popup-head">
           <span className="popup-title">Curve · {curveName}</span>
+          {madeFrom && <span className="k">made from: {madeFrom}</span>}
           <div className="winbtns">
             {mission.applied && (
               <>

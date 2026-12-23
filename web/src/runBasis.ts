@@ -21,6 +21,8 @@ import {
   type SpectrumTimeUnit,
 } from "./spectrumUnits";
 
+import { environmentLabel } from "./curveSource";
+
 export interface RunBasisInput {
   /** The sources that fed the run, per species. */
   sources: Partial<Record<Species, NormalizedSpectrumSource[]>>;
@@ -41,6 +43,12 @@ export interface RunBasis {
   scale: MissionScale;
   /** The sources behind the result, for a per-source figure's own unit. */
   sources: SourceSummary[];
+  /** The sources in words (`environmentLabel`). */
+  environment: string;
+  /** What the shown figure covers: the mission, a day, or the fluence as loaded. */
+  covers: string;
+  /** Set when the figure is easy to misread. */
+  caution?: string;
   /** Label / value rows, in reading order. */
   rows: { label: string; value: string }[];
   /** The same content as plain lines, for the header of an exported file. */
@@ -191,6 +199,16 @@ export function basisFromSummaries(input: BasisSummaryInput): RunBasis {
     isRate,
     scale,
     sources: used,
+    environment: environmentLabel(used, ions ? input.heavyIon!.nSpecies : 0),
+    covers: !isRate
+      ? "the total for the fluence as loaded"
+      : scale.applied
+        ? `the total over ${span(input.duration.value, input.duration.unit)}`
+        : "per day",
+    caution:
+      !isRate && quantities.includes("flux")
+        ? "flux and fluence are mixed: this is the fluence total plus one day of each flux"
+        : undefined,
     rows,
     lines: rows.map((r, i) => {
       const label = r.label || rows.slice(0, i).reverse().find((x) => x.label)?.label || "";

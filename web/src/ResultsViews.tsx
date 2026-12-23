@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { fetchResultFile, type RaytraceSpectrum } from "./api";
 import { toRawSpectrum } from "./RaytraceTab";
+import { CurveCompare } from "./CurveCompare";
 import type { RunBasis } from "./runBasis";
 import { RunBasisBlock } from "./RunBasisBlock";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { MissionNote, SpectrumViewer } from "./SpectrumViewer";
-import { curveDoseUnit, missionScaleForRate, type SpectrumTimeUnit } from "./spectrumUnits";
+import type { SpectrumTimeUnit } from "./spectrumUnits";
 import { UNRECORDED_DOSE_UNIT, UNRECORDED_NOTE } from "./unrecorded";
 
 const PLOT_CAP = 4 * 1024 * 1024;
@@ -210,11 +211,16 @@ const exp = (v: unknown, k = 1) => {
 export function RaytraceRunPopup({
   title,
   result,
+  runId,
+  environmentKey,
   basis,
   duration,
   onClose,
 }: {
   title: string;
+  runId: string;
+  /** Recorded since 2026-12-22; without it no curve can be called comparable. */
+  environmentKey?: string;
   /** `out.csv` as an object, plus `spectra`. */
   result: any;
   /** Undefined when the run did not record its sources. */
@@ -236,9 +242,10 @@ export function RaytraceRunPopup({
     ["neutron", "dose_neutron"],
     ["heavy ions", "dose_ion"],
   ];
-  const curve = Number(result?.curve_dose_rad_day);
-  const curveLabel = String(result?.curve_dose_unit ?? "");
-  const curveScale = missionScaleForRate(/\/day/.test(curveLabel), duration);
+  const need = useMemo(
+    () => (environmentKey ? { environment: environmentKey, detectorMaterials: [] } : null),
+    [environmentKey],
+  );
   return (
     <div className="overlay spectrum-backdrop" onClick={onClose}>
       <div className="spectrum-viewer" onClick={(e) => e.stopPropagation()}>
@@ -292,13 +299,6 @@ export function RaytraceRunPopup({
                       </td>
                     </tr>
                   ))}
-                {Number.isFinite(curve) && (
-                  <tr title="dose-depth-curve lookup on the same rays, in the curve file's own unit">
-                    <td style={{ textAlign: "left" }}>curve cross-check</td>
-                    <td>{exp(curve, curveScale.factor)}</td>
-                    <td style={{ textAlign: "left" }}>{curveDoseUnit(curveLabel, curveScale)}</td>
-                  </tr>
-                )}
                 <tr>
                   <td style={{ textAlign: "left" }}>mean depth</td>
                   <td>{exp(result?.mean_depth_g_cm2)}</td>
@@ -315,6 +315,12 @@ export function RaytraceRunPopup({
             </table>
           </div>
         </div>
+        <CurveCompare
+          runs={[{ name: "dose", jobId: runId, dose }]}
+          need={need}
+          scale={scale}
+          duration={duration}
+        />
         {spectrum && (
           <SpectrumViewer
             title={`Transmitted spectrum · ${title}`}

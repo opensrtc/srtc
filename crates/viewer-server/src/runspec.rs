@@ -257,7 +257,9 @@ pub fn build_raytrace_deck(
     };
     let curve_flag = if let Some(curve_path) = spec.curve_path.as_deref() {
         writeln!(s, "RAYTRACE_CURVE NAME=C FILE={curve_path}")?;
-        " CURVE=C"
+        // Log-log, as the rays panel reads the same file: dose falls by decades
+        // between depths, and a straight line there read 10% high at 1 mm.
+        " CURVE=C INTERP=LOG"
     } else {
         ""
     };
@@ -1969,6 +1971,7 @@ mod tests {
         assert!(deck.contains("GEOMETRY=MCNP"));
         assert!(deck.contains("MCNP_GEOMETRY FILE=geometry.mcnp"));
         assert!(deck.contains("RAYTRACE_CURVE NAME=C FILE=/curves/ap9_proton_al.csv"));
+        assert!(deck.contains(" CURVE=C INTERP=LOG "));
         assert!(!deck.contains("DETERMINISTIC=1"));
         assert!(dir.join("geometry.mcnp").is_file());
     }
