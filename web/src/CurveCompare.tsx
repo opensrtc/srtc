@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { MissionCurvesContext } from "./mission/missionCurves";
 import { fetchCurveDoses, listCurvesWithSources, type CurveDoses } from "./api";
 import {
   curveMaterialNote,
@@ -7,6 +8,9 @@ import {
   type CurveRecord,
 } from "./curveSource";
 import { curveDoseUnit, missionScaleForRate, type MissionScale, type SpectrumTimeUnit } from "./spectrumUnits";
+
+/** Menu entry that lists the other missions' curves; not a curve name (no `.csv`). */
+const OTHERS = "*others*";
 
 export interface ComparedRun {
   /** Column heading: the detector. */
@@ -46,6 +50,8 @@ export function CurveCompare({
   const [doses, setDoses] = useState<Record<string, CurveDoses>>({});
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const owns = useContext(MissionCurvesContext);
 
   const ids = runs.map((r) => r.jobId).join(",");
   const needKey = JSON.stringify(need);
@@ -99,6 +105,11 @@ export function CurveCompare({
   const rest = curves
     .filter((c) => !shown.includes(c))
     .sort((a, b) => Number(same(b)) - Number(same(a)) || a.localeCompare(b));
+  // The run's own environment's curves and the mission's; the rest on request.
+  const relevant = (c: string) =>
+    (need !== null && records[c]?.environment === need.environment) || owns(c, records[c]);
+  const offered = showAll ? rest : rest.filter(relevant);
+  const nOther = rest.length - offered.length;
 
   const cell = (run: ComparedRun, d: { dose: number; label: string } | { error: string } | null | undefined) => {
     if (!d) return "…";
@@ -209,15 +220,23 @@ export function CurveCompare({
         value=""
         aria-label="add a curve"
         style={{ width: "100%" }}
-        onChange={(e) => e.target.value && setChosen([...shown, e.target.value])}
+        onChange={(e) => {
+          if (e.target.value === OTHERS) setShowAll(true);
+          else if (e.target.value) setChosen([...shown, e.target.value]);
+        }}
       >
         <option value="">+ add a curve…</option>
-        {rest.map((c) => (
+        {offered.map((c) => (
           <option key={c} value={c}>
             {same(c) ? "✓ " : ""}
             {c} — {madeFrom(c)}
           </option>
         ))}
+        {nOther > 0 && (
+          <option value={OTHERS}>
+            list {nOther} curve{nOther === 1 ? "" : "s"} from other missions…
+          </option>
+        )}
       </select>
       <div className="k" style={{ marginTop: 4 }}>
         A curve is the 1D dose behind solid material; it does not see gaps.

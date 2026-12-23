@@ -5,7 +5,6 @@ import {
   getMissionProfile,
   listMissionProfiles,
   renameMissionProfile,
-  saveMissionProfile,
   type MissionProfileSummary,
 } from "../api";
 import { CollapsibleSection } from "../CollapsibleSection";
@@ -22,6 +21,8 @@ export interface MissionContents {
   heavyIon: { file: string; species: number } | null;
   niel: { on: boolean; proton: boolean; electron: boolean };
   charging: { on: boolean; eminMev: number };
+  /** The mission's dose-depth curves on this server; `added` ones by hand. */
+  curves: { name: string; added: boolean }[];
 }
 
 interface Props {
@@ -29,9 +30,10 @@ interface Props {
   active: string | null;
   status: { ok: boolean; message: string } | null;
   setStatus: (s: { ok: boolean; message: string } | null) => void;
-  /** Snapshot the live environment + analyses as a profile. Async: it reads the
-   *  heavy-ion environment file back off the server so the profile carries it. */
-  build: (name: string, description?: string, results?: MissionResults) => Promise<MissionProfile>;
+  /** Save the live environment + analyses as this mission and make it the applied
+   *  one. Async: it reads the heavy-ion environment file back off the server so the
+   *  profile carries it. */
+  save: (name: string, description?: string, results?: MissionResults) => Promise<void>;
   apply: (m: MissionProfile, label: string) => Promise<void>;
   download: (name: string, description?: string, results?: MissionResults) => Promise<void>;
   upload: (file: File) => void;
@@ -43,6 +45,7 @@ interface Props {
   doseDepth: DoseDepthSettings;
   /** Everything currently loaded that a save would capture. */
   contents: MissionContents;
+  onRemoveCurve: (curve: string) => void;
 }
 
 /**
@@ -56,9 +59,12 @@ interface Props {
 function MissionContentsBlock({
   contents,
   curve,
+  onRemoveCurve,
 }: {
   contents: MissionContents;
+  /** The file the current dose-depth setup writes. */
   curve: string;
+  onRemoveCurve: (curve: string) => void;
 }) {
   const { protonSources, electronSources, heavyIon, niel, charging } = contents;
   const nSources = protonSources.length + electronSources.length;
@@ -102,7 +108,26 @@ function MissionContentsBlock({
           : "off",
         !niel.on,
       )}
-      {row("dose-depth curve", curve)}
+      {row(
+        "dose-depth curves",
+        contents.curves.length > 0
+          ? contents.curves.map((c) => (
+              <div key={c.name}>
+                {c.name}
+                {c.added && (
+                  <button
+                    className="rm"
+                    title="take this curve out of the mission (the file is kept)"
+                    onClick={() => onRemoveCurve(c.name)}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            ))
+          : `${curve} (not made yet)`,
+        contents.curves.length === 0,
+      )}
       {row(
         "charging",
         charging.on ? `on, electrons above ${charging.eminMev} MeV` : "off",
@@ -129,7 +154,7 @@ export function MissionPanel({
   active,
   status,
   setStatus,
-  build,
+  save,
   apply,
   download,
   upload,
@@ -137,6 +162,7 @@ export function MissionPanel({
   onDurationChange,
   doseDepth,
   contents,
+  onRemoveCurve,
 }: Props) {
   const [profiles, setProfiles] = useState<MissionProfileSummary[]>([]);
   const [name, setName] = useState("");
@@ -201,8 +227,7 @@ export function MissionPanel({
     setBusy(true);
     try {
       const results = await collectResults();
-      const profile = await build(trimmed, description.trim() || undefined, results);
-      await saveMissionProfile(trimmed, description.trim() || undefined, profile);
+      await save(trimmed, description.trim() || undefined, results);
       await refresh();
       setStatus({
         ok: true,
@@ -307,7 +332,11 @@ export function MissionPanel({
         for one, this is the charging averaging window. No rerun is needed after changing it.
       </div>
 
-      <MissionContentsBlock contents={contents} curve={curveNameFor(doseDepth)} />
+      <MissionContentsBlock
+        contents={contents}
+        curve={curveNameFor(doseDepth)}
+        onRemoveCurve={onRemoveCurve}
+      />
 
       <div className="row" style={{ gap: 6 }}>
         <label className="num" style={{ flex: 1, minWidth: 0 }}>

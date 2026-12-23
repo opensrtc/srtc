@@ -40,6 +40,8 @@ interface Props {
   /// disk; it is shown as the total over the mission unless the user asks for
   /// the daily rate.
   duration: { value: number; unit: SpectrumTimeUnit };
+  /** Shown under the title: what can be done with this curve. */
+  action?: React.ReactNode;
   onClose: () => void;
 }
 
@@ -47,7 +49,7 @@ interface Props {
 // dose-depth curve — plot + table of dose vs depth, plus (when the curve was
 // built with "also spectrum vs depth") a picker over the per-depth
 // proton/neutron or electron/photon spectra tallied alongside it.
-export function CurveViewer({ curveName, duration, onClose }: Props) {
+export function CurveViewer({ curveName, duration, action, onClose }: Props) {
   const [curve, setCurve] = useState<CurveData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [madeFrom, setMadeFrom] = useState("");
@@ -274,6 +276,7 @@ export function CurveViewer({ curveName, duration, onClose }: Props) {
           </div>
         </div>
 
+        {action}
         {mission.applied && <MissionNote mission={mission} what="mission dose and fluence" rate="per-day rate" />}
 
         {error && (

@@ -46,3 +46,45 @@ export function AddToMission({ active, onAdd, what }: Props) {
     </div>
   );
 }
+
+/**
+ * Put the curves a run just made into the mission, so its raytraces offer them
+ * whatever the loaded spectra become later.
+ */
+export function AddCurves({
+  n,
+  added,
+  mission,
+  onAdd,
+}: {
+  n: number;
+  added: boolean;
+  mission: string | null;
+  onAdd: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const what = n === 1 ? "curve" : `${n} curves`;
+  if (added) {
+    return (
+      <div className="save-ok">
+        ✓ {what} in mission <b>{mission}</b>
+      </div>
+    );
+  }
+  return (
+    <button
+      disabled={busy}
+      title={
+        mission
+          ? `Saves the ${what} and everything else loaded now into "${mission}"`
+          : "No mission is applied: opens the Mission panel to name and save one with the curve in it"
+      }
+      onClick={() => {
+        setBusy(true);
+        void onAdd().finally(() => setBusy(false));
+      }}
+    >
+      {busy ? "Saving…" : `Add ${what} to mission${mission ? `: ${mission}` : "…"}`}
+    </button>
+  );
+}

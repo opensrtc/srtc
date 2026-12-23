@@ -37,6 +37,8 @@ export interface MissionSettings {
   durationUnit: SpectrumTimeUnit;
   heavyIon: HeavyIonSettings;
   doseDepth: DoseDepthSettings;
+  /** Dose-depth curves added to the mission, by the name the server lists. */
+  curves: string[];
   charging: ChargingSettings;
 }
 
@@ -60,6 +62,7 @@ export function emptyMissionSettings(): MissionSettings {
     durationUnit: "years",
     heavyIon: emptyHeavyIonSettings(),
     doseDepth: emptyDoseDepthSettings(),
+    curves: [],
     charging: emptyChargingSettings(),
   };
 }
@@ -117,6 +120,7 @@ function hydrate(stored: unknown): MissionSettings {
       typeof s.durationValue === "number" && s.durationUnit ? s.durationUnit : "days",
     heavyIon: { ...base.heavyIon, ...(s.heavyIon ?? {}) },
     doseDepth: { ...base.doseDepth, ...withoutOldLadder(s.doseDepth ?? {}) },
+    curves: s.curves ?? base.curves,
     charging: { ...base.charging, ...(s.charging ?? {}) },
   };
 }

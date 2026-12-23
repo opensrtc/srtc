@@ -2,14 +2,16 @@ import { usePersisted } from "./usePersisted";
 import { CURVE_GEOMETRY, environmentKey, environmentLabel } from "./curveSource";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MaterialEntry, SpectrumPoint } from "./api";
-import { awaitJob, listForwardMaterials, startDoseDepthCurve } from "./api";
+import { listForwardMaterials } from "./api";
+import { curveRunProgress, type CurveJob, type CurveRun, type CurveRunBasis } from "./curveRun";
 import type { HeavyIonSelection } from "./HeavyIonPanel";
 import { CurveViewer } from "./CurveViewer";
 import { recordRun } from "./runRecord";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { NumField } from "./NumField";
 import type { NormalizedSpectrumSource, Species, SpectrumTimeUnit } from "./spectrumUnits";
-import { AddToMission } from "./mission/AddToMission";
+import { AddCurves, AddToMission } from "./mission/AddToMission";
+import { ProgressBar } from "./ProgressBar";
 
 /**
  * The dose-depth curve's configuration — everything a mission profile needs to
@@ -54,9 +56,12 @@ export interface DoseDepthSettings {
   withIons: boolean;
 }
 
+/** The curve name nobody chose; a saved mission replaces it with its own name. */
+export const DEFAULT_CURVE_NAME = "mission_1d";
+
 export function emptyDoseDepthSettings(): DoseDepthSettings {
   return {
-    name: "mission_1d",
+    name: DEFAULT_CURVE_NAME,
     outputFolder: "",
     depthUnit: "mm",
     // Dose falls fastest in the first millimetre, so most of the points are there.
@@ -92,7 +97,13 @@ interface Props {
   /// Applied mission profile, and the action that writes the live setup into
   /// it — the curve configuration is a mission's, not a session's.
   activeMission: string | null;
-  onAddToMission: () => Promise<void>;
+  /** With curve names: also add those curves to the mission. */
+  onAddToMission: (curves?: string[]) => Promise<void>;
+  /** Curves already added to the mission. */
+  missionCurves: string[];
+  /** The current or last curve run, held by `App` so it outlives this tab. */
+  run: CurveRun;
+  startRun: (jobs: CurveJob[], basis: CurveRunBasis) => void;
 }
 
 /// Auto-fill a target-depth ladder from min → max (inclusive), linearly or
@@ -186,6 +197,25 @@ function MaterialOptionGroups({ materials }: { materials: MaterialEntry[] }) {
   );
 }
 
+/** Progress with the time so far, which moves even while a stage has no count. */
+function CurveProgressBar({
+  startedAt,
+  label,
+  pct,
+}: {
+  startedAt: number;
+  label: string;
+  pct: number | null;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  const seconds = Math.max(0, Math.round((now - startedAt) / 1000));
+  return <ProgressBar label={`${label} · ${seconds} s`} pct={pct} />;
+}
+
 // Build one 1D forward dose-depth curve from every currently-loaded spectrum
 // source (both species, however many) — the server sums their per-depth doses;
 // the curve lands in the curves dir and shows up in the Raytrace tab's
@@ -206,6 +236,9 @@ export function TransportTab({
   onSettingsChange: set,
   activeMission,
   onAddToMission,
+  missionCurves,
+  run,
+  startRun,
 }: Props) {
   // Depth unit: g/cm² (areal density) is density-insensitive — the same ladder
   // means the same shielding for any material. Species toggles are independent
@@ -231,10 +264,7 @@ export function TransportTab({
     withIons,
   } = settings;
 
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [readyCurve, setReadyCurve] = useState<string | null>(null);
   const [viewCurve, setViewCurve] = useState<string | null>(null);
 
   // The textarea's raw text is local; the parsed ladder in `settings.depths` is
@@ -319,7 +349,8 @@ export function TransportTab({
     (m) => m.slug !== materialSlug && modelMaterials.includes(m.slug),
   );
 
-  const gen = async () => {
+  const gen = () => {
+    setError(null);
     if (readySources.length === 0) {
       setError("load at least one proton or electron spectrum on the Environment tab (≥2 points)");
       return;
@@ -329,54 +360,43 @@ export function TransportTab({
       setError("add at least one target depth (one per line) in the depths box");
       return;
     }
-    setBusy(true);
-    setError(null);
-    setStatus(
-      `generating curve from ${readySources.length} source(s)${
-        ionsOn ? ` + ${heavyIon!.species.length} heavy-ion species` : ""
-      }…`,
+    const ladder = depths.join(",");
+    // g/cm² overrides mm in the CLI; the spectra preset only applies when the
+    // curve itself is laddered in mm (otherwise one areal-density sweep serves both).
+    const gcm2 = depthUnit === "g/cm²" ? ladder : spectra ? gcm2Set : undefined;
+    const madeFrom = environmentLabel(
+      readySources.map((s) => ({ species: s.species, file: s.label })),
+      ionsOn ? heavyIon!.species.length : 0,
     );
-    try {
-      const ladder = depths.join(",");
-      // g/cm² overrides mm in the CLI; the spectra preset only applies when the
-      // curve itself is laddered in mm (otherwise one areal-density sweep serves both).
-      const gcm2 = depthUnit === "g/cm²" ? ladder : spectra ? gcm2Set : undefined;
-      const request = {
-        sources: readySources.map((s) => ({ particle: s.species, spectrum: s.points })),
-        depths_mm: depthUnit === "mm" ? ladder : undefined,
-        name,
-        spectra,
-        depths_g_cm2: gcm2,
-        material: material?.slug,
-        density: material?.density_g_cm3,
-        detector_material: detectorMaterial?.slug,
-        transport_geometry: CURVE_GEOMETRY,
-        environment_key: environmentKey(readySources, ionsOn ? heavyIon : null),
-        made_from: environmentLabel(
-          readySources.map((s) => ({ species: s.species, file: s.label })),
-          ionsOn ? heavyIon!.species.length : 0,
-        ),
-        folder: outputFolder.trim() || undefined,
-        rate,
-        niel_proton: nielOn && nielProton.length >= 2 ? nielProton : undefined,
-        niel_electron: nielOn && nielElectron.length >= 2 ? nielElectron : undefined,
-        // The heavy-ion leg of the SAME run: same depth ladder, same shield and
-        // detector material, results folded into the same curve file (a
-        // heavy_ion dose column inside the total, plus the per-species summary
-        // and the LET spectrum vs depth). Generating them together is what lets
-        // a curve-mode raytrace include GCR dose without a second action.
-        hi_environment: ionsOn
-          ? (heavyIon!.file.split("/").pop() ?? heavyIon!.file)
-          : undefined,
-        hi_species: ionsOn ? heavyIon!.species.map((s) => s.name) : undefined,
-        // The cut lives with the environment (Environment tab), so the curve's
-        // ion leg and a raytrace of the same environment can never disagree.
-        hi_min_energy_mev_per_nucleon: ionsOn
-          ? heavyIon!.minEnergyMevPerNucleon
-          : undefined,
-      };
-      const { job_id, curve } = await startDoseDepthCurve(request);
-      const recordOptions = {
+    const request = {
+      sources: readySources.map((s) => ({ particle: s.species, spectrum: s.points })),
+      depths_mm: depthUnit === "mm" ? ladder : undefined,
+      name,
+      spectra,
+      depths_g_cm2: gcm2,
+      material: material?.slug,
+      density: material?.density_g_cm3,
+      detector_material: detectorMaterial?.slug,
+      transport_geometry: CURVE_GEOMETRY,
+      environment_key: environmentKey(readySources, ionsOn ? heavyIon : null),
+      made_from: madeFrom,
+      folder: outputFolder.trim() || undefined,
+      rate,
+      niel_proton: nielOn && nielProton.length >= 2 ? nielProton : undefined,
+      niel_electron: nielOn && nielElectron.length >= 2 ? nielElectron : undefined,
+      // The heavy-ion leg of the SAME run: same depth ladder, same shield and
+      // detector material, results folded into the same curve file (a
+      // heavy_ion dose column inside the total, plus the per-species summary
+      // and the LET spectrum vs depth). Generating them together is what lets
+      // a curve-mode raytrace include GCR dose without a second action.
+      hi_environment: ionsOn ? (heavyIon!.file.split("/").pop() ?? heavyIon!.file) : undefined,
+      hi_species: ionsOn ? heavyIon!.species.map((s) => s.name) : undefined,
+      // The cut lives with the environment (Environment tab), so the curve's
+      // ion leg and a raytrace of the same environment can never disagree.
+      hi_min_energy_mev_per_nucleon: ionsOn ? heavyIon!.minEnergyMevPerNucleon : undefined,
+    };
+    const recorder = (shield: string) => (jobId: string, curve: string) =>
+      void recordRun(jobId, "dose_depth", {
         species: [...new Set(readySources.map((s) => s.species))],
         heavyIon: ionsOn
           ? {
@@ -385,50 +405,56 @@ export function TransportTab({
               minEnergyMevPerNucleon: heavyIon!.minEnergyMevPerNucleon,
             }
           : null,
-      };
-      void recordRun(job_id, "dose_depth", {
-        ...recordOptions,
         curve,
-        label: `${material?.name ?? "aluminum"} shield, ${depths.length} depths`,
+        label: `${shield} shield, ${depths.length} depths`,
       });
-      await awaitJob(job_id, 1500);
-      const more: string[] = [];
-      for (const m of perMaterial ? otherMaterials : []) {
-        setStatus(`${curve} ready; generating the ${m.name} curve…`);
-        const factor = depthUnit === "mm" ? (material?.density_g_cm3 ?? 2.6989) / 10 : 1;
-        const extra = await startDoseDepthCurve({
-          ...request,
-          name: `${curve.split("/").pop()!.replace(/\.csv$/, "")}_${m.slug}`,
-          material: m.slug,
-          density: m.density_g_cm3,
-          depths_mm: undefined,
-          depths_g_cm2: depths.map((d) => d * factor).join(","),
-          spectra: false,
-        });
-        void recordRun(extra.job_id, "dose_depth", {
-          ...recordOptions,
-          curve: extra.curve,
-          label: `${m.name} shield, ${depths.length} depths`,
-        });
-        await awaitJob(extra.job_id, 1500);
-        more.push(extra.curve);
-      }
-      setStatus(
-        `✓ ${[curve, ...more].join(", ")} ready (${readySources.length} source${readySources.length > 1 ? "s" : ""}${
-          ionsOn ? ` + ${heavyIon!.species.length} ions` : ""
-        })${spectra ? " + spectra vs depth" : ""}${
-          ionsOn ? " + LET vs depth" : ""
-        }`,
-      );
-      setReadyCurve(curve);
-      setViewCurve(curve);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setStatus(null);
-    } finally {
-      setBusy(false);
-    }
+    const shield = material?.name ?? "aluminum";
+    const stem = curveNameFor(settings).split("/").pop()!.replace(/\.csv$/, "");
+    const toGcm2 = depthUnit === "mm" ? (material?.density_g_cm3 ?? 2.6989) / 10 : 1;
+    startRun(
+      [
+        { material: shield, request, onStarted: recorder(shield) },
+        ...(perMaterial ? otherMaterials : []).map((m) => ({
+          material: m.name,
+          request: {
+            ...request,
+            name: `${stem}_${m.slug}`,
+            material: m.slug,
+            density: m.density_g_cm3,
+            depths_mm: undefined,
+            depths_g_cm2: depths.map((d) => d * toGcm2).join(","),
+            spectra: false,
+          },
+          onStarted: recorder(m.name),
+        })),
+      ],
+      { madeFrom, nSources: readySources.length, ions: ionsOn },
+    );
   };
+
+  // Open the curve when its run ends in front of the user; a run that ended
+  // while another tab was open waits under its "view" button.
+  const seenFinished = useRef(run.finished);
+  useEffect(() => {
+    if (run.finished === seenFinished.current) return;
+    seenFinished.current = run.finished;
+    if (!run.error && run.curves.length > 0) setViewCurve(run.curves[0]);
+  }, [run]);
+
+  const progress = curveRunProgress(run);
+  const addable = run.curves.filter((c) => !missionCurves.includes(c));
+  const addCurves = !run.busy && run.curves.length > 0 && (
+    <AddCurves
+      n={run.curves.length}
+      added={addable.length === 0 && activeMission !== null}
+      mission={activeMission}
+      onAdd={() => {
+        // With no mission applied this opens the Mission panel, under the popup.
+        if (!activeMission) setViewCurve(null);
+        return onAddToMission(run.curves);
+      }}
+    />
+  );
 
   return (
     <CollapsibleSection title="1D transport" className="tabpanel">
@@ -528,7 +554,7 @@ export function TransportTab({
         </div>
         <div className="row" style={{ alignItems: "center", gap: 6 }}>
           <label className="num" style={{ flex: 2, minWidth: 0 }}>
-            <span>mission name</span>
+            <span>curve name</span>
             <input
               value={name}
               onChange={(e) => set({ name: e.target.value })}
@@ -662,10 +688,24 @@ export function TransportTab({
           </label>
         </div>
         <div className="row" style={{ alignItems: "center", gap: 6 }}>
-          <button disabled={busy} onClick={gen} style={{ marginLeft: "auto" }}>
-            {busy ? "Running…" : "Generate curve"}
+          <button disabled={run.busy} onClick={gen} style={{ marginLeft: "auto" }}>
+            {run.busy ? "Running…" : "Generate curve"}
           </button>
         </div>
+        {run.busy && <CurveProgressBar startedAt={run.startedAt} {...progress} />}
+        {run.curves.length > 0 && (
+          <div className="save-ok">
+            ✓{" "}
+            {run.curves.map((c) => (
+              <button key={c} className="chip" title="view this curve" onClick={() => setViewCurve(c)}>
+                {c}
+              </button>
+            ))}{" "}
+            ready · {run.madeFrom}
+          </div>
+        )}
+        {addCurves}
+        {(error ?? run.error) && <div className="save-err">{error ?? run.error}</div>}
         <div className="row" style={{ alignItems: "center", gap: 6 }}>
           <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
             <input
@@ -700,23 +740,21 @@ export function TransportTab({
             of "also spectrum vs depth".
           </div>
         )}
-        {status && (
-          <div className="save-ok">
-            {status}
-            {readyCurve && (
-              <button className="chip" style={{ marginLeft: 8 }} onClick={() => setViewCurve(readyCurve)}>
-                view curve
-              </button>
-            )}
-          </div>
+        {(addable.length === 0 || run.busy) && (
+          <AddToMission
+            active={activeMission}
+            onAdd={onAddToMission}
+            what="this dose-depth curve setup"
+          />
         )}
-        {error && <div className="save-err">{error}</div>}
-        <AddToMission
-          active={activeMission}
-          onAdd={onAddToMission}
-          what="this dose-depth curve setup"
-        />
-        {viewCurve && <CurveViewer curveName={viewCurve} duration={duration} onClose={() => setViewCurve(null)} />}
+        {viewCurve && (
+          <CurveViewer
+            curveName={viewCurve}
+            duration={duration}
+            action={run.curves.includes(viewCurve) ? addCurves : null}
+            onClose={() => setViewCurve(null)}
+          />
+        )}
       </div>
 
     </CollapsibleSection>
