@@ -2,61 +2,80 @@
 //
 // The curves directory accumulates: every `dose-depth-curve` run writes a file
 // there, the shipped reference set sits alongside them, and nothing is ever
-// removed. Once a spacecraft has been flown against several missions the curve
-// dropdown is a flat list of every curve the user has ever produced, in which
-// the one belonging to the mission currently applied is indistinguishable from
-// a year-old one for a different orbit — and picking the wrong one silently
-// folds the wrong environment into a raytrace dose.
-//
-// A mission already names its curve (`curveNameFor` — the same identity the
-// mission panel embeds results under), so the association exists; it just was
-// not being used to narrow the list.
+// removed. Listed flat, the curve belonging to the mission being worked on is
+// indistinguishable from a year-old one for a different orbit, and picking the
+// wrong one silently folds the wrong environment into a dose.
 
-import { curveNameFor, type DoseDepthSettings } from "../TransportTab";
+import { createContext } from "react";
+import type { CurveRecord } from "../curveSource";
+import { curveNameFor, DEFAULT_CURVE_NAME, type DoseDepthSettings } from "../TransportTab";
 
-export interface CurveScope {
-  /** Curves this mission's dose-depth settings own. */
-  mine: string[];
-  /** Everything else: other missions' curves and the shipped reference set. */
-  others: string[];
+export interface MissionCurveClaim {
+  doseDepth: DoseDepthSettings;
+  /** Curves the user added to the mission by name. */
+  added: string[];
+  /** Fingerprints of the loaded spectra (`environmentKeys`). */
+  environments: ReadonlySet<string>;
 }
 
 /**
- * Split the curve list into the applied mission's own curves and the rest.
- *
- * A curve belongs to the mission when it is the file those dose-depth settings
- * generate, or when it sits under the mission's output folder — the folder
- * exists precisely to hold "this mission's curve set", so a mission that uses
- * one owns everything in it (a curve per shield material, say).
+ * Whether a curve is this mission's: the user added it, it was made from the
+ * spectra loaded now, or it is the file (or in the folder) the mission's own
+ * dose-depth settings write to.
  */
-export function missionCurveScope(
-  curves: string[],
-  doseDepth: DoseDepthSettings,
-): CurveScope {
+export function missionOwnsCurve(
+  curve: string,
+  record: CurveRecord | undefined,
+  { doseDepth, added, environments }: MissionCurveClaim,
+): boolean {
+  if (added.includes(curve)) return true;
+  if (record && environments.has(record.environment)) return true;
   const own = curveNameFor(doseDepth);
-  const folder = own.includes("/") ? `${own.slice(0, own.lastIndexOf("/"))}/` : null;
-  const mine: string[] = [];
-  const others: string[] = [];
-  for (const c of curves) {
-    if (c === own || (folder !== null && c.startsWith(folder))) mine.push(c);
-    else others.push(c);
-  }
-  return { mine, others };
+  const folder = own.includes("/") ? own.slice(0, own.lastIndexOf("/") + 1) : null;
+  return curve === own || (folder !== null && curve.startsWith(folder));
 }
 
 /**
- * The curves a picker should offer, given the scope and whether the user asked
- * to see everything.
- *
- * Two rules keep the narrowing from taking away something needed:
- *
- * - a mission whose curve has not been generated yet owns nothing, and an
- *   empty dropdown would make the raytrace unusable — so the full list stands
- *   in until there is something to narrow to;
- * - whatever is currently selected is always offered, so narrowing the list
- *   can never silently change which curve a run uses.
+ * The curves a picker lists: the mission's own, or all of them, mission first.
+ * Whatever is selected is always listed, so narrowing the list can never
+ * silently change which curve is used.
  */
-export function visibleCurves(scope: CurveScope, selected: string, showAll: boolean): string[] {
-  if (showAll || scope.mine.length === 0) return [...scope.mine, ...scope.others];
-  return scope.mine.includes(selected) || selected === "" ? scope.mine : [selected, ...scope.mine];
+export function visibleCurves(
+  curves: string[],
+  owns: (curve: string) => boolean,
+  selected: string,
+  showAll: boolean,
+): string[] {
+  const mine = curves.filter(owns);
+  if (showAll) return [...mine, ...curves.filter((c) => !owns(c))];
+  return selected === "" || mine.includes(selected) ? mine : [selected, ...mine];
 }
+
+/** A mission name as a curve file stem. */
+export function curveStem(mission: string): string {
+  return mission.trim().replace(/[^A-Za-z0-9_-]/g, "_");
+}
+
+/**
+ * Dose-depth settings with the curve named after the mission, unless the user
+ * named it. Every mission used to start on the same default name, so running one
+ * mission's curve overwrote another's. `previous` is the mission these settings
+ * were last recorded under: a name taken from it was not the user's choice either.
+ */
+export function curveNamedAfter(
+  doseDepth: DoseDepthSettings,
+  mission: string,
+  previous: string | null,
+): DoseDepthSettings {
+  const automatic =
+    doseDepth.outputFolder.trim() === "" &&
+    (doseDepth.name === DEFAULT_CURVE_NAME ||
+      (previous !== null && doseDepth.name === curveStem(previous)));
+  const stem = curveStem(mission);
+  return automatic && stem ? { ...doseDepth, name: stem } : doseDepth;
+}
+
+/** `missionOwnsCurve` for the mission in hand, for pickers far down the tree. */
+export const MissionCurvesContext = createContext<
+  (curve: string, record: CurveRecord | undefined) => boolean
+>(() => false);

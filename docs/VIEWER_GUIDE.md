@@ -588,6 +588,12 @@ Checkboxes pick which light species contribute; **transport N heavy-ion species
 depth ladder, shield/detector material and curve naming work as before, and the
 curve feeds the Raytrace tab's dropdown.
 
+While it runs, the tab shows the stage and the time so far: loading the physics tables
+(once per spectrum, and most of a short run), then **n of N thicknesses done**, then the
+heavy ions. The run carries on if you open another tab. When it ends, **Add curve to
+mission** saves the curve into the applied mission and selects it for the ray panel
+(`docs/MISSION_PROFILES.md`, "Which curves are a mission's").
+
 What the ion leg adds to the same curve file:
 
 | Where | Contents |

@@ -63,18 +63,32 @@ until you press *Add to mission* or save from here.
 | `environment.heavyIon` | environment filename, enabled species, MeV/u tracking cut, and the file's own text when it is a user upload | Environment tab |
 | `damage` | NIEL on/off and the proton/electron damage curves | Environment tab |
 | `analyses.doseDepth` | depth ladder, depth unit, shield + detector material, output name/folder, species toggles, spectrum-vs-depth | 1D Transport tab |
+| `analyses.curves` | names of the dose-depth curves added to the mission | 1D Transport tab |
 | `analyses.charging` | on/off and the electron energy cut | Adjoint tab |
 | `duration` | how long the mission lasts, in the unit it was stated in | Mission panel, Adjoint tab |
 | `results` (optional) | the last generated dose-depth curve's plotted series | — |
 
 Geometry, detectors and materials are **not** in a mission.
 
-`analyses.doseDepth`'s output name and folder are also the mission's **claim on
-its curves**: the curve pickers in the Run and Rays panels offer the file those
-settings generate (plus anything under the output folder) and hide the rest of
-the cumulative curves directory behind a toggle. Give each mission its own name
-or output folder and its curves stay findable; leave two missions sharing
-`mission_1d` and the second run overwrites the first's curve.
+### Which curves are a mission's
+
+The curves directory is cumulative, so the curve pickers on the Run tab list only
+the mission's own and put the rest behind **+ N other curves** (or **list N curves
+from other missions…** in the raytrace comparison). A curve is the mission's when any
+of these holds (`missionOwnsCurve`):
+
+- it was added with **Add curve to mission**, offered when a 1D run ends and stored
+  by name in `analyses.curves` (the panel lists them, with ✕ to take one out);
+- it was made from the spectra loaded now, all of them or one species, going by the
+  record kept beside the curve;
+- it is the file the mission's dose-depth setup writes, or is in its output folder.
+
+A curve with no record of its spectra (made before 2026-12-22, or shipped) is listed
+only by the first or last rule. A profile carries curve names, not the files.
+
+Saving a mission makes it the applied one and, unless you named the curve yourself,
+names its curve after the mission: missions used to share `mission_1d`, and one
+mission's run overwrote another's curve.
 
 Schema: `web/src/mission/missionTypes.ts` (`MissionProfile`), version 1. The
 server stores it as opaque `jsonb` and never interprets it, so that file is the

@@ -70,7 +70,7 @@ import type { RaysViewMode } from "./RaysView";
 import { DockPanel, MenuBar } from "./MenuBar";
 import { EnvironmentTab, Species } from "./EnvironmentTab";
 import type { HeavyIonSelection } from "./HeavyIonPanel";
-import { useMissionSettings } from "./mission/useMission";
+import { useMissionSettings, type MissionSettings } from "./mission/useMission";
 import { MissionPanel } from "./mission/MissionPanel";
 import {
   buildMissionProfile,
@@ -81,6 +81,7 @@ import { getCurve } from "./api";
 import {
   missionFileName,
   parseMission,
+  settingsFromMission,
   type MissionProfile,
   type MissionResults,
 } from "./mission/missionTypes";
@@ -99,6 +100,9 @@ import { ResultsTab } from "./ResultsTab";
 import { downloadHtml, reportFileName, reportHtml } from "./report/reportHtml";
 import { summaryFromRaytrace, summaryFromResult, type ReportSummary } from "./report/runReport";
 import { TransportTab } from "./TransportTab";
+import { useCurveRun } from "./curveRun";
+import { environmentKeys, type CurveRecord } from "./curveSource";
+import { curveNamedAfter, missionOwnsCurve, MissionCurvesContext } from "./mission/missionCurves";
 import { AdjointTab, SpectrumFetcher } from "./AdjointTab";
 import { DetectorsTab } from "./DetectorsTab";
 import { GeometryExplorer, shapeTitle, subtreeVisState } from "./GeometryExplorer";
@@ -633,6 +637,10 @@ function ViewerApp({ account }: { account: Account }) {
     sources: {},
   });
   const [rayCurve, setRayCurve] = useState("");
+  const refreshCurves = useCallback(() => {
+    listCurvesWithSources().then(setRayCurves).catch(() => {});
+  }, []);
+  useEffect(refreshCurves, [refreshCurves]);
 
   const [dockPanel, setDockPanel] = useState<DockPanel | null>(null);
   // Which engine the consolidated Run panel shows (raytrace = fast estimate,
@@ -836,6 +844,12 @@ function ViewerApp({ account }: { account: Account }) {
   // without the user reopening the panel.
   const [resultsRefresh, setResultsRefresh] = useState(0);
   const noteRunFinished = useCallback(() => setResultsRefresh((n) => n + 1), []);
+  const { run: curveRun, start: startCurveRun } = useCurveRun(
+    useCallback(() => {
+      refreshCurves();
+      noteRunFinished();
+    }, [refreshCurves, noteRunFinished]),
+  );
   // Which job (if any) backs `runResult`, and/or an explicit per-detector spectrum
   // fetcher (point-detector mode's is an extra transport pass, not a job re-read) —
   // both feed ResultsPopup's on-demand, discard-on-close spectrum panels.
@@ -1758,6 +1772,35 @@ function ViewerApp({ account }: { account: Account }) {
     setActiveMission(m);
   }, []);
 
+  const environments = useMemo(
+    () =>
+      environmentKeys(
+        (["proton", "electron"] as Species[]).flatMap((species) =>
+          normalizedSources[species]
+            .filter((s) => s.points.length >= 2)
+            .map((s) => ({ species, points: s.points })),
+        ),
+        heavyIon,
+      ),
+    [normalizedSources, heavyIon],
+  );
+  const ownsCurve = useCallback(
+    (curve: string, record: CurveRecord | undefined) =>
+      missionOwnsCurve(curve, record, {
+        doseDepth: mission.doseDepth,
+        added: mission.curves,
+        environments,
+      }),
+    [mission.doseDepth, mission.curves, environments],
+  );
+
+  // Changing mission drops a ray-panel curve that is not the new mission's.
+  useEffect(() => {
+    setRayCurve((c) => (c && !ownsCurve(c, rayCurves.sources[c]) ? "" : c));
+    // On a change of mission only: a curve picked by hand from another one stays.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeMission?.name]);
+
   // What a save would capture, for the panel's contents list. Derived, so it
   // cannot drift from what `buildMission` actually writes.
   const missionContents = useMemo(
@@ -1780,8 +1823,21 @@ function ViewerApp({ account }: { account: Account }) {
         electron: nielElectron.length >= 2,
       },
       charging: mission.charging,
+      curves: rayCurves.curves
+        .filter((c) => ownsCurve(c, rayCurves.sources[c]))
+        .map((name) => ({ name, added: mission.curves.includes(name) })),
     }),
-    [sources, mission.heavyIon, mission.charging, nielOn, nielProton, nielElectron],
+    [
+      sources,
+      mission.heavyIon,
+      mission.charging,
+      mission.curves,
+      rayCurves,
+      ownsCurve,
+      nielOn,
+      nielProton,
+      nielElectron,
+    ],
   );
 
   /// Async because a heavy-ion environment the user uploaded has to be read
@@ -1792,6 +1848,7 @@ function ViewerApp({ account }: { account: Account }) {
       name: string,
       description?: string,
       results?: MissionResults,
+      settings: MissionSettings = mission,
     ): Promise<MissionProfile> => {
       let embeddedHeavyIon: { name: string; text: string } | undefined;
       try {
@@ -1809,7 +1866,7 @@ function ViewerApp({ account }: { account: Account }) {
       return buildMissionProfile({
         name,
         description,
-        settings: mission,
+        settings,
         sources,
         nielOn,
         nielProton,
@@ -1819,6 +1876,38 @@ function ViewerApp({ account }: { account: Account }) {
       });
     },
     [mission, sources, nielOn, nielProton, nielElectron],
+  );
+
+  /// Save the live state as a mission and make it the applied one: what is on
+  /// screen after a save IS that mission, so later curves and additions are its.
+  const saveMission = useCallback(
+    async (
+      name: string,
+      description?: string,
+      results?: MissionResults,
+      newCurves: string[] = [],
+    ) => {
+      const previous = activeMissionRef.current?.name ?? null;
+      const doseDepth = curveNamedAfter(mission.doseDepth, name, previous);
+      // A mission copied from another keeps only the curves of its own spectra.
+      const foreign = (c: string) => {
+        const record = rayCurves.sources[c];
+        return record !== undefined && !environments.has(record.environment);
+      };
+      const curves = [
+        ...mission.curves.filter((c) => previous === name || !foreign(c)),
+        ...newCurves,
+      ].filter((c, i, all) => all.indexOf(c) === i);
+      const profile = await buildMission(name, description, results, {
+        ...mission,
+        doseDepth,
+        curves,
+      });
+      await saveMissionProfile(name, description, profile);
+      setMission((m) => ({ ...m, doseDepth: { ...m.doseDepth, name: doseDepth.name }, curves }));
+      noteMissionApplied({ name, description });
+    },
+    [mission, rayCurves, environments, buildMission, setMission, noteMissionApplied],
   );
 
   /// Apply a profile to the live app state. Async because the heavy-ion
@@ -1842,14 +1931,13 @@ function ViewerApp({ account }: { account: Account }) {
         setNielOn(m.damage.nielOn);
         setNielProton(m.damage.nielProton);
         setNielElectron(m.damage.nielElectron);
-        setMission({
-          durationValue: m.duration.value,
-          durationUnit: m.duration.unit,
-          heavyIon: hi.settings,
-          doseDepth: m.analyses.doseDepth,
-          charging: m.analyses.charging,
-        });
         const name = m.name || label;
+        const settings = settingsFromMission(m);
+        setMission({
+          ...settings,
+          heavyIon: hi.settings,
+          doseDepth: curveNamedAfter(settings.doseDepth, name, null),
+        });
         noteMissionApplied({ name, description: m.description });
         const n =
           m.environment.sources.proton.length + m.environment.sources.electron.length;
@@ -1899,9 +1987,13 @@ function ViewerApp({ account }: { account: Account }) {
    * no mission applied there is nothing to add to, so it opens the panel to
    * name one instead.
    */
-  const addToMission = useCallback(async () => {
+  const addToMission = useCallback(async (curves: string[] = []) => {
     const active = activeMissionRef.current;
+    // Ready to use: the ray panel takes the curve unless it already has one.
+    if (curves.length > 0) setRayCurve((c) => c || curves[0]);
     if (!active) {
+      // Held in the live settings, so the save that names the mission has them.
+      setMission((m) => ({ ...m, curves: [...new Set([...m.curves, ...curves])] }));
       setDockPanel("mission");
       setMissionStatus({
         ok: false,
@@ -1911,8 +2003,7 @@ function ViewerApp({ account }: { account: Account }) {
     }
     setMissionStatus(null);
     try {
-      const profile = await buildMission(active.name, active.description);
-      await saveMissionProfile(active.name, active.description, profile);
+      await saveMission(active.name, active.description, undefined, curves);
       setMissionStatus({
         ok: true,
         message: `Updated "${active.name}" with the environment and analyses loaded now`,
@@ -1920,7 +2011,7 @@ function ViewerApp({ account }: { account: Account }) {
     } catch (e) {
       setMissionStatus({ ok: false, message: e instanceof Error ? e.message : String(e) });
     }
-  }, [buildMission]);
+  }, [saveMission, setMission]);
 
   const uploadMission = useCallback(
     (file: File) =>
@@ -2019,10 +2110,6 @@ function ViewerApp({ account }: { account: Account }) {
   // Trace rays from the selected point detector, else the first point detector in the
   // scene (so a single detector near the edge is used even if it isn't clicked), else
   // the scene centre.
-  useEffect(() => {
-    listCurvesWithSources().then(setRayCurves).catch(() => {});
-  }, []);
-
   // Trace from EVERY point detector at once (one geometry build server-side),
   // so stepping between detectors afterwards needs no request; with no point
   // detector, from the scene centre as before.
@@ -2571,6 +2658,7 @@ function ViewerApp({ account }: { account: Account }) {
   }, [scene, selectedRegionView, selectedDetectorView, tree, userDetectors, applyDetectors, nodeIdForRegion]);
 
   return (
+    <MissionCurvesContext.Provider value={ownsCurve}>
     <div className="viewer">
       <div className="canvas-wrap">
         <Scene
@@ -2781,7 +2869,7 @@ function ViewerApp({ account }: { account: Account }) {
                 active={activeMission?.name ?? null}
                 status={missionStatus}
                 setStatus={setMissionStatus}
-                build={buildMission}
+                save={saveMission}
                 apply={applyMission}
                 download={downloadMission}
                 upload={uploadMission}
@@ -2789,6 +2877,9 @@ function ViewerApp({ account }: { account: Account }) {
                 onDurationChange={setDuration}
                 doseDepth={mission.doseDepth}
                 contents={missionContents}
+                onRemoveCurve={(c) =>
+                  setMission((m) => ({ ...m, curves: m.curves.filter((x) => x !== c) }))
+                }
               />
             )}
             {dockPanel === "forward3d" && (
@@ -2846,6 +2937,9 @@ function ViewerApp({ account }: { account: Account }) {
                     ),
                   ),
                 ]}
+                missionCurves={mission.curves}
+                run={curveRun}
+                startRun={startCurveRun}
                 settings={mission.doseDepth}
                 onSettingsChange={setDoseDepthSettings}
                 activeMission={activeMission?.name ?? null}
@@ -2979,7 +3073,6 @@ function ViewerApp({ account }: { account: Account }) {
                   curveSources={rayCurves.sources}
                   curve={rayCurve}
                   onCurve={setRayCurve}
-                  doseDepth={mission.doseDepth}
                 />
               </>
             )}
@@ -3242,5 +3335,6 @@ function ViewerApp({ account }: { account: Account }) {
         </div>
       )}
     </div>
+    </MissionCurvesContext.Provider>
   );
 }

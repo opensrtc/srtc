@@ -61,6 +61,7 @@ function valid(): MissionProfile {
         depths: [0, 1, 5],
         materialSlug: "aluminum",
       },
+      curves: ["leo_600km.csv"],
       charging: { on: true, eminMev: 0.1 },
     },
   };
@@ -185,6 +186,14 @@ describe("isBareFilename", () => {
     expect(isBareFilename("a/b.dat")).toBe(false);
     expect(isBareFilename("a\\b.dat")).toBe(false);
     expect(isBareFilename("../b.dat")).toBe(false);
+  });
+});
+
+describe("mission curves", () => {
+  it("reads a profile saved before missions listed their curves", () => {
+    const m = JSON.parse(JSON.stringify(valid()));
+    delete m.analyses.curves;
+    expect(settingsFromMission(parseMission(m)).curves).toEqual([]);
   });
 });
 

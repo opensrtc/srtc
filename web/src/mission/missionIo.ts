@@ -78,7 +78,11 @@ export function buildMissionProfile(args: BuildMissionArgs): MissionProfile {
       nielProton: args.nielProton,
       nielElectron: args.nielElectron,
     },
-    analyses: { doseDepth: settings.doseDepth, charging: settings.charging },
+    analyses: {
+      doseDepth: settings.doseDepth,
+      curves: settings.curves,
+      charging: settings.charging,
+    },
     ...(args.results ? { results: args.results } : {}),
   };
 }

@@ -189,6 +189,7 @@ impl JobRegistry {
             "result": j.result,
             "error": j.error,
             "created_unix": j.created_unix,
+            "progress": (j.kind == "dose_depth_curve").then(|| curve_progress(&j.log)),
         }))
     }
 
@@ -440,6 +441,31 @@ impl JobRegistry {
     }
 }
 
+/// How far a `srtc dose-depth-curve` run has got, read from what it prints:
+/// `tables` physics-table loads begun (one per source, several seconds each, and
+/// most of a short run), then `done` of `total` shield thicknesses. `total` is null
+/// until the tables are in. Counted over the whole log rather than the tail the
+/// client gets, which a long ladder overruns.
+fn curve_progress(log: &str) -> Value {
+    let mut tables = 0;
+    let mut done = 0;
+    let mut total = None;
+    for line in log.lines() {
+        if line.contains("cross-section library ready") {
+            tables += 1;
+        } else if line.starts_with("srtc dose-depth-curve:") {
+            total = line
+                .split(" depths in ")
+                .next()
+                .and_then(|head| head.rsplit(' ').next())
+                .and_then(|n| n.parse::<u64>().ok());
+        } else if line.contains(" g/cm²)  total ") {
+            done += 1;
+        }
+    }
+    json!({ "tables": tables, "done": done, "total": total })
+}
+
 fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -453,6 +479,39 @@ mod tests {
 
     /// Owner used by tests that are not about ownership.
     const OWNER: &str = "test-owner";
+
+    #[test]
+    fn curve_progress_counts_thicknesses_not_sources() {
+        let mut log = String::from(
+            "$ srtc --histories-per-bin 2000 dose-depth-curve --material aluminum\n\
+             srtc: pointwise cross-section library ready at /data/jendl-5\n",
+        );
+        assert_eq!(
+            curve_progress(&log),
+            json!({ "tables": 1, "done": 0, "total": null })
+        );
+        log.push_str(
+            "srtc: pointwise cross-section library ready at /data/jendl-5\n\
+             srtc dose-depth-curve: 2 source(s) [proton+electron], 22 depths in ALUMINUM, 2000 histories/bin\n\
+             \x20    0.00 mm    proton  6.6162e0 rad/day\n\
+             \x20    0.00 mm  electron  2.5460e6 rad/day\n\
+             \x20    0.00 mm  (0.000 g/cm²)  total 2.5460e6 rad/day\n\
+             \x20    0.05 mm    proton  2.2770e0 rad/day\n",
+        );
+        assert_eq!(
+            curve_progress(&log),
+            json!({ "tables": 2, "done": 1, "total": 22 })
+        );
+    }
+
+    /// `curve_progress` reads the engine's own messages; reword one there and the
+    /// progress bar would silently stop moving.
+    #[test]
+    fn curve_progress_matches_what_the_engine_prints() {
+        let main = include_str!("../../../src/main.rs");
+        assert!(main.contains("\"srtc dose-depth-curve: {} source(s) [{}], {} depths in {mat}"));
+        assert!(main.contains("({depth_g_cm2:.3} g/cm²)  total {total:.4e}"));
+    }
 
     /// Insert a running job directly (no subprocess), same shape as `start_with_env`.
     fn insert_running(reg: &JobRegistry, kind: &str) -> String {

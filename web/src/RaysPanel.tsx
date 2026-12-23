@@ -6,7 +6,6 @@ import type { CurveRecord } from "./curveSource";
 import { DetectorStepper } from "./DetectorStepper";
 import { computeBands } from "./rayBands";
 import { bandColor, RaysViewMode } from "./RaysView";
-import type { DoseDepthSettings } from "./TransportTab";
 import type { MissionScale } from "./spectrumUnits";
 
 interface Props {
@@ -36,8 +35,6 @@ interface Props {
   curveSources: Record<string, CurveRecord>;
   curve: string;
   onCurve: (c: string) => void;
-  /** The applied mission's dose-depth settings — scopes the curve picker to it. */
-  doseDepth: DoseDepthSettings;
   /** Curve dose → the dose shown: × mission days when the curve is a rate. */
   doseScale: MissionScale;
   /// Overlay drawing on/off (rays stay loaded).
@@ -69,7 +66,6 @@ export function RaysPanel({
   curveSources,
   curve,
   onCurve,
-  doseDepth,
   doseScale,
   visible,
   onVisible,
@@ -115,7 +111,6 @@ export function RaysPanel({
           sources={curveSources}
           value={curve}
           onChange={onCurve}
-          doseDepth={doseDepth}
           label="curve"
           noneLabel="(none — counts only)"
           title="dose-depth curve for per-ray dose (re-trace to apply)"

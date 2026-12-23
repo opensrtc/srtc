@@ -1,16 +1,12 @@
-import { useMemo } from "react";
-import { missionCurveScope, visibleCurves } from "./mission/missionCurves";
+import { useContext, useState } from "react";
+import { MissionCurvesContext, visibleCurves } from "./mission/missionCurves";
 import type { CurveRecord } from "./curveSource";
-import type { DoseDepthSettings } from "./TransportTab";
-import { usePersisted } from "./usePersisted";
 
 interface Props {
   /** Every curve the server offers (shipped + this user's generated set). */
   curves: string[];
   value: string;
   onChange: (curve: string) => void;
-  /** The applied mission's dose-depth settings — what "this mission's curves" means. */
-  doseDepth: DoseDepthSettings;
   label: string;
   /** Offer an explicit "no curve" entry (deterministic transport needs none). */
   noneLabel?: string;
@@ -22,21 +18,15 @@ interface Props {
 /**
  * The dose-depth curve picker, scoped to the applied mission.
  *
- * The curves directory is cumulative — every run adds to it and nothing is
- * removed — so this listed every curve the user had ever generated, with the
- * one belonging to the mission actually applied buried among them. It now
- * offers the mission's own curves, and puts the rest behind a toggle rather
- * than dropping them: a run against a shipped reference curve is a legitimate
- * cross-check, and `visibleCurves` keeps whatever is currently selected on the
- * list so narrowing it can never quietly change which curve a run uses.
+ * Every run adds to the curves directory and nothing is removed, so it lists the
+ * mission's own curves (`missionOwnsCurve`) and puts the rest behind a toggle: a
+ * run against a shipped reference curve is a legitimate cross-check. The toggle
+ * is not remembered, so a new visit starts on the mission's own again.
  */
-export function CurveSelect({ curves, value, onChange, doseDepth, label, noneLabel, sources, title }: Props) {
-  const [showAll, setShowAll] = usePersisted("srtc.curves.showAll", false);
-  const scope = useMemo(() => missionCurveScope(curves, doseDepth), [curves, doseDepth]);
-  const shown = useMemo(
-    () => visibleCurves(scope, value, showAll),
-    [scope, value, showAll],
-  );
+export function CurveSelect({ curves, value, onChange, label, noneLabel, sources, title }: Props) {
+  const [showAll, setShowAll] = useState(false);
+  const owns = useContext(MissionCurvesContext);
+  const shown = visibleCurves(curves, (c) => owns(c, sources[c]), value, showAll);
   const hidden = curves.length - shown.length;
 
   return (
@@ -54,6 +44,11 @@ export function CurveSelect({ curves, value, onChange, doseDepth, label, noneLab
       </label>
       {value && (
         <div className="k">made from: {sources[value]?.made_from || "not recorded"}</div>
+      )}
+      {shown.length === 0 && (
+        <div className="rayhint">
+          No curve for this mission yet: make one on the 1D Transport tab.
+        </div>
       )}
       {(hidden > 0 || showAll) && (
         <div className="row" style={{ justifyContent: "flex-end" }}>

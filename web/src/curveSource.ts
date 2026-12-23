@@ -70,6 +70,24 @@ export function environmentKey(
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
 }
 
+/**
+ * `environmentKey` of every choice of the loaded sources a curve can be made from:
+ * the 1D Transport tab can leave out a species or the heavy ions, and such a curve
+ * is still one of this environment's.
+ */
+export function environmentKeys(
+  light: { species: Species; points: { energy_mev: number; value: number }[] }[],
+  ions: HeavyIonSelection | null,
+): Set<string> {
+  const keys = new Set<string>();
+  for (const species of [["proton", "electron"], ["proton"], ["electron"]]) {
+    const chosen = light.filter((s) => species.includes(s.species));
+    if (chosen.length === 0) continue;
+    for (const hi of ions ? [ions, null] : [null]) keys.add(environmentKey(chosen, hi));
+  }
+  return keys;
+}
+
 /** What a raytrace needs of a curve for the two doses to be comparable. */
 export interface CurveNeed {
   environment: string;

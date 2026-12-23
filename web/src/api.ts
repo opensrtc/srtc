@@ -417,6 +417,17 @@ export interface JobSnapshot {
   result?: any;
   error?: string | null;
   created_unix?: number;
+  /** Dose-depth curve jobs only. */
+  progress?: CurveProgress | null;
+}
+
+/** How far a dose-depth curve job has got. */
+export interface CurveProgress {
+  /** Physics-table loads begun, one per source. */
+  tables: number;
+  /** Shield thicknesses finished, of `total` (null until the tables are in). */
+  done: number;
+  total: number | null;
 }
 
 export async function listMaterials(): Promise<MaterialEntry[]> {

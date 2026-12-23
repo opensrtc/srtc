@@ -60,6 +60,9 @@ export interface MissionProfile {
 
   analyses: {
     doseDepth: DoseDepthSettings;
+    /** Names of the curves added to the mission; absent in older profiles. The
+     *  curve files themselves stay in the user's curves directory. */
+    curves?: string[];
     charging: ChargingSettings;
   };
 
@@ -326,6 +329,8 @@ export function parseMission(raw: unknown): MissionProfile {
   const damage = obj(o.damage ?? {}, "damage");
   const analyses = obj(o.analyses, "analyses");
   const charging = obj(analyses.charging ?? {}, "analyses.charging");
+  const curves = analyses.curves ?? [];
+  if (!Array.isArray(curves)) fail("analyses.curves is not an array");
 
   return {
     kind: MISSION_KIND,
@@ -348,6 +353,7 @@ export function parseMission(raw: unknown): MissionProfile {
     },
     analyses: {
       doseDepth: parseDoseDepth(analyses.doseDepth, base.doseDepth),
+      curves: (curves as unknown[]).map((c, i) => str(c, `analyses.curves[${i}]`)),
       charging: {
         on: bool(charging.on, base.charging.on),
         eminMev: num(charging.eminMev, "analyses.charging.eminMev", base.charging.eminMev),
@@ -366,6 +372,7 @@ export function settingsFromMission(m: MissionProfile): MissionSettings {
     durationUnit: m.duration.unit,
     heavyIon: heavyIonSettingsFromMission(m.environment.heavyIon),
     doseDepth: m.analyses.doseDepth,
+    curves: m.analyses.curves ?? [],
     charging: m.analyses.charging,
   };
 }
