@@ -10,6 +10,9 @@ use geometry::{Geometry, Surface};
 use serde::Deserialize;
 
 /// A primitive requested by the GUI. Coordinates are world centimetres.
+///
+/// `overlap_priority` settles which shape keeps a volume two shapes share: the
+/// higher one, and between equals the one listed first (see [`overlap_order`]).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum UserShape {
@@ -29,6 +32,8 @@ pub enum UserShape {
         density: f64,
         #[serde(default)]
         name: Option<String>,
+        #[serde(default)]
+        overlap_priority: i32,
     },
     /// Right circular cylinder / disc (`RCC`): base centre + axis vector + radius.
     /// Hollow reduces the radius (a tube).
@@ -43,6 +48,8 @@ pub enum UserShape {
         density: f64,
         #[serde(default)]
         name: Option<String>,
+        #[serde(default)]
+        overlap_priority: i32,
     },
     /// Sphere (`SPH`). Hollow makes a spherical shell.
     Sphere {
@@ -55,6 +62,8 @@ pub enum UserShape {
         density: f64,
         #[serde(default)]
         name: Option<String>,
+        #[serde(default)]
+        overlap_priority: i32,
     },
     /// STEP-imported mesh part: one prototype from an srtc-cad `geometry.h5`
     /// artifact (saved as a `MESH` surface card). `file` should be an absolute
@@ -82,6 +91,8 @@ pub enum UserShape {
         density: f64,
         #[serde(default)]
         name: Option<String>,
+        #[serde(default)]
+        overlap_priority: i32,
     },
 }
 
@@ -239,6 +250,22 @@ impl UserShape {
             | UserShape::Cylinder { name, .. }
             | UserShape::Sphere { name, .. }
             | UserShape::MeshPart { name, .. } => name.as_deref(),
+        }
+    }
+    pub(crate) fn overlap_priority(&self) -> i32 {
+        match self {
+            UserShape::Box {
+                overlap_priority, ..
+            }
+            | UserShape::Cylinder {
+                overlap_priority, ..
+            }
+            | UserShape::Sphere {
+                overlap_priority, ..
+            }
+            | UserShape::MeshPart {
+                overlap_priority, ..
+            } => *overlap_priority,
         }
     }
     /// (outer surface, optional inner surface) for the hollow subtract.
@@ -445,6 +472,44 @@ pub fn append_shapes(geometry: &mut Geometry, shapes: &[UserShape]) -> Vec<Shape
     metas
 }
 
+/// Region ids in the order that decides who keeps an overlap, first wins: GUI
+/// shapes by descending `overlap_priority` (list order between equals), then the
+/// base deck's cells in deck order. `n_regions` counts both.
+///
+/// The one statement of the rule. The mass check, the ray preview and the
+/// emitted run deck ([`crate::deck`]) all resolve overlaps from it, so what the
+/// GUI reports is what a run transports.
+pub fn overlap_order(n_regions: usize, shapes: &[UserShape]) -> Vec<usize> {
+    let base = n_regions - shapes.len().min(n_regions);
+    let mut order: Vec<usize> = (base..n_regions).collect();
+    // Stable sort: list order survives between equal priorities.
+    order.sort_by_key(|&id| std::cmp::Reverse(shapes[id - base].overlap_priority()));
+    order.extend(0..base);
+    order
+}
+
+/// Reorder the regions into [`overlap_order`], so `which_region` (first match)
+/// resolves every overlap by that rule. Region ids are renumbered; returns the
+/// original id of each region in the new order.
+pub fn reorder_by_overlap(geometry: &mut Geometry, shapes: &[UserShape]) -> Vec<usize> {
+    let order = overlap_order(geometry.regions.len(), shapes);
+    let mut old: Vec<Option<Region>> = std::mem::take(&mut geometry.regions)
+        .into_iter()
+        .map(Some)
+        .collect();
+    geometry.regions = order
+        .iter()
+        .enumerate()
+        .map(|(new_id, &old_id)| {
+            let mut region = old[old_id].take().expect("each region is listed once");
+            region.id = new_id;
+            region
+        })
+        .collect();
+    geometry.invalidate_accel();
+    order
+}
+
 /// An empty geometry to append shapes onto when there is no base deck. Surface
 /// index 0 is a placeholder (matches the parser's 1-indexed surface convention).
 pub fn empty_geometry() -> Geometry {
@@ -464,6 +529,7 @@ mod tests {
             material_id,
             density,
             name: None,
+            overlap_priority: 0,
         }
     }
 
@@ -493,6 +559,7 @@ mod tests {
             material_id: 182,
             density: 2.7,
             name: Some("lid".into()),
+            overlap_priority: 0,
         };
         let e = err(flat);
         assert!(
@@ -507,6 +574,7 @@ mod tests {
             material_id: 182,
             density: 2.7,
             name: None,
+            overlap_priority: 0,
         };
         // The second shape is the bad one, and the message says which.
         let e = validate(&[sphere(1.0, 0.0, 0, 0.0), stub], false).unwrap_err();
@@ -528,6 +596,7 @@ mod tests {
                 material_id: 1,
                 density: 2.7,
                 name: None,
+                overlap_priority: 0,
             }],
         );
         assert_eq!(metas.len(), 1);
@@ -549,6 +618,7 @@ mod tests {
                 material_id: 1,
                 density: 2.7,
                 name: Some("shell".into()),
+                overlap_priority: 0,
             }],
         );
         let r = &g.regions[0];
@@ -574,6 +644,7 @@ mod tests {
                 material_id: 2,
                 density: 1.0,
                 name: None,
+                overlap_priority: 0,
             }],
         );
         let r = &g.regions[0];
@@ -597,6 +668,7 @@ mod tests {
                 material_id: 1,
                 density: 2.7,
                 name: None,
+                overlap_priority: 0,
             }],
         );
         let r = &g.regions[0];

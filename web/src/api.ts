@@ -141,7 +141,14 @@ export interface SceneModel {
   mesh_protos_reused?: boolean;
 }
 
-export type UserShape =
+/** Which shape keeps a volume two shapes share: the higher priority (absent = 0),
+ *  and between equals the one first in the tree. Set from the overlap check. */
+interface OverlapRank {
+  overlap_priority?: number;
+}
+
+export type UserShape = OverlapRank &
+  (
   | {
       kind: "box";
       center: [number, number, number];
@@ -191,7 +198,8 @@ export type UserShape =
       material_id: number;
       density: number;
       name?: string;
-    };
+    }
+  );
 
 export interface PointDetector {
   x: number;
@@ -273,6 +281,13 @@ export interface OverlapView {
   name_a: string;
   name_b: string;
   overlap_cm3: number;
+  /** The region that keeps the shared volume in every run (region_a or region_b). */
+  owner: number;
+  /** Position in the request's shapes; null for a cell of the loaded deck. */
+  shape_a: number | null;
+  shape_b: number | null;
+  /** Same material and density: the owner makes no difference to a dose. */
+  same_material: boolean;
 }
 
 export interface RegionMassView {
@@ -306,8 +321,6 @@ export interface IntegrityRequest {
   origin?: [number, number, number];
   samples?: number;
   n_rays?: number;
-  /** Region ids, highest-priority first, deciding which region owns each overlap. */
-  priority?: number[];
 }
 
 export async function checkIntegrity(req: IntegrityRequest): Promise<IntegrityModel> {

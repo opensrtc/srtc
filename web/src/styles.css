@@ -906,6 +906,56 @@ input[type="text"] {
   margin: 6px 0;
 }
 
+.integrity-warn p {
+  margin: 4px 0;
+  color: var(--text);
+}
+
+.overlap-list {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  color: var(--text);
+}
+
+.overlap-list li {
+  border-top: 1px solid var(--panel-border);
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.overlap-keep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.overlap-list .linklike,
+.integrity-stale .linklike {
+  font-size: inherit;
+}
+
+.overlap-keep button.active {
+  border-color: #7cd992;
+  color: #7cd992;
+}
+
+.overlap-note {
+  color: var(--muted);
+}
+
+.overlap-alert {
+  color: #ffd479;
+  margin-top: 4px;
+}
+
+.integrity-stale {
+  color: #ffd479;
+  font-size: 12px;
+  margin: 6px 0;
+}
+
 .integrity-ok {
   color: #7cd992;
   font-size: 12px;

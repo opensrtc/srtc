@@ -1802,7 +1802,7 @@ async fn result_curve_doses(
 }
 
 /// Request for `/api/geometry/integrity`: base deck + shapes, plus optional
-/// raytrace origin, sample/ray budgets, and an overlap-priority override.
+/// raytrace origin and sample/ray budgets.
 #[derive(Debug, Deserialize)]
 struct IntegrityRequest {
     #[serde(default)]
@@ -1817,10 +1817,6 @@ struct IntegrityRequest {
     samples: Option<usize>,
     #[serde(default)]
     n_rays: Option<usize>,
-    /// Region ids, highest-priority first, deciding which region owns each
-    /// overlap. Omit to let GUI shapes win, then base cells.
-    #[serde(default)]
-    priority: Option<Vec<usize>>,
 }
 
 async fn check_integrity(
@@ -1837,7 +1833,6 @@ async fn check_integrity(
         req.origin,
         req.samples.unwrap_or(200_000),
         req.n_rays.unwrap_or(4000),
-        req.priority.as_deref(),
     )
     .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
     Ok(Json(model))
