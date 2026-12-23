@@ -592,6 +592,16 @@ export function updateShapes(
   return walk(root);
 }
 
+/// Every shape passed through `fn` with its node id, in one new tree.
+export function mapShapes(root: GroupNode, fn: (id: string, s: UserShape) => UserShape): GroupNode {
+  return {
+    ...root,
+    children: root.children.map((c) =>
+      c.kind === "group" ? mapShapes(c, fn) : { ...c, shape: fn(c.id, c.shape) },
+    ),
+  };
+}
+
 /// Remove every node whose id is in `ids`. Folders left empty stay: they are
 /// the user's structure, and an empty folder is harmless.
 export function removeNodes(root: GroupNode, ids: ReadonlySet<string>): GroupNode {

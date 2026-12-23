@@ -362,6 +362,28 @@ exactly this (Quick start, §0). Assign it a material to score dose in that mate
 Every side-menu panel has a **▾/▸** header — click it to **minimize/expand** the panel,
 so you can collapse menus you're done with while setting up a run.
 
+### Overlapping parts
+**Mass & overlaps ▸ Check mass & overlaps** lists every pair of parts that fill the same
+space and how much they share. Only one part can fill it, so each pair has two buttons:
+**Keep** the part that should be there, and the other is cut away where they meet. The
+check runs again by itself. To have no overlap at all, move, resize or delete a part.
+
+One rule settles every overlap, and the runs, the ray preview, the saved deck and the
+mass all use it:
+- **Two added or imported parts:** the one you keep; until you choose, the one higher in
+  the geometry tree. The choice is saved with the project (`overlap_priority` on the
+  shape) and can be undone by keeping the other part.
+- **An added part over a cell of the loaded deck:** the added part replaces the cell, and
+  the void around it, where it sits. The deck cell's card gets a `#<cell>` cut.
+- **Two cells of the loaded deck:** the first one listed. Edit the deck to change it.
+- **A shape used as a scoring volume** in a run always keeps its full volume.
+
+The check samples random points, so a sliver much smaller than the model can be missed;
+raise **samples** to look harder. Two parts of the same material and density give the same
+dose whichever is kept. The panel also says when a part lies wholly inside the one kept
+(it is then removed), and when an imported part's surface is not closed, in which case the
+overlap may come from the import, not the design. The Geant4 engine models a single simple shield and has no overlaps.
+
 ### Save deck
 The **Save deck** panel writes the base deck **plus** your GUI geometry:
 - **Save to server** writes to a path on the server (`out_path`).

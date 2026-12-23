@@ -10,7 +10,7 @@ use geometry::parse_geometry;
 use geometry::region::{RegionNode, Sense};
 use geometry::Surface;
 
-use crate::shapes::{append_shapes, empty_geometry, UserShape};
+use crate::shapes::{append_shapes, empty_geometry, overlap_order, UserShape};
 
 /// Build a deck string from an optional base deck plus `shapes`.
 #[cfg_attr(not(test), allow(dead_code))] // reached only from this module's tests
@@ -73,21 +73,39 @@ pub fn emit_deck_with_all_detectors_and_surfaces(
     let base_regions = geometry.regions.len();
     let metas = append_shapes(&mut geometry, shapes);
 
+    // Meshes loaded once, for the bounding boxes the cuts and the world need.
+    let bounds = resolved_for_bounds(&geometry);
+
+    let next_cell = base_text
+        .map(max_cell_number)
+        .unwrap_or(0)
+        .max(base_regions)
+        + 1;
+    let cuts = overlap_cuts(&bounds, base_regions, shapes, volume_detectors);
+    let cut_expr = |rid: usize| -> String {
+        cuts[rid]
+            .iter()
+            .map(|w| format!(" #{}", next_cell + (w - base_regions)))
+            .collect()
+    };
+    // Base cells the shapes cut into, by the cell number on their card.
+    let base_cuts: std::collections::HashMap<usize, String> = (0..base_regions)
+        .filter(|&rid| !cuts[rid].is_empty())
+        .filter_map(|rid| {
+            let cell = crate::scene::parse_cell_number(&geometry.regions[rid].name)?;
+            Some((cell, cut_expr(rid)))
+        })
+        .collect();
+
     let mut out = String::new();
     match base_text {
         Some(t) => {
-            if omit_deck_points {
-                for line in t.lines() {
-                    if !is_point_detector_card(line) {
-                        out.push_str(line);
-                        out.push('\n');
-                    }
+            for line in t.lines() {
+                if omit_deck_points && is_point_detector_card(line) {
+                    continue;
                 }
-            } else {
-                out.push_str(t);
-                if !t.ends_with('\n') {
-                    out.push('\n');
-                }
+                out.push_str(&cut_cell_card(line, &base_cuts));
+                out.push('\n');
             }
         }
         None => out.push_str("c SRTC geometry authored in the web viewer\n"),
@@ -98,7 +116,7 @@ pub fn emit_deck_with_all_detectors_and_surfaces(
         && volume_detectors.is_empty()
         && surface_detectors.is_empty()
     {
-        return Ok(auto_size_world(&resolved_for_bounds(&geometry), out));
+        return Ok(auto_size_world(&bounds, out));
     }
 
     out.push_str("c ---------------------------------------------------------------\n");
@@ -114,54 +132,10 @@ pub fn emit_deck_with_all_detectors_and_surfaces(
     }
 
     out.push_str("c new cells\n");
-    let next_cell = base_text
-        .map(max_cell_number)
-        .unwrap_or(0)
-        .max(base_regions)
-        + 1;
-
-    // A volume detector's cell takes priority over every other GUI shape it sits
-    // inside, and the enclosing cells are cut around it.
-    //
-    // Overlapping cells are ambiguous in CSG, and `which_region` resolves the
-    // ambiguity by first match — so a detector ball placed inside a shield ball
-    // was shadowed by it completely: every point in the detector classified as
-    // the shield, the detector had zero effective volume, and its dose came back
-    // exactly 0.0 with nothing in the run reporting a problem. That is the one
-    // overlap the user cannot be expected to resolve by hand, because the whole
-    // point of a volume detector is to sit inside something.
-    //
-    // Subtraction is unconditional rather than overlap-tested: `#N` against a
-    // cell that does not overlap removes nothing, so this needs no sampling and
-    // is deterministic. Only GUI shapes are subtracted (a detector bound to a
-    // base-deck cell keeps the deck's own numbering, which this cannot map).
-    let first_new_cell = next_cell;
-    let cell_number_of = |rid: usize| -> Option<usize> {
-        (rid >= base_regions && rid < geometry.regions.len())
-            .then(|| first_new_cell + (rid - base_regions))
-    };
-    let priority_regions: Vec<usize> = volume_detectors
-        .iter()
-        .map(|vd| vd.region_id)
-        .filter(|rid| *rid >= base_regions)
-        .collect();
-
     for (region_id, meta) in (base_regions..geometry.regions.len()).zip(metas.iter()) {
-        // Same mapping `cell_number_of` uses, so the two cannot drift.
-        let next_cell = first_new_cell + (region_id - base_regions);
+        let next_cell = next_cell + (region_id - base_regions);
         let region = &geometry.regions[region_id];
-        let mut expr = region_expr(&region.tree);
-        // Nothing is subtracted from a detector cell itself, including another
-        // detector: two overlapping scoring volumes are the user's call, not a
-        // thing to silently resolve.
-        if !priority_regions.contains(&region_id) {
-            for det_region in &priority_regions {
-                if let Some(cell) = cell_number_of(*det_region) {
-                    expr.push_str(&format!(" #{cell}"));
-                }
-            }
-        }
-        let expr = expr;
+        let expr = region_expr(&region.tree) + &cut_expr(region_id);
         let card = if meta.material_id == 0 {
             format!("{next_cell} 0 {expr} imp=1.0 $ {}\n", region.name)
         } else {
@@ -233,7 +207,109 @@ pub fn emit_deck_with_all_detectors_and_surfaces(
         }
     }
 
-    Ok(auto_size_world(&resolved_for_bounds(&geometry), out))
+    Ok(auto_size_world(&bounds, out))
+}
+
+/// For each region, the shapes to subtract from its cell so that every overlap
+/// goes to the region that owns it.
+///
+/// Overlapping cells are ambiguous in CSG, and `which_region` settles them by
+/// first match, so a cell needs a cut only where its owner is listed AFTER it.
+/// Without the cuts the deck order decides alone: a shield added inside a base
+/// deck's cell, or its surrounding void, was transported as that cell, and a
+/// detector ball inside a shield ball scored exactly 0.0, both with nothing in
+/// the run reporting a problem.
+///
+/// Ownership is [`overlap_order`], except that a shape scored as a volume
+/// detector comes before everything: its whole point is to sit inside something.
+///
+/// Only cells whose bounding boxes meet are cut (an unknown box counts as
+/// meeting). A `#N` never leads back to its own cell: it always names a shape
+/// that ranks higher, and a shape never refers to a base cell.
+fn overlap_cuts(
+    bounds: &geometry::Geometry,
+    base_regions: usize,
+    shapes: &[UserShape],
+    volume_detectors: &[crate::scene::VolumeDetector],
+) -> Vec<Vec<usize>> {
+    let n = bounds.regions.len();
+    let mut order = overlap_order(n, shapes);
+    let scored =
+        |id: usize| id >= base_regions && volume_detectors.iter().any(|d| d.region_id == id);
+    order.sort_by_key(|&id| !scored(id)); // stable
+    let mut rank = vec![0usize; n];
+    for (r, &id) in order.iter().enumerate() {
+        rank[id] = r;
+    }
+    let boxes: Vec<Option<geometry::Aabb>> = (0..n)
+        .map(|id| {
+            bounds
+                .region_aabb(id)
+                .filter(|a| a.is_valid() && a.min.iter().chain(a.max.iter()).all(|v| v.is_finite()))
+        })
+        .collect();
+    let meet = |a: usize, b: usize| match (&boxes[a], &boxes[b]) {
+        (Some(a), Some(b)) => (0..3).all(|k| a.min[k] < b.max[k] && b.min[k] < a.max[k]),
+        _ => true,
+    };
+    // The usual world, "outside this surface", is resized to hold every shape
+    // (`auto_size_world`), so nothing can reach into it.
+    let plain_world = |id: usize| {
+        let r = &bounds.regions[id];
+        r.is_world && matches!(r.tree, RegionNode::Halfspace { .. })
+    };
+    (0..n)
+        .map(|cell| {
+            if plain_world(cell) {
+                return Vec::new();
+            }
+            (base_regions.max(cell + 1)..n)
+                .filter(|&owner| rank[owner] < rank[cell] && meet(cell, owner))
+                .collect()
+        })
+        .collect()
+}
+
+/// `line` with its cell's cut (` #31 #32`) added to the region expression, or
+/// unchanged when it is not the card of a cell in `cuts`.
+fn cut_cell_card<'a>(
+    line: &'a str,
+    cuts: &std::collections::HashMap<usize, String>,
+) -> std::borrow::Cow<'a, str> {
+    let (main, comment) = match line.split_once('$') {
+        Some((m, c)) => (m, Some(c)),
+        None => (line, None),
+    };
+    let toks: Vec<&str> = main.split_whitespace().collect();
+    // As in `set_cell_material`: a cell card's second token is a material id.
+    let cut = match (toks.first(), toks.get(1)) {
+        (Some(id), Some(mat)) if mat.parse::<usize>().is_ok() => {
+            id.parse().ok().and_then(|id: usize| cuts.get(&id))
+        }
+        _ => None,
+    };
+    let Some(cut) = cut else {
+        return line.into();
+    };
+    let start = if toks[1].parse() == Ok(0usize) { 2 } else { 3 }.min(toks.len());
+    let end = toks[start..]
+        .iter()
+        .position(|t| t.to_ascii_lowercase().starts_with("imp"))
+        .map_or(toks.len(), |i| start + i);
+    let mut expr = toks[start..end].join(" ");
+    if expr.contains(':') {
+        expr = format!("({expr})");
+    }
+    let mut card = format!("{} {expr}{cut}", toks[..start].join(" "));
+    for t in &toks[end..] {
+        card.push(' ');
+        card.push_str(t);
+    }
+    if let Some(c) = comment {
+        card.push_str(" $");
+        card.push_str(c);
+    }
+    card.into()
 }
 
 /// Copy of the geometry with mesh references loaded, for world auto-sizing
@@ -740,6 +816,7 @@ mod tests {
                 material_id: 182,
                 density: 2.6989,
                 name: Some("shield".into()),
+                overlap_priority: 0,
             },
             UserShape::Sphere {
                 center: [0.0, 0.0, 0.0],
@@ -748,6 +825,7 @@ mod tests {
                 material_id: 88,
                 density: 2.33,
                 name: Some("det".into()),
+                overlap_priority: 0,
             },
         ];
         // The detector is the second GUI shape, so region index 1.
@@ -785,6 +863,81 @@ mod tests {
         );
     }
 
+    fn ball(x: f64, radius: f64, material_id: usize, overlap_priority: i32) -> UserShape {
+        UserShape::Sphere {
+            center: [x, 0.0, 0.0],
+            radius,
+            thickness: 0.0,
+            material_id,
+            density: 2.0,
+            name: None,
+            overlap_priority,
+        }
+    }
+
+    /// Material a run finds at `x` on the x axis.
+    fn material_at(deck: &str, x: f64) -> usize {
+        let g = parse_geometry(deck).expect("re-parse");
+        let id = g
+            .which_region(geometry::DVec3::new(x, 0.0, 0.0))
+            .expect("a region");
+        g.regions[id].material_id
+    }
+
+    #[test]
+    fn the_run_deck_gives_an_overlap_to_the_shape_the_user_chose() {
+        // Three balls in a row: 0-1 share x = 0.75, 1-2 share x = 2.25.
+        let deck = |p: [i32; 3]| {
+            let shapes = [
+                ball(0.0, 1.0, 11, p[0]),
+                ball(1.5, 1.0, 12, p[1]),
+                ball(3.0, 1.0, 13, p[2]),
+            ];
+            emit_deck(None, &shapes).unwrap()
+        };
+        for (p, left, right) in [
+            ([0, 0, 0], 11, 12),
+            ([0, 1, 0], 12, 12),
+            ([1, 0, 1], 11, 13),
+            ([0, 1, 2], 12, 13),
+        ] {
+            let d = deck(p);
+            assert_eq!(material_at(&d, 0.75), left, "{p:?}\n{d}");
+            assert_eq!(material_at(&d, 2.25), right, "{p:?}\n{d}");
+            // Nothing is lost outside the shared volumes.
+            for (x, m) in [(0.0, 11), (1.5, 12), (3.0, 13)] {
+                assert_eq!(material_at(&d, x), m, "{p:?}\n{d}");
+            }
+        }
+    }
+
+    /// A shield added inside a base deck's cell, or the void around it, used to
+    /// be transported as that cell: the deck's cells come first.
+    #[test]
+    fn an_added_shape_replaces_the_base_cell_it_sits_in() {
+        // Cell 20 is written with a union and a cell complement on purpose.
+        let base = "1 SO 5\n2 SO 10\n3 SO 4\n10 1 -2.7 -1 imp=1.0 $ core\n\
+                    20 0 -3 : -2 #10 imp=1.0\n30 0 2 imp=0.0\n";
+        for x in [0.0, 5.0, 7.0] {
+            let d = emit_deck(Some(base), &[ball(x, 1.0, 74, 0)]).unwrap();
+            for dx in [-0.9, 0.0, 0.9] {
+                assert_eq!(material_at(&d, x + dx), 74, "x = {x}\n{d}");
+            }
+            assert_eq!(material_at(&d, -4.5), 1, "the core keeps the rest\n{d}");
+            assert_eq!(material_at(&d, -8.0), 0, "the void keeps the rest\n{d}");
+            assert!(d.contains("$ core"), "comments survive\n{d}");
+        }
+    }
+
+    #[test]
+    fn a_base_cell_the_shapes_do_not_reach_keeps_its_card() {
+        let base = "1 SO 1\n2 SO 50\n10 1 -2.7 -1 imp=1.0\n20 0 1 -2 imp=1.0\n30 0 2 imp=0.0\n";
+        let d = emit_deck(Some(base), &[ball(20.0, 1.0, 74, 0)]).unwrap();
+        assert!(d.contains("\n10 1 -2.7 -1 imp=1.0\n"), "{d}");
+        assert!(d.contains("\n20 0 1 -2 #31 imp=1.0\n"), "{d}");
+        assert!(d.contains("\n30 0 2 imp=0.0\n"), "{d}");
+    }
+
     /// Without a volume detector nothing is subtracted — the emitter must not
     /// start rewriting geometry for every scene that has nested shapes.
     #[test]
@@ -797,6 +950,7 @@ mod tests {
                 material_id: 182,
                 density: 2.6989,
                 name: Some("outer".into()),
+                overlap_priority: 0,
             },
             UserShape::Sphere {
                 center: [0.0, 0.0, 0.0],
@@ -805,6 +959,7 @@ mod tests {
                 material_id: 88,
                 density: 2.33,
                 name: Some("inner".into()),
+                overlap_priority: 0,
             },
         ];
         let deck = emit_deck_with_all_detectors(None, &shapes, &[], &[], false).expect("emit");
@@ -903,6 +1058,7 @@ FC1 TYPE POINT 0 0 0
                 material_id: 3,
                 density: 1.0,
                 name: Some("ball".into()),
+                overlap_priority: 0,
             },
             UserShape::Box {
                 center: [0.0, 0.0, 0.0],
@@ -912,6 +1068,7 @@ FC1 TYPE POINT 0 0 0
                 material_id: 5,
                 density: 2.7,
                 name: None,
+                overlap_priority: 0,
             },
         ];
         let deck = emit_deck(Some(BASE), &shapes).unwrap();
@@ -938,6 +1095,7 @@ FC1 TYPE POINT 0 0 0
             material_id: 5,
             density: 2.7,
             name: None,
+            overlap_priority: 0,
         }];
         let deck = emit_deck(Some(BASE), &shapes).unwrap();
         // World surface 2 (was `SO 10` at origin) becomes an auto-sized, recentered SPH.
@@ -968,6 +1126,7 @@ FC1 TYPE POINT 0 0 0
             material_id: 3,
             density: 1.0,
             name: Some("shell".into()),
+            overlap_priority: 0,
         }];
         let deck = emit_deck(Some(BASE), &shapes).unwrap();
         // The emitted deck must parse, with the extra region present.
@@ -990,6 +1149,7 @@ FC1 TYPE POINT 0 0 0
             material_id: 5,
             density: 2.7,
             name: Some("tilted".into()),
+            overlap_priority: 0,
         }];
         let deck = emit_deck(Some(BASE), &shapes).unwrap();
         assert!(deck.contains("BOX "), "no BOX card emitted:\n{deck}");
@@ -1016,6 +1176,7 @@ FC1 TYPE POINT 0 0 0
             material_id: 1,
             density: 1.0,
             name: None,
+            overlap_priority: 0,
         }];
         let deck = emit_deck(None, &shapes).unwrap();
         assert!(deck.contains("authored in the web viewer"));

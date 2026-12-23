@@ -133,6 +133,7 @@ import {
   emptyRoot,
   findNode,
   flattenNodeIds,
+  mapShapes,
   flattenTree,
   groupOffset,
   GroupNode,
@@ -1052,6 +1053,18 @@ function ViewerApp({ account }: { account: Account }) {
   const addShape = useCallback(
     (shape: UserShape) => applyTree((t) => addShapeToGroup(t, selectedGroupId, shape)),
     [applyTree, selectedGroupId],
+  );
+  // Who keeps a volume two shapes share, by shape position in flatten order.
+  const setOverlapPriorities = useCallback(
+    (priorities: Map<number, number>) => {
+      if (priorities.size === 0) return;
+      applyTree((t) => {
+        const ids = flattenNodeIds(t);
+        const byId = new Map([...priorities].map(([i, p]) => [ids[i], p]));
+        return mapShapes(t, (id, s) => (byId.has(id) ? { ...s, overlap_priority: byId.get(id) } : s));
+      });
+    },
+    [applyTree],
   );
   // Whole-assembly placement: all instances land in one movable group.
   const addAssembly = useCallback(
@@ -2795,6 +2808,7 @@ function ViewerApp({ account }: { account: Account }) {
                 shapes={shapes}
                 selectedRegion={selectedRegion}
                 onSelectRegion={setSelectedRegion}
+                onSetOverlapPriorities={setOverlapPriorities}
               />
               <SaveDeck
                 defaultPath={defaultOutPath}

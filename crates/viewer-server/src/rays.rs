@@ -363,33 +363,15 @@ impl RayScene {
         base_dir: Option<&std::path::Path>,
         shapes: &[UserShape],
     ) -> Result<Self> {
-        let (mut geometry, mut metas, _mesh_display) =
+        let (mut geometry, metas, _mesh_display) =
             build_geometry_and_meta(base_text, base_dir, shapes)?;
 
-        // GUI shapes are added shielding, so they should take precedence over the base
-        // cell they overlap. `which_region` returns the first matching region, so move
-        // the appended shape regions to the front (one region per shape).
-        let n_shapes = shapes.len();
-        if n_shapes > 0 && n_shapes < geometry.regions.len() {
-            let base = geometry.regions.len() - n_shapes;
-            let mut old = std::mem::take(&mut geometry.regions);
-            let shape_regions = old.split_off(base);
-            let mut regions = shape_regions;
-            regions.append(&mut old);
-            for (i, r) in regions.iter_mut().enumerate() {
-                r.id = i;
-            }
-            geometry.regions = regions;
-
-            let shape_metas = metas.split_off(base);
-            let mut reordered = shape_metas;
-            reordered.append(&mut metas);
-            metas = reordered;
-        }
-
+        // `which_region` returns the first matching region, so list the regions
+        // in the order that settles overlaps, the one a run deck is written by.
+        let order = crate::shapes::reorder_by_overlap(&mut geometry, shapes);
         // Each region at its own density [g/cm³]: two cells of one material may
         // differ (a solid part and a foam). Indexed by region id after the reorder.
-        let densities = metas.iter().map(|m| m.density).collect();
+        let densities = order.iter().map(|&id| metas[id].density).collect();
         let bounds = scene_bounds(&geometry);
         Ok(Self {
             geometry,
@@ -564,6 +546,7 @@ mod tests {
             material_id: 5,
             density: 10.0,
             name: None,
+            overlap_priority: 0,
         }];
         let model =
             trace_rays(Some(DECK), None, &shapes, Some([0.0, 0.0, 0.0]), 400, None).unwrap();
@@ -610,6 +593,7 @@ mod detached_part_rays_tests {
             material_id: 7,
             density: 7.874,
             name: None,
+            overlap_priority: 0,
         }];
         let model =
             trace_rays(Some(DECK), None, &shapes, Some([0.0, 0.0, 0.0]), 2000, None).unwrap();

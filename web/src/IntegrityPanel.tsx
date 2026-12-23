@@ -1,7 +1,8 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { checkIntegrity, type IntegrityModel, type UserShape } from "./api";
+import { checkIntegrity, type IntegrityModel, type OverlapView, type UserShape } from "./api";
 import { CollapsibleSection } from "./CollapsibleSection";
+import { chooseOwner, cutAwayEntirely, openSurfaces, shortNames } from "./overlaps";
 
 interface Props {
   base: { deck_text?: string; path?: string } | null;
@@ -9,6 +10,8 @@ interface Props {
   /** Region selected in the tree/scene, highlighted in the mass table. */
   selectedRegion: number | null;
   onSelectRegion: (id: number) => void;
+  /** Store new overlap priorities on the shapes, by position in `shapes`. */
+  onSetOverlapPriorities: (priorities: Map<number, number>) => void;
 }
 
 const fmtMass = (g: number): string => {
@@ -18,54 +21,130 @@ const fmtMass = (g: number): string => {
 };
 const fmtVol = (cc: number): string => (cc >= 1 ? cc.toFixed(2) : cc.toExponential(2));
 
-// Order overlap-owner choices first so the backend's priority resolution honors
-// them; unlisted regions fall back to the default (shapes win, then base cells).
-function buildPriority(model: IntegrityModel, owners: Record<string, number>): number[] | undefined {
-  const keys = Object.keys(owners);
-  if (keys.length === 0) return undefined;
-  const priority: number[] = [];
-  const push = (id: number) => {
-    if (!priority.includes(id)) priority.push(id);
-  };
-  for (const k of keys) push(owners[k]);
-  for (const r of model.regions) push(r.region_id);
-  return priority;
+/** One overlap: what is shared, who keeps it, and the buttons to change that. */
+function OverlapRow({
+  model,
+  overlap: o,
+  busy,
+  onKeep,
+  onSelectRegion,
+}: {
+  model: IntegrityModel;
+  overlap: OverlapView;
+  busy: boolean;
+  onKeep: (winner: number, loser: number) => void;
+  onSelectRegion: (id: number) => void;
+}) {
+  const [nameA, nameB] = shortNames(o.name_a, o.name_b);
+  const parts = [
+    { region: o.region_a, shape: o.shape_a, name: nameA, full: o.name_a },
+    { region: o.region_b, shape: o.shape_b, name: nameB, full: o.name_b },
+  ];
+  const keeper = parts.find((p) => p.region === o.owner) ?? parts[0];
+  const cut = parts.find((p) => p !== keeper)!;
+  const gone = cutAwayEntirely(model, o);
+  const openIds = openSurfaces(model, o);
+  const open = parts.filter((p) => openIds.includes(p.region));
+  const show = (p: (typeof parts)[number]) => (
+    <button
+      className="linklike"
+      title={`Show ${p.full} in the 3D view`}
+      onClick={() => onSelectRegion(p.region)}
+    >
+      {p.name}
+    </button>
+  );
+  return (
+    <li>
+      <div>
+        {show(parts[0])} and {show(parts[1])} share <b>{fmtVol(o.overlap_cm3)} cm³</b>
+      </div>
+      {o.shape_a != null && o.shape_b != null ? (
+        <div className="overlap-keep" role="group" aria-label={`Part kept where ${nameA} and ${nameB} overlap`}>
+          {parts.map((p) => {
+            const kept = p === keeper;
+            const other = p === parts[0] ? parts[1] : parts[0];
+            return (
+              <button
+                key={p.region}
+                className={kept ? "active" : undefined}
+                aria-pressed={kept}
+                disabled={busy}
+                title={kept ? `${p.full} fills the shared volume` : `Let ${p.full} fill the shared volume`}
+                onClick={() => !kept && onKeep(p.shape!, other.shape!)}
+              >
+                {kept ? `✓ ${p.name} kept` : `Keep ${p.name}`}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      <div className="overlap-note">
+        {o.shape_a == null && o.shape_b == null
+          ? `Both are cells of the loaded deck, which uses the first one listed: ${keeper.name}. Edit the deck to change this.`
+          : o.shape_a == null || o.shape_b == null
+            ? `${keeper.name} was added here, so it replaces the loaded deck's ${cut.name} there.`
+            : gone
+              ? ""
+              : `${cut.name} is cut away where they meet.`}
+        {o.same_material && " Both have the same material and density, so the dose is the same either way."}
+      </div>
+      {gone && (
+        <div className="overlap-alert">
+          {cut.name} lies entirely inside {keeper.name}, so it is removed from the model.
+        </div>
+      )}
+      {open.length > 0 && (
+        <div className="overlap-alert">
+          {open.map((p) => p.name).join(" and ")} did not import as a closed solid, so this overlap
+          may not be real. Repair the part in CAD and import it again, or delete it here.
+        </div>
+      )}
+    </li>
+  );
 }
 
 // Mass & overlap integrity check for the current geometry (deck + GUI shapes).
-export function IntegrityPanel({ base, shapes, selectedRegion, onSelectRegion }: Props) {
+export function IntegrityPanel({
+  base,
+  shapes,
+  selectedRegion,
+  onSelectRegion,
+  onSetOverlapPriorities,
+}: Props) {
   const [model, setModel] = useState<IntegrityModel | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [samples, setSamples] = useState(200_000);
-  // Per-overlap owner override, keyed by "a-b" → region id kept.
-  const [owners, setOwners] = useState<Record<string, number>>({});
+  // What the shown result was computed for; anything else means it is out of date.
+  const [checked, setChecked] = useState<{ base: Props["base"]; shapes: UserShape[] } | null>(null);
+  const stale = checked != null && (checked.base !== base || checked.shapes !== shapes);
+  const recheck = useRef(false);
 
-  const run = useCallback(
-    async (ownerOverride?: Record<string, number>) => {
-      setBusy(true);
-      setErr(null);
-      try {
-        const priority = model ? buildPriority(model, ownerOverride ?? owners) : undefined;
-        const m = await checkIntegrity({ ...(base ?? {}), shapes, samples, priority });
-        setModel(m);
-      } catch (e) {
-        setErr(e instanceof Error ? e.message : String(e));
-      } finally {
-        setBusy(false);
-      }
-    },
-    [base, shapes, samples, model, owners],
-  );
+  const run = useCallback(async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      setModel(await checkIntegrity({ ...(base ?? {}), shapes, samples }));
+      setChecked({ base, shapes });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [base, shapes, samples]);
 
-  const setOwner = useCallback(
-    (key: string, regionId: number) => {
-      const next = { ...owners, [key]: regionId };
-      setOwners(next);
-      void run(next);
-    },
-    [owners, run],
-  );
+  // A choice is stored on the shapes, so the numbers follow once they arrive.
+  const keep = (winner: number, loser: number) => {
+    if (!model) return;
+    recheck.current = true;
+    onSetOverlapPriorities(chooseOwner(shapes, model.overlaps, winner, loser));
+  };
+  useEffect(() => {
+    if (!recheck.current) return;
+    recheck.current = false;
+    void run();
+  }, [shapes, run]);
 
   // Agreement between the two independent methods (import-quality signal).
   const agree =
@@ -76,7 +155,7 @@ export function IntegrityPanel({ base, shapes, selectedRegion, onSelectRegion }:
   return (
     <CollapsibleSection title="Mass & overlaps" className="integrity">
       <div className="row">
-        <button disabled={busy} onClick={() => run()}>
+        <button disabled={busy} onClick={() => void run()}>
           {busy ? "Checking…" : "Check mass & overlaps"}
         </button>
         <label className="num">
@@ -95,43 +174,43 @@ export function IntegrityPanel({ base, shapes, selectedRegion, onSelectRegion }:
 
       {model && (
         <>
+          {stale && !busy && (
+            <div className="integrity-stale">
+              The geometry has changed since this check.{" "}
+              <button className="linklike" onClick={() => void run()}>
+                Check again
+              </button>
+            </div>
+          )}
           {model.has_overlaps ? (
             <div className="integrity-warn">
-              ⚠ {model.overlaps.length} overlapping region pair
-              {model.overlaps.length > 1 ? "s" : ""} — volume is double-counted unless one
-              region owns each overlap. Pick the owner to keep:
-              <table className="integrity-table">
-                <thead>
-                  <tr>
-                    <th>overlap</th>
-                    <th>cm³</th>
-                    <th>owner</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {model.overlaps.map((o) => {
-                    const key = `${o.region_a}-${o.region_b}`;
-                    const owner = owners[key] ?? o.region_a;
-                    return (
-                      <tr key={key}>
-                        <td>
-                          {o.name_a} ∩ {o.name_b}
-                        </td>
-                        <td>{fmtVol(o.overlap_cm3)}</td>
-                        <td>
-                          <select
-                            value={owner}
-                            onChange={(e) => setOwner(key, parseInt(e.target.value, 10))}
-                          >
-                            <option value={o.region_a}>{o.name_a}</option>
-                            <option value={o.region_b}>{o.name_b}</option>
-                          </select>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <b>
+                ⚠{" "}
+                {model.overlaps.length === 1
+                  ? "2 parts overlap"
+                  : `${model.overlaps.length} pairs of parts overlap`}
+              </b>
+              <p>
+                Only one part can fill a shared space. Choose which one to keep there; the other is
+                cut away. SRTC runs, the ray preview, the saved deck and the masses below all use
+                your choice.
+              </p>
+              <ul className="overlap-list">
+                {model.overlaps.map((o) => (
+                  <OverlapRow
+                    key={`${o.region_a}-${o.region_b}`}
+                    model={model}
+                    overlap={o}
+                    busy={busy || stale}
+                    onKeep={keep}
+                    onSelectRegion={onSelectRegion}
+                  />
+                ))}
+              </ul>
+              <p>
+                If the parts should not touch at all, move, resize or delete one of them, then check
+                again.
+              </p>
             </div>
           ) : (
             <div className="integrity-ok">✓ no overlaps detected</div>
@@ -176,7 +255,7 @@ export function IntegrityPanel({ base, shapes, selectedRegion, onSelectRegion }:
                 </tr>
               ))}
               <tr className="total">
-                <td colSpan={3}>Total (overlap-resolved)</td>
+                <td colSpan={3}>Total (each overlap counted once)</td>
                 <td>{fmtMass(model.total_mass_g)}</td>
               </tr>
               <tr className="raytrace">

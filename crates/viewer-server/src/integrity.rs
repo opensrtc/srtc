@@ -2,10 +2,9 @@
 //! overlap detection.
 //!
 //! Both numbers help verify an import (a STEP part or a hand-built deck):
-//!  - **Volumetric mass** — Monte-Carlo point-in-region, overlap-aware. GUI shapes
-//!    (added shielding) own any overlap so the total never double-counts, matching
-//!    how transport's `which_region` prioritizes them. The frontend may override the
-//!    priority (which region wins an overlap) via `priority`.
+//!  - **Volumetric mass** — Monte-Carlo point-in-region, overlap-aware: a shared
+//!    volume counts once, for the region [`crate::shapes::overlap_order`] gives it
+//!    to, which is also the region a run transports there.
 //!  - **Raytrace mass** — an independent 4π r²-weighted cross-check; agrees with the
 //!    volumetric total when the model is clean/watertight.
 
@@ -26,6 +25,14 @@ pub struct OverlapView {
     pub name_a: String,
     pub name_b: String,
     pub overlap_cm3: f64,
+    /// The region that keeps the shared volume (`region_a` or `region_b`).
+    pub owner: usize,
+    /// Position of each region in the request's `shapes`; `None` for a cell of
+    /// the base deck. The user can choose the owner only between two shapes.
+    pub shape_a: Option<usize>,
+    pub shape_b: Option<usize>,
+    /// Same material at the same density, so the choice cannot change a dose.
+    pub same_material: bool,
 }
 
 /// Per-region overlap-resolved mass row.
@@ -65,9 +72,7 @@ pub struct IntegrityModel {
 ///
 /// `origin` seeds the raytrace estimator (defaults to the first point detector,
 /// else the model centre — it must be inside the model). `samples` / `n_rays`
-/// trade accuracy for time. `priority` (region ids, highest-priority first)
-/// overrides overlap ownership; when `None`, GUI shapes win, then base cells.
-#[allow(clippy::too_many_arguments)]
+/// trade accuracy for time.
 pub fn check_integrity(
     base_text: Option<&str>,
     base_dir: Option<&Path>,
@@ -75,7 +80,6 @@ pub fn check_integrity(
     origin: Option<[f64; 3]>,
     samples: usize,
     n_rays: usize,
-    priority: Option<&[usize]>,
 ) -> Result<IntegrityModel> {
     let build = crate::scene::cached_geometry_build(base_text, base_dir, shapes)?;
     let (geometry, metas) = (&build.geometry, &build.metas);
@@ -84,14 +88,15 @@ pub fn check_integrity(
     // differ (a solid part and a foam).
     let density = |region: &geometry::Region| metas.get(region.id).map_or(0.0, |m| m.density);
 
-    // Default priority: GUI shapes (appended last) own overlaps, then base cells.
-    let n = geometry.regions.len();
-    let n_shapes = shapes.len().min(n);
-    let default_priority: Vec<usize> = (n - n_shapes..n).chain(0..n - n_shapes).collect();
-    let priority = priority.unwrap_or(&default_priority);
+    let n_base = geometry.regions.len() - shapes.len().min(geometry.regions.len());
+    let order = crate::shapes::overlap_order(geometry.regions.len(), shapes);
+    let mut rank = vec![0usize; order.len()];
+    for (r, &id) in order.iter().enumerate() {
+        rank[id] = r;
+    }
 
     let samples = samples.clamp(20_000, 4_000_000);
-    let report = geometry.estimate_mass_volumetric_by_region(&density, samples, priority);
+    let report = geometry.estimate_mass_volumetric_by_region(&density, samples, &order);
 
     let region_name = |id: usize| -> String {
         geometry
@@ -131,6 +136,17 @@ pub fn check_integrity(
             name_a: region_name(o.region_a),
             name_b: region_name(o.region_b),
             overlap_cm3: o.overlap_volume_cm3,
+            owner: if rank[o.region_a] < rank[o.region_b] {
+                o.region_a
+            } else {
+                o.region_b
+            },
+            shape_a: o.region_a.checked_sub(n_base),
+            shape_b: o.region_b.checked_sub(n_base),
+            same_material: {
+                let (a, b) = (&geometry.regions[o.region_a], &geometry.regions[o.region_b]);
+                a.material_id == b.material_id && density(a) == density(b)
+            },
         })
         .collect();
 
@@ -141,7 +157,13 @@ pub fn check_integrity(
         .or_else(|| first_point_detector(geometry))
         .unwrap_or_else(|| aabb_center(&bounds));
     let n_rays = n_rays.clamp(200, 200_000);
-    let ray = geometry.estimate_mass_raytrace_by_region(ray_origin, n_rays, &density);
+    // The ray walk takes the first matching region, so trace a copy listed in
+    // overlap order: both estimates then weigh the same model.
+    let mut ordered = geometry.clone();
+    crate::shapes::reorder_by_overlap(&mut ordered, shapes);
+    let ordered_density =
+        |region: &geometry::Region| metas.get(order[region.id]).map_or(0.0, |m| m.density);
+    let ray = ordered.estimate_mass_raytrace_by_region(ray_origin, n_rays, &ordered_density);
 
     Ok(IntegrityModel {
         has_overlaps: !overlaps.is_empty(),
@@ -215,16 +237,8 @@ mod tests {
 
     #[test]
     fn shell_deck_mass_no_overlap() {
-        let m = check_integrity(
-            Some(DECK),
-            None,
-            &[],
-            Some([0.0, 0.0, 0.0]),
-            200_000,
-            4000,
-            None,
-        )
-        .unwrap();
+        let m =
+            check_integrity(Some(DECK), None, &[], Some([0.0, 0.0, 0.0]), 200_000, 4000).unwrap();
         assert!(
             !m.has_overlaps,
             "clean shell has no overlaps: {:?}",
@@ -260,6 +274,7 @@ mod tests {
             material_id: 9,
             density: 3.0,
             name: Some("addshield".into()),
+            overlap_priority: 0,
         }];
         let m = check_integrity(
             Some(DECK),
@@ -268,7 +283,6 @@ mod tests {
             Some([0.0, 0.0, 0.0]),
             300_000,
             2000,
-            None,
         )
         .unwrap();
         assert!(m.has_overlaps, "box inside core must overlap");
@@ -277,5 +291,75 @@ mod tests {
             "expected a non-trivial overlap volume: {:?}",
             m.overlaps
         );
+    }
+
+    /// The mass check, the ray preview and the run deck must agree on who keeps
+    /// a shared volume, whichever way the user chose.
+    #[test]
+    fn mass_rays_and_run_deck_agree_on_the_owner() {
+        let ball = |x: f64, density: f64, overlap_priority: i32| UserShape::Sphere {
+            center: [x, 0.0, 0.0],
+            radius: 2.0,
+            thickness: 0.0,
+            material_id: 9,
+            density,
+            name: None,
+            overlap_priority,
+        };
+        // Iron core, water shell, void, world. The balls sit in the core, so a
+        // base cell takes part as well.
+        const DECK: &str = "1 SO 5\n2 SO 10\n3 SO 12\n10 1 -7.874 -1 imp=1.0\n\
+                            20 3 -1.0 1 -2 imp=1.0\n30 0 2 -3 imp=1.0\n40 0 3 imp=0.0\n";
+        for (pa, pb, owner_shape) in [(0, 0, 0), (0, 1, 1), (2, 1, 0)] {
+            let shapes = [ball(-1.0, 2.0, pa), ball(1.0, 5.0, pb)];
+            let m =
+                check_integrity(Some(DECK), None, &shapes, Some([0.0; 3]), 200_000, 4000).unwrap();
+            let pair = m
+                .overlaps
+                .iter()
+                .find(|o| o.shape_a == Some(0) && o.shape_b == Some(1))
+                .expect("the balls overlap");
+            assert_eq!(pair.owner, 4 + owner_shape);
+            assert!(!pair.same_material, "same material, two densities");
+            // A shape always replaces the deck cell under it.
+            for o in m.overlaps.iter().filter(|o| o.shape_a.is_none()) {
+                assert!(o.shape_b.is_some() && o.owner == o.region_b);
+            }
+            let rel = (m.raytrace_mass_g - m.total_mass_g).abs() / m.total_mass_g;
+            assert!(rel < 0.03, "raytrace mass off by {rel}");
+
+            let along_x = |g: &Geometry, density: fn(&geometry::Region) -> f64| {
+                let dirs = [DVec3::new(1.0, 0.0, 0.0)];
+                g.slant_depths_from_point_by_region(DVec3::ZERO, &dirs, &density, 256)[0]
+                    .total_areal_density_g_cm2()
+            };
+            // From the centre along +x: 1 cm shared, 2 cm of ball b, 2 cm of
+            // iron, 5 cm of water.
+            let shared = if owner_shape == 0 { 2.0 } else { 5.0 };
+            let expected = shared + 2.0 * 5.0 + 2.0 * 7.874 + 5.0;
+            let deck = crate::deck::emit_deck(Some(DECK), &shapes).unwrap();
+            let run = geometry::parse_geometry(&deck).unwrap();
+            let got = along_x(&run, |r| match r.density {
+                Some(geometry::CellDensity::Mass(d)) => d,
+                _ => 0.0,
+            });
+            assert!(
+                (got - expected).abs() < 1e-6,
+                "run deck {got} vs {expected}\n{deck}"
+            );
+            let rays =
+                crate::rays::trace_rays(Some(DECK), None, &shapes, Some([0.0; 3]), 20_000, None)
+                    .unwrap();
+            let px = rays
+                .rays
+                .iter()
+                .min_by(|a, b| (a.dir[0] - 1.0).abs().total_cmp(&(b.dir[0] - 1.0).abs()))
+                .unwrap();
+            assert!(
+                (px.total_g_cm2 - expected).abs() < 0.02,
+                "ray preview {} vs {expected}",
+                px.total_g_cm2
+            );
+        }
     }
 }
