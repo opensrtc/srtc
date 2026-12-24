@@ -2,7 +2,7 @@ use crate::physics::interpolate::interpolate_logx_linear_y_sorted;
 
 /// One reaction channel's σ(E): `(energy [MeV], sigma [barn])` sorted by
 /// energy. Energy is the projectile's total kinetic energy (not per nucleon).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ReactionChannelCurve {
     pub channel: String,
     pub points: Vec<(f64, f64)>,

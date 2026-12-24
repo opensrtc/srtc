@@ -27,7 +27,7 @@ pub type ChannelYields = Vec<(ParticleKind, YieldCurve)>;
 /// Angle-integrated emission spectra for one product (ENDF MF6 LAW=7, or the
 /// Geant4 dN/dE' / dN/dx tables): per incident energy, the secondary-energy
 /// CDF used to sample an emitted energy.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct EmissionSpectra {
     /// Sorted by incident energy; each entry is `(E_in, [(E', cdf∈[0,1])])`.
     incidents: Vec<(f64, Vec<(f64, f64)>)>,
@@ -120,6 +120,9 @@ impl EmissionSpectra {
     }
 }
 
+/// σ(E) points per (projectile, target material, channel), in file order.
+pub type ReactionPoints = HashMap<(ParticleKind, MaterialKind, String), Vec<(f64, f64)>>;
+
 /// Per-channel emission spectra keyed by product particle.
 pub type ChannelEmission = Vec<(ParticleKind, EmissionSpectra)>;
 
@@ -180,16 +183,25 @@ impl HadronicTables {
             products.entry(row.channel.clone()).or_default().push(row);
         }
 
-        let mut reaction_curves: HashMap<(ParticleKind, MaterialKind), Vec<ReactionChannelCurve>> =
-            HashMap::new();
-        let mut reaction_points: HashMap<(ParticleKind, MaterialKind, String), Vec<(f64, f64)>> =
-            HashMap::new();
+        let mut reaction_points = ReactionPoints::new();
         for row in reactions {
             reaction_points
                 .entry((row.projectile, row.target, row.channel.clone()))
                 .or_default()
                 .push((row.energy_mev, row.sigma_barn));
         }
+        Self::from_grouped(reaction_points, products, yields, emission)
+    }
+
+    /// Build from rows already grouped by channel (`library::load_hadronic`).
+    pub(super) fn from_grouped(
+        reaction_points: ReactionPoints,
+        products: HashMap<String, Vec<ProductRow>>,
+        yields: HashMap<String, ChannelYields>,
+        emission: HashMap<String, ChannelEmission>,
+    ) -> Self {
+        let mut reaction_curves: HashMap<(ParticleKind, MaterialKind), Vec<ReactionChannelCurve>> =
+            HashMap::new();
         for ((projectile, target, channel), mut points) in reaction_points {
             points.sort_by(|a, b| a.0.total_cmp(&b.0));
             reaction_curves
@@ -341,6 +353,38 @@ impl HadronicTables {
         let yields = self.yields.get(channel).map(Vec::as_slice).unwrap_or(&[]);
         let emission = self.emission.get(channel).map(Vec::as_slice).unwrap_or(&[]);
         Some((products, yields, emission))
+    }
+
+    /// Panics unless `other` holds exactly the same numbers. The product order
+    /// inside a channel's yields and spectra is not compared: they are looked
+    /// up by product, and that order used to follow the hash seed.
+    #[cfg(test)]
+    pub(super) fn assert_same(&self, other: &Self) {
+        fn same_lists<T: PartialEq>(
+            what: &str,
+            a: &HashMap<String, Vec<(ParticleKind, T)>>,
+            b: &HashMap<String, Vec<(ParticleKind, T)>>,
+        ) {
+            assert_eq!(a.len(), b.len(), "{what}: channel count");
+            for (channel, list) in a {
+                let theirs = &b[channel];
+                assert_eq!(list.len(), theirs.len(), "{what} of {channel}");
+                for (p, x) in list {
+                    assert!(
+                        theirs.iter().any(|(q, y)| p == q && x == y),
+                        "{what} of {channel}: {p:?} differs"
+                    );
+                }
+            }
+        }
+        assert!(
+            self.reaction_curves == other.reaction_curves,
+            "reaction curves differ"
+        );
+        assert!(self.products == other.products, "product rows differ");
+        same_lists("yields", &self.yields, &other.yields);
+        same_lists("emission", &self.emission, &other.emission);
+        assert_eq!(self.ion_isotope_by_z, other.ion_isotope_by_z);
     }
 
     pub fn channel_products(&self, channel: &str) -> &[ProductRow] {

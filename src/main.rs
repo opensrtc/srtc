@@ -4794,15 +4794,6 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     // on-demand material build above gets its chance first — it re-stamps the
     // multigroup layer, and refusing a run that was about to fix itself would be
     // a gate arguing with a repair.
-    check_physics_data(
-        &config.xs_path,
-        &[
-            provenance::DataLayer::Multigroup,
-            provenance::DataLayer::Pointwise,
-        ],
-        opts.allow_stale_data,
-    )?;
-
     // Macroscopic cross sections from the coupled multigroup matrices, plus the
     // stopping-power tables that drive volumetric dose/LET.
     //
@@ -4812,14 +4803,39 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     // shares the mesh). Anything else is never looked up.
     let mut wanted = geometry_material_ids.clone();
     wanted.push(srtc_rs::physics::MaterialKind::Al.id());
-    let mg = match srtc_data::read_multigroup_coupled_only(&mg_file, &wanted) {
-        Ok(materials) if !materials.is_empty() && !geometry_material_ids.is_empty() => {
-            MultigroupData {
-                materials: materials.into_iter().map(std::sync::Arc::new).collect(),
+    let load = || -> (Result<MultigroupData>, Result<PhysicsTables>) {
+        let mg = match srtc_data::read_multigroup_coupled_only(&mg_file, &wanted) {
+            Ok(materials) if !materials.is_empty() && !geometry_material_ids.is_empty() => {
+                Ok(MultigroupData {
+                    materials: materials.into_iter().map(std::sync::Arc::new).collect(),
+                })
             }
-        }
-        _ => MultigroupData::load(&config.xs_path)?,
+            _ => MultigroupData::load(&config.xs_path),
+        };
+        (mg, PhysicsTables::load(&config.xs_path))
     };
+    // Hashing the library takes seconds, as long as loading it, so the two run
+    // side by side. Nothing loaded is used, and no load error is reported,
+    // until the check has passed: a truncated file must be named as that.
+    let (check, (mg, stopping)) = std::thread::scope(|s| {
+        let check = s.spawn(|| {
+            check_physics_data(
+                &config.xs_path,
+                &[
+                    provenance::DataLayer::Multigroup,
+                    provenance::DataLayer::Pointwise,
+                ],
+                opts.allow_stale_data,
+            )
+        });
+        let loaded = load();
+        let check = check
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        (check, loaded)
+    });
+    check?;
+    let mg = mg?;
 
     // Refuse to transport a material the library does not have.
     //
@@ -5022,7 +5038,7 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     // `require_physics_library` has already established the file exists, so a
     // failure here is a library that cannot be read. It used to be a warning
     // that dose and LET tallies would be zero, on a run that then reported them.
-    let stopping = Some(PhysicsTables::load(&config.xs_path).with_context(|| {
+    let stopping = Some(stopping.with_context(|| {
         format!(
             "reading the stopping-power tables in {}",
             config.xs_path.display()

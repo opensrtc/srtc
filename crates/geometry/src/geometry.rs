@@ -183,7 +183,7 @@ impl Geometry {
                         continue;
                     }
                 }
-                best = best.min(surface.safety_distance(p));
+                best = best.min(surface.safety_distance_within(p, best));
             }
             return best.max(0.0);
         }
@@ -203,7 +203,7 @@ impl Geometry {
         accel
             .surfaces
             .nearest_first(p, &mut best, &mut |sid, best| {
-                let d = self.surfaces[sid as usize].safety_distance(p);
+                let d = self.surfaces[sid as usize].safety_distance_within(p, *best);
                 if d < *best {
                     *best = d;
                 }

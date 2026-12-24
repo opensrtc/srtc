@@ -25,6 +25,7 @@
 
 pub mod analytic;
 pub mod heavy_ion;
+pub mod library;
 pub mod tables;
 pub mod tabulated;
 

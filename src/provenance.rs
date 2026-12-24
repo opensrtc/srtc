@@ -209,28 +209,45 @@ fn write_data_stamp_layers(out_dir: &Path, rebuilt: &[DataLayer]) {
 /// Missing files are hashed as absent rather than skipped. Returns `None` when
 /// the layer owns no files here at all — there is nothing to describe.
 ///
-/// Cost is ~0.5 s for a whole 194 MB jendl-5 tree, against runs that take
-/// minutes, so it is affordable on every run rather than only on demand.
+/// Cost is ~3 s on the 430 MB jendl-5 tree (the largest file
+/// decides, since files are hashed side by side), so `srtc mc3d` runs it while
+/// it loads the same files.
 pub fn layer_content_digest(dir: &Path, layer: DataLayer) -> Option<String> {
     use sha2::{Digest, Sha256};
-    let mut present = false;
+    // Files are hashed side by side: one layer's cost is its largest file's.
+    let files: Vec<Option<_>> = std::thread::scope(|s| {
+        let hashes: Vec<_> = layer
+            .files()
+            .iter()
+            .map(|name| {
+                let path = dir.join(name);
+                s.spawn(move || Some(Sha256::digest(std::fs::read(path).ok()?)))
+            })
+            .collect();
+        hashes
+            .into_iter()
+            .map(|h| {
+                h.join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
     let mut outer = Sha256::new();
-    for name in layer.files() {
-        let path = dir.join(name);
+    for (name, digest) in layer.files().iter().zip(&files) {
         outer.update(name.as_bytes());
         outer.update([0u8]);
-        match std::fs::read(&path) {
-            Ok(bytes) => {
-                present = true;
-                outer.update(Sha256::digest(&bytes));
-            }
+        match digest {
+            Some(d) => outer.update(d),
             // Recorded as a distinct value, so a deleted file cannot hash the
             // same as one that was never part of the layer.
-            Err(_) => outer.update(b"absent"),
+            None => outer.update(b"absent"),
         }
         outer.update([0u8]);
     }
-    present.then(|| format!("{:x}", outer.finalize())[..16].to_string())
+    files
+        .iter()
+        .any(Option::is_some)
+        .then(|| format!("{:x}", outer.finalize())[..16].to_string())
 }
 
 /// What the recorded digest says about a layer's bytes.

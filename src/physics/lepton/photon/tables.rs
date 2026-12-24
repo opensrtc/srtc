@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{ensure, Context, Result};
 use rand::Rng;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -40,34 +40,42 @@ struct PhotonCurves {
 }
 
 impl PhotonTables {
-    pub fn from_bundle(rows: &[srtc_data::types::PhotonRow]) -> Result<Self> {
-        let mut curves: HashMap<MaterialKind, PhotonCurves> = HashMap::new();
-        for row in rows {
-            // Skip curves for materials this process doesn't know (user-defined
-            // materials synthesized by a session with SRTC_USER_MATERIALS_DIR set).
-            let Ok(material) = MaterialKind::from_id(row.material_id) else {
+    /// Read `em_photon.h5`. Materials this process does not know (user-defined
+    /// ones synthesized by a session with `SRTC_USER_MATERIALS_DIR` set) are
+    /// skipped.
+    pub fn load(path: &Path) -> Result<Self> {
+        let file = hdf5::File::open(path).with_context(|| format!("opening {}", path.display()))?;
+        let materials = file.group("materials")?;
+        let mut curves = HashMap::new();
+        for name in materials.member_names()? {
+            let Ok(material) = MaterialKind::from_id(name.parse()?) else {
                 continue;
             };
-            let entry = curves.entry(material).or_default();
-            entry.total.push((row.energy_mev, row.total_cm2_g));
-            entry
-                .photoelectric
-                .push((row.energy_mev, row.photoelectric_cm2_g));
-            entry.compton.push((row.energy_mev, row.compton_cm2_g));
-            entry.pair.push((row.energy_mev, row.pair_cm2_g));
-        }
-        for curve in curves.values_mut() {
-            curve.total.sort_by(|a, b| a.0.total_cmp(&b.0));
-            curve.photoelectric.sort_by(|a, b| a.0.total_cmp(&b.0));
-            curve.compton.sort_by(|a, b| a.0.total_cmp(&b.0));
-            curve.pair.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let group = materials.group(&name)?;
+            let energy: Vec<f64> = group.dataset("energy_mev")?.read_raw()?;
+            let column = |name: &str| -> Result<Vec<(f64, f64)>> {
+                let values: Vec<f64> = group.dataset(name)?.read_raw()?;
+                ensure!(
+                    values.len() == energy.len(),
+                    "{name}: {} values for {} energies",
+                    values.len(),
+                    energy.len()
+                );
+                let mut points: Vec<(f64, f64)> = energy.iter().copied().zip(values).collect();
+                points.sort_by(|a, b| a.0.total_cmp(&b.0));
+                Ok(points)
+            };
+            let curve = PhotonCurves {
+                total: column("total_cm2_g")?,
+                photoelectric: column("photoelectric_cm2_g")?,
+                compton: column("compton_cm2_g")?,
+                pair: column("pair_cm2_g")?,
+            };
+            if !energy.is_empty() {
+                curves.insert(material, curve);
+            }
         }
         Ok(Self { curves })
-    }
-
-    pub fn load_optional(data_dir: &Path) -> Result<Self> {
-        let bundle = srtc_data::load_libraries(data_dir)?;
-        Self::from_bundle(&bundle.photons)
     }
 
     pub fn total_cm2_g(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
