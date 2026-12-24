@@ -369,6 +369,16 @@ impl Surface {
             })
     }
 
+    /// [`safety_distance`](Self::safety_distance) when it is below `limit`;
+    /// otherwise some value not below `limit`. Only meshes gain from knowing
+    /// the limit; every other surface is a closed form.
+    pub fn safety_distance_within(&self, p: DVec3, limit: f64) -> f64 {
+        match self {
+            Surface::Mesh(m) => m.distance_to_surface_within(p, limit),
+            s => s.safety_distance(p),
+        }
+    }
+
     /// Conservative lower bound on the distance from `p` to this surface —
     /// the "safety" radius within which the surface cannot be crossed in ANY
     /// direction. Exact for planes, spheres, axis cylinders, boxes, RCC and

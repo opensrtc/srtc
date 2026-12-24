@@ -13,6 +13,15 @@ use srtc_cad::importer::{import, ImportOptions};
 use srtc_cad::mesh::IndexedMesh;
 use srtc_cad::report::{ImportReport, Outcome};
 
+/// Held by every test here, so they run one at a time. An assembly import
+/// starts worker processes, and a worker started while another test has an
+/// HDF5 file open inherits that file and its lock: the other test then cannot
+/// reopen it ("unable to lock file", about 1 run in 70).
+fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn as1_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/step/as1_assembly.stp")
 }
@@ -74,6 +83,7 @@ fn apply(t: &[f64; 12], p: [f64; 3]) -> [f64; 3] {
 
 #[test]
 fn as1_instanced_import_reconstructs_flat_compound() {
+    let _turn = one_at_a_time();
     let dir = tempfile::tempdir().unwrap();
     let asm = run_import(false, &dir.path().join("asm"));
     let flat = run_import(true, &dir.path().join("flat"));
@@ -158,6 +168,7 @@ fn as1_instanced_import_reconstructs_flat_compound() {
 
 #[test]
 fn as1_spool_resume_skips_converted_parts() {
+    let _turn = one_at_a_time();
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("asm");
     let first = run_import(false, &out);

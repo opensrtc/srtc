@@ -844,20 +844,26 @@ impl TriMesh {
 
         // Winding at every cell centre (hierarchical eval — this is the build
         // cost: n³ evaluations).
-        let mut w = vec![0.0f64; n * n * n];
-        for iz in 0..n {
-            for iy in 0..n {
-                for ix in 0..n {
+        // Cells are independent, and one large part can hold most of an
+        // assembly's triangles, so they are evaluated in parallel here as well
+        // as part by part in the parser.
+        let w: Vec<f64> = {
+            use rayon::prelude::*;
+            (0..n * n * n)
+                .into_par_iter()
+                .with_min_len(n)
+                .map(|k| {
+                    let (ix, iy, iz) = (k % n, k / n % n, k / (n * n));
                     let centre = self.aabb_min
                         + DVec3::new(
                             (ix as f64 + 0.5) * cell.x,
                             (iy as f64 + 0.5) * cell.y,
                             (iz as f64 + 0.5) * cell.z,
                         );
-                    w[idx(ix, iy, iz)] = self.winding_number(centre);
-                }
-            }
-        }
+                    self.winding_number(centre)
+                })
+                .collect()
+        };
 
         let side = |v: f64| v >= 0.5;
         let strong = |v: f64| (v - 0.5).abs() >= MARGIN;
@@ -1014,10 +1020,19 @@ impl TriMesh {
     /// Exact distance from `p` to the mesh surface (BVH closest-point query,
     /// nearer-child-first with AABB pruning). Infinite for an empty mesh.
     pub fn distance_to_surface(&self, p: DVec3) -> f64 {
+        self.distance_to_surface_within(p, f64::INFINITY)
+    }
+
+    /// [`distance_to_surface`](Self::distance_to_surface) when it is below
+    /// `limit`; otherwise some value not below `limit`. A caller holding a
+    /// nearer surface already passes that distance and skips every triangle
+    /// that could not beat it.
+    pub fn distance_to_surface_within(&self, p: DVec3, limit: f64) -> f64 {
         if self.nodes.is_empty() {
             return f64::INFINITY;
         }
-        let mut best = f64::INFINITY;
+        // The margin keeps a distance one rounding error below `limit`.
+        let mut best = limit * limit * (1.0 + 1e-12);
         let mut stack: SmallVec<[u32; 32]> = SmallVec::new();
         stack.push(0);
         while let Some(id) = stack.pop() {
@@ -1196,6 +1211,30 @@ mod tests {
         assert!(m.contains(DVec3::new(0.9, -0.9, 0.5)));
         assert!(!m.contains(DVec3::new(1.1, 0.0, 0.0)));
         assert!(!m.contains(DVec3::new(5.0, 5.0, 5.0)));
+    }
+
+    /// Below the limit the bounded query is the exact distance to the last bit;
+    /// at or above it, it only has to say "not nearer".
+    #[test]
+    fn bounded_distance_matches_the_full_query() {
+        let m = cube();
+        let mut below = 0;
+        for i in 0..4000u32 {
+            // Scattered points in [-3, 3]^3, without a random generator.
+            let c = |k: f64| ((i as f64 * k).fract() - 0.5) * 6.0;
+            let p = DVec3::new(c(0.618_034), c(0.754_878), c(0.569_840));
+            let full = m.distance_to_surface(p);
+            for limit in [0.25 * full, full, full.next_up(), 1.5 * full, f64::INFINITY] {
+                let d = m.distance_to_surface_within(p, limit);
+                if full < limit {
+                    assert_eq!(d, full, "at {p:?} within {limit}");
+                    below += 1;
+                } else {
+                    assert!(d >= limit, "at {p:?}: {d} < {limit}");
+                }
+            }
+        }
+        assert!(below > 10_000);
     }
 
     #[test]

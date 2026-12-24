@@ -12,6 +12,15 @@ use std::path::{Path, PathBuf};
 use srtc_cad::gdml::{export_gdml, export_stl_bundle, load, GdmlOptions};
 use srtc_cad::importer::{import, ImportOptions};
 
+/// Held by every test here, so they run one at a time. An assembly import
+/// starts worker processes, and a worker started while another test has an
+/// HDF5 file open inherits that file and its lock: the other test then cannot
+/// reopen it ("unable to lock file", about 1 run in 70).
+fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn as1_artifact(dir: &Path) -> PathBuf {
     let out = dir.join("as1.geo");
     import(
@@ -25,6 +34,7 @@ fn as1_artifact(dir: &Path) -> PathBuf {
 
 #[test]
 fn as1_gdml_export_is_structurally_sound() {
+    let _turn = one_at_a_time();
     let dir = tempfile::tempdir().unwrap();
     let geo = as1_artifact(dir.path());
     let exp = load(&geo).unwrap();
@@ -63,6 +73,7 @@ fn as1_gdml_export_is_structurally_sound() {
 
 #[test]
 fn flat_artifact_exports_one_identity_instance() {
+    let _turn = one_at_a_time();
     let dir = tempfile::tempdir().unwrap();
     let step = dir.path().join("box.step");
     srtc_cad::ffi::write_test_step(step.to_str().unwrap(), "box").unwrap();
@@ -85,6 +96,7 @@ fn flat_artifact_exports_one_identity_instance() {
 
 #[test]
 fn emit_deck_places_every_instance() {
+    let _turn = one_at_a_time();
     use srtc_cad::deck_emit::{emit_deck, parse_material_flag, DeckOptions};
 
     let dir = tempfile::tempdir().unwrap();
@@ -122,6 +134,7 @@ fn emit_deck_places_every_instance() {
 
 #[test]
 fn stl_bundle_sizes_and_headers() {
+    let _turn = one_at_a_time();
     let dir = tempfile::tempdir().unwrap();
     let geo = as1_artifact(dir.path());
     let exp = load(&geo).unwrap();

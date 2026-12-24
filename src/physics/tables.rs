@@ -30,7 +30,7 @@ use super::interpolate::interpolate_logx_linear_y_sorted;
 use super::lepton::photon::mechanisms::{compton, pair_production, photoelectric};
 use super::lepton::photon::PhotonProcess;
 use super::lepton::photon::PhotonTables;
-use super::types::{MaterialKind, ParticleKind, ProductRow, ReactionRow};
+use super::types::{MaterialKind, ParticleKind, ProductRow};
 
 /// ⁴He nuclear rest mass [MeV] (CODATA 2018).
 pub const ALPHA_MASS_MEV: f64 = 3_727.379_406_6;
@@ -193,6 +193,31 @@ pub struct PhysicsTables {
     neutrons_omitted: bool,
 }
 
+/// Electron elastic transport cross section per material, energy-sorted.
+/// Optional: libraries older than the table read as empty.
+fn load_electron_transport(path: &Path) -> Result<FxMap<MaterialKind, Vec<(f64, f64)>>> {
+    let mut out: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
+    if !path.is_file() {
+        return Ok(out);
+    }
+    let file = hdf5::File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    let materials = file.group("materials")?;
+    for name in materials.member_names()? {
+        let Ok(material) = MaterialKind::from_id(name.parse()?) else {
+            continue;
+        };
+        let group = materials.group(&name)?;
+        let energy: Vec<f64> = group.dataset("energy_mev")?.read_raw()?;
+        let transport: Vec<f64> = group.dataset("transport_cm2_g")?.read_raw()?;
+        let mut points: Vec<(f64, f64)> = energy.into_iter().zip(transport).collect();
+        points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        if !points.is_empty() {
+            out.insert(material, points);
+        }
+    }
+    Ok(out)
+}
+
 impl PhysicsTables {
     /// Load ONLY the stopping-power tables, leaving every other table empty.
     ///
@@ -246,14 +271,36 @@ impl PhysicsTables {
     }
 
     fn load_uncached(data_dir: &Path) -> Result<Self> {
-        let bundle = srtc_data::load_libraries(data_dir)
-            .with_context(|| format!("loading HDF5 libraries from {}", data_dir.display()))?;
+        let context = || format!("loading HDF5 libraries from {}", data_dir.display());
+        // The whole set must be there, as `srtc_data::load_libraries` requires,
+        // though `materials.h5` and `fragmentation.h5` hold nothing used here.
+        for name in [
+            "materials.h5",
+            "em_stopping.h5",
+            "em_photon.h5",
+            "hadronic.h5",
+            "fragmentation.h5",
+        ] {
+            let path = data_dir.join(name);
+            anyhow::ensure!(
+                path.is_file(),
+                "missing physics library {} (run `cargo build` or set SRTC_SKIP_DATA_BUILD after \
+                 building data)",
+                path.display()
+            );
+        }
+        let stopping = srtc_data::load_stopping_library(data_dir).with_context(context)?;
+        let hadronic = super::hadronic::library::load_hadronic(&data_dir.join("hadronic.h5"))
+            .with_context(context)?;
+        let photons = PhotonTables::load(&data_dir.join("em_photon.h5")).with_context(context)?;
+        let electron_transport = load_electron_transport(&data_dir.join("em_electron_scatter.h5"))
+            .with_context(context)?;
 
         let mut stopping_curves: FxMap<(ParticleKind, MaterialKind), StoppingCurve> =
             FxMap::default();
         let mut electron_radiative: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
         let mut neutron_kerma: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
-        for row in &bundle.stopping {
+        for row in &stopping {
             if row.particle == "neutron_kerma" {
                 if let Ok(material) = MaterialKind::from_id(row.material_id) {
                     neutron_kerma
@@ -295,111 +342,6 @@ impl PhysicsTables {
         {
             points.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
-
-        let mut electron_transport: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
-        for row in &bundle.electron_scatter {
-            let Ok(material) = MaterialKind::from_id(row.material_id) else {
-                continue;
-            };
-            electron_transport
-                .entry(material)
-                .or_default()
-                .push((row.energy_mev, row.transport_cm2_g));
-        }
-        for points in electron_transport.values_mut() {
-            points.sort_by(|a, b| a.0.total_cmp(&b.0));
-        }
-
-        let mut reactions = Vec::new();
-        for row in &bundle.reactions {
-            let Ok(projectile) = ParticleKind::from_str(&row.projectile) else {
-                continue;
-            };
-            let Ok(target) = MaterialKind::from_id(row.target_id) else {
-                continue;
-            };
-            reactions.push(ReactionRow {
-                projectile,
-                target,
-                energy_mev: row.energy_mev,
-                channel: row.channel.clone(),
-                sigma_barn: row.sigma_barn,
-            });
-        }
-
-        let mut product_rows = Vec::new();
-        for row in &bundle.products {
-            let Ok(product) = ParticleKind::from_str(&row.product) else {
-                continue;
-            };
-            product_rows.push(ProductRow {
-                channel: row.channel.clone(),
-                product,
-                multiplicity: row.multiplicity,
-                energy_fraction: row.energy_fraction,
-            });
-        }
-
-        // Absolute energy-dependent secondary yields from ENDF MF6 (e.g.
-        // proton→neutron production), grouped channel → [(product, curve)].
-        let mut yield_points: HashMap<(String, ParticleKind), Vec<(f64, f64)>> = HashMap::new();
-        for row in &bundle.mf6 {
-            let Ok(product) = ParticleKind::from_str(&row.product) else {
-                continue;
-            };
-            yield_points
-                .entry((row.channel.clone(), product))
-                .or_default()
-                .push((row.energy_mev, row.value));
-        }
-        let mut channel_yields: HashMap<
-            String,
-            Vec<(ParticleKind, crate::physics::hadronic::tables::YieldCurve)>,
-        > = HashMap::new();
-        for ((channel, product), mut curve) in yield_points {
-            curve.sort_by(|a, b| a.0.total_cmp(&b.0));
-            channel_yields
-                .entry(channel)
-                .or_default()
-                .push((product, curve));
-        }
-
-        // MF6 LAW=7 emission spectra → per-channel secondary-energy samplers.
-        let mut spectrum_points: HashMap<(String, ParticleKind), Vec<(f64, f64, f64)>> =
-            HashMap::new();
-        for row in &bundle.mf6_spectra {
-            let Ok(product) = ParticleKind::from_str(&row.product) else {
-                continue;
-            };
-            spectrum_points
-                .entry((row.channel.clone(), product))
-                .or_default()
-                .push((row.incident_mev, row.secondary_mev, row.density));
-        }
-        let mut channel_emission: HashMap<
-            String,
-            Vec<(
-                ParticleKind,
-                crate::physics::hadronic::tables::EmissionSpectra,
-            )>,
-        > = HashMap::new();
-        for ((channel, product), points) in spectrum_points {
-            let spectra = crate::physics::hadronic::tables::EmissionSpectra::from_points(&points);
-            if !spectra.is_empty() {
-                channel_emission
-                    .entry(channel)
-                    .or_default()
-                    .push((product, spectra));
-            }
-        }
-
-        let hadronic = HadronicTables::from_rows_with_yields(
-            reactions,
-            product_rows,
-            channel_yields,
-            channel_emission,
-        );
-        let photons = PhotonTables::from_bundle(&bundle.photons)?;
 
         Ok(Self {
             stopping_curves,

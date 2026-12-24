@@ -142,7 +142,7 @@ pub struct ReactionRow {
     pub sigma_barn: f64,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ProductRow {
     pub channel: String,
     #[serde(deserialize_with = "deserialize_particle")]

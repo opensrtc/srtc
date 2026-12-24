@@ -514,3 +514,37 @@ test runs only for parts the importer flagged non-watertight. Cutting it further
 means resolving a crossing from the triangle hit rather than a point probe — a
 correctness change, not a mechanical one. Fixed cost per run is ~6 s (mesh and
 library load), serial.
+
+## P4 — startup, raytrace arithmetic, nearest surface (2026-12-24)
+
+Changes chosen for giving the same results to the last bit. Measured on a
+48-core machine with the 79-material JENDL-5 library; "truck" is a 560-part CAD
+assembly, one point detector.
+
+| run | wall before | after | CPU before | after |
+|---|---|---|---|---|
+| raytrace, Al sphere | 9.8 s | 2.3 s | 7 s | 2 s |
+| raytrace, truck, 2,592 rays | 18.0 s | 7.0 s | 408 s | 179 s |
+| raytrace, truck, 64,800 rays | 58.2 s | 24.0 s | 4,204 s | 1,778 s |
+| adjoint protons, sphere | 13.6 s | 4.5 s | 24 s | 19 s |
+| adjoint protons, truck | 25.6 s | 14.1 s | 346 s | 284 s |
+| adjoint electrons, truck | 61.8 s | 41.8 s | 501 s | 397 s |
+
+- **`hadronic.h5` reader** (`physics/hadronic/library.rs`). The old route built
+  13 million rows, each owning two `String`s, then grouped them by those
+  strings. The new one groups by the integer codes the file already stores.
+  Peak memory of a sphere raytrace: 3.9 → 0.7 GB. `matches_the_row_reader` holds
+  every number equal to the old route's. The reader is on the `src/` side:
+  editing `srtc-data/src` disowns every built library.
+- **Library hash alongside the load** (`srtc mc3d`). Both take seconds; nothing
+  loaded is used until the hash has passed, and a mismatch is still refused.
+- **Winding grid in parallel** (`TriMesh::build_winding_voxel_grid`): one large
+  part was evaluated on one thread.
+- **Raytrace energy grid**: the logs of its bin edges, and the fine bins under
+  each coarse one, are worked out once instead of per bin per path step.
+- **Nearest surface** (`TriMesh::distance_to_surface_within`): each part's
+  search starts from the nearest distance found so far, not from infinity.
+
+Not taken here because results move: surface-area triangle trees (dose +0.1%),
+smaller work chunks (another random sample), and resolving the next part from
+the triangle hit (a correctness change; see P3).

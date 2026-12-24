@@ -140,6 +140,11 @@ impl Species {
 #[derive(Debug, Clone)]
 pub struct EnergyGrid {
     edges: Vec<f64>,
+    /// `ln` of the first and last edge, and `ln(high/low)` of every bin: read
+    /// for every bin of every path step, so worked out once.
+    log_min: f64,
+    log_max: f64,
+    ln_ratio: Vec<f64>,
 }
 
 impl EnergyGrid {
@@ -148,8 +153,13 @@ impl EnergyGrid {
         let log_max = e_max.ln();
         let edges = (0..=n_bins)
             .map(|i| (log_min + (log_max - log_min) * i as f64 / n_bins as f64).exp())
-            .collect();
-        Self { edges }
+            .collect::<Vec<f64>>();
+        Self {
+            log_min: edges[0].ln(),
+            log_max: edges[n_bins].ln(),
+            ln_ratio: edges.windows(2).map(|w| (w[1] / w[0]).ln()).collect(),
+            edges,
+        }
     }
 
     pub fn n_bins(&self) -> usize {
@@ -188,9 +198,7 @@ impl EnergyGrid {
         if e >= self.e_max() {
             return Some(self.n_bins() - 1);
         }
-        let log_min = self.e_min().ln();
-        let log_max = self.e_max().ln();
-        let t = (e.ln() - log_min) / (log_max - log_min);
+        let t = (e.ln() - self.log_min) / (self.log_max - self.log_min);
         Some(((t * self.n_bins() as f64) as usize).min(self.n_bins() - 1))
     }
 }
@@ -569,6 +577,8 @@ impl RayResult {
 pub struct DeterministicEngine {
     grid: EnergyGrid,
     coarse: EnergyGrid,
+    /// First and last fine bin under each coarse bin.
+    coarse_span: Vec<(usize, usize)>,
     cuts: ParticleCuts,
     materials: HashMap<MaterialKind, MaterialTables>,
     compton: ComptonKernel,
@@ -777,6 +787,16 @@ impl DeterministicEngine {
         let e_min = 1.0e-3_f64.min(cuts.electron_energy_cut_mev.max(1.0e-6));
         let grid = EnergyGrid::new(e_min, e_top * 1.2, FINE_BINS);
         let coarse = EnergyGrid::new(e_min, e_top * 1.2, COARSE_BINS);
+        let coarse_span = (0..coarse.n_bins())
+            .map(|cb| {
+                let lo = grid.bin_of(coarse.low(cb)).unwrap_or(0);
+                let hi = grid
+                    .bin_of(coarse.high(cb) * (1.0 - 1e-12))
+                    .unwrap_or(lo)
+                    .max(lo);
+                (lo, hi)
+            })
+            .collect();
 
         // Ion species present in the sources, deduplicated and order-fixed.
         let mut ion_kinds: Vec<ParticleKind> = Vec::new();
@@ -867,6 +887,7 @@ impl DeterministicEngine {
         Ok(Self {
             grid,
             coarse,
+            coarse_span,
             cuts,
             materials: mat_tables,
             compton,
@@ -1429,12 +1450,7 @@ impl DeterministicEngine {
                 }
                 let weight = reacted * per_reaction;
                 // Spread evenly (log measure) across the fine bins of this coarse bin.
-                let lo = self.grid.bin_of(self.coarse.low(cb)).unwrap_or(0);
-                let hi = self
-                    .grid
-                    .bin_of(self.coarse.high(cb) * (1.0 - 1e-12))
-                    .unwrap_or(lo)
-                    .max(lo);
+                let (lo, hi) = self.coarse_span[cb];
                 let share = weight / (hi - lo + 1) as f64;
                 for fine in &mut inj[sp.index()][lo..=hi] {
                     *fine += share;
@@ -1508,7 +1524,12 @@ impl DeterministicEngine {
                     continue;
                 }
                 // ∫ dN over the bin: budget/band · ln(b/a).
-                photons[g] += budget * (b / a).ln() / band;
+                let ln_ratio = if a == self.grid.low(g) && b == self.grid.high(g) {
+                    self.grid.ln_ratio[g]
+                } else {
+                    (b / a).ln()
+                };
+                photons[g] += budget * ln_ratio / band;
             }
         }
     }
