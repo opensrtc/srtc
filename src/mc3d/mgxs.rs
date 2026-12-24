@@ -694,6 +694,11 @@ pub struct MultigroupXs {
     /// proton-only run's physics: the dose of light ions made by protons is
     /// what every adjoint omits (docs/adjoint-multigroup.md §4).
     light_ions_live: bool,
+    /// Whether neutrons are transported. On unless an adjoint run turned them
+    /// off ([`Self::with_neutrons`]). Off, the adjoint operator has no neutron
+    /// groups to reach, and in the forward leg of a surface-coupled run a
+    /// neutron a proton makes leaves with its energy instead of being banked.
+    neutrons_live: bool,
 }
 
 /// Whether proton → light-ion production (multigroup schema 3) takes part in
@@ -767,6 +772,21 @@ impl MultigroupXs {
         self
     }
 
+    /// The same operator with neutron transport switched on or off — see the
+    /// `neutrons_live` field. Rebuilds the sampling tables on a change.
+    pub fn with_neutrons(mut self, on: bool) -> Self {
+        if self.neutrons_live != on {
+            self.neutrons_live = on;
+            self.build_sampling_tables();
+        }
+        self
+    }
+
+    /// Whether neutrons are transported (see [`Self::with_neutrons`]).
+    pub fn neutrons_live(&self) -> bool {
+        self.neutrons_live
+    }
+
     /// Whether the light-ion blocks take part in the adjoint operator (the run
     /// has a light-ion source) — see the `light_ions_live` field.
     pub fn light_ions_live(&self) -> bool {
@@ -800,6 +820,16 @@ impl MultigroupXs {
             }
         }
         if to >= m.alpha_base() && mode == TransportMode::Adjoint && !self.light_ions_live {
+            return false;
+        }
+        // Neutrons off: no adjoint particle becomes a neutron. The FORWARD rows
+        // keep them, so a proton reaction is still sampled at its true rate and
+        // loses the energy its neutrons take; the tracker does not bank them.
+        if !self.neutrons_live
+            && mode == TransportMode::Adjoint
+            && to >= m.neutron_base()
+            && to < m.neutron_end()
+        {
             return false;
         }
         // Proton → light-ion production: forward the entry is p (from) → ion
@@ -1198,6 +1228,7 @@ impl MultigroupXs {
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false),
             light_ions_live: false,
+            neutrons_live: true,
         })
     }
 

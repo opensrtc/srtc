@@ -317,6 +317,7 @@ fi
 NEUTRON_TESTS=(
   forward_3d_angular_distributions:downscatter_cosines_match_the_libraries_own_moments
   hadron_xs_collapse:neutron_group_totals_are_the_collapse_of_the_pointwise_evaluation
+  adjoint_neutron_switch:neutrons_can_be_switched_on
   neutron_adjoint:forward_neutron_source_produces_protons
   neutron_adjoint:neutron_response_is_the_kerma_factor
   neutron_adjoint:neutron_source_adjoint_folds_dose
@@ -497,6 +498,10 @@ run_physics() {
     # one void cell (the layout of every STEP assembly deck) must read the same
     # AP9 dose as one 10 mm shell. Fold-on-entry read 1.52x there. ~8 s.
     adjoint_escape_fold
+    # Neutrons in the 3D adjoint are off unless asked for: no neutron is born,
+    # reached or scored, in the point route and both legs of a surface-coupled
+    # run, and the tally says "not calculated". ~65 s, mostly loading data.
+    adjoint_neutron_switch
     # A forward region source launches the environment from a sphere enclosing
     # every material region: per-source flux x pi R^2 in an empty ball equals
     # the environment fluence, and an assembly-layout void gives the same dose as

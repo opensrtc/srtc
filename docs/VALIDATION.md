@@ -757,7 +757,10 @@ to inference.
 Stated explicitly, because absence of a row above is easy to miss:
 
 - No external benchmark anchors the **adjoint neutron** pass; it is
-  self-consistency only.
+  self-consistency only. Neutrons are off by default in the 3D adjoint
+  (2026-12-23), and switched on they read low in polyethylene: 0.98 / 0.94 / 0.86
+  of the neutrons-off dose at 5 / 20 / 50 g/cm² under AP9, where they can only add
+  dose (`docs/adjoint-multigroup.md`, "Neutrons are off by default").
 - The built-in **NIEL** curves are order-of-magnitude reference data, not
   validated against SR-NIEL or OMERE. See `data/niel/README.md`.
 - The `data/xs_sample/` **seed tables are not physics**. A library built from them

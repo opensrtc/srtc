@@ -350,7 +350,11 @@ fn proton_source_adjoint_has_nonzero_neutron_dose() {
         track_output: None,
         forward_source: None,
         source_sampling: HistorySamplingMode::Population,
-        weight: WeightConfig::default(),
+        weight: WeightConfig {
+            // Off by default for a proton source since 2026-12-23.
+            adjoint_neutrons: Some(true),
+            ..WeightConfig::default()
+        },
     };
 
     let combined = adjoint_point_species_spectrum(

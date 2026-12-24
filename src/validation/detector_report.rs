@@ -92,6 +92,9 @@ pub struct FullReport {
     pub version: String,
     pub input_path: String,
     pub multipliers_present: String,
+    /// Whether the run transported neutrons; if not, its neutron columns are 0
+    /// because nothing was calculated, and the header says so.
+    pub neutrons: bool,
     pub dose: ReportSection,
     pub niel: Option<ReportSection>,
 }
@@ -192,6 +195,12 @@ pub fn render(report: &FullReport) -> String {
     let _ = writeln!(out, "SRTC Version #: {}", report.version);
     let _ = writeln!(out, "Input file location: {}", report.input_path);
     let _ = writeln!(out, "Multipliers Present: {}", report.multipliers_present);
+    if !report.neutrons {
+        let _ = writeln!(
+            out,
+            "Neutrons: not included (neutron columns are 0; run with --adjoint-neutrons)"
+        );
+    }
     let _ = writeln!(out);
     write_section(&mut out, &report.dose, true);
     if let Some(niel) = &report.niel {
@@ -227,7 +236,8 @@ pub struct SourceInput {
 #[cfg(feature = "geometry_3d")]
 /// `seed` offsets every per-detector stream (detector `i` uses `seed + 16 i`),
 /// so seed 1 reproduces the streams this command always used. `jobs` caps the
-/// worker threads (default: every available core).
+/// worker threads (default: every available core). `adjoint_neutrons` overrides
+/// the config's `[weight] adjoint_neutrons` when given.
 pub fn run_batch(
     config_path: &Path,
     sources: &[SourceInput],
@@ -236,16 +246,28 @@ pub fn run_batch(
     json_output: Option<&Path>,
     seed: u64,
     jobs: Option<usize>,
+    adjoint_neutrons: Option<bool>,
 ) -> anyhow::Result<()> {
     use crate::adjoint::MultigroupData;
-    use crate::mc3d::adjoint_species::adjoint_point_species_moments;
+    use crate::mc3d::adjoint_species::{
+        adjoint_point_species_moments, resolve_adjoint_neutrons, strip_neutron_groups,
+    };
     use crate::mc3d::config::TransportConfig;
     use crate::physics::{MaterialKind, PhysicsTables};
     use crate::validation::shield2dose::parse_irene_fluence;
     use anyhow::Context;
 
-    let base_config = TransportConfig::from_file(config_path)
+    let mut base_config = TransportConfig::from_file(config_path)
         .map_err(|e| anyhow::anyhow!("loading {}: {e}", config_path.display()))?;
+    // One answer for the whole report: a neutron source turns them on for every
+    // source, so the columns mean the same thing in every row.
+    let neutrons = resolve_adjoint_neutrons(
+        adjoint_neutrons.or(base_config.weight.adjoint_neutrons),
+        sources.iter().map(|s| s.particle),
+    )?;
+    crate::mc3d::adjoint_species::require_neutron_data(neutrons, &base_config.xs_path)?;
+    base_config.weight.adjoint_neutrons = Some(neutrons);
+    let base_config = base_config;
     let geometry = geometry::parse_geometry_file(&base_config.geometry_path)
         .map_err(|e| anyhow::anyhow!("parsing geometry: {e:?}"))?;
     crate::cell_density::require_material_densities(&geometry)
@@ -257,7 +279,11 @@ pub fn run_batch(
         .material(MaterialKind::Al.id())
         .ok_or_else(|| anyhow::anyhow!("Al multigroup data missing"))?;
     let areal = base_config.weight.detector_areal_g_cm2.unwrap_or(1.0e-3);
-    let si_full = MultigroupData::si_detector_response(al_m, &tables, areal);
+    let mut si_full = MultigroupData::si_detector_response(al_m, &tables, areal);
+    if !neutrons {
+        strip_neutron_groups(al_m, &mut si_full);
+    }
+    let si_full = si_full;
 
     // Species block bounds in the coupled group layout.
     let (ne, ng, nh, nn) = (al_m.n_e(), al_m.n_g(), al_m.n_h(), al_m.n_n());
@@ -479,6 +505,7 @@ pub fn run_batch(
         multipliers_present: niel_material
             .map(|m| format!("NIEL ({m})"))
             .unwrap_or_else(|| "None".to_string()),
+        neutrons,
         dose,
         niel: niel_section,
     };
@@ -505,6 +532,7 @@ pub fn run_batch(
             config: config_path.display().to_string(),
             seed,
             n_histories: base_config.n_histories,
+            adjoint_neutrons: neutrons,
             rad_per_mev_per_g: conv,
             groups: j::groups_of(al_m),
             response: j::JsonResponse {
@@ -571,6 +599,7 @@ mod tests {
         let report = FullReport {
             version: "test".into(),
             input_path: "x.toml".into(),
+            neutrons: true,
             multipliers_present: "None".into(),
             dose: sec,
             niel: None,

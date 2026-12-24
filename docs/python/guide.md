@@ -270,6 +270,12 @@ die). For dose in another material, or any other quantity, fold a
 
 The environment is isotropic and enters from the space around the geometry.
 
+Neutrons are **not** transported unless you ask: `neutrons=True`. Without them
+`dose_by_species()` has no `"neutron"` entry and the total leaves out what
+neutrons carry, which is about 2% behind 20 g/cm² of aluminium but a
+fifth or more behind 100. See
+[Neutrons in the adjoint](../adjoint-multigroup.md#neutrons-are-off-by-default).
+
 ### `forward`
 
 ```python

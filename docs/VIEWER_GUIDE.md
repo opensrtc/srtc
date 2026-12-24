@@ -824,6 +824,11 @@ Controls:
   separate runs each discard. On a 2 cm Al shell over a 5 mm Si die that channel is worth
   ~13% of the volume flux and ~1.7% of the dose.
 
+Neutrons are not transported in adjoint runs, so the neutron share of the dose is left
+out: about 2% behind 20 g/cm² of aluminium, a fifth or more behind 100
+(`docs/adjoint-multigroup.md`, "Neutrons are off by default"). A choice in the viewer is
+not there yet; the command line has `--adjoint-neutrons`.
+
 **Run adjoint MC** launches `srtc mc3d`. Results are absolute, in the environment's own
 units (per day for AP9/AE9), not per source particle.
 

@@ -570,6 +570,10 @@ enum Command {
         /// Python package reads.
         #[arg(long)]
         json: Option<PathBuf>,
+        /// Transport neutrons in an adjoint run (default: off, unless a source is
+        /// a neutron spectrum). Same as `[weight] adjoint_neutrons = true`.
+        #[arg(long)]
+        adjoint_neutrons: bool,
     },
     #[command(name = "compare-shield2dose")]
     CompareShield2Dose {
@@ -1087,6 +1091,10 @@ enum Command {
         /// Checkpoint interval in histories (default 5000 when tally dir is set).
         #[arg(long, default_value_t = 5000)]
         tally_checkpoint_interval: usize,
+        /// Transport neutrons in an adjoint run (default: off, unless a source is
+        /// a neutron spectrum). Same as `[weight] adjoint_neutrons = true`.
+        #[arg(long)]
+        adjoint_neutrons: bool,
     },
 }
 
@@ -2989,6 +2997,7 @@ fn run_cli() -> Result<()> {
             niel,
             output,
             json,
+            adjoint_neutrons,
         }) => {
             use srtc_rs::mc3d::ParticleType;
             use srtc_rs::validation::detector_report::{run_batch, SourceInput};
@@ -3029,6 +3038,7 @@ fn run_cli() -> Result<()> {
                 json.as_deref(),
                 cli.seed.unwrap_or(DEFAULT_SEED),
                 cli.jobs,
+                adjoint_neutrons.then_some(true),
             )?;
         }
         Some(Command::CompareShield2Dose {
@@ -3571,6 +3581,7 @@ fn run_cli() -> Result<()> {
             max_secondary_stack,
             tally_checkpoint_dir,
             tally_checkpoint_interval,
+            adjoint_neutrons,
         }) => {
             run_mc3d_command(Mc3dOptions {
                 config,
@@ -3585,6 +3596,7 @@ fn run_cli() -> Result<()> {
                 max_secondary_stack,
                 tally_checkpoint_dir,
                 tally_checkpoint_interval,
+                adjoint_neutrons,
                 jobs: cli.jobs.unwrap_or_else(default_jobs),
                 allow_stale_data,
             })?;
@@ -4534,6 +4546,8 @@ struct Mc3dOptions {
     max_secondary_stack: Option<usize>,
     tally_checkpoint_dir: Option<PathBuf>,
     tally_checkpoint_interval: usize,
+    /// `--adjoint-neutrons`: transport neutrons in an adjoint run.
+    adjoint_neutrons: bool,
     jobs: usize,
     /// Transport even if the physics library this build reads has been disowned.
     allow_stale_data: bool,
@@ -4876,6 +4890,41 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
         }
     }
 
+    // Neutrons in the 3D ADJOINT: off unless asked for or the source is one.
+    // Forward runs always transport them. Written back resolved, so every route
+    // below reads one answer.
+    let adjoint_run = config.mode == srtc_rs::mc3d::TransportMode::Adjoint;
+    if opts.adjoint_neutrons {
+        if adjoint_run {
+            config.weight.adjoint_neutrons = Some(true);
+        } else {
+            eprintln!(
+                "[mc3d] --adjoint-neutrons ignored: a forward run always transports neutrons"
+            );
+        }
+    }
+    let neutrons = if adjoint_run {
+        let on = srtc_rs::mc3d::adjoint_species::resolve_adjoint_neutrons(
+            config.weight.adjoint_neutrons,
+            config.forward_source.iter().flat_map(|f| {
+                std::iter::once(f.particle).chain(f.extra.iter().map(|e| e.particle))
+            }),
+        )?;
+        srtc_rs::mc3d::adjoint_species::require_neutron_data(on, &config.xs_path)?;
+        println!(
+            "[mc3d] neutrons: {}",
+            if on {
+                "transported"
+            } else {
+                "NOT transported (default for the adjoint; --adjoint-neutrons turns them on)"
+            }
+        );
+        config.weight.adjoint_neutrons = Some(on);
+        on
+    } else {
+        true
+    };
+
     // Light ions (alpha, He-3, d, t) in the 3D ADJOINT: not transported. Their
     // environments are taken out of the adjoint source and the adjoint
     // light-ion operator stays off; their dose is a 1D dose-depth curve read
@@ -4934,7 +4983,11 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             println!(
                 "[mc3d] cross sections: {primary:?} block (single-species pure-adjoint point)"
             );
-            Box::new(MultigroupXs::for_species(&mg, primary)?.with_light_ions(adj_light_ions_live))
+            Box::new(
+                MultigroupXs::for_species(&mg, primary)?
+                    .with_light_ions(adj_light_ions_live)
+                    .with_neutrons(neutrons),
+            )
         }
         _ => {
             // Track-recording / full-species / forward coupled runs: use the
@@ -4946,10 +4999,10 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             // The light-ion blocks take part in the ADJOINT only under the
             // diagnostic flag with a light-ion source (see
             // `MultigroupXs::light_ions_live`); forward they always do.
-            Box::new(MultigroupXs::for_coupled_all_light_ions(
-                &mg,
-                adj_light_ions_live,
-            )?)
+            Box::new(
+                MultigroupXs::for_coupled_all_light_ions(&mg, adj_light_ions_live)?
+                    .with_neutrons(neutrons),
+            )
         }
     };
     let n_groups = xs.n_groups();
@@ -5108,6 +5161,12 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                 &mut config.weight.detector_response,
             );
         }
+        if !neutrons {
+            srtc_rs::mc3d::adjoint_species::strip_neutron_groups(
+                ref_m,
+                &mut config.weight.detector_response,
+            );
+        }
         println!(
             "[mc3d] detector response: {mat} (particle {particle:?}, areal {areal:.1e} g/cm², full_species={})",
             config.weight.adjoint_full_species
@@ -5126,7 +5185,14 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             .and_then(|m| <srtc_rs::physics::MaterialKind as std::str::FromStr>::from_str(m).ok())
             .unwrap_or(srtc_rs::physics::MaterialKind::Si);
         mg.material(srtc_rs::physics::MaterialKind::Al.id())
-            .map(|m| srtc_rs::adjoint::MultigroupData::detector_response(m, tables, det, areal))
+            .map(|m| {
+                let mut r =
+                    srtc_rs::adjoint::MultigroupData::detector_response(m, tables, det, areal);
+                if !neutrons {
+                    srtc_rs::mc3d::adjoint_species::strip_neutron_groups(m, &mut r);
+                }
+                r
+            })
     });
 
     let want_tracks = recording_tracks;
@@ -5369,6 +5435,22 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                     "[mc3d] warning: the adjoint source carried light-ion strength ({removed:.4e}) \
                      with no fluence file to build a 1D curve from (an HDF5 source); the 3D \
                      adjoint does not transport light ions, so that dose is NOT in this result"
+                );
+            }
+        }
+        // An HDF5 source can carry neutrons its declared `particle` does not name.
+        if !neutrons {
+            if let Some(m) = mg.material(srtc_rs::physics::MaterialKind::Al.id()) {
+                anyhow::ensure!(
+                    !spectrum
+                        .current
+                        .iter()
+                        .take(m.neutron_end())
+                        .skip(m.neutron_base())
+                        .any(|&j| j > 0.0),
+                    "the source {} carries neutrons, which this adjoint run does not transport; \
+                     set [weight] adjoint_neutrons = true or pass --adjoint-neutrons",
+                    config.source_path.display()
                 );
             }
         }
@@ -5844,6 +5926,9 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
         match serde_json::from_str::<serde_json::Value>(&base) {
             Ok(mut v) => {
                 v["groups"] = group_structure_json(&mg);
+                if adjoint_run {
+                    v["adjoint_neutrons"] = serde_json::json!(neutrons);
+                }
                 // Per-source tallies x this = per unit environment fluence.
                 if let Some(a) = environment_area_cm2 {
                     v["environment_area_cm2"] = serde_json::json!(a);
@@ -5889,7 +5974,8 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                             "electron": sum(0, ne),
                             "photon": sum(ne, ne + ng),
                             "proton": sum(ne + ng, ne + ng + nh),
-                            "neutron": sum(ne + ng + nh, ne + ng + nh + nn),
+                            // null, not 0: "not calculated" is not "no dose".
+                            "neutron": neutrons.then(|| sum(ne + ng + nh, ne + ng + nh + nn)),
                         });
                         if m.has_helium() {
                             by["alpha"] = serde_json::json!(sum(m.alpha_base(), m.he3_base()));

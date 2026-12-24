@@ -73,6 +73,46 @@ pub fn adjoint_passes_for(source_particle: ParticleType) -> Vec<(ParticleType, P
     }
 }
 
+/// Whether an adjoint run transports neutrons: `setting`
+/// (`[weight] adjoint_neutrons`) if given, else only when a source is one.
+///
+/// Off by default because neutrons cost a sizeable share of a run and carry
+/// little of the dose behind ordinary shielding; behind tens of g/cm² they
+/// matter and have to be asked for. A neutron source with neutrons switched
+/// off would score nothing, so that is an error.
+pub fn resolve_adjoint_neutrons(
+    setting: Option<bool>,
+    sources: impl IntoIterator<Item = ParticleType>,
+) -> Result<bool> {
+    let neutron_source = sources.into_iter().any(|p| p == ParticleType::Neutron);
+    anyhow::ensure!(
+        !(neutron_source && setting == Some(false)),
+        "this adjoint run has a neutron source but adjoint_neutrons = false; remove the \
+         setting or set it to true"
+    );
+    Ok(setting.unwrap_or(neutron_source))
+}
+
+/// Refuse neutrons on a charged-particle library: it has no neutron data, so
+/// they would cross every material and score nothing.
+pub fn require_neutron_data(neutrons: bool, xs_path: &std::path::Path) -> Result<()> {
+    anyhow::ensure!(
+        !(neutrons && srtc_data::library_omits_neutrons(xs_path)),
+        "this run transports neutrons, but {} is a charged-particle library (built without \
+         neutron data). Build the full library: ./scripts/fetch_physics_data.sh --neutrons",
+        xs_path.display()
+    );
+    Ok(())
+}
+
+/// Zero the neutron groups of a coupled-group detector response, so an adjoint
+/// run without neutrons births none and no result claims to have scored them.
+pub fn strip_neutron_groups(m: &srtc_data::MultigroupMatrices, response: &mut [f64]) {
+    let hi = m.neutron_end().min(response.len());
+    let lo = m.neutron_base().min(hi);
+    response[lo..hi].fill(0.0);
+}
+
 /// Species-block bounds `[lo, hi)` in the coupled group layout; `(0, 0)` for a
 /// species with no block of its own here (z > 2 ions, and a light ion on a
 /// library without its block).
@@ -197,6 +237,8 @@ pub fn adjoint_point_species_moments(
     seed_base: u64,
     n_jobs: usize,
 ) -> Result<AdjointPointSpectrum> {
+    let neutrons =
+        resolve_adjoint_neutrons(base_config.weight.adjoint_neutrons, [source_particle])?;
     let mut combined = vec![0.0; si_full.len()];
     let mut combined_var = vec![0.0; si_full.len()];
     // Two-step photon-carried dose (opt-in while it is being validated outside
@@ -232,6 +274,11 @@ pub fn adjoint_point_species_moments(
         None
     };
     for (pass_idx, (resp_sp, src_sp)) in adjoint_passes_for(source_particle).iter().enumerate() {
+        // Skipped inside the loop, not filtered before it, so every other pass
+        // keeps the random stream its position gives it.
+        if *resp_sp == ParticleType::Neutron && !neutrons {
+            continue;
+        }
         let (lo, hi) = species_block(al_m, *resp_sp);
         if lo >= hi {
             continue;
@@ -275,7 +322,8 @@ pub fn adjoint_point_species_moments(
                 crate::mc3d::light_ion_curve::adjoint_transports_light_ions()
                     && (crate::mc3d::coupled::is_light_ion(*resp_sp)
                         || crate::mc3d::coupled::is_light_ion(*src_sp)),
-            ),
+            )
+            .with_neutrons(neutrons),
         );
         let n_groups = xs.n_groups();
 
@@ -590,4 +638,26 @@ pub fn brems_emission_mesh(
     Ok(BremsEmissionMesh::from_tally(
         &tally, scale, production, n_groups,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neutrons_are_off_unless_asked_for_or_the_source() {
+        const PROTON: ParticleType = ParticleType::Proton;
+        const ELECTRON: ParticleType = ParticleType::Electron;
+        const NEUTRON: ParticleType = ParticleType::Neutron;
+        let r = |setting, sources: &[ParticleType]| {
+            resolve_adjoint_neutrons(setting, sources.iter().copied())
+        };
+        assert!(!r(None, &[PROTON, ELECTRON]).unwrap());
+        assert!(!r(Some(false), &[PROTON]).unwrap());
+        assert!(r(Some(true), &[PROTON]).unwrap());
+        assert!(r(None, &[PROTON, NEUTRON]).unwrap());
+        assert!(r(Some(true), &[NEUTRON]).unwrap());
+        let err = r(Some(false), &[PROTON, NEUTRON]).unwrap_err().to_string();
+        assert!(err.contains("adjoint_neutrons"), "{err}");
+    }
 }

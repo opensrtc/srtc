@@ -266,6 +266,51 @@ per-group down-scatter stays below the next group's transport removal
   `SRTC_ADJ_HADRON_BRANCH_FIX=0|1`) instead of the sampled-and-boosted branch; measured
   on the alpha reciprocity sphere it changes the result by < 2% (within noise).
 
+### Neutrons are off by default
+
+Since 2026-12-23 a 3D adjoint run transports neutrons only when asked to
+(`[weight] adjoint_neutrons = true`, `--adjoint-neutrons`, `srtc.adjoint(...,
+neutrons=True)`) or when a source is itself a neutron spectrum. Forward 3D and the 1D
+engine always transport them. The switch covers `srtc mc3d`, `detector-report` and both
+legs of a surface-coupled run (`MultigroupXs::with_neutrons`):
+
+- **adjoint**: no neutron is born at a detector, and none is reached on the way
+  (a proton's transposed n → p, a photon's transposed n → γ). Skipping only the neutron
+  pass would leave them inside the proton pass, which is where most of their dose is;
+- **forward leg**: a proton reaction is still sampled at its true rate and loses the
+  energy its neutrons take, but the neutrons are not followed.
+
+What is left out is the dose neutrons carry. The result says so: `tally.json` has
+`adjoint_neutrons: false` and a `null` neutron dose. Off ÷ on, total silicon dose at the
+centre of solid spheres (3 seeds × 1000 histories/group; ± is the standard error; "GCR" is
+an analytic solar-modulated proton spectrum, not a tabulated environment):
+
+| Shield | g/cm² | AP9 protons | GCR protons |
+|---|---|---|---|
+| Al | 5 | 1.008 ± 0.001 | 1.001 ± 0.004 |
+| Al | 20 | 0.993 ± 0.001 | 0.978 ± 0.004 |
+| Al | 50 | 0.922 ± 0.011 | 0.910 ± 0.004 |
+| Al | 100 | 0.63 ± 0.14 | 0.792 ± 0.011 |
+| Fe | 50 | 0.986 ± 0.006 | 0.90 ± 0.05 |
+| Fe | 100 | 0.84 ± 0.04 | 0.84 ± 0.06 |
+| W | 50 | 0.97 ± 0.02 | 0.93 ± 0.02 |
+| PE | 5 | 1.019 ± 0.001 | 1.012 ± 0.003 |
+| PE | 20 | 1.069 ± 0.004 | 1.040 ± 0.003 |
+| PE | 50 | 1.164 ± 0.004 | 1.081 ± 0.004 |
+
+So turn them on behind more than about 20 g/cm². Transport takes 1.2–1.55× longer with
+them on these spheres, and about 2.2× for one detector in a 560-part CAD assembly.
+
+**Known defect: neutrons ON reads low in hydrogen-rich shields.** Leaving a dose
+component out cannot raise the total, yet the polyethylene rows are above 1. The likely
+cause is the sampled branch described above, which takes the same-block continuation low by
+`same/(same + cross)`; hydrogen makes the adjoint proton's n → p `cross` large. With
+neutrons off the exact rule (`SRTC_ADJ_HADRON_BRANCH_FIX=1`) and the sampled one agree to
+about 0.5% (PE 5 and 20 g/cm²), so the neutrons-off dose does not have this problem. With
+neutrons on the exact rule did not finish these cases within a minute (against about 5 s of
+transport), so it is not a drop-in fix. Metals carry some of the same bias, which makes
+their rows above a lower bound on the neutron share.
+
 ### Forward ≡ adjoint operator, by construction
 
 In the transfer matrix the two modes differ **only** in which one they read:
