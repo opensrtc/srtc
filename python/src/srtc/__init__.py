@@ -20,6 +20,7 @@ from .errors import (
     GeometryError,
     MissingLibraryMaterial,
     SrtcError,
+    SrtcWarning,
     UnknownMaterial,
 )
 from .geometry import (
@@ -59,7 +60,7 @@ __all__ = [
     "Engine", "EngineError", "EngineNotFound", "EngineTooOld", "Environment",
     "ForwardDetector", "ForwardResult", "Geometry", "GeometryError", "Groups", "Instance", "Material",
     "Materials", "MeshTally", "MissingLibraryMaterial", "OrientedBox", "Part", "PointDetector",
-    "PointSource", "Response", "Shape", "Sphere", "Spectrum", "SrtcError", "TableResult", "TreeNode",
+    "PointSource", "Response", "Shape", "Sphere", "Spectrum", "SrtcError", "SrtcWarning", "TableResult", "TreeNode",
     "UnknownMaterial", "VolumeDetector", "adjoint", "cli", "default_engine",
     "dose_depth_curve", "forward", "points", "raytrace", "replicate", "run_deck",
     "set_default_engine", "spectrum_weighted", "sweep",

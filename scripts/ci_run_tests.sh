@@ -318,6 +318,7 @@ NEUTRON_TESTS=(
   forward_3d_angular_distributions:downscatter_cosines_match_the_libraries_own_moments
   hadron_xs_collapse:neutron_group_totals_are_the_collapse_of_the_pointwise_evaluation
   adjoint_neutron_switch:neutrons_can_be_switched_on
+  adjoint_neutron_switch:a_forward_pass_can_leave_neutrons_out
   neutron_adjoint:forward_neutron_source_produces_protons
   neutron_adjoint:neutron_response_is_the_kerma_factor
   neutron_adjoint:neutron_source_adjoint_folds_dose

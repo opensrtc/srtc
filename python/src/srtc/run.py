@@ -13,6 +13,7 @@ import os
 import shlex
 import shutil
 import tempfile
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -21,7 +22,7 @@ import numpy as np
 
 from . import _toml
 from .engine import DETECTOR_REPORT_SCHEMA, CompletedRun, Engine, default_engine
-from .errors import GeometryError, SrtcError
+from .errors import GeometryError, SrtcError, SrtcWarning
 from .cad import Assembly
 from .geometry import DeckGeometry, Geometry
 from .results import AdjointResult, ForwardResult, TableResult, _columns
@@ -190,8 +191,9 @@ def adjoint(
     neutrons:
         Transport neutrons. Default: only if a source is a neutron spectrum.
         They add run time and carry little dose behind ordinary shielding; turn
-        them on behind more than about 20 g/cm². Needs a physics library built
-        with neutron data.
+        them on behind more than about 20 g/cm². A run without them warns
+        (:class:`SrtcWarning`) when a detector is behind more than that. Needs a
+        physics library built with neutron data.
     config:
         Extra engine config, laid over what this function writes — for any
         setting it has no argument for, e.g. ``{"weight": {...}}``.
@@ -242,6 +244,8 @@ def adjoint(
         done = engine.run(args, cwd=work.path, echo=echo)
         work.record(done)
         result = AdjointResult.from_json(work.path / "report.json")
+        for text in result.warnings:
+            warnings.warn(text, SrtcWarning, stacklevel=2)
     except BaseException:
         work.abandon()
         raise

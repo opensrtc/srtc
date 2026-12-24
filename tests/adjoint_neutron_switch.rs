@@ -44,6 +44,8 @@ struct Case<'a> {
     name: &'a str,
     workflow: &'a str,
     particle: &'a str,
+    /// Outer iron radius [cm]; 2.5 is the deck as written.
+    outer: f64,
     /// Extra `[weight]` lines.
     weight: &'a str,
     args: &'a [&'a str],
@@ -54,8 +56,12 @@ fn run(lib: &Path, case: &Case) -> (Output, Option<serde_json::Value>) {
     let dir = std::env::temp_dir().join(format!("srtc-neutron-switch-{}", std::process::id()));
     let dir = dir.join(case.name);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("geometry.mcnp"), DECK).unwrap();
+    let deck = DECK
+        .replace("3 SO 2.5", &format!("3 SO {}", case.outer))
+        .replace("4 SO 10", "4 SO 20");
+    std::fs::write(dir.join("geometry.mcnp"), deck).unwrap();
     let coupled = case.workflow == "surface_coupled";
+    let forward = case.workflow == "pure_forward";
     let params = if coupled {
         "[workflow_params]\nsurface_detector_id = 2\nvolume_detector_id = 3\n\
          surface_source_path = \"boundary.h5\"\nforward_per_adjoint = 1\n"
@@ -65,7 +71,7 @@ fn run(lib: &Path, case: &Case) -> (Output, Option<serde_json::Value>) {
     std::fs::write(
         dir.join("config.toml"),
         format!(
-            "mode = \"adjoint\"\nworkflow = \"{wf}\"\nn_histories = {n}\n\
+            "mode = \"{mode}\"\nworkflow = \"{wf}\"\nn_histories = {n}\n\
              source_sampling = \"fixed_per_bin\"\noutput_path = \"out.h5\"\n\
              geometry_path = \"geometry.mcnp\"\nxs_path = \"{lib}\"\nsource_path = \"{lib}\"\n\
              {params}[forward_source]\nregion_id = 3\nparticle = \"{p}\"\n\
@@ -74,7 +80,12 @@ fn run(lib: &Path, case: &Case) -> (Output, Option<serde_json::Value>) {
              detector_response_material = \"silicon\"\ndetector_areal_g_cm2 = 0.0233\n\
              weight_diagnostics = false\n{weight}\n",
             wf = case.workflow,
-            n = if coupled { 20_000 } else { 200 },
+            mode = if forward { "forward" } else { "adjoint" },
+            n = match (coupled, forward) {
+                (true, _) => 20_000,
+                (_, true) => 2_000,
+                _ => 200,
+            },
             lib = lib.display(),
             p = case.particle,
             ap9 = Path::new(env!("CARGO_MANIFEST_DIR")).join(AP9).display(),
@@ -138,6 +149,7 @@ fn point<'a>(name: &'a str, particle: &'a str, weight: &'a str, args: &'a [&'a s
         name,
         workflow: "pure_adjoint",
         particle,
+        outer: 2.5,
         weight,
         args,
     }
@@ -154,6 +166,12 @@ fn a_proton_adjoint_leaves_neutrons_out_and_says_so() {
         v["dose_by_species"]
     );
     assert!(v["dose_by_species"]["proton"].as_f64().unwrap() > 0.0);
+    // 1 cm + 1 cm of iron is 15.7 g/cm²: measured, and too thin to warn about.
+    let advice = &v["neutron_advice"]["detectors"][0];
+    let p10 = advice["p10_g_cm2"].as_f64().unwrap();
+    assert!((p10 - 2.0 * 7.874 - 0.5 * 2.33).abs() < 0.05, "{p10}");
+    assert_eq!(advice["level"], "none");
+    assert!(v["warnings"].is_null());
     let block = neutron_block(&v);
     for key in ["adjoint_spectrum", "response"] {
         assert!(
@@ -174,6 +192,7 @@ fn a_surface_coupled_run_leaves_neutrons_out_of_both_legs() {
             name: "coupled_off",
             workflow: "surface_coupled",
             particle: "proton",
+            outer: 2.5,
             weight: "",
             args: &[],
         },
@@ -192,6 +211,31 @@ fn a_surface_coupled_run_leaves_neutrons_out_of_both_legs() {
         flux[block].iter().all(|x| *x == 0.0),
         "the scoring volume saw neutrons"
     );
+}
+
+/// Behind 7.5 cm of iron (59 g/cm²) a run without neutrons says what it left
+/// out, in the result; an electron environment makes none, so it says nothing.
+#[test]
+fn a_thick_shield_without_neutrons_warns() {
+    let Some(lib) = library() else { return };
+    let mut case = point("thick", "proton", FULL, &[]);
+    case.outer = 8.0;
+    let v = ok(&lib, &case);
+    assert_eq!(
+        v["neutron_advice"]["detectors"][0]["level"], "recommended",
+        "{}",
+        v["neutron_advice"]
+    );
+    let text = v["warnings"][0].as_str().expect("a warning");
+    assert!(
+        text.contains("not transported") && text.contains("50 g/cm²"),
+        "{text}"
+    );
+
+    let mut electrons = point("thick_electron", "electron", FULL, &[]);
+    electrons.outer = 8.0;
+    let v = ok(&lib, &electrons);
+    assert!(v["warnings"].is_null() && v["neutron_advice"].is_null());
 }
 
 #[test]
@@ -232,6 +276,7 @@ fn neutrons_can_be_switched_on() {
             name: "coupled_on",
             workflow: "surface_coupled",
             particle: "proton",
+            outer: 2.5,
             weight: "",
             args: &["--adjoint-neutrons"],
         },
@@ -244,4 +289,33 @@ fn neutrons_can_be_switched_on() {
         .unwrap();
     let block = neutron_block(&coupled);
     assert!(floats(&ball["flux"])[block].iter().sum::<f64>() > 0.0);
+}
+
+/// The forward pass that goes with an adjoint run without neutrons
+/// (`[weight] forward_neutrons = false`) scores none.
+#[test]
+fn a_forward_pass_can_leave_neutrons_out() {
+    let Some(lib) = library() else { return };
+    let flux = |name: &str, weight: &str| {
+        let mut case = point(name, "proton", weight, &[]);
+        case.workflow = "pure_forward";
+        let v = ok(&lib, &case);
+        let ball = v["detectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["detector_name"] == "ball")
+            .unwrap()
+            .clone();
+        let f = floats(&ball["flux"]);
+        let block = neutron_block(&v);
+        let n: f64 = f[block].iter().sum();
+        (n, f.iter().sum::<f64>() - n)
+    };
+    let (n_on, rest_on) = flux("fwd_on", "");
+    let (n_off, rest_off) = flux("fwd_off", "forward_neutrons = false");
+    assert!(n_on > 0.0 && n_off == 0.0, "{n_on} {n_off}");
+    // The rest of the field is the same to within what neutrons add to it.
+    let r = rest_off / rest_on;
+    assert!((0.8..1.2).contains(&r), "off / on = {r:.3}");
 }

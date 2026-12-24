@@ -727,8 +727,9 @@ source_region:
 neutrons:
     Transport neutrons. Default: only if a source is a neutron spectrum.
     They add run time and carry little dose behind ordinary shielding; turn
-    them on behind more than about 20 g/cm². Needs a physics library built
-    with neutron data.
+    them on behind more than about 20 g/cm². A run without them warns
+    (`SrtcWarning`) when a detector is behind more than that. Needs a
+    physics library built with neutron data.
 config:
     Extra engine config, laid over what this function writes — for any
     setting it has no argument for, e.g. `{"weight": {...}}`.
@@ -843,7 +844,7 @@ Run any engine command: `srtc.cli("data", "status", "--data-dir", d)`.
 ### `AdjointResult`
 
 ```python
-AdjointResult(score: ndarray, groups: Groups, born_response: ndarray, detector_names: Sequence[str], detector_positions: ndarray, source_labels: Sequence[str], source_particles: Sequence[str], *, score_var: ndarray | None = None, rad_per_mev_per_g: float = 1.602176634e-08, response_material: str = 'silicon', detector_areal_g_cm2: float | None = None, neutrons: bool = True, meta: dict | None = None)
+AdjointResult(score: ndarray, groups: Groups, born_response: ndarray, detector_names: Sequence[str], detector_positions: ndarray, source_labels: Sequence[str], source_particles: Sequence[str], *, score_var: ndarray | None = None, rad_per_mev_per_g: float = 1.602176634e-08, response_material: str = 'silicon', detector_areal_g_cm2: float | None = None, neutrons: bool = True, warnings: Sequence[str] = (), meta: dict | None = None)
 ```
 
 Dose at point detectors from an adjoint run (`adjoint`).
@@ -1105,6 +1106,10 @@ a standard error from the spread between runs.
 ### `SrtcError`
 
 Base class for every error this package raises.
+
+### `SrtcWarning`
+
+A caveat the engine attached to a result, raised as a Python warning.
 
 ### `EngineNotFound`
 

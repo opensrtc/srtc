@@ -8,7 +8,8 @@ interface Props {
   /// blocked — clicking lists the missing selections (and console.warns them)
   /// instead of silently doing nothing like a disabled button would.
   blockers?: string[];
-  start: () => Promise<string>;
+  /// Starts the job and returns its id; null when the user cancelled.
+  start: () => Promise<string | null>;
   renderResult: (result: any) => React.ReactNode;
   /// `jobId` lets the caller pull tracks separately (`getJobTracks`) when
   /// `result.tracks_available` is set — tracks aren't included in `result`.
@@ -84,6 +85,7 @@ export function JobRunner({
     setJob(null);
     try {
       const id = await start();
+      if (id === null) return;
       if (persistKey) localStorage.setItem(persistKey, id);
       poll(id);
     } catch (e) {

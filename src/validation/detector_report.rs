@@ -95,6 +95,8 @@ pub struct FullReport {
     /// Whether the run transported neutrons; if not, its neutron columns are 0
     /// because nothing was calculated, and the header says so.
     pub neutrons: bool,
+    /// Caveats about this run, one line each in the header.
+    pub warnings: Vec<String>,
     pub dose: ReportSection,
     pub niel: Option<ReportSection>,
 }
@@ -200,6 +202,9 @@ pub fn render(report: &FullReport) -> String {
             out,
             "Neutrons: not included (neutron columns are 0; run with --adjoint-neutrons)"
         );
+    }
+    for w in &report.warnings {
+        let _ = writeln!(out, "WARNING: {w}");
     }
     let _ = writeln!(out);
     write_section(&mut out, &report.dose, true);
@@ -490,6 +495,36 @@ pub fn run_batch(
         }
     }
 
+    // Would neutrons matter at these detectors? Only a proton environment makes any.
+    let shielding: Vec<_> = if sources.iter().any(|s| s.particle == ParticleType::Proton) {
+        use crate::mc3d::neutron_advice;
+        let density = |id: usize| {
+            u16::try_from(id)
+                .ok()
+                .and_then(|id| MaterialKind::from_id(id).ok())
+                .map_or(0.0, |m| m.density_g_cm3())
+        };
+        geometry
+            .detectors
+            .iter()
+            .filter_map(|d| match d.kind {
+                geometry::DetectorKind::Point { position } => {
+                    neutron_advice::measure(&geometry, d.id, &d.name, &[position], &density)
+                }
+                _ => None,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let run_warnings = crate::mc3d::neutron_advice::warnings(
+        &shielding,
+        neutrons,
+        !srtc_data::library_omits_neutrons(&base_config.xs_path),
+    );
+    for w in &run_warnings {
+        eprintln!("[detector-report] WARNING: {w}");
+    }
     let source_labels: Vec<String> = sources.iter().map(|s| s.label.clone()).collect();
     let dose = ReportSection {
         source_labels: source_labels.clone(),
@@ -506,6 +541,7 @@ pub fn run_batch(
             .map(|m| format!("NIEL ({m})"))
             .unwrap_or_else(|| "None".to_string()),
         neutrons,
+        warnings: run_warnings.clone(),
         dose,
         niel: niel_section,
     };
@@ -533,6 +569,9 @@ pub fn run_batch(
             seed,
             n_histories: base_config.n_histories,
             adjoint_neutrons: neutrons,
+            warnings: run_warnings.clone(),
+            neutron_advice: (!shielding.is_empty())
+                .then(|| crate::mc3d::neutron_advice::to_json(&shielding)),
             rad_per_mev_per_g: conv,
             groups: j::groups_of(al_m),
             response: j::JsonResponse {
@@ -600,6 +639,7 @@ mod tests {
             version: "test".into(),
             input_path: "x.toml".into(),
             neutrons: true,
+            warnings: Vec::new(),
             multipliers_present: "None".into(),
             dose: sec,
             niel: None,

@@ -77,6 +77,11 @@ pub struct JsonReport {
     /// Whether neutrons were transported. If not, the neutron block of every
     /// score and of the response is 0: not calculated, rather than no dose.
     pub adjoint_neutrons: bool,
+    /// Caveats about this run, for people.
+    pub warnings: Vec<String>,
+    /// Shielding seen from each detector and whether neutrons matter behind it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub neutron_advice: Option<serde_json::Value>,
     /// Multiply a score in MeV/g by this to get rad.
     pub rad_per_mev_per_g: f64,
     pub groups: JsonGroups,

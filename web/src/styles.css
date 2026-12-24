@@ -2537,6 +2537,17 @@ button.rm {
   line-height: 1.45;
 }
 
+.dosewarning.strong {
+  border-color: #8a3a1c;
+  border-left-color: #ff7a45;
+  background: #2b150c;
+}
+
+.matbuilder.neutron-dialog {
+  width: min(440px, 94vw);
+  gap: 6px;
+}
+
 /* What the import dialog read from the file itself, above the controls it set. */
 .specimport-detected {
   margin: 6px 0;

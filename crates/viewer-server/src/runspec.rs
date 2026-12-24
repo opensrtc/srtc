@@ -129,6 +129,9 @@ fn default_n_polar() -> usize {
 /// Inputs for an adjoint Monte Carlo run.
 #[derive(Debug, Clone, Deserialize)]
 pub struct AdjointSpec {
+    /// Transport neutrons (off by default, `[weight] adjoint_neutrons`).
+    #[serde(default)]
+    pub neutrons: bool,
     #[serde(default = "default_histories")]
     pub n_histories: usize,
     pub surface_detector_id: usize,
@@ -514,9 +517,10 @@ reuse_surface_source = false
 {source_block}
 [weight]
 region_importances = [{imps}]
-weight_diagnostics = false
+{neutrons}weight_diagnostics = false
 detector_response_material = "silicon"
 "#,
+        neutrons = neutrons_line(spec.neutrons),
         n = spec.n_histories,
         data = data_dir,
         fpa = spec.forward_per_adjoint,
@@ -547,6 +551,10 @@ detector_response_material = "silicon"
 /// of protons/electrons/photons launched into the geometry from a source region.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ForwardTracksSpec {
+    /// `Some(false)`: leave out the neutrons the run makes, for the spectrum
+    /// pass of an adjoint run without neutrons. `None` / `Some(true)`: keep them.
+    #[serde(default)]
+    pub neutrons: Option<bool>,
     /// "proton" | "electron" | "photon"
     pub particle: String,
     #[serde(default)]
@@ -835,6 +843,9 @@ fn extent(s: &UserShape) -> f64 {
 /// environment through a (spherical) shield, scored with a material dose response.
 #[derive(Debug, Clone, Deserialize)]
 pub struct PureAdjointSpec {
+    /// Transport neutrons (off by default, `[weight] adjoint_neutrons`).
+    #[serde(default)]
+    pub neutrons: bool,
     /// "proton" | "electron"
     pub particle: String,
     #[serde(default)]
@@ -966,9 +977,10 @@ detector_response_material = "{resp}"
 detector_areal_g_cm2 = {areal}
 region_importances = [{imps}]
 adjoint_full_species = {full}
-{det_id}weight_diagnostics = false
+{neutrons}{det_id}weight_diagnostics = false
 {damage}"#,
         damage = displacement_damage_section(dir, spec)?,
+        neutrons = neutrons_line(spec.neutrons),
         n = spec.n_histories,
         data = data_dir,
         src = source_region,
@@ -985,6 +997,16 @@ adjoint_full_species = {full}
     std::fs::write(dir.join("config.toml"), &toml)?;
 
     Ok(())
+}
+
+/// The `[weight]` line that turns neutrons on in an adjoint run. Nothing when
+/// off: that is the engine's default, and a neutron source still turns them on.
+fn neutrons_line(on: bool) -> &'static str {
+    if on {
+        "adjoint_neutrons = true\n"
+    } else {
+        ""
+    }
 }
 
 /// The `[displacement_damage]` section of a pure-adjoint config, with the NIEL
@@ -1329,8 +1351,13 @@ particle = "{particle}"
 fluence_file = "source.csv"
 
 [weight]
-weight_diagnostics = false
+{neutrons}weight_diagnostics = false
 {charging}"#,
+        neutrons = if spec.neutrons == Some(false) {
+            "forward_neutrons = false\n"
+        } else {
+            ""
+        },
         n = spec.n_histories,
         data = data_dir,
         region = region_id,
@@ -1504,6 +1531,7 @@ mod tests {
             },
         ];
         let base = ForwardTracksSpec {
+            neutrons: None,
             particle: "electron".into(),
             spectrum,
             region_id: None,
@@ -1640,6 +1668,7 @@ mod tests {
             overlap_priority: 0,
         }];
         let spec = AdjointSpec {
+            neutrons: false,
             n_histories: 500,
             surface_detector_id: 0,
             volume_detector_id: 0,
@@ -1740,6 +1769,7 @@ mod tests {
             ],
         };
         let spec = AdjointSpec {
+            neutrons: false,
             n_histories: 500,
             surface_detector_id: 0,
             volume_detector_id: 0,
@@ -1797,6 +1827,7 @@ mod tests {
             ],
         };
         let spec = AdjointSpec {
+            neutrons: false,
             n_histories: 500,
             surface_detector_id: 0,
             volume_detector_id: 0,
@@ -1853,6 +1884,7 @@ mod tests {
             ],
         };
         let spec = |envs: Vec<AdjointEnvironment>| AdjointSpec {
+            neutrons: false,
             n_histories: 500,
             surface_detector_id: 0,
             volume_detector_id: 0,
@@ -1895,6 +1927,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("srtc_sc_legacy_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let spec = AdjointSpec {
+            neutrons: false,
             n_histories: 500,
             surface_detector_id: 2,
             volume_detector_id: 3,
@@ -2101,6 +2134,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("srtc_adj_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let spec = AdjointSpec {
+            neutrons: false,
             n_histories: 200,
             surface_detector_id: 2,
             volume_detector_id: 1,
@@ -2172,5 +2206,51 @@ mod g4_tests {
         let m = env_map(&geant4_geometry_env(&[], 5.0, "t.json"));
         assert_eq!(m["GEOMETRY"], "sphere");
         assert_eq!(m["SHIELD_RADIUS_MM"], "5");
+    }
+
+    /// Neutrons go into a run only when ticked, in both adjoint routes, and the
+    /// spectrum pass that belongs to a run without them leaves them out too.
+    #[test]
+    fn neutrons_are_written_only_when_asked_for() {
+        assert_eq!(neutrons_line(false), "");
+        let on: toml::Value = toml::from_str(&format!("[weight]\n{}", neutrons_line(true)))
+            .expect("a config line of its own");
+        assert_eq!(on["weight"]["adjoint_neutrons"].as_bool(), Some(true));
+
+        let deck = "c\n1 SO 1\n2 SO 10\n3 SO 20\n1 182 -2.7 1 -2 imp=1\n\
+                    2 0 -1 imp=1\n3 0 2 -3 imp=1\n4 0 3 imp=0\nFC1 TYPE POINT 0 0 0\n";
+        let spectrum = serde_json::json!([
+            {"energy_mev": 1.0, "value": 1.0}, {"energy_mev": 100.0, "value": 1.0}
+        ]);
+        let weight = |dir: &Path| -> toml::Value {
+            let t = std::fs::read_to_string(dir.join("config.toml")).unwrap();
+            toml::from_str::<toml::Value>(&t).unwrap()["weight"].clone()
+        };
+        for on in [false, true] {
+            let dir =
+                std::env::temp_dir().join(format!("srtc-neutron-line-{}-{on}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let point: PureAdjointSpec = serde_json::from_value(serde_json::json!({
+                "neutrons": on, "particle": "proton", "spectrum": spectrum,
+                "response_material": "silicon", "shield_mm": 1.0,
+            }))
+            .unwrap();
+            build_pure_adjoint_config(&dir, Some(deck), &[], &[], "data", &point, false).unwrap();
+            let w = weight(&dir);
+            assert_eq!(
+                w.get("adjoint_neutrons").and_then(|v| v.as_bool()),
+                on.then_some(true)
+            );
+            let pass: ForwardTracksSpec = serde_json::from_value(serde_json::json!({
+                "neutrons": on, "particle": "proton", "spectrum": spectrum,
+            }))
+            .unwrap();
+            build_forward_config(&dir, Some(deck), &[], "data", &pass, false).unwrap();
+            let w = weight(&dir);
+            assert_eq!(
+                w.get("forward_neutrons").and_then(|v| v.as_bool()),
+                (!on).then_some(false)
+            );
+        }
     }
 }

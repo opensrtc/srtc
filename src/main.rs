@@ -4922,7 +4922,20 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
         config.weight.adjoint_neutrons = Some(on);
         on
     } else {
-        true
+        let on = config.weight.forward_neutrons;
+        if !on {
+            anyhow::ensure!(
+                !config.forward_source.iter().any(|f| {
+                    f.particle == srtc_rs::mc3d::ParticleType::Neutron
+                        || f.extra
+                            .iter()
+                            .any(|e| e.particle == srtc_rs::mc3d::ParticleType::Neutron)
+                }),
+                "this forward run has a neutron source but forward_neutrons = false"
+            );
+            println!("[mc3d] neutrons: NOT transported ([weight] forward_neutrons = false)");
+        }
+        on
     };
 
     // Light ions (alpha, He-3, d, t) in the 3D ADJOINT: not transported. Their
@@ -5918,6 +5931,64 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
         None
     };
 
+    // Would neutrons matter where this adjoint run scored? Only a proton
+    // environment makes any here.
+    let proton_adjoint = adjoint_run
+        && config.forward_source.iter().any(|f| {
+            f.particle == srtc_rs::mc3d::ParticleType::Proton
+                || f.extra
+                    .iter()
+                    .any(|e| e.particle == srtc_rs::mc3d::ParticleType::Proton)
+        });
+    let neutron_advice = if proton_adjoint {
+        use srtc_rs::mc3d::{light_ion_curve::region_sample_points, neutron_advice, workflow};
+        let geom = &runner.geometry;
+        let scored = match &config.workflow {
+            workflow::WorkflowMode::SurfaceCoupled {
+                volume_detector_id, ..
+            }
+            | workflow::WorkflowMode::AdjointSurfaceForward {
+                volume_detector_id, ..
+            } => Some(*volume_detector_id),
+            _ => config
+                .weight
+                .adjoint_volume_detector_id
+                .or(config.weight.adjoint_point_detector_id)
+                .or_else(|| {
+                    geom.detectors
+                        .iter()
+                        .find(|d| matches!(d.kind, geometry::DetectorKind::Point { .. }))
+                        .map(|d| d.id)
+                }),
+        };
+        let xs = &runner.xs;
+        let density = |id: usize| xs.material_density_g_cm3(id);
+        geom.detectors
+            .iter()
+            .filter(|d| Some(d.id) == scored)
+            .filter_map(|d| {
+                let points = match d.kind {
+                    geometry::DetectorKind::Point { position } => vec![position],
+                    geometry::DetectorKind::Volume { region_id } => {
+                        region_sample_points(geom, region_id, 8, seed)
+                    }
+                    geometry::DetectorKind::Surface { .. } => Vec::new(),
+                };
+                neutron_advice::measure(geom, d.id, &d.name, &points, &density)
+            })
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    let run_warnings = srtc_rs::mc3d::neutron_advice::warnings(
+        &neutron_advice,
+        neutrons,
+        !srtc_data::library_omits_neutrons(&config.xs_path),
+    );
+    for w in &run_warnings {
+        eprintln!("[mc3d] WARNING: {w}");
+    }
+
     // Tally JSON (defaults next to the track output when given). Attach the coupled
     // group structure (per-group energy + width + block sizes) so the viewer can plot
     // the transported flux by particle species (electron / photon / proton).
@@ -5928,6 +5999,15 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                 v["groups"] = group_structure_json(&mg);
                 if adjoint_run {
                     v["adjoint_neutrons"] = serde_json::json!(neutrons);
+                    if !neutron_advice.is_empty() {
+                        v["neutron_advice"] =
+                            srtc_rs::mc3d::neutron_advice::to_json(&neutron_advice);
+                    }
+                    if !run_warnings.is_empty() {
+                        v["warnings"] = serde_json::json!(run_warnings);
+                    }
+                } else if !neutrons {
+                    v["forward_neutrons"] = serde_json::json!(false);
                 }
                 // Per-source tallies x this = per unit environment fluence.
                 if let Some(a) = environment_area_cm2 {

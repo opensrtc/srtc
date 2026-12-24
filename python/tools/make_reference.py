@@ -36,7 +36,7 @@ SECTIONS = [
     ("Results", ["AdjointResult", "ForwardResult", "ForwardDetector", "TableResult", "Groups"]),
     ("Responses", ["Response", "spectrum_weighted"]),
     ("Sweeps", ["sweep", "replicate"]),
-    ("Errors", ["SrtcError", "EngineNotFound", "EngineTooOld", "EngineError", "GeometryError",
+    ("Errors", ["SrtcError", "SrtcWarning", "EngineNotFound", "EngineTooOld", "EngineError", "GeometryError",
                 "UnknownMaterial", "MissingLibraryMaterial", "CadImportError"]),
 ]
 

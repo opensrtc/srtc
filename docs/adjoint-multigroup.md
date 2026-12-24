@@ -298,7 +298,12 @@ an analytic solar-modulated proton spectrum, not a tabulated environment):
 | PE | 20 | 1.069 ± 0.004 | 1.040 ± 0.003 |
 | PE | 50 | 1.164 ± 0.004 | 1.081 ± 0.004 |
 
-So turn them on behind more than about 20 g/cm². Transport takes 1.2–1.55× longer with
+So turn them on behind more than about 20 g/cm². A run with a proton environment checks
+this itself (`src/mc3d/neutron_advice.rs`): it casts 400 rays from each scored detector and
+warns when the **10th percentile** of g/cm² over directions passes 20 ("may matter") or 50
+("recommended"). The percentile, not the mean, because dose comes in through the thin
+side. The warning goes to the log, the text report and the JSON results
+(`warnings`, `neutron_advice`); it never switches neutrons on. Transport takes 1.2–1.55× longer with
 them on these spheres, and about 2.2× for one detector in a 560-part CAD assembly.
 
 **Known defect: neutrons ON reads low in hydrogen-rich shields.** Leaving a dose
