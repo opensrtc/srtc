@@ -101,6 +101,7 @@ class AdjointResult(_Tabular):
         response_material: str = "silicon",
         detector_areal_g_cm2: float | None = None,
         neutrons: bool = True,
+        warnings: Sequence[str] = (),
         meta: dict | None = None,
     ):
         self.score = np.asarray(score, dtype=float)
@@ -121,6 +122,10 @@ class AdjointResult(_Tabular):
         #: If not, no neutron dose or spectrum is reported, and the total leaves
         #: out what neutrons carry.
         self.neutrons = bool(neutrons)
+        #: The engine's caveats about this run, e.g. that neutrons were left out
+        #: behind thick shielding. :func:`srtc.adjoint` also raises them as
+        #: Python warnings.
+        self.warnings = list(warnings)
         #: The engine's own log for the run.
         self.log = ""
         #: Directory holding the run's input and output files, if it was kept.
@@ -168,6 +173,7 @@ class AdjointResult(_Tabular):
             detector_areal_g_cm2=data["response"].get("areal_g_cm2"),
             # Reports written before the setting existed always had neutrons.
             neutrons=data.get("adjoint_neutrons", True),
+            warnings=data.get("warnings", ()),
             meta={
                 k: data.get(k)
                 for k in ("srtc_version", "srtc_commit", "seed", "n_histories", "config")
@@ -354,6 +360,7 @@ class AdjointResult(_Tabular):
             response_material=self.response_material,
             detector_areal_g_cm2=self.detector_areal_g_cm2,
             neutrons=self.neutrons,
+            warnings=self.warnings,
             meta=self.meta,
         )
         out.log, out.workdir = self.log, self.workdir

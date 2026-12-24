@@ -124,6 +124,9 @@ export function depositedBySpecies(
         n_triton?: number;
       }
     | undefined,
+  /** False when the run did not transport neutrons: then there is no neutron
+   *  entry at all, because 0 would read as "no dose". */
+  neutrons = true,
 ): Record<string, number> | null {
   if (!adjSpectrum || !g) return null;
   const { n_electron: ne, n_photon: ng, n_hadron: nh } = g;
@@ -136,8 +139,8 @@ export function depositedBySpecies(
     electron: sum(0, ne),
     photon: sum(ne, ne + ng),
     proton: sum(ne + ng, ne + ng + nh),
-    neutron: sum(ne + ng + nh, ne + ng + nh + nn),
   };
+  if (neutrons) out.neutron = sum(ne + ng + nh, ne + ng + nh + nn);
   // Helium blocks exist only in multigroup schema-2 libraries.
   const hb = ne + ng + nh + nn;
   if (na > 0) out.alpha = sum(hb, hb + na);

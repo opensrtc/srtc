@@ -235,6 +235,9 @@ export function ResultsPopup({
               ⚠ {w}
             </div>
           ))}
+          {typeof result?.adjoint_neutrons === "boolean" && (
+            <div className="rayhint">Neutrons: {result.adjoint_neutrons ? "included" : "not included"}</div>
+          )}
           {basis && <RunBasisBlock basis={basis} />}
           {unrecorded && !basis && !perSource && <div className="dosewarning">⚠ {UNRECORDED_NOTE}</div>}
           {detectors.length === 0 && <div className="rayhint">No detector results.</div>}

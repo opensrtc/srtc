@@ -39,6 +39,7 @@ pub mod light_ion_curve;
 pub mod limits;
 pub mod mesh_tally;
 pub mod mgxs;
+pub mod neutron_advice;
 pub mod particle;
 pub mod raytrace_dose;
 pub mod run_options;

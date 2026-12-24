@@ -152,6 +152,16 @@ function detectorOfLabel(label: string | undefined): string | null {
   return i > 0 ? label.slice(0, i) : null;
 }
 
+/** Whether an adjoint launch included neutrons, for the report; null when no
+ *  result says (Geant4, forward 3D, and runs from before the choice existed). */
+export function neutronNote(results: any[]): string | null {
+  const said = results.map((r) => r?.adjoint_neutrons).filter((v) => typeof v === "boolean");
+  if (said.length === 0) return null;
+  return said.some(Boolean)
+    ? "Neutrons: included."
+    : "Neutrons: not included, so the dose leaves out what neutrons carry.";
+}
+
 function addTo(m: Record<string, number>, k: string, v: number) {
   if (Number.isFinite(v) && v !== 0) m[k] = (m[k] ?? 0) + v;
 }
@@ -308,7 +318,7 @@ function pointDetectors(
       entries.find((d) => d.dose != null);
     if (!entry) continue;
     const name = want ?? String(entry.detector_name);
-    const dep = isG4 ? null : depositedBySpecies(r.adjoint_spectrum, r.groups);
+    const dep = isG4 ? null : depositedBySpecies(r.adjoint_spectrum, r.groups, r.adjoint_neutrons !== false);
     const total = dep
       ? (dep.electron ?? 0) + (dep.photon ?? 0) + (dep.proton ?? 0) + (dep.neutron ?? 0)
       : Number(entry.dose) || 0;
@@ -320,6 +330,7 @@ function pointDetectors(
     if (dep) {
       e.byDeposit = e.byDeposit ?? {};
       // The four blocks the total is summed from, as AdjointTab keeps them.
+      // No neutron entry when the run left neutrons out (see neutronNote).
       for (const s of DEPOSIT_SPECIES) addTo(e.byDeposit, s, dep[s] ?? 0);
     }
     const dd = (r.displacement_damage ?? [])[0];
@@ -447,6 +458,18 @@ function raytraceDetectors(members: LaunchMember[], k: number): ReportDetector[]
 
 /** The report blocks for one launch. `spectra` maps a folder id to the
  *  detector spectra fetched for it (`/api/results/:id/spectrum`). */
+/** Results of the jobs a proton environment drove: an electron pass is never
+ *  asked about neutrons, so its "off" says nothing. A run without a record
+ *  counts. */
+function protonResults(members: LaunchMember[]): any[] {
+  return members
+    .filter((m) => {
+      const sources = m.record?.sources ?? [];
+      return sources.length === 0 || sources.some((s) => s.species === "proton");
+    })
+    .map((m) => m.result);
+}
+
 export function summarizeLaunch(
   members: LaunchMember[],
   spectra: Map<string, Map<number, number[]>>,
@@ -470,6 +493,8 @@ export function summarizeLaunch(
     detectors = t.detectors;
     warnings.push(...t.warnings);
   }
+  const neutrons = neutronNote(protonResults(members));
+  if (neutrons) notes.push(neutrons);
   const nResults = members.filter((m) => m.result != null).length;
   if (nResults < members.length) {
     notes.push(`${members.length - nResults} of the ${members.length} jobs of this run wrote no result (failed or stopped).`);
@@ -541,7 +566,7 @@ export function summaryFromResult(
     spectrumUnit: `dN/dE [/cm²/MeV${perTime}]`,
     basis: shown?.basis ?? [],
     warnings: (result?.warnings ?? []) as string[],
-    notes: [],
+    notes: [neutronNote([result])].filter((n): n is string => n !== null),
     detectors: dets.map((d) => {
       const bySource: Record<string, number> = {};
       for (const s of (d.per_source ?? []) as any[]) addTo(bySource, s.species, Number(s.dose));

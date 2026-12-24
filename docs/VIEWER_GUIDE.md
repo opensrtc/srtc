@@ -824,10 +824,18 @@ Controls:
   separate runs each discard. On a 2 cm Al shell over a 5 mm Si die that channel is worth
   ~13% of the volume flux and ~1.7% of the dose.
 
-Neutrons are not transported in adjoint runs, so the neutron share of the dose is left
-out: about 2% behind 20 g/cm² of aluminium, a fifth or more behind 100
-(`docs/adjoint-multigroup.md`, "Neutrons are off by default"). A choice in the viewer is
-not there yet; the command line has `--adjoint-neutrons`.
+**Include neutrons?** With a proton environment, both the scoring-volume and the
+point-detector run ask this first. The box starts unticked every time: neutrons add run
+time and usually carry little of the dose (about 2% behind 20 g/cm² of aluminium, a fifth
+or more behind 100). The dialog measures the shielding round each scored point and says
+when they may matter (more than 20 g/cm² in nine of ten directions) or are recommended
+(more than 50). For a scoring volume it measures from the middle of the part. It also
+says when the model holds hydrogen-rich material, where the neutron share is uncertain.
+The box is greyed out when the server's physics library has no neutron data, as the
+default download does not. The answer covers everything the run starts, including the
+later spectrum passes, and the results and reports say which it was. If neutrons were left
+out behind thick shielding, the warning stays with the result. Details:
+`docs/adjoint-multigroup.md`, "Neutrons are off by default".
 
 **Run adjoint MC** launches `srtc mc3d`. Results are absolute, in the environment's own
 units (per day for AP9/AE9), not per source particle.

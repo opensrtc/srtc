@@ -12,6 +12,7 @@ import {
   Track,
   getJobTracks,
   traceRays,
+  traceRaysMany,
   UserShape,
   MaterialEntry,
   getNielCurves,
@@ -33,6 +34,8 @@ import type {
 import { DurationField } from "./mission/DurationField";
 import { newBatchId, recordRun } from "./runRecord";
 import { depositedBySpecies } from "./spectra";
+import { NeutronDialog } from "./NeutronDialog";
+import { neutronsApply, type ShieldedPoint } from "./neutronAdvice";
 import { missionDurationDays } from "./mission/useMission";
 import type { TrackBatchKey } from "./trackBuffer";
 import type { ChargingResult } from "./api";
@@ -207,9 +210,14 @@ export function AdjointTab({
   // reference until it's fixed. (Backend falls back to SRTC if SRTC_G4_BIN is unset.)
   const [engine, setEngine] = usePersisted<"srtc" | "geant4">("srtc.adjoint.engine", "geant4");
   const [geant4Available, setGeant4Available] = useState(false);
+  const [neutronData, setNeutronData] = useState(true);
   useEffect(() => {
     getHealth()
-      .then((h) => setGeant4Available(!!h.geant4_available))
+      .then((h) => {
+        setGeant4Available(!!h.geant4_available);
+        // An older server does not say; its library may well have them.
+        setNeutronData(h.neutron_data !== false);
+      })
       .catch(() => setGeant4Available(false));
   }, []);
   // Geant4 adjoint is EM-only (electron/gamma); it can't score the proton environment.
@@ -353,6 +361,8 @@ export function AdjointTab({
           region_id: sourceRegion === "" ? undefined : Number(sourceRegion),
           n_histories: Math.max(pointHistories, 20000),
           tracks_per_type: 1,
+          // The spectrum describes the same calculation as the dose beside it.
+          neutrons: pointNeutrons.current,
           charging_emin_mev: chargingOn ? chargingEmin : undefined,
           // A flux source is already a per-day rate, so its current averages over one
           // day whatever the mission length. A fluence source carries no time at all
@@ -431,9 +441,70 @@ export function AdjointTab({
     [engineIsG4, doseSources, runForwardPasses],
   );
 
+  // --- "Include neutrons?" before a run ---
+  const [neutronAsk, setNeutronAsk] = useState<{
+    measure: () => Promise<ShieldedPoint[]>;
+    done: (v: boolean | null) => void;
+  } | null>(null);
+  // The last point run's answer: its spectrum passes may start much later.
+  const pointNeutrons = useRef(false);
+  const hydrogenRich = useMemo(() => {
+    const used = new Set((scene?.regions ?? []).filter((r) => !r.is_void).map((r) => r.material_id));
+    return materials.filter((m) => m.hydrogen_rich && used.has(m.id)).map((m) => m.name);
+  }, [scene, materials]);
+
+  /// The user's answer, or null when they cancelled the run. Runs that make no
+  /// neutrons (no proton environment, or Geant4) are not asked about.
+  const askNeutrons = useCallback(
+    (
+      points: { name: string; at: [number, number, number] }[],
+      forEngine: "srtc" | "geant4",
+    ): Promise<boolean | null> => {
+      if (!neutronsApply(doseSources.map((s) => s.species), forEngine)) return Promise.resolve(false);
+      const measure = async () => {
+        const out: ShieldedPoint[] = [];
+        // The server takes at most 64 origins per request.
+        for (let i = 0; i < points.length; i += 64) {
+          const part = points.slice(i, i + 64);
+          const fans = await traceRaysMany({
+            ...(base ?? {}),
+            shapes,
+            origins: part.map((p) => p.at),
+            n_rays: 400,
+          });
+          fans.forEach((f, j) => out.push({ name: part[j].name, thin: f.p10_g_cm2 }));
+        }
+        return out;
+      };
+      return new Promise((resolve) =>
+        setNeutronAsk({
+          measure,
+          done: (v) => {
+            setNeutronAsk(null);
+            resolve(v);
+          },
+        }),
+      );
+    },
+    [base, shapes, doseSources],
+  );
+
   const startSurface = async () => {
-    clearTracks();
     const scoring = scoringParts.find((r) => r.id === scoringRegion);
+    const b = scoring?.bounds;
+    const neutrons = await askNeutrons(
+      b
+        ? [
+            {
+              name: scoring.name,
+              at: [0, 1, 2].map((i) => (b[0][i] + b[1][i]) / 2) as [number, number, number],
+            },
+          ]
+        : [],
+      "srtc",
+    );
+    if (neutrons === null) return null;
+    clearTracks();
     // Every loaded environment goes into the SAME run. The coupled multigroup
     // source vector is indexed by the coupled group and the species blocks are
     // disjoint, so proton and electron environments merge by addition and one
@@ -459,6 +530,7 @@ export function AdjointTab({
       source_region: sourceRegion === "" ? undefined : Number(sourceRegion),
       record_tracks: recordTracks,
       tracks_per_type: tracksPerType,
+      neutrons,
     });
     void recordRun(id, "adjoint_mc", {
       species: [...new Set(doseSources.map((s) => s.species as Species))],
@@ -470,6 +542,12 @@ export function AdjointTab({
   };
 
   const runPoint = useCallback(async () => {
+    const neutrons = await askNeutrons(
+      pointDets.filter((d) => sel.selected.has(d.id)).map((d) => ({ name: d.name, at: d.position })),
+      engine,
+    );
+    if (neutrons === null) return;
+    pointNeutrons.current = neutrons;
     setPointBusy(true);
     pointLaunch.current = newBatchId();
     setPointStatus(null);
@@ -557,6 +635,7 @@ export function AdjointTab({
               record_tracks: pointTracks && !engineIsG4,
               tracks_per_type: pointTracks ? 40 : 1,
               transport_engine: engine,
+              neutrons,
             }),
           );
           void recordRun(id, engineIsG4 ? "geant4_adjoint" : "adjoint_point", {
@@ -586,14 +665,14 @@ export function AdjointTab({
           for (const w of (r?.warnings ?? []) as string[]) warnings.add(w);
           // Deposited dose by species = the adjoint per-group score summed over each
           // coupled block (electron / photon / proton / neutron), for the birth detector.
-          const dep = depositedBySpecies(r?.adjoint_spectrum, r?.groups);
+          const dep = depositedBySpecies(r?.adjoint_spectrum, r?.groups, r?.adjoint_neutrons !== false);
           const e = acc.get(det.id) ?? {
             detector_id: det.id,
             detector_name: det.name,
             detector_type: "point",
             dose: 0,
             var: 0,
-            deposited: { electron: 0, photon: 0, proton: 0, neutron: 0 } as Record<string, number>,
+            deposited: {} as Record<string, number>,
             // Whether ANY pass produced a depositing-species split. Geant4 returns a
             // scalar dose per run with no coupled spectrum, so its results carry the
             // source-species split only — attributing its scalar to `deposited` would
@@ -608,7 +687,7 @@ export function AdjointTab({
             (r?.detectors ?? []).find((d: any) => d.detector_id === det.id && d.dose != null) ??
             (r?.detectors ?? []).find((d: any) => d.dose != null);
           const runTotal = dep
-            ? dep.electron + dep.photon + dep.proton + dep.neutron
+            ? SPECIES.reduce((sum, s) => sum + (dep[s] ?? 0), 0)
             : Number(entry?.dose ?? 0) || 0;
           const runVar = (Number(entry?.dose_unc ?? 0) || 0) ** 2;
           e.dose += runTotal;
@@ -626,7 +705,8 @@ export function AdjointTab({
           }
           if (dep) {
             // SRTC: split by depositing species (coupled blocks of the adjoint spectrum).
-            for (const s of SPECIES) e.deposited[s] += dep[s];
+            for (const s of SPECIES)
+              if (s in dep) e.deposited[s] = (e.deposited[s] ?? 0) + dep[s];
             e.hasDeposited = true;
           }
           const sourceKey = `${src.species}:${src.sourceId}`;
@@ -678,6 +758,7 @@ export function AdjointTab({
         })),
       };
       if (groups) combined.groups = groups;
+      if (neutronsApply(speciesPresent, engine)) combined.adjoint_neutrons = neutrons;
       if (warnings.size > 0) combined.warnings = [...warnings];
       setDoseWarnings([...warnings]);
       // Displacement-damage dose per detector, as srtc folded it from the adjoint
@@ -722,6 +803,7 @@ export function AdjointTab({
     nielOn,
     nielProton,
     nielElectron,
+    askNeutrons,
     runForwardPasses,
     fetchDetectorSpectrum,
     addTracks,
@@ -781,6 +863,14 @@ export function AdjointTab({
 
   return (
     <CollapsibleSection title="Adjoint Monte Carlo" className="tabpanel">
+      {neutronAsk && (
+        <NeutronDialog
+          measure={neutronAsk.measure}
+          available={neutronData}
+          hydrogenRich={hydrogenRich}
+          onDone={neutronAsk.done}
+        />
+      )}
       <div className="popup-modes" style={{ marginBottom: 8 }}>
         <button className={mode === "surface" ? "chip active" : "chip"} onClick={() => setMode("surface")}>
           scoring volume
@@ -798,7 +888,7 @@ export function AdjointTab({
             that gives the flux arriving at the surface, with its energy and direction
             distributions. Those are then transported forward back through the volume for
             averaged flux and dose. Every loaded environment runs in the same pass, and
-            secondaries of all four species transport with it. Needs the physics data on
+            secondaries transport with it (neutrons only if you include them). Needs the physics data on
             the server.
           </p>
           <label className="fieldrow">

@@ -5,6 +5,7 @@ import type { RunRecord } from "../runRecord";
 import type { GroupStructure } from "../spectra";
 import { compactScene, injectReport, reportFileName } from "./reportHtml";
 import {
+  neutronNote,
   launchOf,
   raytraceSeries,
   spectraToFetch,
@@ -348,5 +349,13 @@ describe("report file", () => {
   it("names the file after its run, safely", () => {
     const n = reportFileName("Raytrace / FC1", new Date("2026-12-17T10:31:05Z"));
     expect(n).toBe("srtc_report_Raytrace_FC1_2026-12-17-10-31-05.html");
+  });
+});
+
+describe("neutrons in an adjoint report", () => {
+  it("says whether they were included, and nothing when no run says", () => {
+    expect(neutronNote([{ adjoint_neutrons: false }])).toContain("not included");
+    expect(neutronNote([{ adjoint_neutrons: true }])).toBe("Neutrons: included.");
+    expect(neutronNote([{}, null])).toBeNull();
   });
 });

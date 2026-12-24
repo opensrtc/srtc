@@ -103,9 +103,11 @@ def test_a_run_without_neutrons_says_so(tmp_path):
     data = json.loads(path.read_text())
     assert AdjointResult.from_json(path).neutrons            # older reports always had them
     data["adjoint_neutrons"] = False
+    data["warnings"] = ["Neutrons were not transported"]
     path.write_text(json.dumps(data))
     r = AdjointResult.from_json(path)
     assert not r.neutrons and not (2 * r).neutrons
+    assert (2 * r).warnings == ["Neutrons were not transported"]
     assert "neutron" not in r.dose_by_species()
     assert "arriving_neutron_rad" not in r.rows()[0]
     everything = Response.from_function(lambda e, p: 1.0, particles=("proton", "neutron"))

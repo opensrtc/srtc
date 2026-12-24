@@ -7,6 +7,10 @@ class SrtcError(Exception):
     """Base class for every error this package raises."""
 
 
+class SrtcWarning(UserWarning):
+    """A caveat the engine attached to a result, raised as a Python warning."""
+
+
 class EngineNotFound(SrtcError):
     """No usable ``srtc`` binary could be located."""
 

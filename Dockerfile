@@ -43,6 +43,7 @@ COPY --from=build /out/srtc-cad /usr/local/bin/srtc-cad
 # examples/raytrace/curves), the material registry, and default test spectra.
 COPY --from=build /src/examples /app/examples
 COPY --from=build /src/data/compendium/materials.csv /app/data/compendium/materials.csv
+COPY --from=build /src/data/compendium/material_elements.csv /app/data/compendium/material_elements.csv
 COPY --from=build /src/test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv /app/spectra/proton_ap9.csv
 # The shipped example decks reference their inputs relative to the deck — a smoke test
 # of the manual's worked examples found every one of them failing in the bundle:

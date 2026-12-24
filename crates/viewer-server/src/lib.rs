@@ -860,8 +860,25 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
             // Per-layer, because the two halves go stale independently and they block
             // different run types: pointwise feeds 1D forward, multigroup feeds 3D.
             "data_layers": layers_json(&state.data_dir),
+            // The default download is charged particles only; the run dialog
+            // offers neutrons only when the library can transport them.
+            "neutron_data": library_has_neutrons(&state.data_dir),
         })),
     )
+}
+
+/// Whether the mounted library carries neutron data. The same reading as
+/// `srtc_data::library_omits_neutrons` (this crate does not link that one):
+/// `neutron_data = "omitted"` in `pointwise_provider.toml` means it does not,
+/// and a library from before the key existed does.
+fn library_has_neutrons(data_dir: &std::path::Path) -> bool {
+    !std::fs::read_to_string(data_dir.join("pointwise_provider.toml")).is_ok_and(|body| {
+        body.lines().any(|l| {
+            l.split_once('=').is_some_and(|(k, v)| {
+                k.trim() == "neutron_data" && v.trim().trim_matches('"') == "omitted"
+            })
+        })
+    })
 }
 
 /// How the mounted physics library relates to the cross-section code this server was
@@ -4226,6 +4243,9 @@ async fn start_raytrace(
 
 #[derive(Debug, Deserialize)]
 struct AdjointJobRequest {
+    /// Transport neutrons. Off unless the user ticked it before the run.
+    #[serde(default)]
+    neutrons: bool,
     #[serde(default)]
     deck_text: Option<String>,
     #[serde(default)]
@@ -4280,6 +4300,7 @@ async fn start_adjoint(
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("data dir: {e}")))?;
 
     let spec = runspec::AdjointSpec {
+        neutrons: req.neutrons,
         n_histories: req.n_histories,
         surface_detector_id: req.surface_detector_id,
         volume_detector_id: req.volume_detector_id,
@@ -4359,6 +4380,9 @@ async fn start_adjoint(
 
 #[derive(Debug, Deserialize)]
 struct ForwardTracksJobRequest {
+    /// `false` for the spectrum pass of an adjoint run without neutrons.
+    #[serde(default)]
+    neutrons: Option<bool>,
     #[serde(default)]
     deck_text: Option<String>,
     #[serde(default)]
@@ -4414,6 +4438,7 @@ async fn start_forward_tracks(
 
     let omit_deck_points = req.omit_deck_point_detectors;
     let spec = runspec::ForwardTracksSpec {
+        neutrons: req.neutrons,
         particle: req.particle,
         spectrum: req.spectrum,
         region_id: req.region_id,
@@ -4447,6 +4472,7 @@ async fn start_forward_tracks(
             "detectors": tally.get("detectors").cloned().unwrap_or_else(|| serde_json::json!([])),
             "groups": tally.get("groups").cloned(),
             "response": tally.get("response").cloned(),
+            "forward_neutrons": tally.get("forward_neutrons").cloned(),
         }))
     });
     let args = vec![
@@ -4622,6 +4648,9 @@ async fn start_forward_3d(
 
 #[derive(Debug, Deserialize)]
 struct AdjointPointJobRequest {
+    /// Transport neutrons. Off unless the user ticked it before the run.
+    #[serde(default)]
+    neutrons: bool,
     #[serde(default)]
     deck_text: Option<String>,
     #[serde(default)]
@@ -4807,6 +4836,7 @@ async fn start_adjoint_point(
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("data dir: {e}")))?;
 
     let spec = runspec::PureAdjointSpec {
+        neutrons: req.neutrons,
         particle: req.particle,
         spectrum: req.spectrum,
         source_region: req.source_region,

@@ -103,6 +103,10 @@ pub struct WeightConfig {
     /// kerma and the protons they knock on). Forward runs ignore it. Resolved
     /// by [`crate::mc3d::adjoint_species::resolve_adjoint_neutrons`].
     pub adjoint_neutrons: Option<bool>,
+    /// Transport the neutrons a FORWARD run makes (default: yes). Off, they
+    /// leave with their energy. For a forward pass that belongs to an adjoint
+    /// run without neutrons, so both describe the same calculation.
+    pub forward_neutrons: bool,
     /// Emit per-detector weight diagnostics at the end of the run.
     pub weight_diagnostics: bool,
 }
@@ -122,6 +126,7 @@ impl Default for WeightConfig {
             adjoint_volume_detector_id: None,
             adjoint_full_species: false,
             adjoint_neutrons: None,
+            forward_neutrons: true,
             weight_diagnostics: true,
         }
     }

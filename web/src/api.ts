@@ -402,6 +402,8 @@ export interface MaterialEntry {
   adjoint_ready?: boolean;
   /// User-defined material (stored server-side, deletable, ids ≥ 411).
   user?: boolean;
+  /// More than 5% hydrogen by weight (plastics, water).
+  hydrogen_rich?: boolean;
 }
 
 export interface ElementInfo {
@@ -911,6 +913,8 @@ export interface Track {
 }
 
 export interface AdjointJobRequest {
+  /** Transport neutrons (off by default). */
+  neutrons?: boolean;
   deck_text?: string;
   path?: string;
   shapes?: UserShape[];
@@ -942,6 +946,8 @@ export async function startAdjoint(req: AdjointJobRequest): Promise<string> {
 }
 
 export interface AdjointPointJobRequest {
+  /** Transport neutrons (off by default). */
+  neutrons?: boolean;
   deck_text?: string;
   path?: string;
   shapes?: UserShape[];
@@ -995,6 +1001,8 @@ export interface HealthInfo {
   data_version_expected?: string | null;
   /** Per-layer provenance; the two halves go stale independently. */
   data_layers?: DataLayerStatus[];
+  /** Whether the library can transport neutrons; the default download cannot. */
+  neutron_data?: boolean;
 }
 
 export async function getHealth(): Promise<HealthInfo> {
@@ -1070,6 +1078,9 @@ export async function listStepImports(): Promise<StepImportSummary[]> {
 }
 
 export interface ForwardTracksJobRequest {
+  /** `false`: leave out the neutrons the run makes, to match an adjoint run
+   *  without them. Omitted: transported. */
+  neutrons?: boolean;
   deck_text?: string;
   path?: string;
   shapes?: UserShape[];
