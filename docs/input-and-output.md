@@ -314,6 +314,7 @@ Alongside the text report, writes the same run as JSON (schema
 | `detectors` | `id`, `name`, `position_cm` of every point detector |
 | `sources` | `label`, `particle`, `region_id` of every source |
 | `scores` | one entry per (detector, source): `score_mev_per_g`, the adjoint score per birth group, and `score_var`, its variance per group |
+| `adjoint_neutrons` | whether neutrons were transported (off by default; `--adjoint-neutrons`). If `false`, the neutron block of every score and of the response is 0 because nothing was calculated |
 | `rad_per_mev_per_g` | conversion from the score's unit to rad |
 
 `score[g]` is the dose contribution of the particles arriving at the detector

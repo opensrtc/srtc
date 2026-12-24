@@ -836,6 +836,14 @@ impl WorkflowRunner {
             .unwrap_or(self.particle_type)
     }
 
+    /// Whether this run transports neutrons (always, without multigroup data).
+    fn neutrons_live(&self) -> bool {
+        self.xs
+            .as_ref()
+            .as_multigroup()
+            .is_none_or(|mg| mg.neutrons_live())
+    }
+
     /// Run the configured workflow.
     pub fn run(&mut self, rng: &mut impl Rng) -> WorkflowResult {
         match self.config.workflow.clone() {
@@ -1392,6 +1400,35 @@ impl WorkflowRunner {
                 // source here, so it fires inward regardless of what it says.
                 src.emit_inward = true;
                 src.surface_id = surface_id;
+                // It may also have been collected with the other neutron setting.
+                let neutron_groups: Vec<usize> = (0..src.energy_groups)
+                    .filter(|&g| self.adjoint_ptype(g) == ParticleType::Neutron)
+                    .collect();
+                let carried: f64 = src
+                    .spectrum
+                    .iter()
+                    .flat_map(|bin| neutron_groups.iter().filter_map(|&g| bin.get(g)))
+                    .sum();
+                if !self.neutrons_live() && carried > 0.0 {
+                    for bin in src.spectrum.iter_mut() {
+                        for &g in &neutron_groups {
+                            if let Some(v) = bin.get_mut(g) {
+                                *v = 0.0;
+                            }
+                        }
+                    }
+                    src.total_weight = src.spectrum.iter().flatten().sum();
+                    println!(
+                        "[surface-coupled] neutrons are off: dropped the neutron part of the \
+                         cached boundary flux"
+                    );
+                } else if self.neutrons_live() && !neutron_groups.is_empty() && carried == 0.0 {
+                    eprintln!(
+                        "[surface-coupled] warning: neutrons are on, but the cached boundary flux \
+                         carries none (it was probably collected with neutrons off); set \
+                         reuse_surface_source = false to collect it again"
+                    );
+                }
                 src
             }
             None => {
@@ -1530,10 +1567,15 @@ impl WorkflowRunner {
         let n_groups = self.xs.n_groups();
         let response = self.config.weight.detector_response.clone();
         let _ = &response;
+        let neutrons = self.neutrons_live();
         let Some(groups) = boundary_flux_birth_groups(
             n_groups,
             self.source_spectrum.as_ref().map(|s| s.current.as_slice()),
-            |g| !super::light_ion_curve::uses_curve_in_adjoint(self.adjoint_ptype(g)),
+            |g| {
+                let species = self.adjoint_ptype(g);
+                !super::light_ion_curve::uses_curve_in_adjoint(species)
+                    && (neutrons || species != ParticleType::Neutron)
+            },
         ) else {
             eprintln!(
                 "[surface-coupled] warning: no energy group carries source strength — the \

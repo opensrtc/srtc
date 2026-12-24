@@ -155,6 +155,7 @@ def adjoint(
     detector_areal_g_cm2: float | None = None,
     sampling: str | None = None,
     source_region: int | None = None,
+    neutrons: bool | None = None,
     config: dict | None = None,
     engine: Engine | None = None,
     workdir: "str | os.PathLike | None" = None,
@@ -186,6 +187,11 @@ def adjoint(
     source_region:
         Region id the environment enters from. Default: the space around the
         geometry.
+    neutrons:
+        Transport neutrons. Default: only if a source is a neutron spectrum.
+        They add run time and carry little dose behind ordinary shielding; turn
+        them on behind more than about 20 g/cm². Needs a physics library built
+        with neutron data.
     config:
         Extra engine config, laid over what this function writes — for any
         setting it has no argument for, e.g. ``{"weight": {...}}``.
@@ -218,6 +224,8 @@ def adjoint(
             cfg["weight"]["detector_areal_g_cm2"] = float(detector_areal_g_cm2)
         if sampling is not None:
             cfg["source_sampling"] = sampling
+        if neutrons is not None:
+            cfg["weight"]["adjoint_neutrons"] = bool(neutrons)
         cfg = _toml.merge(cfg, config)
         (work.path / "config.toml").write_text(_toml.dumps(cfg))
 

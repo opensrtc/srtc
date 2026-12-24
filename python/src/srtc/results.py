@@ -100,6 +100,7 @@ class AdjointResult(_Tabular):
         rad_per_mev_per_g: float = 1.602176634e-8,
         response_material: str = "silicon",
         detector_areal_g_cm2: float | None = None,
+        neutrons: bool = True,
         meta: dict | None = None,
     ):
         self.score = np.asarray(score, dtype=float)
@@ -116,6 +117,10 @@ class AdjointResult(_Tabular):
         self.response_material = response_material
         self.detector_areal_g_cm2 = detector_areal_g_cm2
         self.meta = dict(meta or {})
+        #: Whether the run transported neutrons (``srtc.adjoint(neutrons=True)``).
+        #: If not, no neutron dose or spectrum is reported, and the total leaves
+        #: out what neutrons carry.
+        self.neutrons = bool(neutrons)
         #: The engine's own log for the run.
         self.log = ""
         #: Directory holding the run's input and output files, if it was kept.
@@ -161,6 +166,8 @@ class AdjointResult(_Tabular):
             rad_per_mev_per_g=float(data["rad_per_mev_per_g"]),
             response_material=data["response"]["material"],
             detector_areal_g_cm2=data["response"].get("areal_g_cm2"),
+            # Reports written before the setting existed always had neutrons.
+            neutrons=data.get("adjoint_neutrons", True),
             meta={
                 k: data.get(k)
                 for k in ("srtc_version", "srtc_commit", "seed", "n_histories", "config")
@@ -193,6 +200,13 @@ class AdjointResult(_Tabular):
         except ValueError:
             raise SrtcError(f"no detector named {name!r}") from None
 
+    def _species_block(self, species: str):
+        if species == "neutron" and not self.neutrons:
+            raise SrtcError(
+                "this run did not transport neutrons; run srtc.adjoint(..., neutrons=True)"
+            )
+        return self.groups.block(species)
+
     def _source_mask(self, source) -> np.ndarray:
         if source is None:
             return np.ones(self.n_sources, dtype=bool)
@@ -220,7 +234,7 @@ class AdjointResult(_Tabular):
         """
         s = self.score[:, self._source_mask(source), :]
         if species is not None:
-            s = s[:, :, self.groups.block(species)]
+            s = s[:, :, self._species_block(species)]
         return s.sum(axis=(1, 2)) * self._unit_factor(unit)
 
     def dose_se(self, unit: str = "rad", source=None) -> np.ndarray | None:
@@ -239,8 +253,13 @@ class AdjointResult(_Tabular):
         return {lab: self.score[:, i, :].sum(axis=1) * f for i, lab in enumerate(self.source_labels)}
 
     def dose_by_species(self, unit: str = "rad", source=None) -> dict:
-        """``{arriving species: dose per detector}``."""
-        return {sp: self.dose(unit, source, sp) for sp in SPECIES if sp in self.groups.blocks}
+        """``{arriving species: dose per detector}``. No ``"neutron"`` entry if
+        the run did not transport neutrons."""
+        return {
+            sp: self.dose(unit, source, sp)
+            for sp in SPECIES
+            if sp in self.groups.blocks and (sp != "neutron" or self.neutrons)
+        }
 
     def _unit_factor(self, unit: str) -> float:
         table = {
@@ -264,7 +283,7 @@ class AdjointResult(_Tabular):
         Recovered from the dose score by dividing out the response the run was
         scored with.
         """
-        block = self.groups.block(species)
+        block = self._species_block(species)
         s = self.score[:, self._source_mask(source), block].sum(axis=1)
         r = self.born_response[block]
         return np.divide(s, r, out=np.zeros_like(s), where=r > 0)
@@ -273,7 +292,7 @@ class AdjointResult(_Tabular):
         """Differential spectrum at each detector: ``(energy_mev, flux)`` with
         ``flux[detector, group]`` in 1/cm²/MeV per source time unit — the
         quantity to plot against another code's transmitted spectrum."""
-        block = self.groups.block(species)
+        block = self._species_block(species)
         width = self.groups.width_mev[block]
         f = self.fluence(species, source)
         return self.groups.energy_mev[block], np.divide(f, width, out=np.zeros_like(f), where=width > 0)
@@ -296,7 +315,7 @@ class AdjointResult(_Tabular):
         for species in response.particles:
             if species not in self.groups.blocks:
                 continue
-            block = self.groups.block(species)
+            block = self._species_block(species)
             r = response.group_average(self.groups.lower_mev[block], self.groups.upper_mev[block], species)
             out[species] = self.fluence(species, source) @ r
         if by_species:
@@ -311,7 +330,7 @@ class AdjointResult(_Tabular):
         for species in response.particles:
             if species not in self.groups.blocks:
                 continue
-            block = self.groups.block(species)
+            block = self._species_block(species)
             r = response.group_average(self.groups.lower_mev[block], self.groups.upper_mev[block], species)
             born = self.born_response[block]
             ratio = np.divide(r, born, out=np.zeros_like(r), where=born > 0)
@@ -334,6 +353,7 @@ class AdjointResult(_Tabular):
             rad_per_mev_per_g=self.rad_per_mev_per_g,
             response_material=self.response_material,
             detector_areal_g_cm2=self.detector_areal_g_cm2,
+            neutrons=self.neutrons,
             meta=self.meta,
         )
         out.log, out.workdir = self.log, self.workdir
@@ -359,6 +379,8 @@ class AdjointResult(_Tabular):
             or self.groups.n != other.groups.n
         ):
             raise SrtcError("results differ in detectors, sources or energy groups")
+        if self.neutrons != other.neutrons:
+            raise SrtcError("one result includes neutrons and the other does not")
 
     def __add__(self, other: "AdjointResult") -> "AdjointResult":
         if not isinstance(other, AdjointResult):

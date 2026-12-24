@@ -695,7 +695,7 @@ as the engine drops them when it reads the file.
 ### `srtc.adjoint`
 
 ```python
-srtc.adjoint(geometry, sources, *, histories: int = 2000, seed: int = 1, detector_areal_g_cm2: float | None = None, sampling: str | None = None, source_region: int | None = None, config: dict | None = None, engine: Engine | None = None, workdir: str | os.PathLike | None = None, echo: bool = False) -> AdjointResult
+srtc.adjoint(geometry, sources, *, histories: int = 2000, seed: int = 1, detector_areal_g_cm2: float | None = None, sampling: str | None = None, source_region: int | None = None, neutrons: bool | None = None, config: dict | None = None, engine: Engine | None = None, workdir: str | os.PathLike | None = None, echo: bool = False) -> AdjointResult
 ```
 
 Dose at every point detector of `geometry` from an isotropic
@@ -724,6 +724,11 @@ sampling:
 source_region:
     Region id the environment enters from. Default: the space around the
     geometry.
+neutrons:
+    Transport neutrons. Default: only if a source is a neutron spectrum.
+    They add run time and carry little dose behind ordinary shielding; turn
+    them on behind more than about 20 g/cm². Needs a physics library built
+    with neutron data.
 config:
     Extra engine config, laid over what this function writes — for any
     setting it has no argument for, e.g. `{"weight": {...}}`.
@@ -838,7 +843,7 @@ Run any engine command: `srtc.cli("data", "status", "--data-dir", d)`.
 ### `AdjointResult`
 
 ```python
-AdjointResult(score: ndarray, groups: Groups, born_response: ndarray, detector_names: Sequence[str], detector_positions: ndarray, source_labels: Sequence[str], source_particles: Sequence[str], *, score_var: ndarray | None = None, rad_per_mev_per_g: float = 1.602176634e-08, response_material: str = 'silicon', detector_areal_g_cm2: float | None = None, meta: dict | None = None)
+AdjointResult(score: ndarray, groups: Groups, born_response: ndarray, detector_names: Sequence[str], detector_positions: ndarray, source_labels: Sequence[str], source_particles: Sequence[str], *, score_var: ndarray | None = None, rad_per_mev_per_g: float = 1.602176634e-08, response_material: str = 'silicon', detector_areal_g_cm2: float | None = None, neutrons: bool = True, meta: dict | None = None)
 ```
 
 Dose at point detectors from an adjoint run (`adjoint`).
@@ -881,7 +886,8 @@ environments.
 
 **`dose_by_species(unit: str = 'rad', source=None) -> dict`**
 
-> `{arriving species: dose per detector}`.
+> `{arriving species: dose per detector}`. No `"neutron"` entry if
+> the run did not transport neutrons.
 
 **`fluence(species: str, source=None) -> ndarray`**
 

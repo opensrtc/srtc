@@ -2878,7 +2878,10 @@ pub fn track_particle_3d(
                             } else {
                                 out_dir
                             };
-                            if w_secondary > 0.0 {
+                            // Neutrons switched off (the forward leg of an
+                            // adjoint run): they leave with their energy.
+                            let banked = sec_kind != ParticleType::Neutron || mg.neutrons_live();
+                            if w_secondary > 0.0 && banked {
                                 enqueue_cross_species_secondary(
                                     &mut secondaries,
                                     particle,

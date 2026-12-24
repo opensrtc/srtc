@@ -97,6 +97,12 @@ pub struct WeightConfig {
     /// coupled cross sections, so adjoint particles are born per particle type (per energy
     /// bin) and the score bins into per-species dose. Off = validated single-block path.
     pub adjoint_full_species: bool,
+    /// Transport neutrons in an ADJOINT run. Unset: off, unless the run has a
+    /// neutron source. Off, no neutron is born at a detector or produced along
+    /// the way, so the dose leaves out everything neutrons carry (their own
+    /// kerma and the protons they knock on). Forward runs ignore it. Resolved
+    /// by [`crate::mc3d::adjoint_species::resolve_adjoint_neutrons`].
+    pub adjoint_neutrons: Option<bool>,
     /// Emit per-detector weight diagnostics at the end of the run.
     pub weight_diagnostics: bool,
 }
@@ -115,6 +121,7 @@ impl Default for WeightConfig {
             adjoint_point_detector_id: None,
             adjoint_volume_detector_id: None,
             adjoint_full_species: false,
+            adjoint_neutrons: None,
             weight_diagnostics: true,
         }
     }
@@ -891,6 +898,7 @@ fluence_file = "test_spectrums/foo.csv"
     #[test]
     fn weight_defaults_are_spec_values() {
         let w = WeightConfig::default();
+        assert_eq!(w.adjoint_neutrons, None, "unset, so the run decides");
         assert_eq!(w.ww_lo, 0.25);
         assert_eq!(w.ww_hi, 4.0);
         assert_eq!(w.ww_survival_multiplier, 2.0);

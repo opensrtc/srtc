@@ -74,6 +74,9 @@ pub struct JsonReport {
     pub config: String,
     pub seed: u64,
     pub n_histories: usize,
+    /// Whether neutrons were transported. If not, the neutron block of every
+    /// score and of the response is 0: not calculated, rather than no dose.
+    pub adjoint_neutrons: bool,
     /// Multiply a score in MeV/g by this to get rad.
     pub rad_per_mev_per_g: f64,
     pub groups: JsonGroups,
