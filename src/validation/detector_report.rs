@@ -255,7 +255,8 @@ pub fn run_batch(
 ) -> anyhow::Result<()> {
     use crate::adjoint::MultigroupData;
     use crate::mc3d::adjoint_species::{
-        adjoint_point_species_moments, resolve_adjoint_neutrons, strip_neutron_groups,
+        adjoint_point_species_moments, point_adjoint_response, resolve_adjoint_neutrons,
+        strip_neutron_groups,
     };
     use crate::mc3d::config::TransportConfig;
     use crate::physics::{MaterialKind, PhysicsTables};
@@ -284,7 +285,7 @@ pub fn run_batch(
         .material(MaterialKind::Al.id())
         .ok_or_else(|| anyhow::anyhow!("Al multigroup data missing"))?;
     let areal = base_config.weight.detector_areal_g_cm2.unwrap_or(1.0e-3);
-    let mut si_full = MultigroupData::si_detector_response(al_m, &tables, areal);
+    let mut si_full = point_adjoint_response(al_m, &tables, MaterialKind::Si, areal);
     if !neutrons {
         strip_neutron_groups(al_m, &mut si_full);
     }
@@ -417,18 +418,10 @@ pub fn run_batch(
                     seed: seed.wrapping_add(di as u64 * 16),
                     score_mev_per_g: moments.mean.clone(),
                     score_var: moments.var.clone(),
-                    photon_made_mev_per_g: moments.photon_made.clone(),
-                    photon_made_var: moments.photon_made_var.clone(),
                 });
             }
             let combined = moments.mean;
             let per_group: Vec<f64> = combined.iter().map(|s| s * conv).collect();
-            // Response × fluence, photon-made electrons included [MeV/g].
-            let arriving: Vec<f64> = combined
-                .iter()
-                .zip(&moments.photon_made)
-                .map(|(s, pm)| s + pm)
-                .collect();
             let energies = al_m.group_energies();
 
             let mut dose = SpeciesDose::default();
@@ -448,11 +441,9 @@ pub fn run_batch(
                 let d: f64 = per_group[lo..hi].iter().sum();
                 set_species(&mut dose, *sp, d);
                 for g in lo..hi {
-                    if arriving[g] != 0.0 {
+                    if per_group[g] != 0.0 {
                         let e_mev = energies[g] / 1.0e6;
-                        if per_group[g] != 0.0 {
-                            per_species_spectrum[si].push((e_mev, per_group[g]));
-                        }
+                        per_species_spectrum[si].push((e_mev, per_group[g]));
                         // Differential flux at the detector: undo the dose
                         // response the adjoint score was folded through, then
                         // divide by the group width. This is the quantity a
@@ -461,7 +452,7 @@ pub fn run_batch(
                         let r = si_full.get(g).copied().unwrap_or(0.0);
                         let dw = widths_mev.get(g).copied().unwrap_or(0.0);
                         if r > 0.0 && dw > 0.0 {
-                            flux_spectrum[si].push((e_mev, arriving[g] / r / dw));
+                            flux_spectrum[si].push((e_mev, (per_group[g] / conv) / r / dw));
                         }
                     }
                 }
@@ -470,9 +461,9 @@ pub fn run_batch(
                     let mut dsum = 0.0;
                     for g in lo..hi {
                         let r = si_full.get(g).copied().unwrap_or(0.0);
-                        if r > 0.0 && arriving[g] != 0.0 {
+                        if r > 0.0 && per_group[g] != 0.0 {
                             let e_mev = energies[g] / 1.0e6;
-                            let flux = arriving[g] / r;
+                            let flux = (per_group[g] / conv) / r;
                             let contrib = flux * response.get(g).copied().unwrap_or(0.0);
                             dsum += contrib;
                             if contrib != 0.0 {

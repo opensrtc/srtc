@@ -197,7 +197,7 @@ fn srtc_case(
                 if born[k] <= 0.0 {
                     continue;
                 }
-                let phi = (spectrum.mean[k] + spectrum.photon_made[k]) / born[k] / incident;
+                let phi = spectrum.mean[k] / born[k] / incident;
                 let b = if e < 0.04 {
                     continue;
                 } else if e < 0.251 {

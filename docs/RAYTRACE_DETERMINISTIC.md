@@ -87,7 +87,9 @@ engine with the 1D `Spherical4Pi` exit correction on every ray
   flux at the detector, so they are carried in a state of their own (with the
   photon cone factor and the same transmission) and written into the electron
   **spectrum** — which therefore folds to more than the electron dose reported
-  beside it;
+  beside it. The 3D point adjoint no longer assumes that equilibrium (it scores a
+  detector of finite size, `mc3d::finite_detector`), so behind iron and tungsten
+  it reads higher than this engine for a thin detector: 1.5 and 2–4 times;
 - an electron made in a substep is counted only if it is within its range of
   the substep's end, min(1, R/Δτ). Without that, a 20 keV electron made
   anywhere in the last substep was counted at the detector and the spectrum

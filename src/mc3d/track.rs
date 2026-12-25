@@ -173,6 +173,9 @@ struct HotEnvFlags {
     /// the Phase-3h ADJOINT-side max-clamps (plain group-rep reset instead),
     /// restoring the pre-#130 adjoint energy behavior for A/B measurement.
     adj_fork_clamp: bool,
+    /// Adjoint electrons fork their photons at a raised rate and lowered
+    /// weight (`adjoint_fork_boost`); `SRTC_ADJ_FORK_BOOST=0` for the natural one.
+    adj_fork_boost: bool,
     /// Positron-annihilation photons from pair production (library format 2):
     /// banked as expected-value secondaries at every photon collision, forward
     /// and adjoint (see `bank_annihilation_photons`). DEFAULT ON since
@@ -289,6 +292,7 @@ fn hot_env() -> &'static HotEnvFlags {
             no_safety: std::env::var_os("SRTC_MC3D_NO_SAFETY").is_some(),
             e_discrete_brems: on_unless_zero("SRTC_E_DISCRETE_BREMS"),
             adj_fork_clamp: on_unless_zero("SRTC_ADJ_FORK_CLAMP"),
+            adj_fork_boost: on_unless_zero("SRTC_ADJ_FORK_BOOST"),
             annihilation: on_unless_zero("SRTC_ANNIHILATION"),
             fwd_forced_conv: on_unless_zero("SRTC_FWD_FORCED_CONV"),
             photon_energy_to_electrons: on_unless_zero("SRTC_PHOTON_ENERGY_TO_ELECTRONS"),
@@ -1073,6 +1077,14 @@ pub fn track_particle_3d(
         } else {
             0.0
         };
+        // Forks are made `fork_boost` times too often, each at `1/fork_boost`
+        // of the weight (see `adjoint_fork_boost`).
+        let fork_boost = if chms_cross > 0.0 && hot_env().adj_chms_transpose {
+            adjoint_fork_boost(particle, stopping, material_id, chms_cross)
+        } else {
+            1.0
+        };
+        let chms_cross = chms_cross * fork_boost;
 
         // Protons and light ions: multiple Coulomb scattering as a continuous
         // Highland deflection, applied over every step below. Their matrix
@@ -1689,8 +1701,8 @@ pub fn track_particle_3d(
                         // Transposed γ→e production (Compton / photo / pair
                         // electron). Forward, making that electron costs the
                         // electron field nothing, so here it is a pure gain:
-                        // fork the adjoint photon at full weight (expected
-                        // weight per cm = w·cross) and carry on.
+                        // fork the adjoint photon (expected weight per cm =
+                        // w·cross) and carry on.
                         if let Some(mg) = xs.as_multigroup() {
                             if let Some(out_group) =
                                 mg.sample_cross_out_group(group, material_id, particle.mode, rng)
@@ -1714,7 +1726,7 @@ pub fn track_particle_3d(
                                     rotate_direction(particle.direction, mu_x, phi_x),
                                     xs.energy_of_group(out_group),
                                     sec_kind,
-                                    particle.weight,
+                                    particle.weight / fork_boost,
                                     opts.max_secondaries_emitted,
                                 );
                             }
@@ -2100,7 +2112,10 @@ pub fn track_particle_3d(
                             }
                         } else if let Some(w_x) = conv_daughter_birth_roulette(
                             w_x,
-                            particle.weight_min,
+                            // Let through the light photons a first-generation
+                            // adjoint electron forks, as above the CH-MS range.
+                            particle.weight_min
+                                / adjoint_fork_boost(particle, stopping, material_id, cross),
                             opts.conv_daughter_roulette,
                             weight_config,
                             rng,
@@ -3145,6 +3160,47 @@ fn apply_weight_adjustment(
             }
             true
         }
+    }
+}
+
+/// How many times more often than nature an adjoint electron forks a photon.
+///
+/// An electron that reached the detector was often made by a photon. Followed
+/// backwards it has to fork that photon within its own short range, which
+/// happens to about one in a hundred, so a few histories carried the whole
+/// photon-borne dose (issue #114). Here the rate is raised to one expected fork
+/// per range and each photon carries the correspondingly smaller weight. The
+/// electron itself is untouched by a fork, so the mean does not depend on this
+/// factor, whatever it is computed from.
+///
+/// Only first-generation electrons: one that itself came from a photon would
+/// multiply the photons at every generation. `SRTC_ADJ_FORK_BOOST=0` gives the
+/// natural rate (diagnostic).
+fn adjoint_fork_boost(
+    particle: &Particle,
+    stopping: Option<&XsDatabase>,
+    material_id: usize,
+    cross_cm1: f64,
+) -> f64 {
+    if particle.mode != TransportMode::Adjoint
+        || particle.particle_type != ParticleType::Electron
+        || particle.crossed_species
+        || !hot_env().adj_fork_boost
+        || cross_cm1 <= 0.0
+    {
+        return 1.0;
+    }
+    let range_cm = stopping
+        .zip(MaterialKind::from_id(material_id as u16).ok())
+        .and_then(|(t, m)| {
+            t.csda_range_g_cm2(ParticleType::Electron, m, particle.energy)
+                .map(|r| r / m.density_g_cm3())
+        })
+        .unwrap_or(0.0);
+    if range_cm > 0.0 {
+        (1.0 / (cross_cm1 * range_cm)).clamp(1.0, 1.0e3)
+    } else {
+        1.0
     }
 }
 

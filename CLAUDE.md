@@ -423,12 +423,17 @@ Notable known gaps (not regressions):
   Ball adjoint vs Geant4 shell rows W 0.5 / 1 / 2 / 5 mm 1.34 / 1.62 / 1.17 / 1.09 →
   1.18 / 1.28 / 1.14 / 1.06; photon lines through a 0.2 mm W wall 3.6× → 1.7× at 150 keV
   (pinned, open) and 1.38 → 1.02 at 300 keV (`photon_wall_electrons_3d`)
-- Production adjoint electrons behind thick shields (2026-12-25, issue #114): the electron
-  pass's e→γ→e route is scored apart (`AdjointPointSpectrum::photon_made`; in fluence and DDD,
-  NOT in dose — the photon kerma already holds it; it read 2–2.5× Geant4 behind Fe before).
-  Now Al 8 mm 1.13, Fe 5/10 mm 0.84/0.92; W 2/5 mm LOW at 0.38/0.61 (wall electrons unseen by a
-  point detector's kerma, 5 mm pinned), PE 20 mm 2.3 high (a point has no
-  self-shading; the Geant4 Si ball does: 0.97 with the ball's size in the photon response)
+- Production point adjoint, trapped electrons behind thick shields (2026-12-25, issue #114):
+  the dose response is a finite detector's (`mc3d/finite_detector.rs`, size =
+  `detector_areal_g_cm2`): photons score only what they deposit inside it, arriving electrons
+  what they leave. NOT a kerma, which counted photon-made electrons twice (2–2.5× Geant4
+  behind Fe). Against Geant4 with 100 µm of Si (`reference/thin_detector_ae9.csv`) and with the
+  ball of `shell_ae9`: `adjoint_electron_deep_dose`. The spherical harnesses, the raytrace and
+  the 1D still use kerma / `min(S·t, E)`, so they differ from it behind Fe and W. Open: a ball
+  touching a W wall reads 1.37 (a point cannot stand for it)
+- Angles (2026-12-25, issues #38 #44 #117): collisions keep their stored mean cosine
+  (`sample_mu_from_moments`), protons scatter by Highland like the light ions. Compare single
+  histories with Geant4: `scripts/single_history_physics.py`. No nuclear elastic scattering in 3D
 - Deterministic raytrace electrons (2026-12-12, issue #79): the march is straight-ahead
   (no scattering), which alone reads 1.1–11× Geant4 at 0.2–3 mm and 5–44× deeper.
   `srtc raytrace` now applies the 1D `Spherical4Pi` exit correction per ray

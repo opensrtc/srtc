@@ -188,13 +188,31 @@ per-group down-scatter stays below the next group's transport removal
   `SRTC_ANNIHILATION=0` drops them for A/B runs. Gated by
   `tests/annihilation_photons_3d.rs`.
 
-- **Photon-made electrons are not added to the dose (2026-12-25, issue #114).** An
-  electron environment runs an electron pass and a photon pass. The photon pass
-  scores photon kerma, which holds the energy photons hand to electrons; the
-  electron pass also follows adjoint electron → photon → electron, the same dose a
-  second way. `adjoint_point_species_moments` keeps that part apart
-  (`AdjointPointSpectrum::photon_made`): in the electron fluence and displacement
-  damage, not in the ionising dose. Gated by `tests/adjoint_electron_deep_dose.rs`.
+- **The point adjoint's dose response stands for a detector of finite size
+  (2026-12-25, issue #114).** `mc3d::finite_detector`: a ball whose mean chord is
+  `detector_areal_g_cm2`. The photon groups hold only what a photon deposits by
+  interacting INSIDE it; the electron groups hold what an arriving electron
+  leaves, whatever made it (measured in Geant4: an electron that stops in silicon
+  takes 23% of its energy back out). The electron pass follows adjoint electron →
+  photon → electron, so every joule is counted once and no charged-particle
+  equilibrium is assumed. A photon kerma in place of the first counted
+  photon-made electrons twice. Photon and neutron sources therefore have an
+  electron pass too. The spherical harnesses keep kerma + an electrons-only
+  operator, and so does `SRTC_ADJ_BREMS_MESH=1`.
+- **First-generation adjoint electrons fork photons at a raised rate and lowered
+  weight** (`adjoint_fork_boost`, about one per electron range; the electron is
+  untouched by a fork, so the mean does not depend on the factor). Behind iron and
+  tungsten the seed-to-seed spread fell from 24–37% to 3–9% for up to twice the
+  time. `SRTC_ADJ_FORK_BOOST=0` restores the natural rate.
+- **A collision keeps its stored mean angle (2026-12-25, issue #38).** Where the
+  truncated Legendre series is negative somewhere, the density ∝ exp(λμ) with the
+  stored mean stands in for it; clipping kept 0.65 of a proton's forward peak.
+  Negative moments (backward scatter) are used, not read as zero. Protons take
+  this angle after a nuclear reaction (#44).
+- **Protons scatter by Highland's formula, like the light ions (2026-12-25, issue
+  #117)**: `highland_split` / `apply_highland_msc`. Their strength used to pass
+  through a nuclear within-group element, which left 0.04–0.5 of it. Nuclear
+  elastic scattering is still not modelled.
 
 - **e↔γ conversion is forced, at the pre-capture weight (2026-11-28).** At every
   forward photon collision, and every adjoint electron or photon collision, the

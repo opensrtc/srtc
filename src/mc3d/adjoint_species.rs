@@ -30,8 +30,9 @@ use crate::physics::PhysicsTables;
 ///   (p,xn) block and folds at the source — the neutron-carried share of proton dose,
 ///   dominant in Fe/W);
 /// - neutron source: the direct pass plus the secondary-proton channel (transposed
-///   n→p, populated once the Phase-B return channel is built) and the capture-γ
-///   channel (transposed n→γ 7 MeV line).
+///   n→p, populated once the Phase-B return channel is built), the capture-γ
+///   channel (transposed n→γ 7 MeV line) and the electrons those photons make;
+/// - photon source: the direct pass plus the electrons photons make.
 /// - light-ion (α / ³He / d / t) source: **no adjoint passes**. The 3D adjoint
 ///   does not transport light ions; their dose comes from a 1D dose-depth curve
 ///   folded over a 4π ray fan ([`crate::mc3d::light_ion_curve`]), which the
@@ -58,6 +59,7 @@ pub fn adjoint_passes_for(source_particle: ParticleType) -> Vec<(ParticleType, P
             (ParticleType::Neutron, ParticleType::Neutron),
             (ParticleType::Proton, ParticleType::Neutron),
             (ParticleType::Photon, ParticleType::Neutron),
+            (ParticleType::Electron, ParticleType::Neutron),
         ],
         src if crate::mc3d::light_ion_curve::uses_curve_in_adjoint(src) => Vec::new(),
         src if crate::mc3d::coupled::is_light_ion(src) => {
@@ -69,7 +71,40 @@ pub fn adjoint_passes_for(source_particle: ParticleType) -> Vec<(ParticleType, P
             v.extend(LIGHT.iter().filter(|&&p| p != src).map(|&p| (p, src)));
             v
         }
+        // Dose from photons is what they deposit inside the detector plus the
+        // electrons they set moving around it (`finite_detector`).
+        ParticleType::Photon => vec![
+            (ParticleType::Photon, ParticleType::Photon),
+            (ParticleType::Electron, ParticleType::Photon),
+        ],
         other => vec![(other, other)],
+    }
+}
+
+/// Whether the opt-in two-step bremsstrahlung estimator is asked for.
+fn brems_mesh_requested() -> bool {
+    std::env::var("SRTC_ADJ_BREMS_MESH").as_deref() == Ok("1")
+}
+
+/// The dose response a point adjoint is born with (all coupled groups): see
+/// [`finite_detector`](crate::mc3d::finite_detector). The two-step
+/// bremsstrahlung estimator never turns a photon into an arriving electron, so
+/// with it the photon groups keep the kerma.
+pub fn point_adjoint_response(
+    m: &srtc_data::MultigroupMatrices,
+    tables: &PhysicsTables,
+    material: crate::physics::MaterialKind,
+    detector_areal_g_cm2: f64,
+) -> Vec<f64> {
+    if brems_mesh_requested() {
+        crate::adjoint::MultigroupData::detector_response(m, tables, material, detector_areal_g_cm2)
+    } else {
+        crate::mc3d::finite_detector::point_detector_response(
+            m,
+            tables,
+            material,
+            detector_areal_g_cm2,
+        )
     }
 }
 
@@ -163,26 +198,19 @@ pub fn adjoint_point_species_spectrum(
 
 /// The per-birth-group adjoint score of a point detector and its variance.
 ///
-/// `mean[g]` is what detector group `g` (species × energy at the detector) adds
-/// to the ionising dose the run was born with; their sum is the dose.
-///
-/// Electrons that photons set moving are kept apart, in `photon_made`. The
-/// photon groups score photon kerma, which already holds the energy photons
-/// hand to electrons, so adding those electrons to the dose counts it twice:
-/// 2–3 × Geant4 behind 5–10 mm of iron or tungsten (issue #114). They are real
-/// particles at the detector all the same: the fluence in group `g` is
-/// `(mean[g] + photon_made[g]) / R(g)`, and [`refold`](Self::refold) uses it.
+/// `mean[g]` is the contribution of detector group `g` (species × energy at
+/// the detector) to the response the run was born with: `R(g) · φ(g)`, φ the
+/// detector fluence in that group per unit source normalisation. Dividing out
+/// `R(g)` therefore leaves the detector fluence itself, and ANY other response
+/// folds over the same histories ([`AdjointPointSpectrum::refold`]) — ionising
+/// dose and displacement-damage dose for several materials from one run, the
+/// way reverse Monte Carlo codes report them.
 #[derive(Debug, Clone)]
 pub struct AdjointPointSpectrum {
-    /// Mean dose score per birth group.
+    /// Mean score per birth group (what `adjoint_point_species_spectrum` returns).
     pub mean: Vec<f64>,
     /// Variance of `mean[g]`; groups are independent.
     pub var: Vec<f64>,
-    /// Score of photon-made electrons per birth group, in the unit of `mean`
-    /// and not part of it. Zero outside the electron block.
-    pub photon_made: Vec<f64>,
-    /// Variance of `photon_made[g]`.
-    pub photon_made_var: Vec<f64>,
 }
 
 impl AdjointPointSpectrum {
@@ -194,14 +222,9 @@ impl AdjointPointSpectrum {
         )
     }
 
-    /// Fold a different detector response over the fluence of the same
-    /// histories: the run was born with `born` (per group), the answer is
-    /// wanted for `wanted`. Returns (value, standard error, per-group
-    /// contributions).
-    ///
-    /// Photon-made electrons are included, so this is for a response the
-    /// photons have no share in (displacement damage). With a photon kerma in
-    /// `wanted` those electrons would be counted twice.
+    /// Fold a different detector response over the same histories: the run was
+    /// born with `born` (per group), the answer is wanted for `wanted`. Returns
+    /// (value, standard error, per-group contributions).
     ///
     /// Errors when `wanted` is non-zero in a group the run never birthed
     /// (`born[g] == 0`): that group's fluence was not sampled, so the fold
@@ -225,9 +248,9 @@ impl AdjointPointSpectrum {
                 "group {g} carries the wanted response but was not born in the adjoint run"
             );
             let c = wanted[g] / born[g];
-            per_group[g] = c * (self.mean[g] + self.photon_made[g]);
+            per_group[g] = c * self.mean[g];
             value += per_group[g];
-            var += c * c * (self.var[g] + self.photon_made_var[g]);
+            var += c * c * self.var[g];
         }
         Ok((value, var.max(0.0).sqrt(), per_group))
     }
@@ -253,14 +276,10 @@ pub fn adjoint_point_species_moments(
         resolve_adjoint_neutrons(base_config.weight.adjoint_neutrons, [source_particle])?;
     let mut combined = vec![0.0; si_full.len()];
     let mut combined_var = vec![0.0; si_full.len()];
-    let mut photon_made = vec![0.0; si_full.len()];
-    let mut photon_made_var = vec![0.0; si_full.len()];
     // Two-step photon-carried dose (opt-in while it is being validated outside
     // the sphere harness): `SRTC_ADJ_BREMS_MESH=1`. On any failure to set it
     // up the analog chain runs instead, and says so.
-    let emission = if source_particle == ParticleType::Electron
-        && std::env::var("SRTC_ADJ_BREMS_MESH").as_deref() == Ok("1")
-    {
+    let emission = if source_particle == ParticleType::Electron && brems_mesh_requested() {
         match brems_emission_mesh(
             base_config,
             geometry,
@@ -326,6 +345,14 @@ pub fn adjoint_point_species_moments(
                     *resp_sp,
                     crate::mc3d::coupled::CoupledMask::PhotonsOnly,
                 )?,
+                // An electron made by a photon a neutron made: every block.
+                (None, ParticleType::Electron) if *src_sp == ParticleType::Neutron => {
+                    MultigroupXs::for_species_masked(
+                        mg,
+                        *resp_sp,
+                        crate::mc3d::coupled::CoupledMask::All,
+                    )?
+                }
                 _ => MultigroupXs::for_species(mg, *resp_sp)?,
             }
             // The light-ion blocks take part in the adjoint only under the
@@ -390,28 +417,21 @@ pub fn adjoint_point_species_moments(
         let mut rng = ChaCha8Rng::seed_from_u64(seed_base.wrapping_add(pass_idx as u64));
         let result = runner.run(&mut rng);
         let n = config.n_histories.max(1) as f64;
-        // The electron response of an electron environment: what reached the
-        // detector as a photon-made electron is the photon pass's dose.
-        let split = *resp_sp == ParticleType::Electron && *src_sp == ParticleType::Electron;
-        let crossed = &result.adjoint_crossed;
+        for (g, s) in result.adjoint_spectrum.iter().enumerate() {
+            if let Some(slot) = combined.get_mut(g) {
+                *slot += s / n;
+            }
+        }
         // Passes are independent runs: their variances add.
-        for g in 0..combined.len().min(result.adjoint_spectrum.len()) {
-            if split {
-                combined[g] += (result.adjoint_spectrum[g] - crossed.sum[g]) / n;
-                combined_var[g] += crossed.rest_var[g];
-                photon_made[g] += crossed.sum[g] / n;
-                photon_made_var[g] += crossed.var[g];
-            } else {
-                combined[g] += result.adjoint_spectrum[g] / n;
-                combined_var[g] += result.adjoint_spectrum_var[g];
+        for (g, v) in result.adjoint_spectrum_var.iter().enumerate() {
+            if let Some(slot) = combined_var.get_mut(g) {
+                *slot += v;
             }
         }
     }
     Ok(AdjointPointSpectrum {
         mean: combined,
         var: combined_var,
-        photon_made,
-        photon_made_var,
     })
 }
 

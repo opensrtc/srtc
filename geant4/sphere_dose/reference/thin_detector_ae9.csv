@@ -1,0 +1,13 @@
+# AE9 electron dose in a thin Si detector at the centre of a hollow shield.
+# Geant4 11.4.1 sphere_dose GEOMETRY=cavity, FTFP_BERT_EMZ, SOURCE_SAMPLING=loguniform,
+# BREM_SPLIT=100; Si ball of 3 mm radius, density scaled to a mean chord of areal_g_cm2.
+# Isotropic IRENE 350x350 km spectrum spectra/ae9_electron.txt. sem: chunk to chunk.
+# Written by scripts/run_thin_detector_reference.py, 2026-12-25.
+material,wall_mm,cavity_mm,areal_g_cm2,geant4_rad_day,sem_rad_day,events
+al,2,10.0,0.0233,1.9148e+01,8.1e-02,40000000
+al,8,10.0,0.0233,9.4133e-02,2.1e-03,40000000
+pe,20,10.0,0.0233,2.6924e-01,6.5e-03,40000000
+fe,1,10.0,0.0233,2.7476e+00,1.1e-02,40000000
+fe,5,10.0,0.0233,5.3628e-02,1.9e-03,40000000
+w,2,10.0,0.0233,1.1828e-01,1.4e-03,40000000
+w,5,10.0,0.0233,3.9390e-02,1.3e-03,40000000

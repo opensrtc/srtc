@@ -146,27 +146,6 @@ def test_fold_error_propagates_group_variances(tmp_path):
     np.testing.assert_allclose(r.dose_se("MeV/g", source="trapped_p")[0], np.sqrt(1 + 4 + 25 + 0.01))
 
 
-def test_photon_made_electrons_are_in_the_fluence_but_not_the_dose(tmp_path):
-    path = make_report(tmp_path, with_var=True)
-    plain = AdjointResult.from_json(path)
-    data = json.loads(path.read_text())
-    entry = data["scores"][2]  # detector a, electron source: [4, 8] over response [2, 4]
-    entry["photon_made_mev_per_g"] = [2.0, 0, 0, 0, 0, 0, 0, 0]
-    entry["photon_made_var"] = [1.0, 0, 0, 0, 0, 0, 0, 0]
-    path.write_text(json.dumps(data))
-    r = AdjointResult.from_json(path)
-    np.testing.assert_allclose(r.dose(), plain.dose())
-    np.testing.assert_allclose(r.dose_se(), plain.dose_se())
-    np.testing.assert_allclose(plain.fluence("electron")[0], [2.0, 2.0])
-    np.testing.assert_allclose(r.fluence("electron")[0], [3.0, 2.0])
-    ones = Response.from_function(lambda e, p: 1.0, particles=("electron",))
-    np.testing.assert_allclose(r.fold(ones)[0], 5.0)
-    np.testing.assert_allclose(r.fold_se(ones)[0] ** 2, plain.fold_se(ones)[0] ** 2 + 0.25)
-    # Carried through every way of combining results.
-    for other in (r * 1.0, (r + r) / 2, r.select(["a", "b"]), AdjointResult.combine([r, r])):
-        np.testing.assert_allclose(other.fluence("electron")[0], [3.0, 2.0])
-
-
 def test_transforms(tmp_path):
     r = AdjointResult.from_json(make_report(tmp_path, with_var=True))
     mission = r * (365.25 * 5)

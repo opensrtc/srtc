@@ -33,6 +33,7 @@ pub mod cube_run;
 pub mod detector;
 pub mod diagnostics;
 pub mod electron_msc;
+pub mod finite_detector;
 pub mod forward_source;
 pub mod importance;
 pub mod light_ion_curve;
