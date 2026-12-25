@@ -337,7 +337,8 @@ pub fn run_batch(
     // R_niel the cell's displacement-damage response (`damage::niel_group_response`:
     // the non-ionising energy a particle spends slowing through a cell of this
     // material and the detector's areal thickness). Any compendium or user
-    // material; proton and electron only (photon/neutron columns stay 0).
+    // material. Neutron damage only when the run transports neutrons; the photon
+    // column stays 0.
     let niel: Option<Vec<f64>> = match niel_material {
         Some(m) => {
             let cell = crate::damage::resolve_damage_cell(m)?;

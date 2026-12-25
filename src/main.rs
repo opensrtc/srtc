@@ -159,8 +159,10 @@ enum Command {
         spectra: bool,
         /// Also give the displacement-damage dose at every depth, in a part of
         /// this material: `si`, `gaas`, `ge`, `sic`, `sio2`, or any material the
-        /// physics library holds. Adds `niel_proton`, `niel_electron` and
-        /// `niel_total` columns (MeV/g).
+        /// physics library holds. Adds `niel_proton`, `niel_electron`,
+        /// `niel_neutron` and `niel_total` columns (MeV/g). Neutrons are those
+        /// the shield makes, so they need a library with neutron data; heavy-ion
+        /// damage is not included.
         #[arg(long)]
         damage_material: Option<String>,
         /// Thickness of that part [µm]. It matters: a particle that stops in the
@@ -1515,8 +1517,8 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
         /// Heavy-ion (GCR) dose at this depth [rad/day], summed over the
         /// transported species. `None` when no `--hi-environment` was given.
         heavy_ion: Option<f64>,
-        /// (proton, electron) displacement-damage dose [MeV/g].
-        damage: Option<(f64, f64)>,
+        /// Displacement-damage dose [MeV/g] by [`DamagePart::PARTICLES`].
+        damage: Option<[f64; 3]>,
     }
     let mut rows: Vec<DepthRow> = Vec::with_capacity(depth_points.len());
     // (depth_g_cm2, particle, bin_low_MeV, bin_high_MeV, differential fluence) —
@@ -1530,7 +1532,7 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
         // particle → summed (bin_low, bin_high, weighted_counts) across sources.
         let mut spec_acc: std::collections::BTreeMap<&'static str, Vec<(f64, f64, f64)>> =
             std::collections::BTreeMap::new();
-        let mut depth_damage = damage.as_ref().map(|_| (0.0, 0.0));
+        let mut depth_damage = damage.as_ref().map(|_| [0.0; 3]);
         for (particle, engine, sampling) in &engines {
             let result = engine.run(RunRequest {
                 shield_depth_g_cm2: depth_g_cm2,
@@ -1559,8 +1561,9 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
             }
             if let (Some(part), Some(sum)) = (&damage, depth_damage.as_mut()) {
                 let d = part.dose(&result.spectrum_rows);
-                sum.0 += d.particle_ddd(ParticleKind::Proton);
-                sum.1 += d.particle_ddd(ParticleKind::Electron);
+                for (s, (kind, _)) in sum.iter_mut().zip(DamagePart::PARTICLES) {
+                    *s += d.particle_ddd(kind);
+                }
             }
             if need_spectrum_tally {
                 // This source contributes only its designated outputs
@@ -1743,7 +1746,8 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
         }
     }
     if damage.is_some() {
-        for p in ["proton", "electron", "total"] {
+        let names = DamagePart::PARTICLES.map(|(_, name)| name);
+        for p in names.iter().chain(&["total"]) {
             csv.push_str(&format!(", niel_{p} (MeV/g{niel_unit_suffix})"));
         }
     }
@@ -1761,8 +1765,10 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
         if let Some(v) = row.heavy_ion {
             csv.push_str(&format!(",{v:.6e}"));
         }
-        if let Some((p, e)) = row.damage {
-            csv.push_str(&format!(",{p:.6e},{e:.6e},{:.6e}", p + e));
+        if let Some(d) = row.damage {
+            for v in d.iter().chain(&[d.iter().sum()]) {
+                csv.push_str(&format!(",{v:.6e}"));
+            }
         }
         csv.push('\n');
     }
@@ -1969,6 +1975,12 @@ struct DamagePart {
 }
 
 impl DamagePart {
+    const PARTICLES: [(ParticleKind, &'static str); 3] = [
+        (ParticleKind::Proton, "proton"),
+        (ParticleKind::Electron, "electron"),
+        (ParticleKind::Neutron, "neutron"),
+    ];
+
     /// `None` when the curve was not asked for damage.
     fn resolve(opts: &DoseDepthCurveOptions, data_dir: &Path) -> Result<Option<Self>> {
         let csvs = (&opts.niel_proton_csv, &opts.niel_electron_csv);
@@ -5874,10 +5886,13 @@ fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result
                     let mut response = srtc_rs::damage::niel_group_response(
                         al_m, tables, cell.kind, &cell.niel, areal,
                     );
+                    if !neutrons {
+                        srtc_rs::mc3d::adjoint_species::strip_neutron_groups(al_m, &mut response);
+                    }
                     if !dd.particles.is_empty() {
                         for p in &dd.particles {
                             anyhow::ensure!(
-                                p == "proton" || p == "electron",
+                                p == "proton" || p == "electron" || p == "neutron",
                                 "[displacement_damage] particles: unknown '{p}'"
                             );
                         }
@@ -5888,6 +5903,12 @@ fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result
                         }
                         if !keep("proton") {
                             response[al_m.hadron_base()..al_m.hadron_base() + al_m.n_h()].fill(0.0);
+                        }
+                        if !keep("neutron") {
+                            srtc_rs::mc3d::adjoint_species::strip_neutron_groups(
+                                al_m,
+                                &mut response,
+                            );
                         }
                     }
                     let (value, unc, per_group) = spectrum.refold(si_full, &response)?;
@@ -5910,6 +5931,8 @@ fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result
                         "by_species": {
                             "electron": block(al_m.electron_base(), al_m.n_e()),
                             "proton": block(al_m.hadron_base(), al_m.n_h()),
+                            // null, not 0: "not calculated" is not "no damage".
+                            "neutron": neutrons.then(|| block(al_m.neutron_base(), al_m.n_n())),
                         },
                         "niel_proton": cell.niel.proton.label(),
                         "niel_electron": cell.niel.electron.label(),
@@ -7799,6 +7822,10 @@ fn resolve_material_niel(
                     material_label: kind.name().to_string(),
                     proton: NielCurve::from_csv(&built_p)?,
                     electron: NielCurve::from_csv(&built_e)?,
+                    neutron: Some(srtc_rs::damage::neutron_niel_curve(
+                        kind.elements(),
+                        kind.name(),
+                    )?),
                 }
             } else {
                 eprintln!(
@@ -7907,7 +7934,11 @@ fn write_ddd_csv(path: &Path, depth_g_cm2: f64, ddd: &DddResult) -> Result<()> {
     );
     let name = ddd.material_label.as_str();
     let builtin = ddd.used_builtin_reference;
-    for particle in [ParticleKind::Proton, ParticleKind::Electron] {
+    for particle in [
+        ParticleKind::Proton,
+        ParticleKind::Electron,
+        ParticleKind::Neutron,
+    ] {
         out.push_str(&format!(
             "{name},{depth_g_cm2:.6},{particle},{:.6e},{builtin}\n",
             ddd.particle_ddd(particle),

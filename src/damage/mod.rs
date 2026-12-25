@@ -29,7 +29,7 @@ pub use multiplier::{
 };
 pub use niel::{
     add_proton_nuclear_term, combine_by_mass_fraction, displacement_damage_dose,
-    displacement_damage_dose_capped, proton_nuclear_niel_element, DddResult, Material,
-    MaterialNiel, NielCurve, BUILTIN_REFERENCE_WARNING,
+    displacement_damage_dose_capped, neutron_niel_curve, proton_nuclear_niel_element, DddResult,
+    Material, MaterialNiel, NielCurve, BUILTIN_REFERENCE_WARNING,
 };
 pub use response::{cell_niel_response, niel_group_response, resolve_damage_cell, DamageCell};

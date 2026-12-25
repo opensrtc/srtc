@@ -48,6 +48,7 @@ pub fn niel_detector_response(
         material_label: "silicon".into(),
         proton: proton_niel.clone(),
         electron: electron_niel.clone(),
+        neutron: None,
     };
     crate::damage::niel_group_response(m, tables, MaterialKind::Si, &niel, detector_areal_g_cm2)
 }
