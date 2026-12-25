@@ -423,6 +423,11 @@ Notable known gaps (not regressions):
   Ball adjoint vs Geant4 shell rows W 0.5 / 1 / 2 / 5 mm 1.34 / 1.62 / 1.17 / 1.09 →
   1.18 / 1.28 / 1.14 / 1.06; photon lines through a 0.2 mm W wall 3.6× → 1.7× at 150 keV
   (pinned, open) and 1.38 → 1.02 at 300 keV (`photon_wall_electrons_3d`)
+- Production adjoint electrons behind thick shields (2026-12-25, issue #114): the electron
+  pass's e→γ→e route is scored apart (`AdjointPointSpectrum::photon_made`; in fluence and DDD,
+  NOT in dose — the photon kerma already holds it; it read 2–2.5× Geant4 behind Fe before).
+  Now Al 8 mm 1.13, Fe 5/10 mm 0.84/0.92; W 2/5 mm LOW at 0.38/0.61 (wall electrons unseen by a
+  point detector's kerma, 5 mm pinned), PE 20 mm 2.3 high (photon column, open)
 - Deterministic raytrace electrons (2026-12-12, issue #79): the march is straight-ahead
   (no scattering), which alone reads 1.1–11× Geant4 at 0.2–3 mm and 5–44× deeper.
   `srtc raytrace` now applies the 1D `Spherical4Pi` exit correction per ray

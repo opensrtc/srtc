@@ -188,6 +188,14 @@ per-group down-scatter stays below the next group's transport removal
   `SRTC_ANNIHILATION=0` drops them for A/B runs. Gated by
   `tests/annihilation_photons_3d.rs`.
 
+- **Photon-made electrons are not added to the dose (2026-12-25, issue #114).** An
+  electron environment runs an electron pass and a photon pass. The photon pass
+  scores photon kerma, which holds the energy photons hand to electrons; the
+  electron pass also follows adjoint electron → photon → electron, the same dose a
+  second way. `adjoint_point_species_moments` keeps that part apart
+  (`AdjointPointSpectrum::photon_made`): in the electron fluence and displacement
+  damage, not in the ionising dose. Gated by `tests/adjoint_electron_deep_dose.rs`.
+
 - **e↔γ conversion is forced, at the pre-capture weight (2026-11-28).** At every
   forward photon collision, and every adjoint electron or photon collision, the
   tracker banks ONE converted secondary drawn from the cross block with weight

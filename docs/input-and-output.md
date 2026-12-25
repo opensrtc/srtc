@@ -313,16 +313,18 @@ Alongside the text report, writes the same run as JSON (schema
 | `response` | the silicon response the run was scored with: `mev_cm2_per_g` per group, and `areal_g_cm2` |
 | `detectors` | `id`, `name`, `position_cm` of every point detector |
 | `sources` | `label`, `particle`, `region_id` of every source |
-| `scores` | one entry per (detector, source): `score_mev_per_g`, the adjoint score per birth group, and `score_var`, its variance per group |
+| `scores` | one entry per (detector, source): `score_mev_per_g`, the adjoint score per birth group, and `score_var`, its variance per group; `photon_made_mev_per_g` and `photon_made_var`, the same for electrons that photons set moving, which are not in the score |
 | `adjoint_neutrons` | whether neutrons were transported (off by default; `--adjoint-neutrons`). If `false`, the neutron block of every score and of the response is 0 because nothing was calculated |
 | `warnings`, `neutron_advice` | caveats for people, and the shielding (10th percentile, minimum, mean g/cm²) seen from each detector with a proton source |
 | `rad_per_mev_per_g` | conversion from the score's unit to rad |
 
 `score[g]` is the dose contribution of the particles arriving at the detector
-in group `g`: `response[g] × fluence[g]`. Its sum times `rad_per_mev_per_g` is
-the dose in the text report. Dividing by `response[g]` gives the fluence in
-group `g` (per cm², integrated over the group), over which any other response
-can be folded without a new run.
+in group `g`. Its sum times `rad_per_mev_per_g` is the dose in the text report.
+`(score[g] + photon_made[g]) / response[g]` is the fluence in group `g` (per cm²,
+integrated over the group), over which any other response can be folded without
+a new run. Photon-made electrons are kept out of the dose because the photon
+groups' kerma already holds their energy; in the `srtc mc3d` tally they are
+`adjoint_spectrum_photon_made`, beside `adjoint_spectrum`.
 
 ## External spectrum CSV format
 

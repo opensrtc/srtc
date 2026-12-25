@@ -844,7 +844,7 @@ Run any engine command: `srtc.cli("data", "status", "--data-dir", d)`.
 ### `AdjointResult`
 
 ```python
-AdjointResult(score: ndarray, groups: Groups, born_response: ndarray, detector_names: Sequence[str], detector_positions: ndarray, source_labels: Sequence[str], source_particles: Sequence[str], *, score_var: ndarray | None = None, rad_per_mev_per_g: float = 1.602176634e-08, response_material: str = 'silicon', detector_areal_g_cm2: float | None = None, neutrons: bool = True, warnings: Sequence[str] = (), meta: dict | None = None)
+AdjointResult(score: ndarray, groups: Groups, born_response: ndarray, detector_names: Sequence[str], detector_positions: ndarray, source_labels: Sequence[str], source_particles: Sequence[str], *, score_var: ndarray | None = None, photon_made: ndarray | None = None, photon_made_var: ndarray | None = None, rad_per_mev_per_g: float = 1.602176634e-08, response_material: str = 'silicon', detector_areal_g_cm2: float | None = None, neutrons: bool = True, warnings: Sequence[str] = (), meta: dict | None = None)
 ```
 
 Dose at point detectors from an adjoint run (`adjoint`).
@@ -852,6 +852,10 @@ Dose at point detectors from an adjoint run (`adjoint`).
 The primary data is `score[detector, source, group]`: the dose
 contribution, in MeV/g per source time unit, of each energy group of the
 particles *arriving at the detector*. Everything else is derived from it.
+
+`photon_made` has the same shape and unit and holds electrons that photons
+set moving. They count in the spectra and in `fold`, but not in the
+dose: the photon dose already contains the energy photons give to electrons.
 
 Results support `*` and `+`: multiply by a number to change units or
 scale to a mission, add two results of the same run layout to combine
@@ -917,6 +921,10 @@ environments.
 > sampled its histories for the dose response; a response that weights
 > very different energies will have a larger statistical error than the
 > dose does.
+>
+> Do not fold an ionising dose with both electrons and photons in it
+> behind thick shielding: electrons that photons set moving are in the
+> electron fluence, and a photon kerma counts their energy again.
 
 **`fold_se(response: Response, source=None) -> ndarray | None`**
 

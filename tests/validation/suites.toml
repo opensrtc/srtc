@@ -98,6 +98,9 @@ name = "photon_electron_production_3d"
 [[suite]]
 name = "photon_wall_electrons_3d"
 [[suite]]
+name = "adjoint_electron_deep_dose"
+inputs = ["test_spectrums/350x350x53_export", "geant4/sphere_dose/reference/shell_ae9"]
+[[suite]]
 name = "reciprocity_absolute_3d"
 inputs = ["test_spectrums/350x350x53_export", "geant4/sphere_dose/reference/shell_ae9", "geant4/sphere_dose/reference/shell_ap9"]
 [[suite]]

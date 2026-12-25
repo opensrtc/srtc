@@ -91,6 +91,42 @@ pub struct WorkflowResult {
     /// over groups slightly over-states the variance of the total), so the
     /// variance of any re-weighted fold Σ c_g·spectrum[g]/n is Σ c_g²·var[g].
     pub adjoint_spectrum_var: Vec<f64>,
+    /// Pure-adjoint only: the part of `adjoint_spectrum` scored by particles
+    /// with a change of species in their ancestry (an adjoint electron that
+    /// became a photon and then an electron again).
+    pub adjoint_crossed: CrossedSpectrum,
+}
+
+/// The cross-species part of a pure-adjoint score per birth group, in the unit
+/// of `adjoint_spectrum`, with the variances (÷ n_histories, as
+/// `adjoint_spectrum_var`) of this part and of the rest.
+#[derive(Debug, Clone, Default)]
+pub struct CrossedSpectrum {
+    pub sum: Vec<f64>,
+    pub var: Vec<f64>,
+    pub rest_var: Vec<f64>,
+}
+
+/// Σ over histories, per birth group, of what [`CrossedSpectrum`] needs.
+#[derive(Debug, Clone, Copy, Default)]
+struct CrossedMoments {
+    sum: f64,
+    sq: f64,
+    rest_sq: f64,
+}
+
+impl CrossedMoments {
+    fn record(&mut self, score: f64, crossed: f64) {
+        self.sum += crossed;
+        self.sq += crossed * crossed;
+        self.rest_sq += (score - crossed) * (score - crossed);
+    }
+
+    fn add(&mut self, o: &Self) {
+        self.sum += o.sum;
+        self.sq += o.sq;
+        self.rest_sq += o.rest_sq;
+    }
 }
 
 /// A recorded particle track for debug/viewer output.
@@ -110,6 +146,9 @@ struct AdjointWorker {
     /// Σ score² and birth count per birth group (variance of the spectrum).
     adjoint_spectrum_sq: Vec<f64>,
     adjoint_births: Vec<u64>,
+    adjoint_crossed: Vec<CrossedMoments>,
+    /// Cross-species score of the last history run.
+    history_crossed: f64,
     diag: WeightDiagnostics,
     secondaries_dropped: u64,
     born_outside_geometry: u64,
@@ -132,6 +171,9 @@ impl AdjointWorker {
         }
         for (s, o) in self.adjoint_births.iter_mut().zip(&w.adjoint_births) {
             *s += o;
+        }
+        for (s, o) in self.adjoint_crossed.iter_mut().zip(&w.adjoint_crossed) {
+            s.add(o);
         }
         self.secondaries_dropped += w.secondaries_dropped;
         self.born_outside_geometry += w.born_outside_geometry;
@@ -234,6 +276,9 @@ pub struct WorkflowRunner {
     /// stratified by group (fixed-per-bin) rather than sampled (population).
     adjoint_spectrum_sq: Vec<f64>,
     adjoint_births: Vec<u64>,
+    adjoint_crossed: Vec<CrossedMoments>,
+    /// Cross-species score of the last history run.
+    history_crossed: f64,
     adjoint_stratified: bool,
     /// Worker threads for the pure-adjoint history loop (1 = sequential).
     pub n_jobs: usize,
@@ -302,6 +347,8 @@ impl WorkflowRunner {
             adjoint_spectrum: vec![0.0; n_groups],
             adjoint_spectrum_sq: vec![0.0; n_groups],
             adjoint_births: vec![0; n_groups],
+            adjoint_crossed: vec![CrossedMoments::default(); n_groups],
+            history_crossed: 0.0,
             adjoint_stratified: false,
             n_jobs: 1,
             history_stack: Vec::new(),
@@ -402,6 +449,7 @@ impl WorkflowRunner {
         let mut stack = std::mem::take(&mut self.history_stack);
         stack.push(particle);
         let mut total_score = 0.0;
+        let mut crossed_score = 0.0;
         while let Some(mut p) = stack.pop() {
             self.secondary_stack_max_depth = self.secondary_stack_max_depth.max(stack.len() + 1);
             // Record the primary *and* its secondaries (until the global track cap) so
@@ -440,6 +488,9 @@ impl WorkflowRunner {
                 rng,
             );
             total_score += res.score;
+            if p.crossed_species {
+                crossed_score += res.score;
+            }
             if res.born_outside_geometry {
                 self.born_outside_geometry += 1;
             }
@@ -469,6 +520,7 @@ impl WorkflowRunner {
             }
         }
         self.history_stack = stack; // drained empty; keep the allocation
+        self.history_crossed = crossed_score;
         for (det_id, score) in self.detectors.finish_history() {
             diag.detector_mut(det_id).record(score);
         }
@@ -526,6 +578,8 @@ impl WorkflowRunner {
             adjoint_spectrum: vec![0.0; self.adjoint_spectrum.len()],
             adjoint_spectrum_sq: vec![0.0; self.adjoint_spectrum.len()],
             adjoint_births: vec![0; self.adjoint_spectrum.len()],
+            adjoint_crossed: vec![CrossedMoments::default(); self.adjoint_spectrum.len()],
+            history_crossed: 0.0,
             diag: WeightDiagnostics::new(),
             secondaries_dropped: 0,
             born_outside_geometry: 0,
@@ -557,6 +611,9 @@ impl WorkflowRunner {
         }
         for (s, o) in self.adjoint_births.iter_mut().zip(w.adjoint_births.iter()) {
             *s += o;
+        }
+        for (s, o) in self.adjoint_crossed.iter_mut().zip(&w.adjoint_crossed) {
+            s.add(o);
         }
         self.secondaries_dropped += w.secondaries_dropped;
         self.born_outside_geometry += w.born_outside_geometry;
@@ -594,6 +651,7 @@ impl WorkflowRunner {
         }
         stack.push(particle);
         let mut total_score = 0.0;
+        let mut crossed_score = 0.0;
         let mut opts = self.track_opts;
         opts.record_tracks = false;
         while let Some(mut p) = stack.pop() {
@@ -622,6 +680,9 @@ impl WorkflowRunner {
                 rng,
             );
             total_score += res.score;
+            if p.crossed_species {
+                crossed_score += res.score;
+            }
             if let Some(th) = trace {
                 if res.score.abs() > th {
                     let chain: Vec<String> = lineage
@@ -663,6 +724,7 @@ impl WorkflowRunner {
             }
         }
         w.history_stack = stack; // drained empty; keep the allocation
+        w.history_crossed = crossed_score;
         for (det_id, score) in w.detectors.finish_history() {
             w.diag.detector_mut(det_id).record(score);
         }
@@ -728,6 +790,7 @@ impl WorkflowRunner {
                         *slot += s;
                         w.adjoint_spectrum_sq[g] += s * s;
                         w.adjoint_births[g] += 1;
+                        w.adjoint_crossed[g].record(s, w.history_crossed);
                     }
                     let d = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                     if n_hpg > 0 && d.is_multiple_of(n_hpg) {
@@ -1067,6 +1130,7 @@ impl WorkflowRunner {
                                 *slot += s;
                                 self.adjoint_spectrum_sq[g] += s * s;
                                 self.adjoint_births[g] += 1;
+                                self.adjoint_crossed[g].record(s, self.history_crossed);
                             }
                             maybe_progress(idx, total, "adjoint");
                             maybe_tally_checkpoint(self, idx, total);
@@ -1223,6 +1287,7 @@ impl WorkflowRunner {
                         *slot += s;
                         self.adjoint_spectrum_sq[group] += s * s;
                         self.adjoint_births[group] += 1;
+                        self.adjoint_crossed[group].record(s, self.history_crossed);
                     }
                     maybe_progress(i, n_hpg, "adjoint");
                     maybe_tally_checkpoint(self, i, n_hpg);
@@ -1889,6 +1954,8 @@ impl WorkflowRunner {
             adjoint_spectrum: Vec::new(),
             adjoint_spectrum_sq: Vec::new(),
             adjoint_births: Vec::new(),
+            adjoint_crossed: Vec::new(),
+            history_crossed: 0.0,
             diag: WeightDiagnostics::new(),
             secondaries_dropped: 0,
             born_outside_geometry: 0,
@@ -2305,19 +2372,33 @@ impl WorkflowRunner {
             cpu_time_s,
             fom,
             adjoint_spectrum: self.adjoint_spectrum.clone(),
-            adjoint_spectrum_var: self.adjoint_spectrum_variance(),
+            adjoint_spectrum_var: self.spectrum_variance(
+                self.adjoint_spectrum
+                    .iter()
+                    .copied()
+                    .zip(self.adjoint_spectrum_sq.iter().copied()),
+            ),
+            adjoint_crossed: CrossedSpectrum {
+                sum: self.adjoint_crossed.iter().map(|c| c.sum).collect(),
+                var: self.spectrum_variance(self.adjoint_crossed.iter().map(|c| (c.sum, c.sq))),
+                rest_var: self.spectrum_variance(
+                    self.adjoint_spectrum
+                        .iter()
+                        .zip(&self.adjoint_crossed)
+                        .map(|(s, c)| (s - c.sum, c.rest_sq)),
+                ),
+            },
         }
     }
 
-    /// Variance of `adjoint_spectrum[g] / n_histories` per birth group.
-    fn adjoint_spectrum_variance(&self) -> Vec<f64> {
+    /// Variance of `sum[g] / n_histories` per birth group, from each group's
+    /// (Σ score, Σ score²).
+    fn spectrum_variance(&self, moments: impl Iterator<Item = (f64, f64)>) -> Vec<f64> {
         let n = self.config.n_histories.max(1) as f64;
         let total: u64 = self.adjoint_births.iter().sum();
-        self.adjoint_spectrum
-            .iter()
-            .zip(&self.adjoint_spectrum_sq)
+        moments
             .zip(&self.adjoint_births)
-            .map(|((&sum, &sq), &births)| {
+            .map(|((sum, sq), &births)| {
                 if births == 0 {
                     return 0.0;
                 }

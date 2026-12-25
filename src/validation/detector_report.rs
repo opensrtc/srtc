@@ -417,10 +417,18 @@ pub fn run_batch(
                     seed: seed.wrapping_add(di as u64 * 16),
                     score_mev_per_g: moments.mean.clone(),
                     score_var: moments.var.clone(),
+                    photon_made_mev_per_g: moments.photon_made.clone(),
+                    photon_made_var: moments.photon_made_var.clone(),
                 });
             }
             let combined = moments.mean;
             let per_group: Vec<f64> = combined.iter().map(|s| s * conv).collect();
+            // Response × fluence, photon-made electrons included [MeV/g].
+            let arriving: Vec<f64> = combined
+                .iter()
+                .zip(&moments.photon_made)
+                .map(|(s, pm)| s + pm)
+                .collect();
             let energies = al_m.group_energies();
 
             let mut dose = SpeciesDose::default();
@@ -440,9 +448,11 @@ pub fn run_batch(
                 let d: f64 = per_group[lo..hi].iter().sum();
                 set_species(&mut dose, *sp, d);
                 for g in lo..hi {
-                    if per_group[g] != 0.0 {
+                    if arriving[g] != 0.0 {
                         let e_mev = energies[g] / 1.0e6;
-                        per_species_spectrum[si].push((e_mev, per_group[g]));
+                        if per_group[g] != 0.0 {
+                            per_species_spectrum[si].push((e_mev, per_group[g]));
+                        }
                         // Differential flux at the detector: undo the dose
                         // response the adjoint score was folded through, then
                         // divide by the group width. This is the quantity a
@@ -451,7 +461,7 @@ pub fn run_batch(
                         let r = si_full.get(g).copied().unwrap_or(0.0);
                         let dw = widths_mev.get(g).copied().unwrap_or(0.0);
                         if r > 0.0 && dw > 0.0 {
-                            flux_spectrum[si].push((e_mev, (per_group[g] / conv) / r / dw));
+                            flux_spectrum[si].push((e_mev, arriving[g] / r / dw));
                         }
                     }
                 }
@@ -460,9 +470,9 @@ pub fn run_batch(
                     let mut dsum = 0.0;
                     for g in lo..hi {
                         let r = si_full.get(g).copied().unwrap_or(0.0);
-                        if r > 0.0 && per_group[g] != 0.0 {
+                        if r > 0.0 && arriving[g] != 0.0 {
                             let e_mev = energies[g] / 1.0e6;
-                            let flux = (per_group[g] / conv) / r;
+                            let flux = arriving[g] / r;
                             let contrib = flux * response.get(g).copied().unwrap_or(0.0);
                             dsum += contrib;
                             if contrib != 0.0 {

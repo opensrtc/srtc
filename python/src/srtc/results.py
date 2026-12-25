@@ -81,6 +81,10 @@ class AdjointResult(_Tabular):
     contribution, in MeV/g per source time unit, of each energy group of the
     particles *arriving at the detector*. Everything else is derived from it.
 
+    ``photon_made`` has the same shape and unit and holds electrons that photons
+    set moving. They count in the spectra and in :meth:`fold`, but not in the
+    dose: the photon dose already contains the energy photons give to electrons.
+
     Results support ``*`` and ``+``: multiply by a number to change units or
     scale to a mission, add two results of the same run layout to combine
     environments.
@@ -97,6 +101,8 @@ class AdjointResult(_Tabular):
         source_particles: Sequence[str],
         *,
         score_var: np.ndarray | None = None,
+        photon_made: np.ndarray | None = None,
+        photon_made_var: np.ndarray | None = None,
         rad_per_mev_per_g: float = 1.602176634e-8,
         response_material: str = "silicon",
         detector_areal_g_cm2: float | None = None,
@@ -108,6 +114,14 @@ class AdjointResult(_Tabular):
         if self.score.ndim != 3:
             raise SrtcError("score must be [detector, source, group]")
         self.score_var = None if score_var is None else np.asarray(score_var, dtype=float)
+        self.photon_made = (
+            np.zeros_like(self.score) if photon_made is None else np.asarray(photon_made, dtype=float)
+        )
+        self.photon_made_var = (
+            np.zeros_like(self.score)
+            if photon_made_var is None
+            else np.asarray(photon_made_var, dtype=float)
+        )
         self.groups = groups
         self.born_response = np.asarray(born_response, dtype=float)
         self.detector_names = list(detector_names)
@@ -152,8 +166,14 @@ class AdjointResult(_Tabular):
         )
         n_det, n_src = len(data["detectors"]), len(data["sources"])
         score = np.zeros((n_det, n_src, groups.n))
+        # Absent from reports written before the engine told them apart; their
+        # score includes these electrons.
+        photon_made, photon_made_var = np.zeros_like(score), np.zeros_like(score)
         var = None
         for entry in data["scores"]:
+            at = (entry["detector"], entry["source"])
+            photon_made[at] = entry.get("photon_made_mev_per_g", 0.0)
+            photon_made_var[at] = entry.get("photon_made_var", 0.0)
             score[entry["detector"], entry["source"], :] = entry["score_mev_per_g"]
             if entry.get("score_var") is not None:
                 if var is None:
@@ -168,6 +188,8 @@ class AdjointResult(_Tabular):
             [s["label"] for s in data["sources"]],
             [s["particle"] for s in data["sources"]],
             score_var=var,
+            photon_made=photon_made,
+            photon_made_var=photon_made_var,
             rad_per_mev_per_g=float(data["rad_per_mev_per_g"]),
             response_material=data["response"]["material"],
             detector_areal_g_cm2=data["response"].get("areal_g_cm2"),
@@ -290,7 +312,7 @@ class AdjointResult(_Tabular):
         scored with.
         """
         block = self._species_block(species)
-        s = self.score[:, self._source_mask(source), block].sum(axis=1)
+        s = (self.score + self.photon_made)[:, self._source_mask(source), block].sum(axis=1)
         r = self.born_response[block]
         return np.divide(s, r, out=np.zeros_like(s), where=r > 0)
 
@@ -316,6 +338,10 @@ class AdjointResult(_Tabular):
         sampled its histories for the dose response; a response that weights
         very different energies will have a larger statistical error than the
         dose does.
+
+        Do not fold an ionising dose with both electrons and photons in it
+        behind thick shielding: electrons that photons set moving are in the
+        electron fluence, and a photon kerma counts their energy again.
         """
         out = {}
         for species in response.particles:
@@ -340,13 +366,14 @@ class AdjointResult(_Tabular):
             r = response.group_average(self.groups.lower_mev[block], self.groups.upper_mev[block], species)
             born = self.born_response[block]
             ratio = np.divide(r, born, out=np.zeros_like(r), where=born > 0)
-            v = self.score_var[:, self._source_mask(source), block].sum(axis=1)
+            var = self.score_var + self.photon_made_var
+            v = var[:, self._source_mask(source), block].sum(axis=1)
             total += v @ (ratio * ratio)
         return np.sqrt(total)
 
     # -- transforms --------------------------------------------------------
 
-    def _like(self, score, score_var) -> "AdjointResult":
+    def _like(self, score, score_var, photon_made, photon_made_var) -> "AdjointResult":
         out = AdjointResult(
             score,
             self.groups,
@@ -356,6 +383,8 @@ class AdjointResult(_Tabular):
             self.source_labels,
             self.source_particles,
             score_var=score_var,
+            photon_made=photon_made,
+            photon_made_var=photon_made_var,
             rad_per_mev_per_g=self.rad_per_mev_per_g,
             response_material=self.response_material,
             detector_areal_g_cm2=self.detector_areal_g_cm2,
@@ -369,7 +398,12 @@ class AdjointResult(_Tabular):
     def scaled(self, factor: float) -> "AdjointResult":
         """Everything times ``factor``: per-day to per-mission, a design margin."""
         var = None if self.score_var is None else self.score_var * factor * factor
-        return self._like(self.score * factor, var)
+        return self._like(
+            self.score * factor,
+            var,
+            self.photon_made * factor,
+            self.photon_made_var * factor * factor,
+        )
 
     def __mul__(self, factor) -> "AdjointResult":
         return self.scaled(float(factor))
@@ -396,12 +430,22 @@ class AdjointResult(_Tabular):
         var = None
         if self.score_var is not None and other.score_var is not None:
             var = self.score_var + other.score_var
-        return self._like(self.score + other.score, var)
+        return self._like(
+            self.score + other.score,
+            var,
+            self.photon_made + other.photon_made,
+            self.photon_made_var + other.photon_made_var,
+        )
 
     def select(self, detectors: Iterable) -> "AdjointResult":
         """A result holding only the given detectors (names, indices or objects)."""
         idx = [self.detector_index(d) for d in detectors]
-        out = self._like(self.score[idx], None if self.score_var is None else self.score_var[idx])
+        out = self._like(
+            self.score[idx],
+            None if self.score_var is None else self.score_var[idx],
+            self.photon_made[idx],
+            self.photon_made_var[idx],
+        )
         out.detector_names = [self.detector_names[i] for i in idx]
         out.detector_positions = self.detector_positions[idx]
         return out
@@ -419,10 +463,13 @@ class AdjointResult(_Tabular):
             raise SrtcError("combine() needs at least two runs")
         for r in results[1:]:
             results[0]._check_same_layout(r)
-        stack = np.stack([r.score for r in results])
-        mean = stack.mean(axis=0)
-        var = stack.var(axis=0, ddof=1) / len(results)
-        out = results[0]._like(mean, var)
+
+        def average(arrays):
+            stack = np.stack(arrays)
+            return stack.mean(axis=0), stack.var(axis=0, ddof=1) / len(results)
+
+        mean, var = average([r.score for r in results])
+        out = results[0]._like(mean, var, *average([r.photon_made for r in results]))
         out.meta = {**results[0].meta, "combined_runs": len(results)}
         return out
 

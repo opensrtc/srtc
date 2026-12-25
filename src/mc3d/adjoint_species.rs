@@ -163,19 +163,26 @@ pub fn adjoint_point_species_spectrum(
 
 /// The per-birth-group adjoint score of a point detector and its variance.
 ///
-/// `mean[g]` is the contribution of detector group `g` (species × energy at
-/// the detector) to the response the run was born with: `R(g) · φ(g)`, φ the
-/// detector fluence in that group per unit source normalisation. Dividing out
-/// `R(g)` therefore leaves the detector fluence itself, and ANY other response
-/// folds over the same histories ([`AdjointPointSpectrum::refold`]) — ionising
-/// dose and displacement-damage dose for several materials from one run, the
-/// way reverse Monte Carlo codes report them.
+/// `mean[g]` is what detector group `g` (species × energy at the detector) adds
+/// to the ionising dose the run was born with; their sum is the dose.
+///
+/// Electrons that photons set moving are kept apart, in `photon_made`. The
+/// photon groups score photon kerma, which already holds the energy photons
+/// hand to electrons, so adding those electrons to the dose counts it twice:
+/// 2–3 × Geant4 behind 5–10 mm of iron or tungsten (issue #114). They are real
+/// particles at the detector all the same: the fluence in group `g` is
+/// `(mean[g] + photon_made[g]) / R(g)`, and [`refold`](Self::refold) uses it.
 #[derive(Debug, Clone)]
 pub struct AdjointPointSpectrum {
-    /// Mean score per birth group (what `adjoint_point_species_spectrum` returns).
+    /// Mean dose score per birth group.
     pub mean: Vec<f64>,
     /// Variance of `mean[g]`; groups are independent.
     pub var: Vec<f64>,
+    /// Score of photon-made electrons per birth group, in the unit of `mean`
+    /// and not part of it. Zero outside the electron block.
+    pub photon_made: Vec<f64>,
+    /// Variance of `photon_made[g]`.
+    pub photon_made_var: Vec<f64>,
 }
 
 impl AdjointPointSpectrum {
@@ -187,9 +194,14 @@ impl AdjointPointSpectrum {
         )
     }
 
-    /// Fold a different detector response over the same histories: the run was
-    /// born with `born` (per group), the answer is wanted for `wanted`. Returns
-    /// (value, standard error, per-group contributions).
+    /// Fold a different detector response over the fluence of the same
+    /// histories: the run was born with `born` (per group), the answer is
+    /// wanted for `wanted`. Returns (value, standard error, per-group
+    /// contributions).
+    ///
+    /// Photon-made electrons are included, so this is for a response the
+    /// photons have no share in (displacement damage). With a photon kerma in
+    /// `wanted` those electrons would be counted twice.
     ///
     /// Errors when `wanted` is non-zero in a group the run never birthed
     /// (`born[g] == 0`): that group's fluence was not sampled, so the fold
@@ -213,9 +225,9 @@ impl AdjointPointSpectrum {
                 "group {g} carries the wanted response but was not born in the adjoint run"
             );
             let c = wanted[g] / born[g];
-            per_group[g] = c * self.mean[g];
+            per_group[g] = c * (self.mean[g] + self.photon_made[g]);
             value += per_group[g];
-            var += c * c * self.var[g];
+            var += c * c * (self.var[g] + self.photon_made_var[g]);
         }
         Ok((value, var.max(0.0).sqrt(), per_group))
     }
@@ -241,6 +253,8 @@ pub fn adjoint_point_species_moments(
         resolve_adjoint_neutrons(base_config.weight.adjoint_neutrons, [source_particle])?;
     let mut combined = vec![0.0; si_full.len()];
     let mut combined_var = vec![0.0; si_full.len()];
+    let mut photon_made = vec![0.0; si_full.len()];
+    let mut photon_made_var = vec![0.0; si_full.len()];
     // Two-step photon-carried dose (opt-in while it is being validated outside
     // the sphere harness): `SRTC_ADJ_BREMS_MESH=1`. On any failure to set it
     // up the analog chain runs instead, and says so.
@@ -376,21 +390,28 @@ pub fn adjoint_point_species_moments(
         let mut rng = ChaCha8Rng::seed_from_u64(seed_base.wrapping_add(pass_idx as u64));
         let result = runner.run(&mut rng);
         let n = config.n_histories.max(1) as f64;
-        for (g, s) in result.adjoint_spectrum.iter().enumerate() {
-            if let Some(slot) = combined.get_mut(g) {
-                *slot += s / n;
-            }
-        }
+        // The electron response of an electron environment: what reached the
+        // detector as a photon-made electron is the photon pass's dose.
+        let split = *resp_sp == ParticleType::Electron && *src_sp == ParticleType::Electron;
+        let crossed = &result.adjoint_crossed;
         // Passes are independent runs: their variances add.
-        for (g, v) in result.adjoint_spectrum_var.iter().enumerate() {
-            if let Some(slot) = combined_var.get_mut(g) {
-                *slot += v;
+        for g in 0..combined.len().min(result.adjoint_spectrum.len()) {
+            if split {
+                combined[g] += (result.adjoint_spectrum[g] - crossed.sum[g]) / n;
+                combined_var[g] += crossed.rest_var[g];
+                photon_made[g] += crossed.sum[g] / n;
+                photon_made_var[g] += crossed.var[g];
+            } else {
+                combined[g] += result.adjoint_spectrum[g] / n;
+                combined_var[g] += result.adjoint_spectrum_var[g];
             }
         }
     }
     Ok(AdjointPointSpectrum {
         mean: combined,
         var: combined_var,
+        photon_made,
+        photon_made_var,
     })
 }
 

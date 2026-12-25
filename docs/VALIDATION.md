@@ -485,6 +485,17 @@ to inference.
   void) keeps the kerma response. `SRTC_ADJ_WALL_ELECTRONS=0` restores the
   old pass. Not yet in the production `srtc mc3d` mesh path, whose photon
   pass still scores kerma.
+- **Production adjoint counted photon-made electrons twice behind thick shields
+  (fixed 2026-12-25, issue #114).** `srtc mc3d`, `detector-report` and the viewer
+  added electrons that photons set moving to a photon kerma that already holds
+  their energy, and single histories on that route carried most of some runs. The
+  sphere harness did not, so no suite saw it. Trapped-electron dose over the
+  Geant4 shell rows (5–6 seeds), before → after: Al 2 mm 1.02 → 1.02, Al 8 mm
+  1.29 → 1.13, Fe 5 mm 2.54 → 0.84, Fe 10 mm 1.96 → 0.92 (gated,
+  `adjoint_electron_deep_dose`). **Open:** tungsten now reads low, 2 / 5 mm 0.38 /
+  0.61 (5 mm pinned): electrons knocked out of a heavy wall exceed a kerma in
+  silicon, and a point detector has no silicon ball to follow them back from.
+  Polyethylene 20 mm reads 2.3, all of it in the photon column (not investigated).
 - **Very thin shields — against Shield2Dose only.** Below roughly 0.5 mm aluminium,
   the 1D proton dose reads about **0.6× Shield2Dose at 0.1 mm**. Against OLTARIS with a
   matched input, geometry and thin-silicon dose it reads **1.00 at 0.1 g/cm²** (0.37 mm),

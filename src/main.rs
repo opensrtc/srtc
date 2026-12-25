@@ -5615,6 +5615,7 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             fom: 0.0,
             adjoint_spectrum: Vec::new(),
             adjoint_spectrum_var: Vec::new(),
+            adjoint_crossed: Default::default(),
         }
     } else {
         runner.run(&mut rng)
@@ -5628,6 +5629,8 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
     // displacement-damage dose per `[displacement_damage]` material, folded
     // over the same histories.
     let mut species_per_group_var: Option<Vec<f64>> = None;
+    // Photon-made electrons per group [rad]: in the fluence, not in the dose.
+    let mut photon_made_per_group: Option<Vec<f64>> = None;
     let mut displacement_damage: Vec<serde_json::Value> = Vec::new();
     let species_per_group: Option<Vec<f64>> = match (
         species_adjoint.then_some(()),
@@ -5656,6 +5659,10 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                 opts.jobs.max(1),
             )?;
             species_per_group_var = Some(spectrum.var.iter().map(|v| v * conv * conv).collect());
+            if fwd.particle == srtc_rs::mc3d::ParticleType::Electron {
+                photon_made_per_group =
+                    Some(spectrum.photon_made.iter().map(|s| s * conv).collect());
+            }
             let dd = &config.displacement_damage;
             if !dd.materials.is_empty() {
                 anyhow::ensure!(
@@ -6085,6 +6092,11 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
                         v["dose_by_species"] = by;
                     }
                     v["adjoint_spectrum"] = serde_json::json!(per_group);
+                    // Add this to `adjoint_spectrum` before dividing by `response`
+                    // to get the electron fluence.
+                    if let Some(pm) = &photon_made_per_group {
+                        v["adjoint_spectrum_photon_made"] = serde_json::json!(pm);
+                    }
                 }
                 if !displacement_damage.is_empty() {
                     v["displacement_damage"] = serde_json::json!(displacement_damage);

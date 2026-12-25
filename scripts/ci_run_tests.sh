@@ -630,6 +630,10 @@ run_physics() {
     # less the subshell binding energy (issue #101). W 150 keV pinned high.
     # ~3 min on 4 cores; SRTC_PHOTON_WALL_HIST / SRTC_PHOTON_WALL_SEED override.
     photon_wall_electrons_3d
+    # Trapped-electron dose behind Al, Fe and W through `srtc mc3d` against the
+    # Geant4 shell rows: electrons made by photons are in the fluence but not in
+    # the dose, which counted them twice (issue #114). W pinned low. ~1 min.
+    adjoint_electron_deep_dose
     # The transport operator exported as an HDF5 response kernel: folding a
     # spectrum against it must reproduce transporting that spectrum. A kernel
     # that silently disagrees with the engine it was exported from is the one

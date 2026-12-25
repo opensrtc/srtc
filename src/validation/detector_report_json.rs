@@ -58,12 +58,18 @@ pub struct JsonScore {
     /// Index into `sources`.
     pub source: usize,
     pub seed: u64,
-    /// Adjoint score per birth group [MeV/g per source time unit]:
-    /// `response[g] × fluence[g]`. Sum × `rad_per_mev_per_g` is the dose.
+    /// Adjoint score per birth group [MeV/g per source time unit]. Sum ×
+    /// `rad_per_mev_per_g` is the dose; the fluence is
+    /// `(score[g] + photon_made[g]) / response[g]`.
     pub score_mev_per_g: Vec<f64>,
     /// Variance of each `score_mev_per_g[g]` [(MeV/g)²]; groups are independent,
     /// so the variance of any fold over them is a weighted sum of these.
     pub score_var: Vec<f64>,
+    /// Electrons that photons set moving, same unit: in the fluence but not in
+    /// the dose, where the photon kerma already holds their energy.
+    pub photon_made_mev_per_g: Vec<f64>,
+    /// Variance of each `photon_made_mev_per_g[g]`.
+    pub photon_made_var: Vec<f64>,
 }
 
 #[derive(Debug, Serialize)]
