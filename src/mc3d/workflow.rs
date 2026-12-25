@@ -118,6 +118,41 @@ struct AdjointWorker {
     history_stack: Vec<Particle>,
 }
 
+impl AdjointWorker {
+    /// Add another adjoint worker's scores to this one's.
+    fn absorb(&mut self, w: &Self) {
+        self.detectors.merge_history_stats(&w.detectors);
+        self.hi_detectors.merge_history_stats(&w.hi_detectors);
+        for (s, o) in self.adjoint_spectrum.iter_mut().zip(&w.adjoint_spectrum) {
+            *s += o;
+        }
+        let sq = self.adjoint_spectrum_sq.iter_mut();
+        for (s, o) in sq.zip(&w.adjoint_spectrum_sq) {
+            *s += o;
+        }
+        for (s, o) in self.adjoint_births.iter_mut().zip(&w.adjoint_births) {
+            *s += o;
+        }
+        self.secondaries_dropped += w.secondaries_dropped;
+        self.born_outside_geometry += w.born_outside_geometry;
+        self.max_stack_depth = self.max_stack_depth.max(w.max_stack_depth);
+        self.diag.merge(&w.diag);
+    }
+}
+
+/// Most batches an adjoint pass is cut into, and the fewest births in one.
+///
+/// Births are ordered by energy group and their cost varies by orders of
+/// magnitude, so one batch per thread left most threads idle behind the
+/// slowest. Each batch has its own random stream, and their number depends
+/// only on the births: any `--jobs` above 1 gives the same answer.
+const ADJOINT_BATCHES: usize = 1024;
+const ADJOINT_MIN_BATCH: usize = 8;
+
+fn adjoint_chunk_len(births: usize) -> usize {
+    births.div_ceil(ADJOINT_BATCHES).max(ADJOINT_MIN_BATCH)
+}
+
 /// Orchestrates a configured run.
 pub struct WorkflowRunner {
     pub config: TransportConfig,
@@ -648,25 +683,25 @@ impl WorkflowRunner {
         base_diag: &mut WeightDiagnostics,
         rng: &mut impl Rng,
     ) {
-        let jobs = self.n_jobs.max(1);
-        let chunk = births.len().div_ceil(jobs).max(1);
+        let chunk = adjoint_chunk_len(births.len());
         // Deterministic per-chunk seeds derived from the caller's rng.
         let seeds: Vec<u64> = (0..births.len().div_ceil(chunk))
             .map(|_| rng.gen())
             .collect();
         let source = self.point_adjoint_source();
-        // Shared progress: workers run disjoint (group-ordered) chunks, so a global count
+        // Shared progress: chunks start in (group) order, so a global count
         // of completed births maps to the current group (÷ n_hpg) for the status bar.
         let total = births.len();
         let ng = total.checked_div(n_hpg).unwrap_or(total);
         let done = std::sync::atomic::AtomicUsize::new(0);
-        let workers: Vec<AdjointWorker> = births
-            .par_chunks(chunk)
-            .zip(seeds.par_iter())
-            .map(|(chunk, &seed)| {
-                let mut wr = ChaCha8Rng::seed_from_u64(seed);
+        let mut sum = self.new_adjoint_worker();
+        crate::parallel::run_in_order(
+            seeds.len(),
+            self.n_jobs,
+            |i| {
+                let mut wr = ChaCha8Rng::seed_from_u64(seeds[i]);
                 let mut w = self.new_adjoint_worker();
-                for &g in chunk {
+                for &g in births.chunks(chunk).nth(i).unwrap_or(&[]) {
                     let wgt = response.get(g).copied().unwrap_or(1.0);
                     // Birth each group as ITS OWN species, exactly like the
                     // sequential path — before this fix the parallel path birthed
@@ -700,11 +735,10 @@ impl WorkflowRunner {
                     }
                 }
                 w
-            })
-            .collect();
-        for w in workers {
-            self.merge_adjoint_worker(w, base_diag);
-        }
+            },
+            |w| sum.absorb(&w),
+        );
+        self.merge_adjoint_worker(sum, base_diag);
     }
 
     /// Pilot pass for the E3 adaptive allocator: runs `n_pilot` histories per
@@ -717,23 +751,25 @@ impl WorkflowRunner {
         weights: &[f64],
         rng: &mut impl Rng,
     ) -> (Vec<f64>, Vec<f64>, Vec<u32>) {
-        let jobs = self.n_jobs.max(1);
-        let chunk = births.len().div_ceil(jobs).max(1);
+        let chunk = adjoint_chunk_len(births.len());
         let seeds: Vec<u64> = (0..births.len().div_ceil(chunk))
             .map(|_| rng.gen())
             .collect();
         let source = self.point_adjoint_source();
         let ng = self.adjoint_spectrum.len();
-        let moments: Vec<(Vec<f64>, Vec<f64>, Vec<u32>)> = births
-            .par_chunks(chunk)
-            .zip(seeds.par_iter())
-            .map(|(chunk, &seed)| {
-                let mut wr = ChaCha8Rng::seed_from_u64(seed);
+        let mut sums = vec![0.0; ng];
+        let mut sqs = vec![0.0; ng];
+        let mut cnts = vec![0u32; ng];
+        crate::parallel::run_in_order(
+            seeds.len(),
+            self.n_jobs,
+            |i| {
+                let mut wr = ChaCha8Rng::seed_from_u64(seeds[i]);
                 let mut w = self.new_adjoint_worker();
                 let mut sums = vec![0.0; ng];
                 let mut sqs = vec![0.0; ng];
                 let mut cnts = vec![0u32; ng];
-                for &g in chunk {
+                for &g in births.chunks(chunk).nth(i).unwrap_or(&[]) {
                     let wgt = weights.get(g).copied().unwrap_or(1.0);
                     let birth_ptype = self.adjoint_ptype(g);
                     let mut p = source.sample_particle(
@@ -753,18 +789,15 @@ impl WorkflowRunner {
                     cnts[g] += 1;
                 }
                 (sums, sqs, cnts)
-            })
-            .collect();
-        let mut sums = vec![0.0; ng];
-        let mut sqs = vec![0.0; ng];
-        let mut cnts = vec![0u32; ng];
-        for (a, b, c) in moments {
-            for i in 0..ng {
-                sums[i] += a[i];
-                sqs[i] += b[i];
-                cnts[i] += c[i];
-            }
-        }
+            },
+            |(a, b, c): (Vec<f64>, Vec<f64>, Vec<u32>)| {
+                for i in 0..ng {
+                    sums[i] += a[i];
+                    sqs[i] += b[i];
+                    cnts[i] += c[i];
+                }
+            },
+        );
         (sums, sqs, cnts)
     }
 

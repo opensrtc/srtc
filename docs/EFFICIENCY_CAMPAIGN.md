@@ -548,3 +548,32 @@ assembly, one point detector.
 Not taken here because results move: surface-area triangle trees (dose +0.1%),
 smaller work chunks (another random sample), and resolving the next part from
 the triangle hit (a correctness change; see P3).
+
+## P5 — triangle trees, work batches, mesh loading (2026-12-24)
+
+Default `--jobs` (80) on a 48-core, 96-thread machine. "Truck" is 560 parts,
+"assembly" 1,680; doses are the mean of 10–12 seeds before and after.
+
+| adjoint run | wall before | after | CPU before | after | dose after / before |
+|---|---|---|---|---|---|
+| Al sphere, protons | 4.1 s | 3.7 s | 22 s | 26 s | 1.000 ± 0.001 |
+| truck, protons | 12.5 s | 8.4 s | 376 s | 278 s | 1.001 ± 0.002 |
+| truck, electrons, 2,000/group | 62.3 s | 26.0 s | 1,854 s | 1,550 s | 1.11 ± 0.14 |
+| assembly, protons | 28.6 s | 9.1 s | 335 s | 378 s | 0.996 ± 0.007 |
+| assembly, electrons | 23.4 s | 7.4 s | 283 s | 268 s | 0.999 ± 0.033 |
+
+- **Work batches** (`workflow.rs::adjoint_chunk_len`, `parallel::run_in_order`).
+  Births are ordered by energy group, so one batch per job left most threads
+  waiting for the slowest. An adjoint pass is now cut into up to 1,024 batches
+  that threads take in turn. The number depends only on the births: any
+  `--jobs` above 1 gives the same answer for a seed (it used to give another
+  sample for each value), and no more than `--jobs` threads work at once. This is not
+  the round-robin dealing dropped in P3, which kept one share per worker.
+- **Triangle trees** (`TriMesh::split`) are cut where box area × triangle count
+  is least, not at the median. Containment of parts that are not watertight can
+  change within the approximation of the winding sum: against an exact sum on
+  88,000 points around the truck's 22 such parts, 13 fell on the wrong side
+  (11 with the median trees).
+- **Mesh loading** (`mesh_io::load_trimeshes`). Every placed part reopened the
+  artifact and reread its whole instance table. Read once, the assembly's
+  startup goes 16.6 → 3.9 s, with identical results.

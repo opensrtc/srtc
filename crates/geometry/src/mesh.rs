@@ -26,6 +26,9 @@ use crate::EPSILON;
 /// Leaf size below which BVH recursion stops.
 const LEAF_SIZE: usize = 8;
 
+/// Candidate cut positions per axis when building the triangle tree.
+const SPLIT_BINS: usize = 16;
+
 /// Fixed parity-ray direction: irrational-ish components make an exact
 /// edge/vertex graze vanishingly unlikely for real meshes.
 const PARITY_DIR: DVec3 = DVec3::new(0.5406408174555976, 0.6603912351123753, 0.5209107254516523);
@@ -329,30 +332,10 @@ impl TriMesh {
             return id;
         }
 
-        // Median split along the widest axis of the centroid spread.
-        let mut clo = DVec3::splat(f64::INFINITY);
-        let mut chi = DVec3::splat(f64::NEG_INFINITY);
-        for &t in &order[start..end] {
-            clo = clo.min(centroids[t as usize]);
-            chi = chi.max(centroids[t as usize]);
-        }
-        let extent = chi - clo;
-        let axis = if extent.x >= extent.y && extent.x >= extent.z {
-            0
-        } else if extent.y >= extent.z {
-            1
-        } else {
-            2
+        let Some(mid) = self.split(&mut order[start..end], centroids) else {
+            return id; // coincident centroids: keep as (large) leaf
         };
-        if extent[axis] < EPSILON {
-            return id; // degenerate spread: keep as (large) leaf
-        }
-        let mid = (start + end) / 2;
-        order[start..end].select_nth_unstable_by(mid - start, |&a, &b| {
-            centroids[a as usize][axis]
-                .partial_cmp(&centroids[b as usize][axis])
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        let mid = start + mid;
 
         let left = self.build_node(order, start, mid, centroids);
         let right = self.build_node(order, mid, end, centroids);
@@ -361,6 +344,71 @@ impl TriMesh {
         node.left = left;
         node.right = right;
         id
+    }
+
+    /// Partition `order` in two and return where the second part starts, or
+    /// `None` when every centroid coincides.
+    ///
+    /// The cut is the one, among [`SPLIT_BINS`] slabs along each axis, with the
+    /// least total of (box area × triangles): what a query pays on average for
+    /// the two boxes. Halving the triangle count instead, as this did, puts
+    /// a CAD part's few large faces and its dense fillets in the same boxes.
+    fn split(&self, order: &mut [u32], centroids: &[DVec3]) -> Option<usize> {
+        type Slab = (DVec3, DVec3, usize);
+        const EMPTY: Slab = (
+            DVec3::splat(f64::INFINITY),
+            DVec3::splat(f64::NEG_INFINITY),
+            0,
+        );
+        let join = |a: Slab, b: Slab| (a.0.min(b.0), a.1.max(b.1), a.2 + b.2);
+        let cost = |(lo, hi, n): Slab| {
+            let d = hi - lo;
+            (d.x * d.y + d.y * d.z + d.z * d.x) * n as f64
+        };
+
+        let mut clo = DVec3::splat(f64::INFINITY);
+        let mut chi = DVec3::splat(f64::NEG_INFINITY);
+        for &t in order.iter() {
+            clo = clo.min(centroids[t as usize]);
+            chi = chi.max(centroids[t as usize]);
+        }
+        let extent = chi - clo;
+        let slab = |t: u32, axis: usize| {
+            let f = (centroids[t as usize][axis] - clo[axis]) / extent[axis];
+            ((f * SPLIT_BINS as f64) as usize).min(SPLIT_BINS - 1)
+        };
+
+        let mut best: Option<(f64, usize, usize)> = None;
+        for axis in 0..3 {
+            if extent[axis] < EPSILON {
+                continue;
+            }
+            let mut slabs = [EMPTY; SPLIT_BINS];
+            for &t in order.iter() {
+                let (a, b, c) = self.tri_verts(t as usize);
+                let s = &mut slabs[slab(t, axis)];
+                *s = join(*s, (a.min(b).min(c), a.max(b).max(c), 1));
+            }
+            // `above[k]`: everything in slabs k and up.
+            let mut above = slabs;
+            for k in (0..SPLIT_BINS - 1).rev() {
+                above[k] = join(above[k], above[k + 1]);
+            }
+            let mut below = EMPTY;
+            for k in 1..SPLIT_BINS {
+                below = join(below, slabs[k - 1]);
+                if below.2 == 0 || above[k].2 == 0 {
+                    continue;
+                }
+                let c = cost(below) + cost(above[k]);
+                if best.is_none_or(|(least, ..)| c < least) {
+                    best = Some((c, axis, k));
+                }
+            }
+        }
+        let (_, axis, k) = best?;
+        order.sort_by_key(|&t| slab(t, axis) >= k);
+        Some(order.partition_point(|&t| slab(t, axis) < k))
     }
 
     /// Every forward crossing `t > 0` of the ray with the mesh (unsorted; may
@@ -1461,7 +1509,9 @@ mod tests {
         ] {
             let wn = m.winding_number(p);
             let expected = if m.contains(p) { 1.0 } else { 0.0 };
-            assert!((wn - expected).abs() < 1e-9, "{p:?}: wn {wn}");
+            // Not exact: a group of triangles far from `p` counts as one dipole
+            // (~1%, see `WN_BETA`), and which groups are far depends on the tree.
+            assert!((wn - expected).abs() < 1e-2, "{p:?}: wn {wn}");
         }
     }
 
