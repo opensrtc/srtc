@@ -46,7 +46,7 @@ use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
-use crate::jobs::{JobRegistry, ResultParser, TrackDump};
+use crate::jobs::{BatchMember, JobRegistry, ResultParser, TrackDump};
 use crate::scene::SceneModel;
 
 #[derive(Debug, Parser)]
@@ -551,6 +551,7 @@ pub fn app(state: AppState, web_dir: Option<&Path>) -> Router {
         .route("/api/jobs/hi_depth_sweep", post(start_hi_depth_sweep))
         .route("/api/jobs/adjoint", post(start_adjoint))
         .route("/api/jobs/adjoint_point", post(start_adjoint_point))
+        .route("/api/jobs/adjoint_set", post(start_adjoint_set))
         .route("/api/jobs/forward_3d", post(start_forward_3d))
         .route("/api/jobs/forward_tracks", post(start_forward_tracks))
         .route("/api/step/upload", post(upload_step))
@@ -4762,10 +4763,14 @@ async fn start_adjoint_point(
     // --- Geant4 transport engine (Part 3 Phase C): run the validated adjoint app
     // (EM-only) instead of SRTC. Translate the geometry to G4 env, write the macro,
     // subprocess SRTC_G4_BIN, and parse the tally.json it emits (same result shape).
-    // DEFAULT to Geant4 (the SRTC electron adjoint over-predicts — open CSD transpose,
-    // docs/ELECTRON_PHYSICS_HANDOFF.md): use Geant4 unless explicitly "srtc", and only
-    // when SRTC_G4_BIN is configured — otherwise fall back to SRTC.
-    let want_g4 = req.transport_engine.as_deref() != Some("srtc") && state.geant4_bin.is_some();
+    // Unstated, it is Geant4 where SRTC_G4_BIN is configured and SRTC otherwise. A
+    // request that names Geant4 is refused without it: running SRTC instead, with a
+    // Geant4 request's options, gave a dose without its photon part.
+    let want_g4 = match req.transport_engine.as_deref() {
+        Some("srtc") => false,
+        Some("geant4") => true,
+        _ => state.geant4_bin.is_some(),
+    };
     if want_g4 {
         let g4 = state.geant4_bin.as_ref().ok_or_else(|| {
             ApiError(
@@ -4867,24 +4872,9 @@ async fn start_adjoint_point(
     .map_err(|e| refuse_job(&dir, e))?;
 
     let per_type = req.tracks_per_type.unwrap_or(100);
-    let tally = dir.join("tally.json");
-    let tally_for_spectra = tally.clone();
-    let tracks_path = dir.join("tracks.json");
     let record_tracks = req.record_tracks;
-    let parse: ResultParser = Box::new(move || {
-        let text = std::fs::read_to_string(&tally)
-            .with_context(|| format!("reading {}", tally.display()))?;
-        let mut result: serde_json::Value = serde_json::from_str(&text)?;
-        // Tracks themselves are fetched separately, on demand, via
-        // GET /api/jobs/:id/tracks (see get_job_tracks) — not embedded here.
-        result
-            .as_object_mut()
-            .map(|o| o.insert("tracks_available".into(), serde_json::json!(record_tracks)));
-        // Per-detector spectra are likewise fetched on demand, via
-        // GET /api/jobs/:id/spectrum (see get_job_spectrum) — not embedded here.
-        strip_detector_spectra(&mut result);
-        Ok(result)
-    });
+    let run_dir = dir.clone();
+    let parse = adjoint_point_parser(&dir, record_tracks);
     let mut args = vec![
         "mc3d".to_string(),
         "--config".into(),
@@ -4910,18 +4900,183 @@ async fn start_adjoint_point(
         dir,
         parse,
     );
-    state.jobs.set_spectra(&id, tally_for_spectra);
-    if record_tracks {
+    serve_adjoint_point_files(&state, &id, &run_dir, record_tracks.then_some(per_type));
+    Ok(Json(serde_json::json!({ "job_id": id })))
+}
+
+/// Reads one point-adjoint run's `tally.json` when it finishes.
+fn adjoint_point_parser(dir: &std::path::Path, tracks: bool) -> ResultParser {
+    let tally = dir.join("tally.json");
+    Box::new(move || {
+        let text = std::fs::read_to_string(&tally)
+            .with_context(|| format!("reading {}", tally.display()))?;
+        let mut result: serde_json::Value = serde_json::from_str(&text)?;
+        // Tracks themselves are fetched separately, on demand, via
+        // GET /api/jobs/:id/tracks (see get_job_tracks) — not embedded here.
+        result
+            .as_object_mut()
+            .map(|o| o.insert("tracks_available".into(), serde_json::json!(tracks)));
+        // Per-detector spectra are likewise fetched on demand, via
+        // GET /api/jobs/:id/spectrum (see get_job_spectrum) — not embedded here.
+        strip_detector_spectra(&mut result);
+        Ok(result)
+    })
+}
+
+/// Where a point-adjoint job's spectra are and, when it recorded tracks, those
+/// (`tracks`: how many of each species to serve).
+fn serve_adjoint_point_files(
+    state: &AppState,
+    id: &str,
+    dir: &std::path::Path,
+    tracks: Option<usize>,
+) {
+    state.jobs.set_spectra(id, dir.join("tally.json"));
+    if let Some(per_type) = tracks {
         state.jobs.set_tracks(
-            &id,
+            id,
             TrackDump {
-                path: tracks_path,
+                path: dir.join("tracks.json"),
                 per_type,
                 adjoint: true,
             },
         );
     }
-    Ok(Json(serde_json::json!({ "job_id": id })))
+}
+
+/// One environment of an adjoint set.
+#[derive(Debug, Deserialize)]
+struct AdjointSetEnvironment {
+    particle: String,
+    spectrum: Vec<runspec::SpectrumPoint>,
+}
+
+/// One detector to score in an adjoint set.
+#[derive(Debug, Deserialize)]
+struct AdjointSetDetector {
+    point_detector_id: usize,
+    #[serde(default = "default_response_material_req")]
+    response_material: String,
+}
+
+/// Every (detector, environment) pair of a point-adjoint run. `common` is what the
+/// pairs share; its own `particle`, `spectrum`, `point_detector_id` and
+/// `response_material` are not read.
+#[derive(Debug, Deserialize)]
+struct AdjointSetJobRequest {
+    #[serde(flatten)]
+    common: AdjointPointJobRequest,
+    environments: Vec<AdjointSetEnvironment>,
+    score: Vec<AdjointSetDetector>,
+}
+
+/// Start the runs `adjoint_point` would start one by one, in one engine process,
+/// which reads the CAD model and the physics library once for all of them. Answers
+/// `job_ids`: one job per pair, every environment of the first detector first.
+async fn start_adjoint_set(
+    State(state): State<AppState>,
+    user: auth::CurrentUser,
+    Json(req): Json<AdjointSetJobRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let AdjointSetJobRequest {
+        common,
+        environments,
+        score,
+    } = req;
+    require_current_data(&state)?;
+    check_shapes(&common.shapes)?;
+    if environments.is_empty() || score.is_empty() {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "an adjoint set needs at least one environment and one detector".into(),
+        ));
+    }
+    let base_text = read_base_deck(&user, common.deck_text, common.path)?.0;
+    check_runnable_scene(base_text.as_deref(), &common.shapes)?;
+    let internal = |what: &str, e: std::io::Error| {
+        ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{what}: {e}"))
+    };
+    let srtc = abs(&state.srtc_bin).map_err(|e| internal("srtc bin", e))?;
+    let data = abs(&state.data_dir).map_err(|e| internal("data dir", e))?;
+    let home = abs(user.home()).map_err(|e| internal("work dir", e))?;
+    let deck = runspec::AdjointDeck::new(
+        base_text.as_deref(),
+        &common.shapes,
+        &common.detectors,
+        common.omit_deck_point_detectors,
+    )
+    .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+
+    let mut dirs: Vec<PathBuf> = Vec::with_capacity(score.len() * environments.len());
+    for det in &score {
+        // The shared detector slab: see `start_adjoint_point`.
+        let areal = common.detector_areal_g_cm2.unwrap_or_else(|| {
+            runspec::detector_areal_g_cm2(response_material_density(
+                &state,
+                &user,
+                &det.response_material,
+            ))
+        });
+        for env in &environments {
+            let spec = runspec::PureAdjointSpec {
+                neutrons: common.neutrons,
+                particle: env.particle.clone(),
+                spectrum: env.spectrum.clone(),
+                source_region: common.source_region,
+                response_material: det.response_material.clone(),
+                detector_areal_g_cm2: areal,
+                shield_mm: common.shield_mm,
+                inner_region: common.inner_region,
+                shield_region: common.shield_region,
+                n_histories: common.n_histories,
+                point_detector_id: Some(det.point_detector_id),
+                full_species: common.full_species,
+                niel_proton: common.niel_proton.clone(),
+                niel_electron: common.niel_electron.clone(),
+            };
+            let written = new_job_dir(&home).and_then(|dir| {
+                dirs.push(dir.clone());
+                runspec::write_pure_adjoint_run(&dir, &deck, &data.to_string_lossy(), &spec)
+                    .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))
+            });
+            if let Err(e) = written {
+                // None of them will run: leave no empty runs in the history.
+                for dir in &dirs {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                return Err(e);
+            }
+        }
+    }
+
+    let per_type = common.tracks_per_type.unwrap_or(100);
+    let mut args = vec!["mc3d-batch".to_string()];
+    if common.record_tracks {
+        args.push("--tracks".into());
+        args.push("--max-tracks".into());
+        args.push((per_type * 20).max(256).to_string());
+    }
+    args.extend(dirs.iter().map(|d| d.to_string_lossy().into_owned()));
+    let members = dirs
+        .iter()
+        .map(|dir| BatchMember {
+            dir: dir.clone(),
+            parse: adjoint_point_parser(dir, common.record_tracks),
+        })
+        .collect();
+    let ids = state.jobs.start_batch(
+        &user.owner_key(),
+        "adjoint_point",
+        srtc,
+        args,
+        AppState::user_materials_env(&user),
+        home,
+        members,
+    );
+    for (id, dir) in ids.iter().zip(&dirs) {
+        serve_adjoint_point_files(&state, id, dir, common.record_tracks.then_some(per_type));
+    }
+    Ok(Json(serde_json::json!({ "job_ids": ids })))
 }
 
 // ── STEP import (Phase 5 of docs/STEP_IMPORT_PLAN.md) ───────────────────────

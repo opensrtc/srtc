@@ -920,38 +920,71 @@ pub fn build_pure_adjoint_config(
     spec: &PureAdjointSpec,
     omit_deck_points: bool,
 ) -> Result<()> {
+    let deck = AdjointDeck::new(base_text, shapes, detectors, omit_deck_points)?;
+    write_pure_adjoint_run(dir, &deck, data_dir, spec)
+}
+
+/// The run deck of a pure-adjoint point run, worked out once for however many
+/// (detector, environment) runs use it.
+pub struct AdjointDeck {
+    text: String,
+    /// Space region appended to a deck that had none.
+    auto_space: Option<usize>,
+    /// `region_importances` of the config, joined.
+    importances: String,
+}
+
+impl AdjointDeck {
+    pub fn new(
+        base_text: Option<&str>,
+        shapes: &[UserShape],
+        detectors: &[PointDetector],
+        omit_deck_points: bool,
+    ) -> Result<Self> {
+        let deck = emit_deck_with_detectors(base_text, shapes, detectors, omit_deck_points)?;
+        let (text, auto_space) = crate::deck::ensure_space_region(&deck)?;
+        let geometry = geometry::parse_geometry(&text)
+            .map_err(|e| anyhow::anyhow!("parse adjoint run deck: {e}"))?;
+        let importances: Vec<String> = geometry
+            .regions
+            .iter()
+            .map(|r| {
+                if r.is_world {
+                    "0.0".to_string()
+                } else {
+                    format!("{:.1}", r.importance.max(1.0))
+                }
+            })
+            .collect();
+        Ok(Self {
+            text,
+            auto_space,
+            importances: importances.join(", "),
+        })
+    }
+}
+
+/// One run of an [`AdjointDeck`]: `geometry.mcnp`, `source.csv` and `config.toml`.
+pub fn write_pure_adjoint_run(
+    dir: &Path,
+    deck: &AdjointDeck,
+    data_dir: &str,
+    spec: &PureAdjointSpec,
+) -> Result<()> {
     ensure_3d_species(&spec.particle)?;
-    write_geometry(dir, base_text, shapes, detectors, omit_deck_points)?;
+    std::fs::write(dir.join("geometry.mcnp"), &deck.text)?;
     write_irene_fluence(dir, &spec.spectrum)?;
 
     // The environment must have a region to enter from. Users shouldn't need to
     // define it: use the deck's outermost void, or append an auto-sized space
     // sphere (plus imp=0 world) to the RUN deck when the geometry has none.
-    let geom_path = dir.join("geometry.mcnp");
-    let deck_text = std::fs::read_to_string(&geom_path)?;
-    let (deck_text, auto_space) = crate::deck::ensure_space_region(&deck_text)?;
-    std::fs::write(&geom_path, &deck_text)?;
-    let geometry = geometry::parse_geometry(&deck_text)
-        .map_err(|e| anyhow::anyhow!("parse adjoint run deck: {e}"))?;
-    let source_region = spec.source_region.or(auto_space).ok_or_else(|| {
+    let source_region = spec.source_region.or(deck.auto_space).ok_or_else(|| {
         anyhow::anyhow!(
             "no source region: the deck has a world but no void region for the \
              environment to enter from — add a void cell between the assembly and \
              the world, or pick a source region explicitly"
         )
     })?;
-
-    let importances: Vec<String> = geometry
-        .regions
-        .iter()
-        .map(|r| {
-            if r.is_world {
-                "0.0".to_string()
-            } else {
-                format!("{:.1}", r.importance.max(1.0))
-            }
-        })
-        .collect();
 
     let toml = format!(
         r#"# pure-adjoint point-detector run assembled by the SRTC web viewer
@@ -987,7 +1020,7 @@ adjoint_full_species = {full}
         particle = spec.particle,
         resp = spec.response_material,
         areal = fmt_f(spec.detector_areal_g_cm2),
-        imps = importances.join(", "),
+        imps = deck.importances,
         full = spec.full_species,
         det_id = spec
             .point_detector_id

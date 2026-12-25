@@ -211,3 +211,87 @@ fn the_readme_quick_start_runs() {
         run.dose_rad_day
     );
 }
+
+/// `srtc mc3d-batch` keeps the geometry and the library from one run to the next.
+/// Each run must still be exactly what `srtc mc3d` gives alone, and a run on
+/// another deck must not be handed the one before it.
+#[cfg(feature = "geometry_3d")]
+#[test]
+fn a_batch_of_3d_runs_gives_what_each_gives_alone() {
+    use std::process::Command;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let lib = root.join(DATA_DIR);
+    if !lib.join("multigroup_coupled.h5").is_file() || !lib.join("em_stopping.h5").is_file() {
+        srtc_rs::testsupport::note_skip("mc3d-batch: no jendl-5 library");
+        return;
+    }
+    let base = std::env::temp_dir().join(format!("srtc-mc3d-batch-{}", std::process::id()));
+    // (shell thickness [cm], detector): two detectors on one deck, another deck,
+    // then the first again.
+    let runs = [(0.2, 1), (0.2, 2), (0.5, 1), (0.2, 1)];
+    let write = |side: &str| -> Vec<PathBuf> {
+        let one = |(k, &(cm, det)): (usize, &(f64, usize))| {
+            let dir = base.join(side).join(k.to_string());
+            std::fs::create_dir_all(&dir).unwrap();
+            let deck = format!(
+                "c Al shell\n1 SO 1.0\n2 SO {}\n3 SO 3.0\n10 0 -1 imp=1.0\n\
+                 20 182 -2.6989 1 -2 imp=1.0\n25 0 2 -3 imp=1.0\n30 0 3 imp=0.0\n\
+                 FC1 TYPE POINT 0 0 0\nFC2 TYPE POINT 0.5 0 0\n",
+                1.0 + cm
+            );
+            std::fs::write(dir.join("geometry.mcnp"), deck).unwrap();
+            let spectrum = "# Energy levels (MeV): 1.0 10.0 100.0\n# mjd,x,y,z,fluence\n\
+                            57024.0,0.0,0.0,0.0,1.0e8,1.0e7,1.0e5\n";
+            std::fs::write(dir.join("source.csv"), spectrum).unwrap();
+            let config = format!(
+                "mode = \"adjoint\"\nworkflow = \"pure_adjoint\"\nn_histories = 20\n\
+                 source_sampling = \"fixed_per_bin\"\noutput_path = \"out.h5\"\n\
+                 geometry_path = \"geometry.mcnp\"\nxs_path = \"{lib}\"\n\
+                 source_path = \"{lib}\"\n[forward_source]\nregion_id = 2\n\
+                 particle = \"proton\"\nfluence_file = \"source.csv\"\n\
+                 transport_geometry = \"spherical_4pi\"\n[weight]\n\
+                 region_importances = [1.0, 1.0, 1.0, 0.0]\n\
+                 detector_response_material = \"silicon\"\ndetector_areal_g_cm2 = 0.0233\n\
+                 adjoint_full_species = true\nadjoint_point_detector_id = {det}\n",
+                lib = lib.display()
+            );
+            std::fs::write(dir.join("config.toml"), config).unwrap();
+            dir
+        };
+        runs.iter().enumerate().map(one).collect()
+    };
+    let srtc = |cwd: &Path, args: &[&str]| -> String {
+        let out = Command::new(env!("CARGO_BIN_EXE_srtc"))
+            .current_dir(cwd)
+            .args(args)
+            .output()
+            .expect("run srtc");
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{args:?}: {err}");
+        err
+    };
+    let tally = |dir: &PathBuf| std::fs::read_to_string(dir.join("tally.json")).unwrap();
+
+    let alone = write("alone");
+    for dir in &alone {
+        let args = [
+            "mc3d",
+            "--config",
+            "config.toml",
+            "--tally-output",
+            "tally.json",
+        ];
+        srtc(dir, &args);
+    }
+    let batch = write("batch");
+    let log = srtc(
+        &base,
+        &["mc3d-batch", "batch/0", "batch/1", "batch/2", "batch/3"],
+    );
+    assert_eq!(log.matches("[mc3d-batch] run").count(), 8, "{log}");
+    for (k, (a, b)) in alone.iter().zip(&batch).enumerate() {
+        assert_eq!(tally(a), tally(b), "run {k}");
+    }
+    assert_ne!(tally(&batch[0]), tally(&batch[2]), "two decks, one answer");
+    let _ = std::fs::remove_dir_all(&base);
+}
