@@ -3732,8 +3732,15 @@ struct DoseDepthCurveRequest {
     /// (fluence) — controls the dose unit label (rad/day vs rad). Default true.
     #[serde(default = "default_dose_rate")]
     rate: bool,
-    /// Shared displacement-damage (NIEL) curves — folds niel_proton/niel_electron
-    /// dose-vs-depth columns into the same curve file.
+    /// Also give the displacement damage at every depth, in a part of the detector
+    /// material: `niel_*` columns in the same curve file.
+    #[serde(default)]
+    damage: bool,
+    /// Thickness of that part [µm]; the engine's default when omitted.
+    #[serde(default)]
+    damage_thickness_um: Option<f64>,
+    /// The user's own damage (NIEL) functions for the part, in place of the
+    /// calculated ones. Either turns the damage columns on.
     #[serde(default)]
     niel_proton: Vec<runspec::SpectrumPoint>,
     #[serde(default)]
@@ -3826,7 +3833,7 @@ async fn start_dose_depth_curve(
         "--density".to_string(),
         density.to_string(),
         "--detector-material".to_string(),
-        detector_material,
+        detector_material.clone(),
         "--data-dir".to_string(),
         data_dir.to_string_lossy().to_string(),
     ];
@@ -3927,8 +3934,16 @@ async fn start_dose_depth_curve(
         args.push("--spectra".to_string());
     }
 
-    // Shared displacement-damage (NIEL) curves — written to temp CSVs (same
-    // pattern as the source spectra above) and folded per depth server-side.
+    if req.damage {
+        args.push("--damage-material".to_string());
+        args.push(detector_material);
+    }
+    if let Some(um) = req.damage_thickness_um.filter(|um| *um > 0.0) {
+        args.push("--damage-thickness-um".to_string());
+        args.push(um.to_string());
+    }
+    // The user's damage (NIEL) functions — written to temp CSVs, the same way as
+    // the source spectra above.
     let write_niel_csv = |points: &[runspec::SpectrumPoint],
                           file_name: &str|
      -> Result<Option<String>, ApiError> {

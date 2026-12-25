@@ -1455,6 +1455,10 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
     let mat = opts.material.to_ascii_uppercase();
 
     let damage = DamagePart::resolve(&opts, &data_abs)?;
+    // Neutrons come last in `DamagePart::PARTICLES`: no column where the library
+    // has no data for them, because a zero would read as "no damage".
+    let neutron_data = !srtc_data::library_omits_neutrons(&data_abs);
+    let damage_columns = DamagePart::PARTICLES.len() - usize::from(!neutron_data);
     let need_spectrum_tally = opts.spectra || damage.is_some();
 
     // Build one forward engine per source (reused across all depths). Secondary
@@ -1747,7 +1751,7 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
     }
     if damage.is_some() {
         let names = DamagePart::PARTICLES.map(|(_, name)| name);
-        for p in names.iter().chain(&["total"]) {
+        for p in names[..damage_columns].iter().chain(&["total"]) {
             csv.push_str(&format!(", niel_{p} (MeV/g{niel_unit_suffix})"));
         }
     }
@@ -1766,7 +1770,7 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
             csv.push_str(&format!(",{v:.6e}"));
         }
         if let Some(d) = row.damage {
-            for v in d.iter().chain(&[d.iter().sum()]) {
+            for v in d[..damage_columns].iter().chain(&[d.iter().sum()]) {
                 csv.push_str(&format!(",{v:.6e}"));
             }
         }
@@ -1875,6 +1879,13 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
     }
     if let Some(part) = &damage {
         eprintln!("  + displacement damage in {}", part.describe());
+        if !neutron_data {
+            eprintln!(
+                "  WARNING: damage by neutrons is not included: this physics library has no \
+                 neutron data. Behind more than about 20 g/cm2 they do most of the damage; \
+                 build the full library with ./scripts/fetch_physics_data.sh --neutrons"
+            );
+        }
     }
     if let Some(sweep) = &hi_sweep {
         eprintln!(

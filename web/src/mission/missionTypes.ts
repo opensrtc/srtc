@@ -235,6 +235,12 @@ function parseDoseDepth(v: unknown, base: DoseDepthSettings): DoseDepthSettings 
     numPoints: num(o.numPoints, "analyses.doseDepth.numPoints", base.numPoints),
     spacing,
     spectra: bool(o.spectra, base.spectra),
+    damage: bool(o.damage, base.damage),
+    damageThicknessUm: num(
+      o.damageThicknessUm,
+      "analyses.doseDepth.damageThicknessUm",
+      base.damageThicknessUm,
+    ),
     gcm2Set: str(o.gcm2Set, "analyses.doseDepth.gcm2Set", base.gcm2Set),
     materialSlug: str(o.materialSlug, "analyses.doseDepth.materialSlug", base.materialSlug),
     detectorMaterialSlug: str(

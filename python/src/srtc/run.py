@@ -499,6 +499,8 @@ def dose_depth_curve(
     transport_geometry: str | None = None,
     detector_material: str | None = None,
     spectra: bool = False,
+    damage_material: str | None = None,
+    damage_thickness_um: float = 100.0,
     extra_args: Sequence[str] = (),
     engine: Engine | None = None,
     workdir: "str | os.PathLike | None" = None,
@@ -508,7 +510,11 @@ def dose_depth_curve(
 
     Give ``depths_mm`` or ``depths_g_cm2``. The result's columns are the
     engine's curve table. With ``spectra=True`` the transmitted spectra are in
-    ``result.sections["spectra"]``. ``extra_args`` passes any further
+    ``result.sections["spectra"]``. ``damage_material`` (``"si"``, ``"gaas"``,
+    ... or any material in the library) adds displacement-damage columns in
+    MeV/g for a part of that material, ``damage_thickness_um`` thick:
+    ``niel_proton``, ``niel_electron``, ``niel_neutron`` (only when the library
+    has neutron data) and ``niel_total``. ``extra_args`` passes any further
     ``srtc dose-depth-curve`` options through unchanged.
     """
     engine = engine or default_engine()
@@ -540,6 +546,9 @@ def dose_depth_curve(
             args += ["--detector-material", detector_material]
         if spectra:
             args.append("--spectra")
+        if damage_material:
+            args += ["--damage-material", damage_material,
+                     "--damage-thickness-um", f"{float(damage_thickness_um):g}"]
         args += [str(a) for a in extra_args] + engine.common_args()
         done = engine.run(args, cwd=work.path, echo=echo)
         work.record(done)

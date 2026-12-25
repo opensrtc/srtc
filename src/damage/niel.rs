@@ -645,6 +645,65 @@ mod tests {
         assert!((ddd.total - expected).abs() / expected < 1e-9);
     }
 
+    /// Neutron NIEL against the ASTM E722 displacement functions as Sandia
+    /// tabulates them: Si (SAND2016-2269, in OSTI 1259547) and GaAs (OSTI
+    /// 1868140, Table A-1), averaged in ln E over each band. Other nuclear data
+    /// and another threshold model. Measured 2026-12-25: Si 0.86-1.08, GaAs
+    /// 0.87-1.18.
+    #[test]
+    fn neutron_curves_match_the_astm_e722_functions() {
+        // (E from, to [MeV], Si, GaAs [MeV cm2/g])
+        const BANDS: &[(f64, f64, f64, f64)] = &[
+            (0.1, 0.3, 8.723e-4, 2.200e-4),
+            (0.3, 0.6, 1.258e-3, 3.676e-4),
+            (0.6, 1.0, 1.767e-3, 4.636e-4),
+            (1.0, 1.5, 1.799e-3, 5.341e-4),
+            (1.5, 2.5, 2.514e-3, 6.893e-4),
+            (2.5, 4.0, 2.547e-3, 1.040e-3),
+            (4.0, 8.0, 3.368e-3, 1.359e-3),
+            (8.0, 14.0, 3.706e-3, 1.745e-3),
+            (14.0, 19.9, 4.033e-3, 2.479e-3),
+        ];
+        let si = MaterialNiel::builtin(Material::Si)
+            .unwrap()
+            .neutron
+            .unwrap();
+        let gaas = MaterialNiel::builtin(Material::GaAs).unwrap();
+        let gaas = gaas.neutron.unwrap();
+        for &(lo, hi, si_ref, gaas_ref) in BANDS {
+            for (name, curve, reference) in [("Si", &si, si_ref), ("GaAs", &gaas, gaas_ref)] {
+                let n = 200;
+                let mean = (0..n)
+                    .map(|i| curve.eval(lo * (hi / lo).powf((i as f64 + 0.5) / n as f64)))
+                    .sum::<f64>()
+                    / n as f64;
+                let r = mean / reference;
+                assert!(
+                    (0.80..=1.25).contains(&r),
+                    "{name} neutron NIEL over {lo}-{hi} MeV: {r:.3} of ASTM E722"
+                );
+            }
+        }
+    }
+
+    /// Hydrogen adds nothing, an element without data is named.
+    #[test]
+    fn neutron_curve_of_a_composition() {
+        use std::str::FromStr;
+        let pe = crate::physics::MaterialKind::from_str("polyethylene_non_borated").unwrap();
+        let curve = neutron_niel_curve(pe.elements(), "PE").unwrap();
+        assert!(curve.eval(1.0) > 0.0 && !curve.label().contains("nothing for"));
+        let mut odd = pe.elements().to_vec();
+        odd[0].z = 91;
+        odd[0].element = "Pa".into();
+        let curve = neutron_niel_curve(&odd, "odd").unwrap();
+        assert!(
+            curve.label().contains("nothing for Pa"),
+            "{}",
+            curve.label()
+        );
+    }
+
     #[test]
     fn mass_fraction_combiner_is_weighted_average() {
         let a = NielCurve::from_points(vec![(1.0, 2.0), (10.0, 2.0)], "a").unwrap();

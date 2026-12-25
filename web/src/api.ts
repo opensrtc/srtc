@@ -826,8 +826,12 @@ export interface DoseDepthCurveRequest {
   /** Whether the combined source is a rate (flux, dose labeled rad/day) or already
    *  time-integrated (fluence, dose labeled rad). Default true. */
   rate?: boolean;
-  /** Shared displacement-damage (NIEL) curves — folds niel_proton/niel_electron
-   *  dose-vs-depth columns into the same curve file. */
+  /** Also give the displacement damage at every depth in a part of the detector
+   *  material: `niel_*` columns in the same curve file. */
+  damage?: boolean;
+  /** Thickness of that part [µm]. */
+  damage_thickness_um?: number;
+  /** The user's own damage (NIEL) functions, in place of the calculated ones. */
   niel_proton?: SpectrumPoint[];
   niel_electron?: SpectrumPoint[];
   /** Heavy-ion (GCR) environment file name (from `/api/hi-environments`). When
