@@ -248,7 +248,7 @@ per-group down-scatter stays below the next group's transport removal
 - **Light ions (α, ³He, d, t; schemas 2–3).** They slow down on the proton CSD split
   (`apply_proton_mg_csd`, each on its own stopping) with the same adjoint energy-measure
   weight, get a differential-Highland deflection with correlated lateral displacement on
-  every CSD step (`apply_light_ion_msc`, mode-symmetric), and their nuclear reactions emit
+  every CSD step (`apply_highland_msc`, mode-symmetric), and their nuclear reactions emit
   p / n / α / ³He / d / t / γ through the matrix. The slow z ≥ 3 remnant energy of a
   reaction (`nuclear_local_mev`) is deposited at the site forward; a light-ion adjoint
   run folds its transpose as the detector material's local kerma `σ_in·E_local`

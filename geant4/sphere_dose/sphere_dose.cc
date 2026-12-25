@@ -42,6 +42,8 @@
 //   SOURCE_SAMPLING    loguniform: draw primary energies log-uniformly over the
 //                      spectrum table with weight f(E) E ln(Emax/Emin) / Phi
 //                      (all geometries). Default: analog sampling of the spectrum.
+//   STEP_LOG           write every step of every particle to this CSV (single-
+//                      history comparisons with SRTC; a few thousand events)
 //   BREM_SPLIT         eBrem secondary splitting factor (default 1 = analog).
 //                      N > 1 makes every bremsstrahlung interaction emit N
 //                      photons of weight w/N (G4EmParameters secondary biasing,
@@ -75,7 +77,9 @@
 #include "G4RunManager.hh"
 #include "Randomize.hh"
 
+#include "G4Event.hh"
 #include "G4Track.hh"
+#include "G4VProcess.hh"
 #include "G4EmParameters.hh"
 #include "G4EmCalculator.hh"
 #include "G4ParticleDefinition.hh"
@@ -230,6 +234,39 @@ struct TrackDump {
   }
 };
 TrackDump gDump;
+
+// ---- whole-history step log -------------------------------------------------
+// STEP_LOG=<file>: every step of every particle, one CSV row each, for
+// comparing single histories with `srtc mc3d --trace-histories`
+// (scripts/single_history_physics.py). Large: use a few thousand events.
+struct StepLog {
+  std::ofstream out;
+  std::mutex mtx;
+  bool on = false;
+  void open(const std::string& path) {
+    out.open(path); on = out.good(); out.precision(9);
+    if (on) out << "event,track,parent,particle,creator,step,x_mm,y_mm,z_mm,"
+                   "x0_mm,y0_mm,z0_mm,ux0,uy0,uz0,e_pre,e_post,length_mm,edep,weight,process\n";
+  }
+  void add(const G4Step* step) {
+    const auto* t = step->GetTrack();
+    const auto *a = step->GetPreStepPoint(), *b = step->GetPostStepPoint();
+    const auto p = b->GetPosition() / mm, q = a->GetPosition() / mm;
+    const auto u = a->GetMomentumDirection();
+    const auto* ev = G4RunManager::GetRunManager()->GetCurrentEvent();
+    std::lock_guard<std::mutex> lk(mtx);
+    out << (ev ? ev->GetEventID() : -1) << ',' << t->GetTrackID() << ',' << t->GetParentID() << ','
+        << t->GetParticleDefinition()->GetParticleName() << ','
+        << (t->GetCreatorProcess() ? t->GetCreatorProcess()->GetProcessName() : "primary") << ','
+        << t->GetCurrentStepNumber() << ',' << p.x() << ',' << p.y() << ',' << p.z() << ','
+        << q.x() << ',' << q.y() << ',' << q.z() << ',' << u.x() << ',' << u.y() << ',' << u.z() << ','
+        << a->GetKineticEnergy() / MeV << ',' << b->GetKineticEnergy() / MeV << ','
+        << step->GetStepLength() / mm << ',' << step->GetTotalEnergyDeposit() / MeV << ','
+        << t->GetWeight() << ','
+        << (b->GetProcessDefinedStep() ? b->GetProcessDefinedStep()->GetProcessName() : "none") << '\n';
+  }
+};
+StepLog gSteps;
 
 // ------------------------------------------------------------------ spectrum
 // Tabulated differential fluence f(E) sampled as a PDF ∝ f(E). A fine log grid
@@ -513,6 +550,7 @@ public:
 };
 
 void Stepping::UserSteppingAction(const G4Step* step) {
+  if (gSteps.on) gSteps.add(step);
   // Single-primary track dump: the primary proton (track 1, parent 0), post-step
   // depth + pre-step KE, mirroring the SRTC waypoint dump columns.
   if (gDump.on && step->GetTrack()->GetTrackID() == 1
@@ -572,6 +610,7 @@ private:
 int main() {
   CLHEP::HepRandom::setTheSeed(envl("SEED", 1));
   { std::string td = envs("TRACK_DUMP", ""); if (!td.empty()) gDump.open(td); }
+  { std::string sl = envs("STEP_LOG", ""); if (!sl.empty()) gSteps.open(sl); }
   static Spectrum spec;
   spec.load(envs("SPECTRUM_FILE", ""));
   gNielP.load("NIEL_PROTON_CSV");

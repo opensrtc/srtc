@@ -860,13 +860,13 @@ fn highland_theta0(m: f64, z: f64, e: f64, x_over_x0: f64) -> f64 {
         * (1.0 + 0.038 * (x_over_x0 * z * z / (beta * beta)).ln())
 }
 
-/// Light ions get multiple Coulomb scattering: a 400 MeV alpha through 1 mm
-/// of Al and a 200 MeV deuteron through 2 mm leave with the closed-form
+/// Protons and light ions get multiple Coulomb scattering: a 400 MeV alpha
+/// through 1 mm of Al, a 200 MeV deuteron through 2 mm and two protons leave with the closed-form
 /// Highland projected width θ₀ (at the mean energy in the slab) and the
 /// lateral displacement width θ₀·x/√3. Before this the helium block had no
 /// angular deflection at all (θ₀ = 0 bar nuclear reactions).
 #[test]
-fn light_ion_lateral_spread_matches_highland_in_a_thin_slab() {
+fn proton_and_light_ion_lateral_spread_matches_highland_in_a_thin_slab() {
     let Some((mg, tables)) = libraries_schema3() else {
         return;
     };
@@ -888,6 +888,24 @@ fn light_ion_lateral_spread_matches_highland_in_a_thin_slab() {
             200.0,
             0.2,
             "deuteron 200 MeV, 2 mm Al",
+        ),
+        // Protons (issue #117): 60 MeV sits where the library has almost no
+        // within-group proton element, which used to mean no scattering.
+        (
+            ParticleType::Proton,
+            938.272_088,
+            1.0,
+            60.0,
+            0.1,
+            "proton 60 MeV, 1 mm Al",
+        ),
+        (
+            ParticleType::Proton,
+            938.272_088,
+            1.0,
+            200.0,
+            0.2,
+            "proton 200 MeV, 2 mm Al",
         ),
     ] {
         let (thx, xs_out, e_exit) = slab_exit_spread(&mg, &tables, ptype, e0, t_cm, 20_000);
