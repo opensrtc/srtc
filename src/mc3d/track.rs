@@ -2252,7 +2252,23 @@ pub fn track_particle_3d(
                 weight::implicit_capture(particle.weight, sigma_s, sigma_collision, particle.mode)
             };
             match survival {
-                Ok(new_w) => particle.weight = new_w,
+                Ok(new_w) => {
+                    // An adjoint hadron collision multiplies the weight by S/σ_coll,
+                    // S the in-scatter from every energy above: 4.6 in the lowest
+                    // neutron group, hundreds for a slow proton in hydrogen. The
+                    // factor is the same at every such collision, so the window goes
+                    // with it. Splitting on it made copies that split again at
+                    // their next collision, millions deep for a neutron worth 1e-9
+                    // of its history.
+                    if forced_adj_hadron && particle.weight > 0.0 {
+                        let f = new_w / particle.weight;
+                        particle.weight_min *= f;
+                        if particle.weight_max.is_finite() {
+                            particle.weight_max *= f;
+                        }
+                    }
+                    particle.weight = new_w;
+                }
                 Err(_) => {
                     particle.weight = 0.0;
                     record!(region, TrackEvent::Death);
@@ -3623,8 +3639,8 @@ fn apply_electron_mg_csd(
     true
 }
 
-/// Adjoint hadron collisions (protons, the light ions and neutrons) of a
-/// light-ion run: bank the cross-block transfer as ONE expected-value daughter
+/// Adjoint hadron collisions (protons, the light ions and neutrons) of a run
+/// that transports neutrons or light ions: bank the cross-block transfer as ONE expected-value daughter
 /// of weight `w·X/σ_coll` (the forced-conversion construction the adjoint e/γ
 /// use) and continue the primary same-block only, at `w·S/σ_coll`.
 ///
@@ -3641,11 +3657,14 @@ fn apply_electron_mg_csd(
 /// `(S+CSDA+X)·S/(σ_coll(S+X))`. Since schema 3 an adjoint alpha's X holds
 /// the transposed p → α column — evaporation alphas from every proton energy,
 /// ≫ S in the low alpha groups — so the sampled scheme was no longer usable for
-/// light-ion runs at all. With the banked daughter both expectations are exact.
+/// light-ion runs at all. Neutrons are the same case: hydrogen's n → p recoil is a
+/// large X at low proton energy, and with it the sampled scheme read BELOW a run
+/// without neutrons (0.94 behind 50 g/cm² of polyethylene, 2026-12-25). With the
+/// banked daughter both expectations are exact.
 ///
 /// `SRTC_ADJ_HADRON_BRANCH_FIX=1` forces it on for every run, `=0` off; unset,
-/// it is on exactly when the light-ion blocks are live (a light-ion source), so
-/// proton- and neutron-only runs keep their validated, bit-identical sampling.
+/// it is on when the neutron or the light-ion blocks are live. A run without
+/// either has almost no X and keeps its validated, bit-identical sampling.
 fn adj_hadron_branch_fix(xs: &dyn CrossSections) -> bool {
     static FORCE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
     let force =
@@ -3656,7 +3675,10 @@ fn adj_hadron_branch_fix(xs: &dyn CrossSections) -> bool {
                 _ => None,
             },
         );
-    force.unwrap_or_else(|| xs.as_multigroup().is_some_and(|mg| mg.light_ions_live()))
+    force.unwrap_or_else(|| {
+        xs.as_multigroup()
+            .is_some_and(|mg| mg.light_ions_live() || mg.neutrons_live())
+    })
 }
 
 /// Diagnostic: drop the S-ratio leg of the adjoint proton climb toll

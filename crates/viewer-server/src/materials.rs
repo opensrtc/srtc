@@ -68,23 +68,6 @@ pub struct MaterialEntry {
     pub adjoint_ready: bool,
     /// User-defined (stored in the work dir, deletable, ids ≥ 411).
     pub user: bool,
-    /// More than 5% hydrogen by weight (plastics, water): the same line as the
-    /// engine's `mc3d::neutron_advice`. Neutrons matter differently there.
-    pub hydrogen_rich: bool,
-}
-
-/// Ids of the materials in an elements table (`material_id,element,z,
-/// weight_fraction,…`) that are more than 5% hydrogen by weight.
-fn hydrogen_rich_ids(elements_csv: &Path) -> std::collections::HashSet<usize> {
-    let text = std::fs::read_to_string(elements_csv).unwrap_or_default();
-    text.lines()
-        .filter_map(|l| {
-            let f = split_csv(l);
-            let z: u32 = f.get(2)?.trim().parse().ok()?;
-            let w: f64 = f.get(3)?.trim().parse().ok()?;
-            (z == 1 && w > 0.05).then(|| f[0].trim().parse().ok())?
-        })
-        .collect()
 }
 
 /// Fill the fidelity flags on a loaded material list: `prebuilt` from the
@@ -133,7 +116,6 @@ fn adjoint_material_ids(_data_dir: &Path) -> std::collections::HashSet<usize> {
 pub fn load_materials(csv_path: &Path) -> Result<Vec<MaterialEntry>> {
     let text = std::fs::read_to_string(csv_path)
         .with_context(|| format!("reading materials registry {}", csv_path.display()))?;
-    let hydrogen = hydrogen_rich_ids(&csv_path.with_file_name("material_elements.csv"));
     let mut out = Vec::new();
     for (i, line) in text.lines().enumerate() {
         if i == 0 || line.trim().is_empty() {
@@ -151,7 +133,6 @@ pub fn load_materials(csv_path: &Path) -> Result<Vec<MaterialEntry>> {
             prebuilt: false,
             adjoint_ready: false,
             user: false,
-            hydrogen_rich: hydrogen.contains(&id),
             id,
             name: f[1].clone(),
             slug: f[2].clone(),
@@ -193,7 +174,6 @@ pub fn load_user_materials(dir: &Path) -> Vec<MaterialEntry> {
     let Ok(text) = std::fs::read_to_string(user_materials_csv(dir)) else {
         return Vec::new();
     };
-    let hydrogen = hydrogen_rich_ids(&user_elements_csv(dir));
     let mut out = Vec::new();
     for (i, line) in text.lines().enumerate() {
         if i == 0 || line.trim().is_empty() {
@@ -211,7 +191,6 @@ pub fn load_user_materials(dir: &Path) -> Vec<MaterialEntry> {
             prebuilt: false,
             adjoint_ready: false,
             user: true,
-            hydrogen_rich: hydrogen.contains(&id),
             id,
             name: f[1].clone(),
             slug: f[2].clone(),
@@ -335,13 +314,7 @@ pub fn create_user_material(dir: &Path, spec: &UserMaterialSpec) -> Result<Mater
     std::fs::write(&mats_path, mats_text)?;
     std::fs::write(&elems_path, elems_text)?;
 
-    let hydrogen: f64 = rows
-        .iter()
-        .filter(|(i, _)| i.z == 1)
-        .map(|(i, p)| p / pct_sum * i.atomic_mass_g_mol / mean_a)
-        .sum();
     Ok(MaterialEntry {
-        hydrogen_rich: hydrogen > 0.05,
         id,
         name: name.to_string(),
         slug,
@@ -404,7 +377,6 @@ mod tests {
         std::fs::write(dir.join("run_materials.txt"), "182, 88,271\n").unwrap();
         let mut mats = vec![
             MaterialEntry {
-                hydrogen_rich: false,
                 id: 182,
                 name: "Aluminum".into(),
                 slug: "aluminum".into(),
@@ -414,7 +386,6 @@ mod tests {
                 user: false,
             },
             MaterialEntry {
-                hydrogen_rich: false,
                 id: 5,
                 name: "Boron".into(),
                 slug: "boron".into(),
@@ -512,14 +483,5 @@ mod tests {
         assert_eq!(f[1], "Water, Liquid");
         assert_eq!(f[2], "water_liquid");
         assert_eq!(f[3], "0.997");
-    }
-
-    #[test]
-    fn plastics_and_water_are_hydrogen_rich() {
-        let csv = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/compendium/materials.csv");
-        let mats = load_materials(&csv).unwrap();
-        let rich = |slug: &str| mats.iter().find(|m| m.slug == slug).unwrap().hydrogen_rich;
-        assert!(rich("polyethylene_non_borated") && rich("water_liquid"));
-        assert!(!rich("aluminum") && !rich("tungsten"));
     }
 }

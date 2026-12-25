@@ -454,11 +454,6 @@ export function AdjointTab({
   } | null>(null);
   // The last point run's answer: its spectrum passes may start much later.
   const pointNeutrons = useRef(false);
-  const hydrogenRich = useMemo(() => {
-    const used = new Set((scene?.regions ?? []).filter((r) => !r.is_void).map((r) => r.material_id));
-    return materials.filter((m) => m.hydrogen_rich && used.has(m.id)).map((m) => m.name);
-  }, [scene, materials]);
-
   /// The user's answer, or null when they cancelled the run. Runs that make no
   /// neutrons (no proton environment, or Geant4) are not asked about.
   const askNeutrons = useCallback(
@@ -910,7 +905,6 @@ export function AdjointTab({
         <NeutronDialog
           measure={neutronAsk.measure}
           available={neutronData}
-          hydrogenRich={hydrogenRich}
           onDone={neutronAsk.done}
         />
       )}

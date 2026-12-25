@@ -318,6 +318,7 @@ NEUTRON_TESTS=(
   forward_3d_angular_distributions:downscatter_cosines_match_the_libraries_own_moments
   hadron_xs_collapse:neutron_group_totals_are_the_collapse_of_the_pointwise_evaluation
   adjoint_neutron_switch:neutrons_can_be_switched_on
+  adjoint_neutron_polyethylene:neutrons_behind_thick_polyethylene_match_geant4
   adjoint_neutron_switch:a_forward_pass_can_leave_neutrons_out
   neutron_adjoint:forward_neutron_source_produces_protons
   neutron_adjoint:neutron_response_is_the_kerma_factor
@@ -634,6 +635,10 @@ run_physics() {
     # Geant4, for 100 um of silicon and for a silicon ball: photons and the
     # electrons they make are each counted once (issue #114). ~2 min.
     adjoint_electron_deep_dose
+    # Neutrons on in the proton adjoint behind 200 and 500 mm of polyethylene,
+    # against Geant4 and against the same run without them: they can only add
+    # dose. Needs a full library. ~30 s.
+    adjoint_neutron_polyethylene
     # The transport operator exported as an HDF5 response kernel: folding a
     # spectrum against it must reproduce transporting that spectrum. A kernel
     # that silently disagrees with the engine it was exported from is the one

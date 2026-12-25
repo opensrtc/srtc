@@ -308,21 +308,20 @@ legs of a surface-coupled run (`MultigroupXs::with_neutrons`):
 
 What is left out is the dose neutrons carry. The result says so: `tally.json` has
 `adjoint_neutrons: false` and a `null` neutron dose. Off ÷ on, total silicon dose at the
-centre of solid spheres (3 seeds × 1000 histories/group; ± is the standard error; "GCR" is
-an analytic solar-modulated proton spectrum, not a tabulated environment):
+centre of solid spheres (3 seeds × 600 histories/group; ± is the standard error; "GCR" is
+an analytic solar-modulated proton spectrum, not a tabulated environment; 2026-12-25):
 
 | Shield | g/cm² | AP9 protons | GCR protons |
 |---|---|---|---|
-| Al | 5 | 1.008 ± 0.001 | 1.001 ± 0.004 |
-| Al | 20 | 0.993 ± 0.001 | 0.978 ± 0.004 |
-| Al | 50 | 0.922 ± 0.011 | 0.910 ± 0.004 |
-| Al | 100 | 0.63 ± 0.14 | 0.792 ± 0.011 |
-| Fe | 50 | 0.986 ± 0.006 | 0.90 ± 0.05 |
-| Fe | 100 | 0.84 ± 0.04 | 0.84 ± 0.06 |
-| W | 50 | 0.97 ± 0.02 | 0.93 ± 0.02 |
-| PE | 5 | 1.019 ± 0.001 | 1.012 ± 0.003 |
-| PE | 20 | 1.069 ± 0.004 | 1.040 ± 0.003 |
-| PE | 50 | 1.164 ± 0.004 | 1.081 ± 0.004 |
+| Al | 20 | 0.997 ± 0.001 | 0.979 ± 0.003 |
+| Al | 50 | 0.981 ± 0.001 | 0.955 ± 0.004 |
+| Al | 100 | 0.927 ± 0.003 | 0.904 ± 0.001 |
+| Fe | 50 | 0.991 ± 0.003 | 0.961 ± 0.003 |
+| Fe | 100 | 0.941 ± 0.004 | 0.929 ± 0.006 |
+| W | 50 | 0.994 ± 0.004 | 0.981 ± 0.003 |
+| PE | 20 | 0.991 ± 0.002 | 0.975 ± 0.001 |
+| PE | 50 | 0.984 ± 0.005 | 0.948 ± 0.002 |
+| PE | 100 | 0.927 ± 0.005 | 0.897 ± 0.003 |
 
 So turn them on behind more than about 20 g/cm². A run with a proton environment checks
 this itself (`src/mc3d/neutron_advice.rs`): it casts 400 rays from each scored detector and
@@ -332,15 +331,29 @@ side. The warning goes to the log, the text report and the JSON results
 (`warnings`, `neutron_advice`); it never switches neutrons on. Transport takes 1.2–1.55× longer with
 them on these spheres, and about 2.2× for one detector in a 560-part CAD assembly.
 
-**Known defect: neutrons ON reads low in hydrogen-rich shields.** Leaving a dose
-component out cannot raise the total, yet the polyethylene rows are above 1. The likely
-cause is the sampled branch described above, which takes the same-block continuation low by
-`same/(same + cross)`; hydrogen makes the adjoint proton's n → p `cross` large. With
-neutrons off the exact rule (`SRTC_ADJ_HADRON_BRANCH_FIX=1`) and the sampled one agree to
-about 0.5% (PE 5 and 20 g/cm²), so the neutrons-off dose does not have this problem. With
-neutrons on the exact rule did not finish these cases within a minute (against about 5 s of
-transport), so it is not a drop-in fix. Metals carry some of the same bias, which makes
-their rows above a lower bound on the neutron share.
+**Exact branching (2026-12-25).** With neutrons on, an adjoint proton or neutron
+collision banks its other-species transfer as one expected-value daughter and carries
+on in its own species (`adj_hadron_branch_fix`), as a light-ion run already did. The
+sampled branch it replaces took the same-species continuation low by
+`same/(same + cross)`. Hydrogen makes the n → p `cross` large, so a run with neutrons
+read *below* one without: 0.94 behind 50 g/cm² of polyethylene. In metals it overstated
+the neutron share instead (GCR behind 50 g/cm² of Al: 8% for 4.5%).
+
+The exact rule needs the weight window to follow each collision's `S/σ_coll`, the
+in-scatter from every energy above: 4.6 in the lowest neutron group, hundreds for a slow
+proton in hydrogen. Splitting on that factor made copies that split again at their next
+collision, and a run did not finish. Without neutrons nothing changed: such a run keeps
+the sampled branch, which agrees with the exact one there to within 1%.
+
+Dose over Geant4 with neutrons on, AP9, four seeds:
+
+| Shield | Sampled | Exact |
+|---|---|---|
+| Al 100 mm | 0.983 | 0.998 |
+| Al 200 mm | 1.010 | 0.995 |
+| Al 300 mm | 1.059 | 0.983 |
+| PE 200 mm | 0.911 | 0.978 |
+| PE 500 mm | 0.909 | 1.077 (1.063 without neutrons; open) |
 
 ### Forward ≡ adjoint operator, by construction
 

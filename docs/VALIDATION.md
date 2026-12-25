@@ -790,11 +790,13 @@ to inference.
 
 Stated explicitly, because absence of a row above is easy to miss:
 
-- No external benchmark anchors the **adjoint neutron** pass; it is
-  self-consistency only. Neutrons are off by default in the 3D adjoint
-  (2026-12-23), and switched on they read low in polyethylene: 0.98 / 0.94 / 0.86
-  of the neutrons-off dose at 5 / 20 / 50 g/cm² under AP9, where they can only add
-  dose (`docs/adjoint-multigroup.md`, "Neutrons are off by default").
+- The **neutron share** of an adjoint dose has no benchmark of its own: the Geant4
+  rows are total dose, of which neutrons are a few percent. With neutrons on
+  (off by default) the total behind AP9 reads 1.00 / 1.00 / 0.98 of Geant4 at
+  100 / 200 / 300 mm Al and 0.98 at 200 mm of polyethylene. Behind 500 mm of
+  polyethylene it reads 1.08, and 1.06 without neutrons, so that excess is mostly
+  not theirs (open). Until 2026-12-25 neutrons on read 0.91 at both polyethylene
+  depths (`docs/adjoint-multigroup.md`, "Neutrons are off by default").
 - The built-in **NIEL** curves are order-of-magnitude reference data, not
   validated against SR-NIEL or OMERE. See `data/niel/README.md`.
 - The `data/xs_sample/` **seed tables are not physics**. A library built from them

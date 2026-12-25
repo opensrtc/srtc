@@ -37,12 +37,12 @@ export function neutronAdvice(points: ShieldedPoint[]): { level: NeutronLevel; t
     return {
       level: "recommended",
       text:
-        `${count(strong.length, RECOMMENDED_G_CM2)}. Neutrons probably carry about 10% or more of the ` +
-        `dose there (20–40% behind 100 g/cm² of aluminium): including them is recommended.`,
+        `${count(strong.length, RECOMMENDED_G_CM2)}. Neutrons probably carry 1–5% of the dose ` +
+        `there (6–10% behind 100 g/cm²): including them is recommended.`,
     };
   return {
     level: "may_matter",
-    text: `${count(over.length, MAY_MATTER_G_CM2)}. Neutrons may carry about 2–10% of the dose there.`,
+    text: `${count(over.length, MAY_MATTER_G_CM2)}. Neutrons may carry up to about 5% of the dose there.`,
   };
 }
 

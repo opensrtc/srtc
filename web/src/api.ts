@@ -402,8 +402,6 @@ export interface MaterialEntry {
   adjoint_ready?: boolean;
   /// User-defined material (stored server-side, deletable, ids ≥ 411).
   user?: boolean;
-  /// More than 5% hydrogen by weight (plastics, water).
-  hydrogen_rich?: boolean;
 }
 
 export interface ElementInfo {
