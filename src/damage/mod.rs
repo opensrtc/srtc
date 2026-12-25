@@ -18,6 +18,7 @@
 //! See `data/niel/README.md` for data provenance and accuracy caveats.
 
 pub mod multiplier;
+pub mod neutron_niel;
 pub mod niel;
 pub mod niel_calc;
 pub mod response;
