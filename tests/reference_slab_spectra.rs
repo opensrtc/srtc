@@ -19,16 +19,18 @@
 use std::path::{Path, PathBuf};
 
 use srtc_rs::adjoint::MultigroupData;
-use srtc_rs::physics::{ParticleKind, PhysicsTables};
-use srtc_rs::validation::sphere_spectrum_dump::slab_spectrum_all_species;
+use srtc_rs::physics::{MaterialKind, ParticleKind, PhysicsTables};
+use srtc_rs::validation::sphere_spectrum_dump::{slab_species_spectra, SlabSpeciesOptions};
 
 const DATA_DIR: &str = "data/processed/jendl-5";
 
+/// 20 000 until 2026-12-25, when single seeds of the 1 mm electron photon
+/// intensity still ran 0.97–1.12.
 fn ref_hist() -> usize {
     std::env::var("SRTC_REF_SLAB_HIST")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(20_000)
+        .unwrap_or(400_000)
 }
 
 fn ref_dir(case: &str) -> PathBuf {
@@ -108,9 +110,24 @@ fn assert_slab_bands(case: &str, particle: ParticleKind, e0_mev: f64, bands: &[S
 
     let mut failures = Vec::new();
     for band in bands {
-        let (species, srtc_edep) =
-            slab_spectrum_all_species(e0_mev, band.shield_mm, particle, ref_hist(), &mg, &tables)
-                .expect("SRTC slab run");
+        let (species, srtc_edep) = slab_species_spectra(
+            e0_mev,
+            band.shield_mm,
+            particle,
+            ref_hist(),
+            &mg,
+            &tables,
+            MaterialKind::Al,
+            &SlabSpeciesOptions {
+                n_jobs: 16,
+                seed: std::env::var("SRTC_SLAB_SEED")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(9000),
+                lateral_half_width_cm: None,
+            },
+        )
+        .expect("SRTC slab run");
         let (g4_edep, g4_emean) = g4_reference(case, primary_label, band.shield_mm)
             .unwrap_or_else(|| panic!("missing G4 reference for {case} at {} mm", band.shield_mm));
 
@@ -285,7 +302,10 @@ fn srtc_3d_slab_electron_5mev_pinned_vs_geant4() {
                 shield_mm: 1.0,
                 edep: (0.975, 1.08),
                 emean: (1.06, 1.12),
-                secondary: Some(("gamma", 0.75, 1.05)),
+                // γ re-pinned 2026-12-25 at 400 000 histories: 1.003 ± 0.013
+                // (four seeds; 1.003 ± 0.005 before the angle fix of #38). The
+                // old 0.75–1.05 was centred on a mean from before 2026-12.
+                secondary: Some(("gamma", 0.93, 1.08)),
             },
             SlabBand {
                 shield_mm: 5.0,

@@ -19,7 +19,7 @@
 //! per source in both, so the flux ratio is absolute.
 //!
 //! Bands (`band`): measured 2026-12-06 on library 3aa187c9f73a6b3a at 40 000
-//! histories. Electrons agree across Z (flux within 8%, KS ≤ 0.055) and are
+//! histories (since 2026-12-25 1M for protons, 200 000 for electrons). Electrons agree across Z (flux within 8%, KS ≤ 0.055) and are
 //! gated; the 100 MeV proton beam's secondary neutrons (1.6–2.1×) and photons
 //! (0.6–0.75×) are labelled pins.
 #![cfg(feature = "geometry_3d")]
@@ -29,7 +29,7 @@ use std::path::Path;
 
 use srtc_rs::adjoint::MultigroupData;
 use srtc_rs::physics::{MaterialKind, ParticleKind, PhysicsTables};
-use srtc_rs::validation::sphere_spectrum_dump::slab_spectrum_all_species_material;
+use srtc_rs::validation::sphere_spectrum_dump::{slab_species_spectra, SlabSpeciesOptions};
 
 const DATA_DIR: &str = "data/processed/jendl-5";
 const REF: &str = "geant4/sphere_dose/reference";
@@ -78,11 +78,24 @@ const CASES: &[Case] = &[
     },
 ];
 
-fn histories() -> usize {
+/// Protons need the histories: at 40 000 their secondary neutrons and photons
+/// moved ±15% and their KS ±0.07 from seed to seed (2026-12-25).
+fn histories(case: &Case) -> usize {
     std::env::var("SRTC_SLAB_SHAPE_HIST")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(40_000)
+        .unwrap_or(if case.particle == ParticleKind::Proton {
+            1_000_000
+        } else {
+            200_000
+        })
+}
+
+fn seed() -> u64 {
+    std::env::var("SRTC_SLAB_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(9000)
 }
 
 fn tag(mm: f64) -> String {
@@ -163,6 +176,11 @@ fn band(dir: &str, mm: f64, what: &str) -> Option<(f64, f64, &'static str)> {
         ("slab_p100", "neutron ks") => gate(0.0, 0.25),
         // Secondary photons read 0.61–0.75× Geant4 from 5 mm on. The 1 mm row
         // (2.8×, KS 0.70) is too few Geant4 photons to say anything.
+        // At 5 mm a few photons crossing the Si at grazing angles carry a long
+        // tail even at 1M histories: twelve seeds (2026-12-25) read
+        // 0.80 ± 0.04 before the angle fix of #38 and 0.86 ± 0.10 after, with
+        // singles to 1.11. The deeper rows scatter by 0.01–0.03.
+        ("slab_p100", "gamma flux") if mm == 5.0 => pin(0.50, 1.25),
         ("slab_p100", "gamma flux") if mm >= 5.0 => pin(0.50, 0.90),
         ("slab_p100", "gamma ks") if mm >= 5.0 => gate(0.0, 0.25),
         _ => None,
@@ -180,14 +198,19 @@ fn run_case(dir: &str) {
     let case = CASES.iter().find(|c| c.dir == dir).expect("case");
     let mut failures = Vec::new();
     for &mm in case.depths {
-        let (species, _edep) = slab_spectrum_all_species_material(
+        let (species, _edep) = slab_species_spectra(
             case.e0,
             mm,
             case.particle,
-            histories(),
+            histories(case),
             &mg,
             &tables,
             case.material,
+            &SlabSpeciesOptions {
+                n_jobs: 16,
+                seed: seed(),
+                lateral_half_width_cm: None,
+            },
         )
         .expect("SRTC slab run");
         let g4 = g4_spectrum(dir, mm);

@@ -738,6 +738,12 @@ fn lib_hist(d: u64) -> usize {
 //   p400_W gamma: 0.995 (0.062)
 //   p400_W neutron: 1.011 (0.012)
 //   p400_W light-ion energy: 1.015 (0.182)
+// Two rows whose four-seed sd was a lucky underestimate (0.008, 0.006), so
+// that other seeds left the band with no change of code. Seeds 1–8, same rule,
+// 2026-12-25 (the W photons before and after the angle fix of #38 pooled:
+// 1.018 and 1.024):
+//   p100_W gamma: 1.021 (0.023)
+//   p100_Fe 1D neutron: 0.993 (0.014)
 const LIBRARY_BANDS: &[(&str, f64, f64)] = &[
     ("lib p100_Al gamma", 0.882, 1.144),
     ("lib p100_Al neutron", 0.925, 1.099),
@@ -747,9 +753,9 @@ const LIBRARY_BANDS: &[(&str, f64, f64)] = &[
     ("lib p100_Fe gamma", 0.939, 1.112),
     ("lib p100_Fe neutron", 0.912, 1.097),
     ("lib p100_Fe light-ion energy", 0.841, 1.109),
-    ("lib p100_Fe 1D neutron", 0.952, 1.013),
+    ("lib p100_Fe 1D neutron", 0.923, 1.063),
     ("lib p100_Fe 1D/3D neutron", 0.910, 1.047),
-    ("lib p100_W gamma", 0.980, 1.062),
+    ("lib p100_W gamma", 0.906, 1.136),
     ("lib p100_W neutron", 0.920, 1.061),
     ("lib p100_W light-ion energy", 0.405, 1.372),
     ("lib p100_W 1D neutron", 0.887, 1.071),

@@ -135,7 +135,11 @@ fn seeds(case: &Case, mm: f64) -> u64 {
     // 1 MeV at 1.8 mm 0.88 ± 0.06).
     let end_of_range =
         (case.dir == "mono_e1" && mm >= 1.75) || (case.dir == "mono_e2" && mm >= 3.5);
-    let default = if (case.dir == "mono_g0p1" && mm < 5.0) || end_of_range {
+    // 30 MeV protons: 40k histories move the flux ±5% from seed to seed (3 mm
+    // reads 0.873 at seed 1 and 0.965 over eight, 2026-12-25).
+    let default = if case.dir == "mono_p30" {
+        8
+    } else if (case.dir == "mono_g0p1" && mm < 5.0) || end_of_range {
         4
     } else {
         1
@@ -280,7 +284,7 @@ fn measure(case: &Case, mg: &MultigroupData, tables: &PhysicsTables) -> Vec<Row>
     let mut rows = Vec::new();
     for &mm in case.depths {
         let det_mm = 0.1f64.max(mm / 10.0);
-        let run = |seed: u64| {
+        let run = &|seed: u64| {
             solid_si_sphere_forward_mm(
                 mm - det_mm,
                 det_mm / 10.0,
@@ -300,9 +304,18 @@ fn measure(case: &Case, mg: &MultigroupData, tables: &PhysicsTables) -> Vec<Row>
         // The mean over `seeds` runs (seeds 1..): dose and flux are per source
         // particle, so the mean of equal-history runs is the pooled estimate.
         let n_seeds = seeds(case, mm);
-        let mut r = run(1);
-        for seed in 2..=n_seeds {
-            let more = run(seed);
+        let mut runs = std::thread::scope(|s| {
+            let handles: Vec<_> = (1..=n_seeds)
+                .map(|seed| s.spawn(move || run(seed)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("forward run"))
+                .collect::<Vec<_>>()
+        })
+        .into_iter();
+        let mut r = runs.next().expect("at least one seed");
+        for more in runs {
             r.dose_rad_day += more.dose_rad_day;
             r.dose_std_rad = r.dose_std_rad.hypot(more.dose_std_rad);
             for (a, b) in r.flux_by_group.iter_mut().zip(&more.flux_by_group) {
