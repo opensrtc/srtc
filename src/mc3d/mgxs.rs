@@ -239,28 +239,67 @@ fn legendre_eval(coeffs: &[f64], mu: f64) -> f64 {
     f
 }
 
-fn legendre_max(coeffs: &[f64]) -> f64 {
-    let mut f_max = legendre_eval(coeffs, -1.0).max(legendre_eval(coeffs, 1.0));
+/// Smallest and largest value of the truncated series on [-1, 1].
+fn legendre_range(coeffs: &[f64]) -> (f64, f64) {
     const N: usize = 64;
-    for i in 0..=N {
-        let mu = -1.0 + 2.0 * i as f64 / N as f64;
-        f_max = f_max.max(legendre_eval(coeffs, mu));
-    }
-    f_max.max(super::EPSILON)
+    (0..=N)
+        .map(|i| legendre_eval(coeffs, -1.0 + 2.0 * i as f64 / N as f64))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), f| {
+            (lo.min(f), hi.max(f))
+        })
 }
 
-/// Sample μ from normalized Legendre moments `[σ₀, σ₁, …, σ_lmax]` (σ_l / σ₀).
+/// λ of the density ∝ exp(λμ) on [-1, 1] whose mean is `mean`: the root of
+/// coth λ − 1/λ = mean.
+fn exponential_slope(mean: f64) -> f64 {
+    let m = mean.abs().min(0.9999);
+    if m < 1.0e-6 {
+        return 3.0 * mean;
+    }
+    // Within 5% everywhere; three Newton steps reach rounding error.
+    let mut lambda = m * (3.0 - m * m) / (1.0 - m * m);
+    for _ in 0..3 {
+        let (value, slope) = if lambda < 1.0e-3 {
+            (lambda / 3.0, 1.0 / 3.0)
+        } else {
+            let sinh = lambda.min(300.0).sinh();
+            (
+                1.0 / lambda.tanh() - 1.0 / lambda,
+                1.0 / (lambda * lambda) - 1.0 / (sinh * sinh),
+            )
+        };
+        lambda = (lambda - (value - m) / slope).max(1.0e-9);
+    }
+    lambda.copysign(mean)
+}
+
+/// Draw μ from the density ∝ exp(λμ) on [-1, 1].
+fn sample_exponential_mu(lambda: f64, rng: &mut dyn RngCore) -> f64 {
+    let xi = rng.gen::<f64>();
+    let l = lambda.abs();
+    if l < 1.0e-6 {
+        return 2.0 * xi - 1.0;
+    }
+    let mu = 1.0 + (xi + (1.0 - xi) * (-2.0 * l).exp()).ln() / l;
+    let mu = mu.clamp(-1.0, 1.0);
+    if lambda < 0.0 {
+        -mu
+    } else {
+        mu
+    }
+}
+
+/// Sample μ from Legendre moments `[σ₀, σ₁, …, σ_lmax]`.
 ///
-/// Uses rejection sampling against the truncated Legendre series.  For strongly
-/// forward-peaked CSDA (mu_bar ≈ 0.93–0.95) the L=3 series is negative over
-/// ~45 % of [-1, 1], so the rejection sampler clips those regions and yields an
-/// effective mean cosine ≈ 0.62 rather than 0.93.  This biases the forward
-/// spatial transport (lower escape fractions).  The hat-function alternative
-/// (uniform on [2·mu_bar−1,1]) matches mu_bar exactly and improves forward escape
-/// fractions, but drops the P₂/P₃ backward-scatter correction implicit in the
-/// truncated Legendre series, which historically moved adjoint dose by +80–200 %.
-/// Keeping the rejection sampler therefore preserves adjoint consistency at the
-/// cost of a ≈ 4 % under-prediction in proton forward escape.
+/// Where the truncated series is a density (nowhere negative) it is sampled as
+/// it stands, by rejection. Where it goes negative, as it does for every
+/// strongly forward-peaked transfer, no density has that polynomial shape;
+/// the maximum-entropy density with the stored mean cosine, ∝ exp(λμ), is
+/// drawn instead. The mean is exact in both cases.
+///
+/// Until 2026-12-25 the negative lobes were clipped. That kept 0.65 of the
+/// stored mean for proton nuclear transfers and sent the electrons a photon
+/// knocks out 30% less forward than Geant4 (issue #38).
 #[allow(dead_code)] // also called directly by the unit tests below
 pub(crate) fn sample_mu_from_moments(moments: &[f64], rng: &mut dyn RngCore) -> f64 {
     let s0 = moments.first().copied().unwrap_or(0.0);
@@ -285,7 +324,10 @@ pub(crate) fn sample_mu_from_moments(moments: &[f64], rng: &mut dyn RngCore) -> 
         vec_fallback = moments.iter().map(|&t| t / s0).collect();
         &vec_fallback
     };
-    let f_max = legendre_max(coeffs);
+    let (f_min, f_max) = legendre_range(coeffs);
+    if f_min < 0.0 {
+        return sample_exponential_mu(exponential_slope(coeffs[1]), rng);
+    }
     for _ in 0..128 {
         let mu = sample_mu_isotropic(rng);
         let f = legendre_eval(coeffs, mu);
@@ -415,6 +457,10 @@ fn sample_mu_from_transfer(
     }
 }
 
+/// Stored moment `l` of a transfer. Only the rate (`l = 0`) is held
+/// non-negative: a negative higher moment means backward scatter, such as a
+/// Compton photon that lost most of its energy. Those read as zero until
+/// 2026-12-25, which turned back-scatter into near-isotropic scatter.
 fn transfer_mass(
     m: &srtc_data::MultigroupMatrices,
     mode: TransportMode,
@@ -422,11 +468,15 @@ fn transfer_mass(
     from: usize,
     to: usize,
 ) -> f64 {
-    match mode {
+    let t = match mode {
         TransportMode::Forward => m.forward(l, from, to),
         TransportMode::Adjoint => m.adjoint(l, from, to),
+    };
+    if l == 0 {
+        t.max(0.0)
+    } else {
+        t
     }
-    .max(0.0)
 }
 
 /// Diagonal within-group l=1 moment removed from `sigma_transport` at build time.
@@ -2033,13 +2083,44 @@ mod tests {
             sum_mu += sample_mu_from_moments(&moments, &mut rng);
         }
         let mean_mu = sum_mu / n as f64;
-        // The P0..P2 series 1.35μ + 1.5μ² is negative on (−0.9, 0); the sampler
-        // clips it to zero there, and the clipped density's exact mean is
-        // 0.6919. σ(mean) = √(0.066/n) = 0.0018; measured 0.6924 (2026-11-28).
+        // The P0..P2 series 1.35μ + 1.5μ² is negative on (−0.9, 0), so the
+        // exponential density stands in for it, with the stored mean.
+        // σ(mean) ≈ 0.1/√n = 0.0007.
         assert!(
-            (mean_mu - 0.6919).abs() < 0.01,
-            "forward-peaked kernel should yield mean μ ≈ 0.692 (clipped P2 series), got {mean_mu}"
+            (mean_mu - 0.9).abs() < 0.004,
+            "forward-peaked kernel must keep its mean μ of 0.9, got {mean_mu}"
         );
+    }
+
+    /// The stand-in density's mean is the requested one at every strength and
+    /// sign, and the slope solver is exact.
+    #[test]
+    fn exponential_density_has_the_requested_mean() {
+        let mut rng = ChaCha8Rng::seed_from_u64(38);
+        for mean in [-0.95, -0.3, 1.0e-7, 0.05, 0.5, 0.9, 0.99, 0.999] {
+            let lambda = exponential_slope(mean);
+            if mean.abs() > 0.01 {
+                let back = 1.0 / lambda.tanh() - 1.0 / lambda;
+                assert!(
+                    (back - mean).abs() < 1.0e-9,
+                    "{mean}: λ {lambda} gives {back}"
+                );
+            }
+            let n = 40_000;
+            let (mut sum, mut sq) = (0.0, 0.0);
+            for _ in 0..n {
+                let mu = sample_exponential_mu(lambda, &mut rng);
+                assert!((-1.0..=1.0).contains(&mu));
+                sum += mu;
+                sq += mu * mu;
+            }
+            let got = sum / n as f64;
+            let sem = ((sq / n as f64 - got * got).max(0.0) / n as f64).sqrt();
+            assert!(
+                (got - mean).abs() < 5.0 * sem + 1e-9,
+                "{mean}: sampled {got} ± {sem}"
+            );
+        }
     }
 
     #[test]

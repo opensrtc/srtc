@@ -2690,7 +2690,13 @@ pub fn track_particle_3d(
                             && is_csd_hadron(particle.particle_type))
                             || (opts.electron_chms
                                 && particle.particle_type == ParticleType::Electron);
-                        if !forward_peaking {
+                        // A nuclear reaction that leaves a proton in another group
+                        // is not slowing down: the proton leaves at the angle the
+                        // library stores for that transfer (issue #44).
+                        let nuclear_transfer = is_csd_hadron(particle.particle_type)
+                            && sample.out_group != group
+                            && Some(sample.out_group) != csda_neighbor_group(group, particle.mode);
+                        if !forward_peaking || nuclear_transfer {
                             particle.direction = out_dir;
                         }
                         // An elastic *within-group* scatter (out_group == group) is
