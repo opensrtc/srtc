@@ -81,48 +81,33 @@ pub fn parse_geometry_file(path: &Path) -> Result<Geometry, ParseError> {
 /// resolving relative artifact paths against `base_dir`.
 #[cfg(feature = "mesh_hdf5")]
 pub fn resolve_mesh_refs(geometry: &mut Geometry, base_dir: &Path) -> Result<(), ParseError> {
-    use rayon::prelude::*;
-    use std::sync::Arc;
-    // Loads are independent per surface (the hdf5 crate serialises its own
-    // library calls); the vertex bake + per-instance BVH build dominate and
-    // parallelise cleanly — a 560-instance assembly loads in seconds instead
-    // of minutes.
-    let jobs: Vec<usize> = geometry
-        .surfaces
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| matches!(s, Surface::MeshRef { .. }))
-        .map(|(i, _)| i)
-        .collect();
-    let loaded: Result<Vec<(usize, crate::TriMesh)>, ParseError> = jobs
-        .par_iter()
-        .map(|&i| {
-            let Surface::MeshRef {
-                file,
-                part,
-                instance,
-                scale,
-                rotate,
-                offset,
-            } = &geometry.surfaces[i]
-            else {
-                unreachable!("filtered to MeshRef above");
-            };
-            let path = base_dir.join(&**file);
-            crate::mesh_io::load_trimesh(
-                &path,
-                part.as_deref(),
-                instance.as_deref(),
-                *scale,
-                *rotate,
-                *offset,
-            )
-            .map(|m| (i, m))
-            .map_err(|e| ParseError::Mesh(e.to_string()))
-        })
-        .collect();
-    for (i, mesh) in loaded? {
-        geometry.surfaces[i] = Surface::Mesh(Arc::new(mesh));
+    let mut surfaces = Vec::new();
+    let mut requests = Vec::new();
+    for (i, surface) in geometry.surfaces.iter().enumerate() {
+        if let Surface::MeshRef {
+            file,
+            part,
+            instance,
+            scale,
+            rotate,
+            offset,
+        } = surface
+        {
+            surfaces.push(i);
+            requests.push(crate::mesh_io::MeshRequest {
+                path: base_dir.join(&**file),
+                part: part.as_deref(),
+                instance: instance.as_deref(),
+                scale: *scale,
+                rotate: *rotate,
+                offset_cm: *offset,
+            });
+        }
+    }
+    let loaded =
+        crate::mesh_io::load_trimeshes(&requests).map_err(|e| ParseError::Mesh(e.to_string()))?;
+    for (i, mesh) in surfaces.into_iter().zip(loaded) {
+        geometry.surfaces[i] = Surface::Mesh(std::sync::Arc::new(mesh));
     }
     geometry.invalidate_accel();
     Ok(())
