@@ -101,6 +101,11 @@ name = "photon_wall_electrons_3d"
 name = "adjoint_electron_deep_dose"
 inputs = ["test_spectrums/350x350x53_export", "geant4/sphere_dose/reference/shell_ae9", "geant4/sphere_dose/reference/thin_detector_ae9.csv"]
 [[suite]]
+name = "adjoint_secondary_hadrons"
+[[suite]]
+name = "reference_damage_curve"
+inputs = ["test_spectrums/350x350x53_export", "data/niel", "geant4/sphere_dose/spectra", "geant4/sphere_dose/reference/thin_cell_ddd", "geant4/sphere_dose/reference/deep_damage.csv"]
+[[suite]]
 name = "adjoint_neutron_polyethylene"
 inputs = ["test_spectrums/350x350x53_export", "geant4/sphere_dose/reference/shell_ap9/ap9_proton_pe_deep.csv"]
 [[suite]]

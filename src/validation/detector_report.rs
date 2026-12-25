@@ -522,6 +522,7 @@ pub fn run_batch(
     let run_warnings = crate::mc3d::neutron_advice::warnings(
         &shielding,
         neutrons,
+        niel.is_some(),
         !srtc_data::library_omits_neutrons(&base_config.xs_path),
     );
     for w in &run_warnings {

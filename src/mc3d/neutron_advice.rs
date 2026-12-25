@@ -20,6 +20,11 @@ use geometry::{DVec3, Geometry};
 pub const MAY_MATTER_G_CM2: f64 = 20.0;
 /// Thin-side shielding [g/cm²] above which neutrons are recommended.
 pub const RECOMMENDED_G_CM2: f64 = 50.0;
+/// The same for a run that scores displacement damage, where neutrons matter far
+/// sooner: Geant4, AP9 protons, silicon behind aluminium, gives them 10% of the
+/// damage behind 8 g/cm², 43% behind 27 and 75% behind 54
+/// (`geant4/sphere_dose/reference/deep_damage.csv`).
+pub const DAMAGE_G_CM2: f64 = 5.0;
 const N_RAYS: usize = 400;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -101,10 +106,11 @@ fn names(list: &[&Shielding]) -> String {
 }
 
 /// What to tell the user, most important first. `library_has_neutrons` only
-/// changes the remedy.
+/// changes the remedy; `damage` says the run scored displacement damage.
 pub fn warnings(
     detectors: &[Shielding],
     neutrons: bool,
+    damage: bool,
     library_has_neutrons: bool,
 ) -> Vec<String> {
     let mut out = Vec::new();
@@ -125,6 +131,19 @@ pub fn warnings(
         "This physics library has no neutron data; build the full one with \
          ./scripts/fetch_physics_data.sh --neutrons to include it."
     };
+    let thick: Vec<&Shielding> = detectors
+        .iter()
+        .filter(|d| damage && d.p10_g_cm2 >= DAMAGE_G_CM2)
+        .collect();
+    if !thick.is_empty() {
+        out.push(format!(
+            "Displacement damage was scored without neutrons, and {} behind more than \
+             {DAMAGE_G_CM2:.0} g/cm² in 90% of directions ({}). Neutrons made in the shield do about \
+             10% of the damage behind 8 g/cm² of aluminium, 40% behind 27 and 75% behind 54. {remedy}",
+            of(thick.len()),
+            names(&thick)
+        ));
+    }
     for (level, limit, cost) in [
         (
             Level::Recommended,
@@ -218,9 +237,10 @@ mod tests {
 
     #[test]
     fn warnings_count_name_and_order_the_detectors() {
-        assert!(warnings(&[shell(1, 5.0)], false, true).is_empty());
+        assert!(warnings(&[shell(1, 5.0)], false, false, true).is_empty());
         let w = warnings(
             &[shell(1, 5.0), shell(2, 30.0), shell(3, 80.0)],
+            false,
             false,
             true,
         );
@@ -229,9 +249,13 @@ mod tests {
         assert!(w[1].contains("20 g/cm²") && w[1].contains("det2") && !w[1].contains("det3"));
         assert!(w[0].contains("Run again with neutrons"));
         // No data: say how to get it, not to do what will be refused.
-        let w = warnings(&[shell(1, 30.0)], false, false);
+        let w = warnings(&[shell(1, 30.0)], false, false, false);
         assert!(w[0].contains("--neutrons") && !w[0].contains("Run again"));
         // On: nothing to say.
-        assert!(warnings(&[shell(1, 80.0)], true, true).is_empty());
+        assert!(warnings(&[shell(1, 80.0)], true, true, true).is_empty());
+        // Damage cares about neutrons behind much less.
+        assert!(warnings(&[shell(1, 4.0)], false, true, true).is_empty());
+        let w = warnings(&[shell(1, 8.0)], false, true, true);
+        assert!(w.len() == 1 && w[0].contains("Displacement damage"));
     }
 }

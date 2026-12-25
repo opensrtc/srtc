@@ -6,13 +6,15 @@ interface Props {
   measure: () => Promise<ShieldedPoint[]>;
   /** False when the physics library has no neutron data. */
   available: boolean;
+  /** The run also scores displacement damage. */
+  damage: boolean;
   /** The answer: include neutrons or not; null when the run was cancelled. */
   onDone: (neutrons: boolean | null) => void;
 }
 
 /** Asks, before an adjoint run, whether to transport neutrons. Never remembers
  *  the last answer: they are off unless this run needs them. */
-export function NeutronDialog({ measure, available, onDone }: Props) {
+export function NeutronDialog({ measure, available, damage, onDone }: Props) {
   const [neutrons, setNeutrons] = useState(false);
   const [points, setPoints] = useState<ShieldedPoint[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export function NeutronDialog({ measure, available, onDone }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onDone]);
 
-  const advice = points ? neutronAdvice(points) : null;
+  const advice = points ? neutronAdvice(points, damage) : null;
   const thins = (points ?? []).map((p) => p.thin);
   const range = thins.length
     ? Math.min(...thins) === Math.max(...thins)

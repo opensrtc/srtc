@@ -6225,6 +6225,7 @@ fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result
     let run_warnings = srtc_rs::mc3d::neutron_advice::warnings(
         &neutron_advice,
         neutrons,
+        !config.displacement_damage.materials.is_empty(),
         !srtc_data::library_omits_neutrons(&config.xs_path),
     );
     for w in &run_warnings {

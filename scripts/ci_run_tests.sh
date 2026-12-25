@@ -319,6 +319,8 @@ NEUTRON_TESTS=(
   hadron_xs_collapse:neutron_group_totals_are_the_collapse_of_the_pointwise_evaluation
   adjoint_neutron_switch:neutrons_can_be_switched_on
   adjoint_neutron_polyethylene:neutrons_behind_thick_polyethylene_match_geant4
+  adjoint_secondary_hadrons:secondary_hadron_fluence_matches_the_forward_run
+  reference_damage_curve:adjoint_damage_behind_deep_shields_matches_geant4
   adjoint_neutron_switch:a_forward_pass_can_leave_neutrons_out
   neutron_adjoint:forward_neutron_source_produces_protons
   neutron_adjoint:neutron_response_is_the_kerma_factor
@@ -639,6 +641,12 @@ run_physics() {
     # against Geant4 and against the same run without them: they can only add
     # dose. Needs a full library. ~30 s.
     adjoint_neutron_polyethylene
+    # The protons and neutrons protons make in a shield: 3D adjoint against 3D
+    # forward, which read one operator and so must agree. Full library. ~1 min.
+    adjoint_secondary_hadrons
+    # Displacement damage against depth (1D curve) and behind deep shields (3D
+    # adjoint), against Geant4. The adjoint half needs a full library. ~2 min.
+    reference_damage_curve
     # The transport operator exported as an HDF5 response kernel: folding a
     # spectrum against it must reproduce transporting that spectrum. A kernel
     # that silently disagrees with the engine it was exported from is the one
