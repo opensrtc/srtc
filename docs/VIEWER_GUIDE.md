@@ -1094,7 +1094,10 @@ smaller file: an imported CAD model can make it tens of MB.
 
 **One launch is one report.** A point adjoint starts one job per detector ×
 source and a raytrace one job per detector (all sources in it since 2026-12-19; one
-per source before), each in its own folder and its own row. A raytrace job that
+per source before), each in its own folder and its own row. The point adjoint's
+jobs share one engine process (`srtc mc3d-batch`, since 2026-12-25), which reads the
+CAD model and the physics library once and takes the jobs in turn; if one fails, the
+ones after it are not run. A raytrace job that
 carries several sources has no per-source dose split: its report gives the dose by
 particle at the detector instead. The report gathers every
 job of the launch, from whichever of its rows you open, and the rows it covers are

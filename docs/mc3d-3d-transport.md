@@ -293,6 +293,14 @@ srtc mc3d --config examples/mc3d_forward/mesh.toml \
 
 Worked examples: `examples/mc3d_forward/{point,pencil,surface,gaussian,mesh}.toml`.
 
+### Several runs in one process
+
+`srtc mc3d-batch <folder>...` runs the `config.toml` in each folder and writes
+`tally.json` beside it (`--tracks` adds `tracks.json`), with the same results as
+`srtc mc3d` run inside each folder. Runs with the same geometry deck and physics
+library read them once. On a CAD model that is several seconds per run, often more
+than the transport. The first failure stops the batch.
+
 ---
 
 ## Cross-section normalization (critical)

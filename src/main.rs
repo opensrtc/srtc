@@ -1096,6 +1096,22 @@ enum Command {
         #[arg(long)]
         adjoint_neutrons: bool,
     },
+    /// Run several 3D configs in one process. Each folder holds a `config.toml`
+    /// and gets its own `tally.json`, the same as `srtc mc3d` run inside it; runs
+    /// that share a geometry and a physics library read them once.
+    #[cfg(feature = "geometry_3d")]
+    #[command(name = "mc3d-batch")]
+    Mc3dBatch {
+        /// Run folders, in order.
+        #[arg(required = true)]
+        run_dirs: Vec<PathBuf>,
+        /// Also write each run's particle tracks to `tracks.json` in its folder.
+        #[arg(long)]
+        tracks: bool,
+        /// Cap on the number of recorded tracks per run.
+        #[arg(long, default_value_t = 2000)]
+        max_tracks: usize,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -3601,6 +3617,31 @@ fn run_cli() -> Result<()> {
                 allow_stale_data,
             })?;
         }
+        #[cfg(feature = "geometry_3d")]
+        Some(Command::Mc3dBatch {
+            run_dirs,
+            tracks,
+            max_tracks,
+        }) => {
+            let jobs = cli.jobs.unwrap_or_else(default_jobs);
+            run_mc3d_batch(&run_dirs, tracks, |track_output| Mc3dOptions {
+                config: "config.toml".into(),
+                track_output,
+                tally_output: Some("tally.json".into()),
+                vtk_dir: None,
+                debug: tracks || cli.debug,
+                max_tracks,
+                trace_histories: None,
+                histories: None,
+                seed: cli.seed,
+                max_secondary_stack: None,
+                tally_checkpoint_dir: None,
+                tally_checkpoint_interval: 5000,
+                adjoint_neutrons: false,
+                jobs,
+                allow_stale_data,
+            })?;
+        }
         None => {
             let input = cli
                 .input
@@ -4694,27 +4735,60 @@ fn multigroup_library_covers(
             .all(|id| materials.iter().any(|m| m.material_id == *id))
 }
 
+/// What a 3D run reads before its first history: the geometry with its meshes, and
+/// the parts of the physics library it uses. Several seconds on a CAD model, so
+/// `srtc mc3d-batch` keeps it from one run to the next.
 #[cfg(feature = "geometry_3d")]
-fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
-    use rand::SeedableRng;
-    use rand_chacha::ChaCha8Rng;
-    use srtc_rs::adjoint::MultigroupData;
-    use srtc_rs::io::TransportGeometry;
-    use srtc_rs::mc3d::config::TransportConfig;
-    use srtc_rs::mc3d::detector::{
-        DetectorBank, PointDetector, SurfaceDetector, VolumetricDetector,
-    };
-    use srtc_rs::mc3d::mgxs::MultigroupXs;
-    use srtc_rs::mc3d::run_options::Mc3dRuntimeOptions;
-    use srtc_rs::mc3d::spherical_correction::SphericalExitCorrection;
-    use srtc_rs::mc3d::workflow::{export_tally_json, WorkflowRunner};
+struct Mc3dInputs {
+    /// Text of the deck `geometry` was read from.
+    deck: String,
+    /// Its folder, when the deck names a mesh file relative to it.
+    deck_dir: Option<PathBuf>,
+    xs_path: PathBuf,
+    geometry: geometry::Geometry,
+    mg: srtc_rs::adjoint::MultigroupData,
+    stopping: srtc_rs::physics::PhysicsTables,
+}
 
-    let mut config = TransportConfig::from_file(&opts.config)
-        .map_err(|e| anyhow::anyhow!("loading {}: {e}", opts.config.display()))?;
-    if let Some(h) = opts.histories {
-        config.n_histories = h;
+#[cfg(feature = "geometry_3d")]
+impl Mc3dInputs {
+    /// Whether these are the inputs `config` asks for. The deck is compared by its
+    /// text, so runs that each carry their own copy of one deck share it.
+    fn serves(&self, config: &srtc_rs::mc3d::config::TransportConfig) -> Result<bool> {
+        if self.xs_path != config.xs_path {
+            return Ok(false);
+        }
+        let (deck, deck_dir) = read_mc3d_deck(&config.geometry_path)?;
+        Ok(deck == self.deck && deck_dir == self.deck_dir)
     }
+}
 
+/// A deck's text, and its folder when that decides which mesh files it means.
+#[cfg(feature = "geometry_3d")]
+fn read_mc3d_deck(path: &Path) -> Result<(String, Option<PathBuf>)> {
+    let deck =
+        fs::read_to_string(path).with_context(|| format!("reading geometry {}", path.display()))?;
+    let relative_mesh = deck
+        .split_whitespace()
+        .filter_map(|w| w.strip_prefix("file="))
+        .any(|f| !Path::new(f.trim_matches('"')).is_absolute());
+    let dir = if relative_mesh {
+        path.canonicalize()?.parent().map(PathBuf::from)
+    } else {
+        None
+    };
+    Ok((deck, dir))
+}
+
+/// Read and check everything in [`Mc3dInputs`], building multigroup data for a
+/// material the library lacks.
+#[cfg(feature = "geometry_3d")]
+fn load_mc3d_inputs(
+    config: &srtc_rs::mc3d::config::TransportConfig,
+    opts: &Mc3dOptions,
+) -> Result<Mc3dInputs> {
+    use srtc_rs::adjoint::MultigroupData;
+    let (deck, deck_dir) = read_mc3d_deck(&config.geometry_path)?;
     let geometry = geometry::parse_geometry_file(&config.geometry_path).map_err(|e| {
         anyhow::anyhow!("parsing geometry {}: {e:?}", config.geometry_path.display())
     })?;
@@ -4875,6 +4949,94 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             );
         }
     }
+    // `require_physics_library` has already established the file exists, so a
+    // failure here is a library that cannot be read. It used to be a warning
+    // that dose and LET tallies would be zero, on a run that then reported them.
+    let stopping = stopping.with_context(|| {
+        format!(
+            "reading the stopping-power tables in {}",
+            config.xs_path.display()
+        )
+    })?;
+    Ok(Mc3dInputs {
+        deck,
+        deck_dir,
+        xs_path: config.xs_path.clone(),
+        geometry,
+        mg,
+        stopping,
+    })
+}
+
+/// Run several 3D configs in one process, each from its own folder, exactly as
+/// `srtc mc3d --config config.toml --tally-output tally.json` would run there.
+/// Runs that share a deck and a library read them once.
+///
+/// Both output streams carry `[mc3d-batch] run k/N start` and `... done` lines
+/// (k from 1), so a caller can tell which run a line belongs to and collect each
+/// result as it lands. The first failure stops the batch.
+#[cfg(feature = "geometry_3d")]
+fn run_mc3d_batch(
+    run_dirs: &[PathBuf],
+    tracks: bool,
+    options: impl Fn(Option<PathBuf>) -> Mc3dOptions,
+) -> Result<()> {
+    let start = std::env::current_dir()?;
+    let total = run_dirs.len();
+    let mark = |k: usize, what: &str| {
+        println!("[mc3d-batch] run {k}/{total} {what}");
+        eprintln!("[mc3d-batch] run {k}/{total} {what}");
+    };
+    let mut shared = None;
+    for (i, dir) in run_dirs.iter().enumerate() {
+        // The paths in a config are relative to where it is run from.
+        std::env::set_current_dir(start.join(dir))
+            .with_context(|| format!("entering run folder {}", dir.display()))?;
+        mark(i + 1, "start");
+        run_mc3d_shared(options(tracks.then(|| "tracks.json".into())), &mut shared)
+            .with_context(|| format!("run {}/{total} in {}", i + 1, dir.display()))?;
+        mark(i + 1, "done");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "geometry_3d")]
+fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
+    run_mc3d_shared(opts, &mut None)
+}
+
+/// One 3D run. `shared` holds the inputs of the run before, used again when this
+/// run asks for the same ones, and is left holding this run's.
+#[cfg(feature = "geometry_3d")]
+fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result<()> {
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha8Rng;
+    use srtc_rs::io::TransportGeometry;
+    use srtc_rs::mc3d::config::TransportConfig;
+    use srtc_rs::mc3d::detector::{
+        DetectorBank, PointDetector, SurfaceDetector, VolumetricDetector,
+    };
+    use srtc_rs::mc3d::mgxs::MultigroupXs;
+    use srtc_rs::mc3d::run_options::Mc3dRuntimeOptions;
+    use srtc_rs::mc3d::spherical_correction::SphericalExitCorrection;
+    use srtc_rs::mc3d::workflow::{export_tally_json, WorkflowRunner};
+
+    let mut config = TransportConfig::from_file(&opts.config)
+        .map_err(|e| anyhow::anyhow!("loading {}: {e}", opts.config.display()))?;
+    if let Some(h) = opts.histories {
+        config.n_histories = h;
+    }
+
+    let inputs = match shared.take() {
+        Some(kept) if kept.serves(&config)? => kept,
+        _ => load_mc3d_inputs(&config, &opts)?,
+    };
+    // Cheap copies: meshes and matrices are shared behind `Arc`.
+    let geometry = inputs.geometry.clone();
+    let mg = inputs.mg.clone();
+    let stopping = Some(inputs.stopping.clone());
+    *shared = Some(inputs);
+
     // Refuse a source species the library has no block for — helium on a
     // multigroup schema-1 library, a deuteron or triton before schema 3, and
     // every z > 2 ion (the 3D stack has no heavy-ion transport; the 1D engine
@@ -5035,15 +5197,6 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
         }
     };
     let n_groups = xs.n_groups();
-    // `require_physics_library` has already established the file exists, so a
-    // failure here is a library that cannot be read. It used to be a warning
-    // that dose and LET tallies would be zero, on a run that then reported them.
-    let stopping = Some(stopping.with_context(|| {
-        format!(
-            "reading the stopping-power tables in {}",
-            config.xs_path.display()
-        )
-    })?);
 
     // Build the detector bank from the geometry's detector descriptors.
     let mut bank = DetectorBank::new();
