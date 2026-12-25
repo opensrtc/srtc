@@ -102,9 +102,17 @@ pub struct MeshTally {
     /// Per-voxel mass [g]; empty when no dose score was requested.
     pub voxel_mass_g: Vec<f64>,
     pub flux: Vec<f64>,
+    /// Σ over histories of (the history's voxel total)², for the error.
     pub flux_sq: Vec<f64>,
     pub dose: Vec<f64>,
     pub dose_sq: Vec<f64>,
+    /// The current history's voxel totals, moved into `*_sq` by
+    /// [`Self::finish_history`]. One history crosses a voxel in many steps;
+    /// squaring each step read the dose error up to 7× low.
+    flux_hist: Vec<f64>,
+    dose_hist: Vec<f64>,
+    /// Voxels the current history touched (repeats allowed).
+    touched: Vec<usize>,
     /// Source particles run, for the per-source divide at report time.
     pub histories: u64,
 }
@@ -176,6 +184,9 @@ impl MeshTally {
             flux_sq: vec![0.0; n],
             dose: vec![0.0; n],
             dose_sq: vec![0.0; n],
+            flux_hist: vec![0.0; n],
+            dose_hist: vec![0.0; n],
+            touched: Vec::new(),
             histories: 0,
         })
     }
@@ -237,16 +248,17 @@ impl MeshTally {
             if want_flux {
                 let c = weight * seg / self.voxel_volume_cm3;
                 self.flux[idx] += c;
-                self.flux_sq[idx] += c * c;
+                self.flux_hist[idx] += c;
             }
             if want_dose {
                 let m = self.voxel_mass_g.get(idx).copied().unwrap_or(0.0);
                 if m > 0.0 {
                     let c = weight * loss_per_cm * seg / m;
                     self.dose[idx] += c;
-                    self.dose_sq[idx] += c * c;
+                    self.dose_hist[idx] += c;
                 }
             }
+            self.touched.push(idx);
         }
     }
 
@@ -276,7 +288,19 @@ impl MeshTally {
         if m > 0.0 {
             let c = weight * energy / m;
             self.dose[idx] += c;
-            self.dose_sq[idx] += c * c;
+            self.dose_hist[idx] += c;
+            self.touched.push(idx);
+        }
+    }
+
+    /// End a source history: square its voxel totals into `flux_sq` / `dose_sq`.
+    pub fn finish_history(&mut self) {
+        for idx in self.touched.drain(..) {
+            // Zeroed on the first visit, so a repeated voxel adds nothing.
+            let f = std::mem::take(&mut self.flux_hist[idx]);
+            self.flux_sq[idx] += f * f;
+            let d = std::mem::take(&mut self.dose_hist[idx]);
+            self.dose_sq[idx] += d * d;
         }
     }
 
@@ -539,6 +563,26 @@ mod tests {
         assert!(s.validate().unwrap_err().to_string().contains("score"));
     }
 
+    /// Two histories, one crossing the voxel in four steps and one missing it:
+    /// the error is that of the pair {x, 0}, whatever the number of steps.
+    #[test]
+    fn error_counts_a_history_once_however_many_steps_it_takes() {
+        let mut t = tally([1, 1, 1]);
+        for step in 0..4 {
+            let at = DVec3::new(2.0, 2.0, step as f64);
+            t.score_segment(ParticleType::Proton, at, DVec3::Z, 1.0, 1.0, 0.0);
+        }
+        t.finish_history();
+        t.finish_history();
+        t.histories = 2;
+        let (_, rel_err) = t.per_source(MeshScore::Flux);
+        assert!(
+            (rel_err[0] - 0.5f64.sqrt()).abs() < 1e-12,
+            "relative error {}",
+            rel_err[0]
+        );
+    }
+
     #[test]
     fn per_source_divides_by_history_count() {
         let mut t = tally([1, 1, 1]);
@@ -553,6 +597,7 @@ mod tests {
             );
         }
         t.histories = 10;
+        t.finish_history();
         let (mean, _) = t.per_source(MeshScore::Flux);
         // One 4 cm chord per history through a 64 cm³ voxel.
         assert!(

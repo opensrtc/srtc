@@ -62,8 +62,8 @@ SLAB_G_CM2 = 1.0
 # published library): 30 MeV p in Fe 1.0078 +- 0.0005 at 4000 histories, 10 MeV p
 # 1.005, alpha up to ~1.015 -- where ~0.97 is expected for 30 MeV p. Open. And
 # single histories can deposit several times E0 (a proton collision can multiply
-# the weight ~6x), while the tally's error adds the energy groups as if they were
-# independent and reads about 3x low. At 1% slack 3% of runs failed (six
+# the weight ~6x, issue #118); until #119 the tally's error also read about 3x
+# low. At 1% slack 3% of runs failed (six
 # materials, p and alpha, 40 seeds, 2026-12-25; water averages 1.011); at 2% none
 # of 5760 did. Tighten UPPER_SLACK once those are fixed.
 K_SIGMA = 4.0
