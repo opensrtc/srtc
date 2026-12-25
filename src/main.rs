@@ -157,12 +157,22 @@ enum Command {
         /// a second section, for charging / SEE.
         #[arg(long, default_value_t = false)]
         spectra: bool,
-        /// Displacement-damage (NIEL) function CSV (energy_MeV, damage) for the
-        /// proton source; folds a `niel_proton` dose-vs-depth column into the
-        /// curve (needs the same per-depth spectrum tally as `--spectra`).
+        /// Also give the displacement-damage dose at every depth, in a part of
+        /// this material: `si`, `gaas`, `ge`, `sic`, `sio2`, or any material the
+        /// physics library holds. Adds `niel_proton`, `niel_electron` and
+        /// `niel_total` columns (MeV/g).
+        #[arg(long)]
+        damage_material: Option<String>,
+        /// Thickness of that part [µm]. It matters: a particle that stops in the
+        /// part does less damage than its arrival energy suggests.
+        #[arg(long, default_value_t = 100.0)]
+        damage_thickness_um: f64,
+        /// Your own proton damage (NIEL) function for that part, instead of the
+        /// calculated one: CSV of energy_MeV, MeV·cm²/g. Without
+        /// `--damage-material` the part is the detector material.
         #[arg(long)]
         niel_proton_csv: Option<PathBuf>,
-        /// Same as `--niel-proton-csv`, for the electron source.
+        /// Same as `--niel-proton-csv`, for electrons.
         #[arg(long)]
         niel_electron_csv: Option<PathBuf>,
         /// Whether the source spectrum is a rate (flux — dose labeled rad/day)
@@ -1381,6 +1391,8 @@ struct DoseDepthCurveOptions {
     unit: String,
     out: PathBuf,
     spectra: bool,
+    damage_material: Option<String>,
+    damage_thickness_um: f64,
     niel_proton_csv: Option<PathBuf>,
     niel_electron_csv: Option<PathBuf>,
     rate: bool,
@@ -1436,20 +1448,8 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
         .with_context(|| format!("data dir not found: {}", opts.data_dir.display()))?;
     let mat = opts.material.to_ascii_uppercase();
 
-    // Displacement-damage (NIEL) functions, if given — folded per depth against
-    // the same spectrum tally `--spectra` uses, so a curve column comes free
-    // once either is requested.
-    let niel_proton = opts
-        .niel_proton_csv
-        .as_deref()
-        .map(parse_damage_csv)
-        .transpose()?;
-    let niel_electron = opts
-        .niel_electron_csv
-        .as_deref()
-        .map(parse_damage_csv)
-        .transpose()?;
-    let need_spectrum_tally = opts.spectra || niel_proton.is_some() || niel_electron.is_some();
+    let damage = DamagePart::resolve(&opts, &data_abs)?;
+    let need_spectrum_tally = opts.spectra || damage.is_some();
 
     // Build one forward engine per source (reused across all depths). Secondary
     // spectra are tallied per input: proton→neutron, electron→photon.
@@ -1511,8 +1511,8 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
         /// Heavy-ion (GCR) dose at this depth [rad/day], summed over the
         /// transported species. `None` when no `--hi-environment` was given.
         heavy_ion: Option<f64>,
-        niel_proton: Option<f64>,
-        niel_electron: Option<f64>,
+        /// (proton, electron) displacement-damage dose [MeV/g].
+        damage: Option<(f64, f64)>,
     }
     let mut rows: Vec<DepthRow> = Vec::with_capacity(depth_points.len());
     // (depth_g_cm2, particle, bin_low_MeV, bin_high_MeV, differential fluence) —
@@ -1526,6 +1526,7 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
         // particle → summed (bin_low, bin_high, weighted_counts) across sources.
         let mut spec_acc: std::collections::BTreeMap<&'static str, Vec<(f64, f64, f64)>> =
             std::collections::BTreeMap::new();
+        let mut depth_damage = damage.as_ref().map(|_| (0.0, 0.0));
         for (particle, engine, sampling) in &engines {
             let result = engine.run(RunRequest {
                 shield_depth_g_cm2: depth_g_cm2,
@@ -1551,6 +1552,11 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
                     "  {mm:>7.2} mm  {particle:>8}  {:.4e} rad/day",
                     result.dose_rad_day
                 );
+            }
+            if let (Some(part), Some(sum)) = (&damage, depth_damage.as_mut()) {
+                let d = part.dose(&result.spectrum_rows);
+                sum.0 += d.particle_ddd(ParticleKind::Proton);
+                sum.1 += d.particle_ddd(ParticleKind::Electron);
             }
             if need_spectrum_tally {
                 // This source contributes only its designated outputs
@@ -1581,31 +1587,6 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
         }
         eprintln!("  {mm:>7.2} mm  ({depth_g_cm2:.3} g/cm²)  total {total:.4e} rad/day");
 
-        // Fold NIEL against this depth's tallied spectrum — proton curve against
-        // proton bins only, electron curve against electron bins only (matches
-        // the frontend's `nielDose`: a species-specific detector response, not
-        // applied to secondaries).
-        let niel_p = niel_proton.as_ref().map(|curve| {
-            spec_acc
-                .get("proton")
-                .map(|bins| {
-                    bins.iter()
-                        .map(|(lo, hi, c)| c * interp_damage(curve, (lo * hi).sqrt()))
-                        .sum::<f64>()
-                })
-                .unwrap_or(0.0)
-        });
-        let niel_e = niel_electron.as_ref().map(|curve| {
-            spec_acc
-                .get("electron")
-                .map(|bins| {
-                    bins.iter()
-                        .map(|(lo, hi, c)| c * interp_damage(curve, (lo * hi).sqrt()))
-                        .sum::<f64>()
-                })
-                .unwrap_or(0.0)
-        });
-
         if opts.spectra {
             for (name, mut bins) in spec_acc {
                 bins.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -1622,8 +1603,7 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
             total,
             per_particle,
             heavy_ion: None,
-            niel_proton: niel_p,
-            niel_electron: niel_e,
+            damage: depth_damage,
         });
     }
 
@@ -1758,11 +1738,10 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
             csv.push_str(" [not in total]");
         }
     }
-    if niel_proton.is_some() {
-        csv.push_str(&format!(", niel_proton (MeV/g{niel_unit_suffix})"));
-    }
-    if niel_electron.is_some() {
-        csv.push_str(&format!(", niel_electron (MeV/g{niel_unit_suffix})"));
+    if damage.is_some() {
+        for p in ["proton", "electron", "total"] {
+            csv.push_str(&format!(", niel_{p} (MeV/g{niel_unit_suffix})"));
+        }
     }
     csv.push('\n');
     for row in &rows {
@@ -1778,11 +1757,8 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
         if let Some(v) = row.heavy_ion {
             csv.push_str(&format!(",{v:.6e}"));
         }
-        if let Some(v) = row.niel_proton {
-            csv.push_str(&format!(",{v:.6e}"));
-        }
-        if let Some(v) = row.niel_electron {
-            csv.push_str(&format!(",{v:.6e}"));
+        if let Some((p, e)) = row.damage {
+            csv.push_str(&format!(",{p:.6e},{e:.6e},{:.6e}", p + e));
         }
         csv.push('\n');
     }
@@ -1887,8 +1863,8 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
             spectra_rows.len()
         );
     }
-    if niel_proton.is_some() || niel_electron.is_some() {
-        eprintln!("  + NIEL dose-vs-depth column(s)");
+    if let Some(part) = &damage {
+        eprintln!("  + displacement damage in {}", part.describe());
     }
     if let Some(sweep) = &hi_sweep {
         eprintln!(
@@ -1934,63 +1910,68 @@ fn particle_file_name(kind: Option<ParticleKind>) -> Option<&'static str> {
     }
 }
 
-/// Displacement-damage (NIEL) function CSV: two columns (energy_MeV, damage),
-/// skipping headers/non-numeric rows — mirrors the frontend's `parseDamageCsv`
-/// (web/src/niel.ts), sorted ascending by energy.
-fn parse_damage_csv(path: &Path) -> Result<Vec<(f64, f64)>> {
-    let text = fs::read_to_string(path)
-        .with_context(|| format!("reading damage CSV {}", path.display()))?;
-    let mut pts: Vec<(f64, f64)> = Vec::new();
-    for line in text.lines() {
-        let parts: Vec<&str> = line
-            .split([',', '\t'])
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .collect();
-        if parts.len() < 2 {
-            continue;
-        }
-        let (Ok(e), Ok(v)) = (parts[0].parse::<f64>(), parts[1].parse::<f64>()) else {
-            continue;
-        };
-        if e > 0.0 && v.is_finite() {
-            pts.push((e, v));
-        }
-    }
-    pts.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-    if pts.len() < 2 {
-        anyhow::bail!(
-            "damage CSV {} needs at least 2 valid (energy, damage) rows",
-            path.display()
-        );
-    }
-    Ok(pts)
+/// The part a dose-depth curve reports displacement damage in: a thin cell of
+/// `kind`, as the 3D adjoint's `[displacement_damage]` cell.
+struct DamagePart {
+    kind: MaterialKind,
+    niel: MaterialNiel,
+    thickness_um: f64,
+    tables: PhysicsTables,
 }
 
-/// Log–log interpolate a damage function `(energy_MeV, damage)` at `e`, clamped
-/// at the ends — exact port of the frontend's `interpDamage` (web/src/niel.ts).
-fn interp_damage(pts: &[(f64, f64)], e: f64) -> f64 {
-    if pts.is_empty() {
-        return 0.0;
+impl DamagePart {
+    /// `None` when the curve was not asked for damage.
+    fn resolve(opts: &DoseDepthCurveOptions, data_dir: &Path) -> Result<Option<Self>> {
+        let csvs = (&opts.niel_proton_csv, &opts.niel_electron_csv);
+        if opts.damage_material.is_none() && csvs.0.is_none() && csvs.1.is_none() {
+            return Ok(None);
+        }
+        anyhow::ensure!(
+            opts.damage_thickness_um > 0.0,
+            "--damage-thickness-um must be positive"
+        );
+        let name = opts
+            .damage_material
+            .as_deref()
+            .unwrap_or(&opts.detector_material);
+        let mut cell = srtc_rs::damage::resolve_damage_cell(name)?;
+        if let Some(p) = csvs.0 {
+            cell.niel.proton = NielCurve::from_csv(p)?;
+        }
+        if let Some(p) = csvs.1 {
+            cell.niel.electron = NielCurve::from_csv(p)?;
+        }
+        let tables = PhysicsTables::load(data_dir)
+            .with_context(|| format!("loading {} for the damage part", data_dir.display()))?;
+        tables.require_material(cell.kind, false)?;
+        Ok(Some(Self {
+            kind: cell.kind,
+            niel: cell.niel,
+            thickness_um: opts.damage_thickness_um,
+            tables,
+        }))
     }
-    if e <= pts[0].0 {
-        return pts[0].1;
+
+    fn areal_g_cm2(&self) -> f64 {
+        self.thickness_um * 1.0e-4 * self.kind.density_g_cm3()
     }
-    let last = pts.len() - 1;
-    if e >= pts[last].0 {
-        return pts[last].1;
+
+    fn dose(&self, rows: &[srtc_rs::transport::ParticleSpectrumRow]) -> DddResult {
+        srtc_rs::damage::displacement_damage_dose_capped(
+            rows,
+            &self.niel,
+            Some((&self.tables, self.kind, self.areal_g_cm2())),
+        )
     }
-    let mut lo = 0;
-    while lo < last && pts[lo + 1].0 < e {
-        lo += 1;
-    }
-    let (ea, va) = pts[lo];
-    let (eb, vb) = pts[lo + 1];
-    let t = (e.ln() - ea.ln()) / (eb.ln() - ea.ln());
-    if va > 0.0 && vb > 0.0 {
-        (va.ln() + t * (vb.ln() - va.ln())).exp()
-    } else {
-        va + t * (vb - va) // linear fallback across a zero
+
+    fn describe(&self) -> String {
+        format!(
+            "{} um of {} (proton NIEL: {}; electron NIEL: {})",
+            self.thickness_um,
+            self.kind.slug(),
+            self.niel.proton.label(),
+            self.niel.electron.label()
+        )
     }
 }
 
@@ -2328,6 +2309,8 @@ fn run_cli() -> Result<()> {
             out,
             depths_g_cm2,
             spectra,
+            damage_material,
+            damage_thickness_um,
             niel_proton_csv,
             niel_electron_csv,
             rate,
@@ -2348,6 +2331,8 @@ fn run_cli() -> Result<()> {
             unit,
             out,
             spectra,
+            damage_material,
+            damage_thickness_um,
             niel_proton_csv,
             niel_electron_csv,
             rate,

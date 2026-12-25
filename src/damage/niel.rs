@@ -422,13 +422,23 @@ pub fn displacement_damage_dose_capped(
         if row.weighted_counts <= 0.0 {
             continue;
         }
-        // Geometric-mean bin energy (log bins).
-        let e_mid = (row.bin_low_mev.max(0.0) * row.bin_high_mev.max(0.0)).sqrt();
+        let (lo, hi) = (row.bin_low_mev.max(0.0), row.bin_high_mev.max(0.0));
         let niel_eff = match stop_cap {
-            Some((tables, det_mat, areal)) if areal > 0.0 => {
-                super::response::cell_niel_response(tables, det_mat, particle, curve, areal, e_mid)
+            // Averaged over the bin in ln E: an electron bin can straddle the
+            // displacement threshold, where the midpoint is all or nothing.
+            Some((tables, det_mat, areal)) if areal > 0.0 && lo > 0.0 => {
+                const N: usize = 4;
+                (0..N)
+                    .map(|i| {
+                        let e = lo * (hi / lo).powf((i as f64 + 0.5) / N as f64);
+                        super::response::cell_niel_response(
+                            tables, det_mat, particle, curve, areal, e,
+                        )
+                    })
+                    .sum::<f64>()
+                    / N as f64
             }
-            _ => curve.eval(e_mid),
+            _ => curve.eval((lo * hi).sqrt()),
         };
         let contribution = row.weighted_counts * niel_eff;
         match particle {
