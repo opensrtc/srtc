@@ -485,6 +485,40 @@ to inference.
   void) keeps the kerma response. `SRTC_ADJ_WALL_ELECTRONS=0` restores the
   old pass. Not yet in the production `srtc mc3d` mesh path, whose photon
   pass still scores kerma.
+- **Trapped-electron dose behind thick shields from the production adjoint (fixed
+  2026-12-25, issue #114).** `srtc mc3d`, `detector-report` and the viewer added a
+  photon kerma to the electrons those photons set moving, which counted them
+  twice, and single histories carried most of some runs. The sphere harness did
+  not, so no suite saw it. The dose now follows the detector's own size
+  (`detector_areal_g_cm2`; `mc3d::finite_detector`). Dose over Geant4, now gated by
+  `adjoint_electron_deep_dose`:
+
+  | shield | before, Si ball | 100 µm Si (`thin_detector_ae9.csv`) | Si ball (`shell_ae9`) |
+  |---|---|---|---|
+  | Al 2 mm | 1.02 | 0.97 | 0.95 |
+  | Al 8 mm | 1.29 | 0.90 | 1.00 |
+  | PE 20 mm | 2.52 | 0.93 | 0.96 |
+  | Fe 1 mm | 0.98 | 1.00 | — |
+  | Fe 5 mm | 2.54 | 0.98 | 0.93 |
+  | Fe 10 mm | 1.96 | — | 0.97 |
+  | W 2 mm | — | 1.02 | 1.37 |
+  | W 5 mm | 2.47 | 1.05 | 1.37 |
+  A ball that touches a tungsten wall reads 1.37 and is not gated: tungsten turns
+  electrons back across an empty cavity many times, and a ball that fills it stops
+  them, which a point cannot represent.
+- **Angles after a collision, and proton scattering (fixed 2026-12-25, issues #38,
+  #44, #117).** Found by following single histories in SRTC and Geant4
+  (`scripts/single_history_physics.py`). (1) Clipping a negative Legendre series
+  kept 0.65 of a proton transfer's forward peak and sent photon-made electrons 30%
+  less forward than Geant4 at 0.5–3 MeV. (2) Negative moments read as zero, so
+  photons that lose most of their energy no longer went back. (3) Protons left
+  nuclear reactions straight ahead. (4) Proton Coulomb scattering went through a
+  nuclear table entry: sideways spread 0.04–0.5 of Geant4, now 0.95–1.0 of
+  Highland's. Point doses under isotropic protons moved by 0.3% or less. Against
+  PHITS (`reference_phits_angular`), W bremsstrahlung goes from 0.2–0.8 to about
+  0.7–1.2 and 1 GeV protons at 15° from nothing to 1.6. **Open:** those protons,
+  nuclear elastic scattering, and photo-electrons 15–50% too forward below
+  0.5 MeV (the stored moments).
 - **Very thin shields — against Shield2Dose only.** Below roughly 0.5 mm aluminium,
   the 1D proton dose reads about **0.6× Shield2Dose at 0.1 mm**. Against OLTARIS with a
   matched input, geometry and thin-silicon dose it reads **1.00 at 0.1 g/cm²** (0.37 mm),

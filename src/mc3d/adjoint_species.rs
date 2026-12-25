@@ -30,8 +30,9 @@ use crate::physics::PhysicsTables;
 ///   (p,xn) block and folds at the source — the neutron-carried share of proton dose,
 ///   dominant in Fe/W);
 /// - neutron source: the direct pass plus the secondary-proton channel (transposed
-///   n→p, populated once the Phase-B return channel is built) and the capture-γ
-///   channel (transposed n→γ 7 MeV line).
+///   n→p, populated once the Phase-B return channel is built), the capture-γ
+///   channel (transposed n→γ 7 MeV line) and the electrons those photons make;
+/// - photon source: the direct pass plus the electrons photons make.
 /// - light-ion (α / ³He / d / t) source: **no adjoint passes**. The 3D adjoint
 ///   does not transport light ions; their dose comes from a 1D dose-depth curve
 ///   folded over a 4π ray fan ([`crate::mc3d::light_ion_curve`]), which the
@@ -58,6 +59,7 @@ pub fn adjoint_passes_for(source_particle: ParticleType) -> Vec<(ParticleType, P
             (ParticleType::Neutron, ParticleType::Neutron),
             (ParticleType::Proton, ParticleType::Neutron),
             (ParticleType::Photon, ParticleType::Neutron),
+            (ParticleType::Electron, ParticleType::Neutron),
         ],
         src if crate::mc3d::light_ion_curve::uses_curve_in_adjoint(src) => Vec::new(),
         src if crate::mc3d::coupled::is_light_ion(src) => {
@@ -69,7 +71,40 @@ pub fn adjoint_passes_for(source_particle: ParticleType) -> Vec<(ParticleType, P
             v.extend(LIGHT.iter().filter(|&&p| p != src).map(|&p| (p, src)));
             v
         }
+        // Dose from photons is what they deposit inside the detector plus the
+        // electrons they set moving around it (`finite_detector`).
+        ParticleType::Photon => vec![
+            (ParticleType::Photon, ParticleType::Photon),
+            (ParticleType::Electron, ParticleType::Photon),
+        ],
         other => vec![(other, other)],
+    }
+}
+
+/// Whether the opt-in two-step bremsstrahlung estimator is asked for.
+fn brems_mesh_requested() -> bool {
+    std::env::var("SRTC_ADJ_BREMS_MESH").as_deref() == Ok("1")
+}
+
+/// The dose response a point adjoint is born with (all coupled groups): see
+/// [`finite_detector`](crate::mc3d::finite_detector). The two-step
+/// bremsstrahlung estimator never turns a photon into an arriving electron, so
+/// with it the photon groups keep the kerma.
+pub fn point_adjoint_response(
+    m: &srtc_data::MultigroupMatrices,
+    tables: &PhysicsTables,
+    material: crate::physics::MaterialKind,
+    detector_areal_g_cm2: f64,
+) -> Vec<f64> {
+    if brems_mesh_requested() {
+        crate::adjoint::MultigroupData::detector_response(m, tables, material, detector_areal_g_cm2)
+    } else {
+        crate::mc3d::finite_detector::point_detector_response(
+            m,
+            tables,
+            material,
+            detector_areal_g_cm2,
+        )
     }
 }
 
@@ -244,9 +279,7 @@ pub fn adjoint_point_species_moments(
     // Two-step photon-carried dose (opt-in while it is being validated outside
     // the sphere harness): `SRTC_ADJ_BREMS_MESH=1`. On any failure to set it
     // up the analog chain runs instead, and says so.
-    let emission = if source_particle == ParticleType::Electron
-        && std::env::var("SRTC_ADJ_BREMS_MESH").as_deref() == Ok("1")
-    {
+    let emission = if source_particle == ParticleType::Electron && brems_mesh_requested() {
         match brems_emission_mesh(
             base_config,
             geometry,
@@ -312,6 +345,14 @@ pub fn adjoint_point_species_moments(
                     *resp_sp,
                     crate::mc3d::coupled::CoupledMask::PhotonsOnly,
                 )?,
+                // An electron made by a photon a neutron made: every block.
+                (None, ParticleType::Electron) if *src_sp == ParticleType::Neutron => {
+                    MultigroupXs::for_species_masked(
+                        mg,
+                        *resp_sp,
+                        crate::mc3d::coupled::CoupledMask::All,
+                    )?
+                }
                 _ => MultigroupXs::for_species(mg, *resp_sp)?,
             }
             // The light-ion blocks take part in the adjoint only under the

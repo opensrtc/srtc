@@ -5215,8 +5215,13 @@ fn run_mc3d_command(opts: Mc3dOptions) -> Result<()> {
             .unwrap_or(srtc_rs::physics::MaterialKind::Si);
         mg.material(srtc_rs::physics::MaterialKind::Al.id())
             .map(|m| {
-                let mut r =
-                    srtc_rs::adjoint::MultigroupData::detector_response(m, tables, det, areal);
+                let point_dose = config.mode == srtc_rs::mc3d::TransportMode::Adjoint
+                    && config.weight.adjoint_full_species;
+                let mut r = if point_dose {
+                    srtc_rs::mc3d::adjoint_species::point_adjoint_response(m, tables, det, areal)
+                } else {
+                    srtc_rs::adjoint::MultigroupData::detector_response(m, tables, det, areal)
+                };
                 if !neutrons {
                     srtc_rs::mc3d::adjoint_species::strip_neutron_groups(m, &mut r);
                 }

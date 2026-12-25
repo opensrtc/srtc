@@ -173,6 +173,9 @@ struct HotEnvFlags {
     /// the Phase-3h ADJOINT-side max-clamps (plain group-rep reset instead),
     /// restoring the pre-#130 adjoint energy behavior for A/B measurement.
     adj_fork_clamp: bool,
+    /// Adjoint electrons fork their photons at a raised rate and lowered
+    /// weight (`adjoint_fork_boost`); `SRTC_ADJ_FORK_BOOST=0` for the natural one.
+    adj_fork_boost: bool,
     /// Positron-annihilation photons from pair production (library format 2):
     /// banked as expected-value secondaries at every photon collision, forward
     /// and adjoint (see `bank_annihilation_photons`). DEFAULT ON since
@@ -289,6 +292,7 @@ fn hot_env() -> &'static HotEnvFlags {
             no_safety: std::env::var_os("SRTC_MC3D_NO_SAFETY").is_some(),
             e_discrete_brems: on_unless_zero("SRTC_E_DISCRETE_BREMS"),
             adj_fork_clamp: on_unless_zero("SRTC_ADJ_FORK_CLAMP"),
+            adj_fork_boost: on_unless_zero("SRTC_ADJ_FORK_BOOST"),
             annihilation: on_unless_zero("SRTC_ANNIHILATION"),
             fwd_forced_conv: on_unless_zero("SRTC_FWD_FORCED_CONV"),
             photon_energy_to_electrons: on_unless_zero("SRTC_PHOTON_ENERGY_TO_ELECTRONS"),
@@ -459,6 +463,8 @@ pub struct TrackPoint {
     pub energy: f64,
     pub weight: f64,
     pub event: TrackEvent,
+    /// Unit direction of flight after the event.
+    pub direction: [f64; 3],
 }
 
 /// What happened at a [`TrackPoint`].
@@ -543,11 +549,9 @@ pub struct TrackOptions {
     /// large-angle hard tail, fixing the ~45 % backscatter over-diffusion. See
     /// `electron_msc` and `docs/CONDENSED_HISTORY_MS_SCOPE.md`. Env `SRTC_E_CHMS`.
     pub electron_chms: bool,
-    /// Protons: condensed-history forward-peaking multiple scattering (issue #2b,
-    /// `docs/PROTON_FORWARD_PEAKING_SCOPE.md`). The multigroup within-group elastic is
-    /// isotropic (`mgxs.rs:169`), which makes forward-peaked protons diffuse (Phase-0
-    /// proj/path ≈ 0.3 vs Geant4 ≈ 1.0). This replaces that with a continuous Highland
-    /// small-angle soft deflection and neutralises the isotropic within-group scatter;
+    /// Protons and light ions: multiple Coulomb scattering as a continuous Highland
+    /// deflection (`highland_split`), in place of the multigroup within-group elastic,
+    /// whose angle is nuclear data and is neutralised;
     /// energy loss stays on the transfer matrix (continuous dE/dx is issue #2).
     /// Mode-symmetric. **Default ON**; opt out with `SRTC_P_CHMS=0`.
     pub proton_chms: bool,
@@ -1073,44 +1077,20 @@ pub fn track_particle_3d(
         } else {
             0.0
         };
+        // Forks are made `fork_boost` times too often, each at `1/fork_boost`
+        // of the weight (see `adjoint_fork_boost`).
+        let fork_boost = if chms_cross > 0.0 && hot_env().adj_chms_transpose {
+            adjoint_fork_boost(particle, stopping, material_id, chms_cross)
+        } else {
+            1.0
+        };
+        let chms_cross = chms_cross * fork_boost;
 
-        // Proton forward-peaking CH-MS (issue #2b): Highland small-angle soft-scatter
-        // split with proton kinematics. Applied as a per-step deflection below; the
-        // isotropic within-group elastic (mgxs.rs) is neutralised for protons so it
-        // provides no angle. Energy loss stays on the transfer matrix (issue #2).
-        // Mode-symmetric; kept off the electron `msc`/`sigma_sample` path so the proton
-        // still free-flights on the normal collision rate (its discrete CSDA downscatter
-        // + nuclear channels are unchanged).
-        let proton_msc = if opts.proton_chms
-            && is_light_ion(particle.particle_type)
-            && material_id != super::mgxs::VOID_MATERIAL
-        {
-            // Light ions (α, ³He, d, t): Highland deflection on every CSD step,
-            // through the same soft-deflection path and step cap as the proton.
-            light_ion_highland_split(particle, material_id, stopping)
-        } else if opts.proton_chms
-            && particle.particle_type == ParticleType::Proton
-            && material_id != super::mgxs::VOID_MATERIAL
-        {
-            xs.as_multigroup().and_then(|mg| {
-                let mub = mg.within_group_mu_bar(group, material_id)?;
-                let mat = MaterialKind::from_id(material_id as u16).ok()?;
-                let x0_cm = crate::physics::geometry::common::radiation_length_g_cm2(mat)
-                    / mat.density_g_cm3();
-                // Highland momentum-transfer G₁ = (13.6/βpc)²/X₀ with proton βpc (z=1).
-                let etot = particle.energy + PROTON_MASS_MEV;
-                let pc = (etot * etot - PROTON_MASS_MEV * PROTON_MASS_MEV)
-                    .max(0.0)
-                    .sqrt();
-                let beta = if etot > 0.0 { pc / etot } else { 0.0 };
-                let g1 = if x0_cm > 0.0 && beta > 0.0 && pc > 0.0 {
-                    (13.6 / (beta * pc)).powi(2) / x0_cm
-                } else {
-                    0.0
-                };
-                (mub > 0.0 && mub < 1.0 && g1 > 0.0)
-                    .then(|| super::electron_msc::msc_split(mub, g1, CHMS_MU_CUT))
-            })
+        // Protons and light ions: multiple Coulomb scattering as a continuous
+        // Highland deflection, applied over every step below. Their matrix
+        // elements carry energy loss and nuclear reactions, not this angle.
+        let ion_msc = if opts.proton_chms && material_id != super::mgxs::VOID_MATERIAL {
+            highland_split(particle, material_id, stopping)
         } else {
             None
         };
@@ -1202,7 +1182,7 @@ pub fn track_particle_3d(
         };
         // Proton CH-MS: same small-angle step cap so each soft deflection stays valid.
         // A capped step is soft-only (deflect + move, no discrete collision).
-        let mut proton_soft_only = if let Some(split) = proton_msc {
+        let mut ion_soft_only = if let Some(split) = ion_msc {
             let s_ang = CHMS_ANG_STEP / split.g1_soft_cm1.max(super::EPSILON);
             if s_ang < collision_distance {
                 collision_distance = s_ang;
@@ -1229,7 +1209,7 @@ pub fn track_particle_3d(
                     let s_e = PROTON_CSD_E_FRAC * particle.energy / s;
                     if s_e < collision_distance {
                         collision_distance = s_e;
-                        proton_soft_only = true;
+                        ion_soft_only = true;
                     }
                 }
             }
@@ -1401,23 +1381,22 @@ pub fn track_particle_3d(
             if let Some(split) = msc {
                 apply_soft_msc(particle, &split, step, electron_gs, rng);
             }
-            if let Some(split) = proton_msc {
-                if is_light_ion(particle.particle_type) {
-                    // Past the boundary: the lateral offset may not leave the
-                    // cell just entered (see `apply_light_ion_msc`).
-                    apply_light_ion_msc(
-                        particle,
-                        geometry,
-                        None,
-                        material_id,
-                        stopping,
-                        step,
-                        pre_csd.0,
-                        rng,
-                    );
-                } else {
-                    apply_soft_msc(particle, &split, step, false, rng);
-                }
+            if ion_msc.is_some() {
+                // Past the boundary: the lateral offset may not leave the
+                // cell just entered (see `apply_highland_msc`).
+                apply_highland_msc(
+                    particle,
+                    geometry,
+                    StepEnd::Crossed {
+                        surface: hit.surface_id,
+                        normal: hit.surface_normal,
+                    },
+                    material_id,
+                    stopping,
+                    step,
+                    pre_csd.0,
+                    rng,
+                );
             }
 
             // Detector crossings on this surface.
@@ -1681,23 +1660,22 @@ pub fn track_particle_3d(
             // the collision handler — whose survival numerator is zero for the
             // pure-CSDA groups — killing every low-energy proton on its first
             // step (the thin-shield adjoint collapse, 2026-07-17).
-            if let Some(split) = proton_msc {
-                if is_light_ion(particle.particle_type) {
-                    apply_light_ion_msc(
-                        particle,
-                        geometry,
-                        Some(region),
-                        material_id,
-                        stopping,
-                        step,
-                        pre_csd.0,
-                        rng,
-                    );
-                } else {
-                    apply_soft_msc(particle, &split, step, false, rng);
-                }
+            if ion_msc.is_some() {
+                apply_highland_msc(
+                    particle,
+                    geometry,
+                    StepEnd::Inside {
+                        region,
+                        clear: (safety_center, safety_radius),
+                    },
+                    material_id,
+                    stopping,
+                    step,
+                    pre_csd.0,
+                    rng,
+                );
             }
-            if proton_soft_only {
+            if ion_soft_only {
                 continue;
             }
 
@@ -1723,8 +1701,8 @@ pub fn track_particle_3d(
                         // Transposed γ→e production (Compton / photo / pair
                         // electron). Forward, making that electron costs the
                         // electron field nothing, so here it is a pure gain:
-                        // fork the adjoint photon at full weight (expected
-                        // weight per cm = w·cross) and carry on.
+                        // fork the adjoint photon (expected weight per cm =
+                        // w·cross) and carry on.
                         if let Some(mg) = xs.as_multigroup() {
                             if let Some(out_group) =
                                 mg.sample_cross_out_group(group, material_id, particle.mode, rng)
@@ -1748,7 +1726,7 @@ pub fn track_particle_3d(
                                     rotate_direction(particle.direction, mu_x, phi_x),
                                     xs.energy_of_group(out_group),
                                     sec_kind,
-                                    particle.weight,
+                                    particle.weight / fork_boost,
                                     opts.max_secondaries_emitted,
                                 );
                             }
@@ -2134,7 +2112,10 @@ pub fn track_particle_3d(
                             }
                         } else if let Some(w_x) = conv_daughter_birth_roulette(
                             w_x,
-                            particle.weight_min,
+                            // Let through the light photons a first-generation
+                            // adjoint electron forks, as above the CH-MS range.
+                            particle.weight_min
+                                / adjoint_fork_boost(particle, stopping, material_id, cross),
                             opts.conv_daughter_roulette,
                             weight_config,
                             rng,
@@ -2724,7 +2705,13 @@ pub fn track_particle_3d(
                             && is_csd_hadron(particle.particle_type))
                             || (opts.electron_chms
                                 && particle.particle_type == ParticleType::Electron);
-                        if !forward_peaking {
+                        // A nuclear reaction that leaves a proton in another group
+                        // is not slowing down: the proton leaves at the angle the
+                        // library stores for that transfer (issue #44).
+                        let nuclear_transfer = is_csd_hadron(particle.particle_type)
+                            && sample.out_group != group
+                            && Some(sample.out_group) != csda_neighbor_group(group, particle.mode);
+                        if !forward_peaking || nuclear_transfer {
                             particle.direction = out_dir;
                         }
                         // An elastic *within-group* scatter (out_group == group) is
@@ -3173,6 +3160,47 @@ fn apply_weight_adjustment(
             }
             true
         }
+    }
+}
+
+/// How many times more often than nature an adjoint electron forks a photon.
+///
+/// An electron that reached the detector was often made by a photon. Followed
+/// backwards it has to fork that photon within its own short range, which
+/// happens to about one in a hundred, so a few histories carried the whole
+/// photon-borne dose (issue #114). Here the rate is raised to one expected fork
+/// per range and each photon carries the correspondingly smaller weight. The
+/// electron itself is untouched by a fork, so the mean does not depend on this
+/// factor, whatever it is computed from.
+///
+/// Only first-generation electrons: one that itself came from a photon would
+/// multiply the photons at every generation. `SRTC_ADJ_FORK_BOOST=0` gives the
+/// natural rate (diagnostic).
+fn adjoint_fork_boost(
+    particle: &Particle,
+    stopping: Option<&XsDatabase>,
+    material_id: usize,
+    cross_cm1: f64,
+) -> f64 {
+    if particle.mode != TransportMode::Adjoint
+        || particle.particle_type != ParticleType::Electron
+        || particle.crossed_species
+        || !hot_env().adj_fork_boost
+        || cross_cm1 <= 0.0
+    {
+        return 1.0;
+    }
+    let range_cm = stopping
+        .zip(MaterialKind::from_id(material_id as u16).ok())
+        .and_then(|(t, m)| {
+            t.csda_range_g_cm2(ParticleType::Electron, m, particle.energy)
+                .map(|r| r / m.density_g_cm3())
+        })
+        .unwrap_or(0.0);
+    if range_cm > 0.0 {
+        (1.0 / (cross_cm1 * range_cm)).clamp(1.0, 1.0e3)
+    } else {
+        1.0
     }
 }
 
@@ -4187,11 +4215,12 @@ fn deposit_inelastic_energy(
     let _ = detectors.score_volume(particle, geometry, xs, region, 0.0, energy_loss_mev, 0.0);
 }
 
-/// Rest mass [MeV] and charge number of a light ion (α, ³He, d, t); `None`
-/// for anything else.
-fn light_ion_mass_charge(p: ParticleType) -> Option<(f64, f64)> {
+/// Rest mass [MeV] and charge number of a proton or light ion (α, ³He, d, t);
+/// `None` for anything else.
+fn highland_mass_charge(p: ParticleType) -> Option<(f64, f64)> {
     use srtc_data::multigroup::helium as ion;
     match p {
+        ParticleType::Proton => Some((PROTON_MASS_MEV, 1.0)),
         ParticleType::Alpha => Some((ion::ALPHA_MASS_MEV, 2.0)),
         ParticleType::He3 => Some((ion::HELION_MASS_MEV, 2.0)),
         ParticleType::Deuteron => Some((ion::DEUTERON_MASS_MEV, 1.0)),
@@ -4200,7 +4229,7 @@ fn light_ion_mass_charge(p: ParticleType) -> Option<(f64, f64)> {
     }
 }
 
-/// Light-ion multiple Coulomb scattering as a continuous Highland deflection
+/// Proton and light-ion multiple Coulomb scattering as a continuous Highland deflection
 /// (Highland 1975, in the PDG form of Lynch & Dahl 1991): after a path `x` the
 /// projected-angle width is
 ///
@@ -4223,15 +4252,20 @@ fn light_ion_mass_charge(p: ParticleType) -> Option<(f64, f64)> {
 /// It is returned as a soft-only split (`σ_hard = 0`, `G₁ = dθ₀²/dx`), which
 /// `apply_soft_msc` turns into a Gaussian with `⟨θ²⟩ = 2·G₁·s` per step,
 /// through the same path and CH-MS step cap as the proton's soft deflection.
-/// The library carries no elastic element for light ions, so this is their
-/// only angular deflection besides nuclear reactions. Mode-symmetric (the
-/// adjoint uses the path since ITS birth).
-fn light_ion_highland_split(
+/// This is their only angular deflection besides nuclear reactions.
+/// Mode-symmetric (the adjoint uses the path since ITS birth).
+///
+/// Protons came here on 2026-12-25 (issue #117). They used to take the Highland
+/// strength through the electrons' soft/hard split at the mean cosine of the
+/// library's within-group proton element. That element is nuclear data: where it
+/// is absent (57 of 100 groups in Al) they flew straight, and elsewhere the
+/// "hard" share was dropped, leaving 0.04–0.5 of Geant4's sideways spread.
+fn highland_split(
     particle: &Particle,
     material_id: usize,
     stopping: Option<&XsDatabase>,
 ) -> Option<super::electron_msc::MscSplit> {
-    let (mass, z) = light_ion_mass_charge(particle.particle_type)?;
+    let (mass, z) = highland_mass_charge(particle.particle_type)?;
     let mat = MaterialKind::from_id(material_id as u16).ok()?;
     let x0_mass = crate::physics::geometry::common::radiation_length_g_cm2(mat);
     let x0_cm = x0_mass / mat.density_g_cm3();
@@ -4274,7 +4308,20 @@ fn highland_theta0_sq(k: f64, z: f64, beta: f64, x: f64) -> f64 {
     }
 }
 
-/// Apply one CSD step's light-ion multiple scattering after the particle has
+/// Where a step that is about to be deflected ended.
+#[derive(Debug, Clone, Copy)]
+enum StepEnd {
+    /// In the interior of `region`, inside a ball `(centre, radius)` that no
+    /// surface reaches (radius 0 when none is known).
+    Inside { region: usize, clear: (DVec3, f64) },
+    /// Just past this surface, whose normal is `normal`.
+    Crossed {
+        surface: Option<usize>,
+        normal: DVec3,
+    },
+}
+
+/// Apply one CSD step's proton or light-ion multiple scattering after the particle has
 /// moved `step` [cm] (`e_before` = its energy at the start of the step): the
 /// projected-angle variance is the exact Highland increment
 /// `θ₀²(x₁) − θ₀²(x₀)` over the step (x = path since birth in radiation
@@ -4284,21 +4331,20 @@ fn highland_theta0_sq(k: f64, z: f64, beta: f64, x: f64) -> f64 {
 /// `⟨yθ⟩ = sσ²/2` — the Fermi–Eyges moments of a continuous Gaussian walk
 /// over the step, so one long step through a thin layer still gives the
 /// Highland lateral width `θ₀·x/√3` (deflecting only at the end of the step
-/// gives none). The offset is dropped if it would move the ion into another
-/// cell: region `r` on a collision/cap step (`region = Some(r)`), the cell just
-/// entered on a boundary step (`None`).
+/// gives none). On a boundary step the offset is taken along the surface. It is
+/// dropped if it would still move the particle into another cell.
 #[allow(clippy::too_many_arguments)]
-fn apply_light_ion_msc(
+fn apply_highland_msc(
     particle: &mut Particle,
     geometry: &Geometry,
-    region: Option<usize>,
+    end: StepEnd,
     material_id: usize,
     stopping: Option<&XsDatabase>,
     step: f64,
     e_before: f64,
     rng: &mut impl Rng,
 ) {
-    let Some((mass, z)) = light_ion_mass_charge(particle.particle_type) else {
+    let Some((mass, z)) = highland_mass_charge(particle.particle_type) else {
         return;
     };
     let Ok(mat) = MaterialKind::from_id(material_id as u16) else {
@@ -4337,18 +4383,36 @@ fn apply_light_ion_msc(
     let (a2, b2) = (sample_standard_normal(rng), sample_standard_normal(rng));
     let (tu, tv) = (sigma * a1, sigma * a2);
     let c = 1.0 / (2.0 * 3f64.sqrt());
-    let offset = (u * (0.5 * a1 + c * b1) + v * (0.5 * a2 + c * b2)) * (step * sigma);
+    let mut offset = (u * (0.5 * a1 + c * b1) + v * (0.5 * a2 + c * b2)) * (step * sigma);
+    if let StepEnd::Crossed { normal, .. } = end {
+        // Slide along the flight direction back onto the surface: the walk that
+        // drifted sideways met the surface there. Left as it is, half of all
+        // offsets behind a tilted flight point back into the cell just left and
+        // would be dropped.
+        let along = d.dot(normal);
+        if along.abs() > 1.0e-3 {
+            offset -= d * (offset.dot(normal) / along);
+        }
+    }
     let new_dir = (d + u * tu.tan() + v * tv.tan()).normalize();
     if new_dir.is_finite() {
         particle.direction = new_dir;
     }
     let moved = particle.position + offset;
-    // Never let the lateral offset carry the ion into another cell: on a
-    // collision/cap step it must stay in `region`; on a boundary step (just
-    // past the surface) in the cell it has just entered.
-    let keep = match region {
-        Some(r) => geometry.which_region(moved) == Some(r),
-        None => geometry.which_region(moved) == geometry.which_region(particle.position),
+    // Never let the offset carry the particle into another cell. Asking which
+    // cell a point is in is the dearest query on a CAD model, so it is the last
+    // resort.
+    let keep = match end {
+        StepEnd::Inside { region, clear } => {
+            (moved - clear.0).length() < clear.1 || geometry.which_region(moved) == Some(region)
+        }
+        // Along a flat facet or plane it cannot; on a curved surface it must
+        // stay on the side just entered. The caller then looks up the cell.
+        StepEnd::Crossed { surface, .. } => match surface.and_then(|i| geometry.surfaces.get(i)) {
+            Some(geometry::Surface::Mesh(_)) => true,
+            Some(surf) => (surf.evaluate(moved) > 0.0) == (surf.evaluate(particle.position) > 0.0),
+            None => false,
+        },
     };
     if keep && moved.is_finite() {
         particle.position = moved;
@@ -4748,6 +4812,7 @@ fn make_point(p: &Particle, region_id: usize, event: TrackEvent) -> TrackPoint {
         energy: p.energy,
         weight: p.weight,
         event,
+        direction: p.direction.to_array(),
     }
 }
 
@@ -4791,6 +4856,7 @@ pub fn write_tracks_json<W: std::io::Write, S: AsRef<[TrackPoint]>>(
         energy: f64,
         weight: f64,
         event: &'static str,
+        dir: [f64; 3],
     }
 
     struct PointsView<'a>(&'a [TrackPoint]);
@@ -4803,6 +4869,7 @@ pub fn write_tracks_json<W: std::io::Write, S: AsRef<[TrackPoint]>>(
                     energy: tp.energy,
                     weight: tp.weight,
                     event: tp.event.tag(),
+                    dir: tp.direction,
                 })?;
             }
             seq.end()
@@ -4904,6 +4971,7 @@ mod tests {
                 energy: 1.0,
                 weight: 1.0,
                 event: TrackEvent::Source,
+                direction: [0.0, 0.0, 1.0],
             },
             TrackPoint {
                 position: [0.0, 0.0, 5.0],
@@ -4911,6 +4979,7 @@ mod tests {
                 energy: 0.9,
                 weight: 0.8,
                 event: TrackEvent::Collision,
+                direction: [0.0, 0.0, 1.0],
             },
         ];
         let json = export_tracks_json(&[track], &[ParticleType::Photon], &[Some(1)]);
@@ -4937,6 +5006,7 @@ mod tests {
                 energy: 1.0,
                 weight: 1.0,
                 event: TrackEvent::Source,
+                direction: [0.0, 0.0, 1.0],
             },
             TrackPoint {
                 position: [0.0, 0.0, 9.0],
@@ -4947,6 +5017,7 @@ mod tests {
                     detector_id: 3,
                     score: 0.7,
                 },
+                direction: [0.0, 0.0, 1.0],
             },
         ];
         let json = export_tracks_json(&[track], &[ParticleType::Electron], &[Some(3)]);
@@ -4962,6 +5033,7 @@ mod tests {
             energy: 1.0,
             weight: 1.0,
             event: TrackEvent::Death,
+            direction: [0.0, 0.0, 1.0],
         }];
         let json = export_tracks_json(&[track], &[ParticleType::Neutron], &[None]);
         let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();

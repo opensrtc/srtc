@@ -250,22 +250,34 @@ type Gate = (
     &'static str,
 );
 
-/// Measured 2026-12-07 (SRTC 200k histories, seed 1; PHITS 3.33, 200k). The
+/// Measured 2026-12-25 (SRTC 200k histories, seed 1; PHITS 3.33, 200k). The
 /// agreement bands are the measured ratio ± ~3σ of the combined statistics,
 /// floored at ±7%; the pins bracket today's value the same way, so a fix
 /// fails the pin and moves the cell to an agreement band.
+///
+/// Collisions keeping their stored mean angle and backward scatter (#38, #44)
+/// moved most of what was pinned here into agreement: W bremsstrahlung (#45)
+/// from 0.2–0.8 to 0.9–1.2, protons off a 1 GeV beam at 15° from nothing to 1.6.
 const GATES: &[Gate] = &[
     // ── Agreement ──────────────────────────────────────────────────────────
-    // 50 MeV electrons on Al: forward bremsstrahlung and transmitted electrons.
-    ("al_e50", "photon", 0.1, 0, (0.95, 1.16), ""),
-    ("al_e50", "photon", 0.1, 15, (0.98, 1.28), ""),
+    // 50 MeV electrons: forward bremsstrahlung and transmitted electrons.
+    ("al_e50", "photon", 0.1, 0, (0.95, 1.18), ""),
+    ("al_e50", "photon", 0.1, 15, (0.98, 1.30), ""),
     ("al_e50", "photon", 0.1, 30, (0.85, 1.20), ""),
     ("al_e50", "photon", 1.0, 0, (0.93, 1.07), ""),
-    ("al_e50", "photon", 1.0, 15, (0.93, 1.11), ""),
+    ("al_e50", "photon", 1.0, 15, (0.93, 1.15), ""),
     ("al_e50", "photon", 1.0, 30, (0.75, 1.10), ""),
-    ("al_e50", "electron", 1.0, 0, (0.96, 1.15), ""),
-    ("al_e50", "electron", 1.0, 15, (0.97, 1.20), ""),
+    // 1.16 ± 0.02 at 1.6M histories. Geant4 sides with SRTC: electrons above
+    // 1 MeV leaving at 10–20°, 0.238 per beam electron against SRTC's 0.240.
+    ("al_e50", "electron", 1.0, 0, (0.96, 1.25), ""),
+    ("al_e50", "electron", 1.0, 15, (0.97, 1.23), ""),
     ("al_e50", "electron", 1.0, 30, (0.80, 1.10), ""),
+    ("w_e50", "photon", 0.1, 0, (0.43, 1.10), ""),
+    ("w_e50", "photon", 0.1, 15, (0.60, 1.55), ""),
+    ("w_e50", "photon", 0.1, 135, (0.76, 1.21), ""),
+    ("w_e50", "photon", 1.0, 0, (0.78, 1.06), ""),
+    ("w_e50", "photon", 1.0, 15, (0.74, 1.27), ""),
+    ("w_e50", "photon", 1.0, 135, (0.65, 1.48), ""),
     // 1 GeV protons on W: evaporation neutrons, near-isotropic; 1 GeV on Al:
     // forward cascade neutrons. PHITS statistics allow only loose bands.
     ("w_p1000", "neutron", 1.0, 0, (0.45, 1.70), ""),
@@ -274,34 +286,28 @@ const GATES: &[Gate] = &[
     ("w_p1000", "neutron", 1.0, 60, (0.40, 2.10), ""),
     ("w_p1000", "neutron", 1.0, 90, (0.35, 1.80), ""),
     ("w_p1000", "neutron", 1.0, 135, (0.50, 2.10), ""),
-    ("al_p1000", "neutron", 100.0, 0, (0.30, 1.50), ""),
-    // ── KNOWN GAP #44: CH-MS emits nonelastic secondary protons straight
-    // ahead (1.04/1.05 at 0° and real 15° flux with SRTC_P_CHMS=0). ────────
-    ("al_p1000", "proton", 100.0, 0, (1.11, 1.20), "#44"),
-    ("w_p1000", "proton", 100.0, 0, (1.18, 1.31), "#44"),
-    ("al_p1000", "proton", 10.0, 0, (120.0, 480.0), "#44"),
-    ("w_p1000", "proton", 10.0, 0, (55.0, 150.0), "#44"),
-    ("al_p1000", "proton", 100.0, 15, (0.0, 0.05), "#44"),
-    ("w_p1000", "proton", 100.0, 15, (0.0, 0.05), "#44"),
-    // ── KNOWN GAP #45: bremsstrahlung in W too wide. ──────────────────────
-    ("w_e50", "photon", 0.1, 0, (0.20, 0.78), "#45"),
-    // 15°: 0.73 ± 0.19 until 2026-12-21, 0.77 ± 0.19 with photo-electrons
-    // leaving at the photon energy less the binding energy (#101); the pin's
-    // upper edge moved with it, inside the row's own noise.
-    ("w_e50", "photon", 0.1, 15, (0.22, 0.82), "#45"),
-    ("w_e50", "photon", 0.1, 60, (0.18, 0.69), "#45"),
-    ("w_e50", "photon", 0.1, 135, (0.93, 1.38), "#45"),
-    ("w_e50", "photon", 1.0, 0, (0.62, 0.84), "#45"),
-    ("w_e50", "photon", 1.0, 15, (0.44, 0.72), "#45"),
-    ("w_e50", "photon", 1.0, 135, (1.07, 2.47), "#45"),
+    ("al_p1000", "neutron", 100.0, 0, (0.30, 1.90), ""),
+    ("al_p1000", "proton", 100.0, 0, (0.96, 1.11), ""),
+    // ── A difference in PHITS's settings, not a gap: multiple scattering in
+    // 5 cm of W widens the beam past this cube (#117). Geant4 puts 0.427 of the
+    // beam in it, SRTC 0.423, and 0.685 before protons scattered; the PHITS
+    // decks leave Coulomb scattering at its default. ───────────────────────
+    ("w_p1000", "proton", 100.0, 0, (0.73, 0.85), "#117"),
+    // ── KNOWN GAP #44: nonelastic protons still too forward. ──────────────
+    ("al_p1000", "proton", 10.0, 0, (0.5, 4.5), "#44"),
+    ("w_p1000", "proton", 10.0, 0, (1.4, 5.1), "#44"),
+    ("al_p1000", "proton", 100.0, 15, (0.9, 2.35), "#44"),
+    ("w_p1000", "proton", 100.0, 15, (1.0, 2.25), "#44"),
+    // ── KNOWN GAP #45: soft bremsstrahlung in W low at wide angles. ───────
+    ("w_e50", "photon", 0.1, 60, (0.28, 0.98), "#45"),
     // ── KNOWN GAP #46: Al, 50 MeV electrons — slow electrons and the
     // bremsstrahlung tip / wide-angle photons low. ─────────────────────────
-    ("al_e50", "electron", 0.1, 0, (0.10, 0.55), "#46"),
-    ("al_e50", "electron", 0.1, 15, (0.12, 0.62), "#46"),
-    ("al_e50", "electron", 0.1, 30, (0.07, 0.39), "#46"),
-    ("al_e50", "photon", 10.0, 0, (0.73, 0.82), "#46"),
-    ("al_e50", "photon", 0.1, 60, (0.60, 0.95), "#46"),
-    ("al_e50", "photon", 0.1, 90, (0.55, 0.99), "#46"),
+    ("al_e50", "electron", 0.1, 0, (0.10, 0.88), "#46"),
+    ("al_e50", "electron", 0.1, 15, (0.05, 0.69), "#46"),
+    ("al_e50", "electron", 0.1, 30, (0.0, 0.39), "#46"),
+    ("al_e50", "photon", 10.0, 0, (0.73, 0.85), "#46"),
+    ("al_e50", "photon", 0.1, 60, (0.45, 0.80), "#46"),
+    ("al_e50", "photon", 0.1, 90, (0.54, 1.02), "#46"),
 ];
 
 /// Secondary-emission angle against PHITS: every gated cell inside its band.

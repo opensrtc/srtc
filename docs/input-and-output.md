@@ -310,7 +310,7 @@ Alongside the text report, writes the same run as JSON (schema
 | Field | Content |
 |---|---|
 | `groups` | the coupled energy mesh: `energy_mev` (centres), `lower_mev`, `upper_mev`, and `blocks` — the half-open group range of each species |
-| `response` | the silicon response the run was scored with: `mev_cm2_per_g` per group, and `areal_g_cm2` |
+| `response` | the silicon response the run was scored with: `mev_cm2_per_g` per group, and `areal_g_cm2`. It is that of a detector this thick (`mc3d::finite_detector`): photon groups hold what photons deposit inside it, not their kerma |
 | `detectors` | `id`, `name`, `position_cm` of every point detector |
 | `sources` | `label`, `particle`, `region_id` of every source |
 | `scores` | one entry per (detector, source): `score_mev_per_g`, the adjoint score per birth group, and `score_var`, its variance per group |

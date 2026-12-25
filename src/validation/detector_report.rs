@@ -255,7 +255,8 @@ pub fn run_batch(
 ) -> anyhow::Result<()> {
     use crate::adjoint::MultigroupData;
     use crate::mc3d::adjoint_species::{
-        adjoint_point_species_moments, resolve_adjoint_neutrons, strip_neutron_groups,
+        adjoint_point_species_moments, point_adjoint_response, resolve_adjoint_neutrons,
+        strip_neutron_groups,
     };
     use crate::mc3d::config::TransportConfig;
     use crate::physics::{MaterialKind, PhysicsTables};
@@ -284,7 +285,7 @@ pub fn run_batch(
         .material(MaterialKind::Al.id())
         .ok_or_else(|| anyhow::anyhow!("Al multigroup data missing"))?;
     let areal = base_config.weight.detector_areal_g_cm2.unwrap_or(1.0e-3);
-    let mut si_full = MultigroupData::si_detector_response(al_m, &tables, areal);
+    let mut si_full = point_adjoint_response(al_m, &tables, MaterialKind::Si, areal);
     if !neutrons {
         strip_neutron_groups(al_m, &mut si_full);
     }

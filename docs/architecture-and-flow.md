@@ -308,7 +308,7 @@ species' own stopping), the forward nuclear split (a reaction removes the ion an
 sampled product weighted by the multiplicity, and deposits the reaction's slow z ≥ 3 remnant
 energy locally — `deposit_light_ion_local_nuclear`), the adjoint CSD climb with its
 energy-measure weight, and a Highland multiple-scattering deflection with correlated lateral
-displacement on every CSD step (`apply_light_ion_msc`). Forward births from a merged
+displacement on every CSD step (`apply_highland_msc`). Forward births from a merged
 multi-species source are born as the species of their group (`forward_source::birth_species`).
 The light-ion blocks are always part of the FORWARD operator (since schema 3 the proton block
 produces α / ³He / d / t), but take part in the ADJOINT only when the run has a light-ion

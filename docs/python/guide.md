@@ -265,7 +265,8 @@ run = srtc.adjoint(geo, [protons, electrons], histories=20000, seed=1)
 One adjoint pass is run per detector and source. `histories` is the number of
 adjoint histories for each pass. Dose is scored in silicon;
 `detector_areal_g_cm2` sets the silicon thickness (default 1e-3 g/cm², a thin
-die). For dose in another material, or any other quantity, fold a
+die). Set it to your part's: behind iron or tungsten a thin detector gets several
+times the electron dose of a thick one, from electrons the wall sends in. For dose in another material, or any other quantity, fold a
 [custom response](#custom-responses) over the result.
 
 The environment is isotropic and enters from the space around the geometry.
