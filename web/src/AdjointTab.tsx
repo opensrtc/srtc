@@ -8,10 +8,10 @@ import {
   SpectrumPoint,
   startAdjoint,
   startAdjointPoint,
+  startAdjointSet,
   startForwardTracks,
   Track,
   getJobTracks,
-  traceRays,
   traceRaysMany,
   UserShape,
   MaterialEntry,
@@ -207,9 +207,15 @@ export function AdjointTab({
   // --- transport engine (SRTC multigroup MC | Geant4 G4Adjoint) ---
   // Default to Geant4: the SRTC electron adjoint over-predicts due to the open CSD
   // transpose (root cause C, docs/ELECTRON_PHYSICS_HANDOFF.md); Geant4 is the validated
-  // reference until it's fixed. (Backend falls back to SRTC if SRTC_G4_BIN is unset.)
-  const [engine, setEngine] = usePersisted<"srtc" | "geant4">("srtc.adjoint.engine", "geant4");
+  // reference until it's fixed.
+  const [engineChoice, setEngine] = usePersisted<"srtc" | "geant4">(
+    "srtc.adjoint.engine",
+    "geant4",
+  );
   const [geant4Available, setGeant4Available] = useState(false);
+  // Geant4 only where the server has it. Asking for it anyway got an SRTC run with
+  // the options of a Geant4 one: no photon dose, and an error of zero.
+  const engine = geant4Available ? engineChoice : "srtc";
   const [neutronData, setNeutronData] = useState(true);
   useEffect(() => {
     getHealth()
@@ -573,30 +579,79 @@ export function AdjointTab({
       // direction from a 4π cast). Warnings (not fully enclosed) are surfaced, not blocking.
       setPointStatus("checking detector shielding…");
       const shieldBlocks: string[] = [];
-      for (const det of chosen) {
-        const rays = await traceRays({ ...(base ?? {}), shapes, origin: det.position, n_rays: 400 });
-        const v = shieldingVerdict(det.name, rays);
-        if (v.blocked) shieldBlocks.push(v.blocked);
+      // The server takes at most 64 origins per request.
+      for (let i = 0; i < chosen.length; i += 64) {
+        const part = chosen.slice(i, i + 64);
+        const fans = await traceRaysMany({
+          ...(base ?? {}),
+          shapes,
+          origins: part.map((d) => d.position),
+          n_rays: 400,
+        });
+        fans.forEach((rays, j) => {
+          const v = shieldingVerdict(part[j].name, rays);
+          if (v.blocked) shieldBlocks.push(v.blocked);
+        });
       }
       if (shieldBlocks.length > 0) throw new Error(shieldBlocks.join(" "));
 
       // Geometry (incl. shield thickness) is taken from the deck; the backend measures it.
-      const common = (particle: string, spectrum: SpectrumPoint[], extra: object) => ({
+      const common = {
         ...(base ?? {}),
         shapes,
         detectors,
-        particle,
-        spectrum,
         source_region: sourceRegion === "" ? undefined : Number(sourceRegion),
-        ...extra,
-      });
+        n_histories: pointHistories,
+        // Per-species dose (electron/photon/proton/neutron blocks) needs the
+        // full-species pass engine — the single-species block discards the
+        // brems-photon and (p,xn)-neutron shares at adjoint birth. The old
+        // Batch tab set this; the point loop lost it when Batch was removed.
+        full_species: !engineIsG4,
+        // Displacement damage is folded by srtc over these same adjoint
+        // histories (src/damage/response.rs); the Geant4 engine has no fold.
+        niel_proton: nielOn && !engineIsG4 && nielProton.length >= 2 ? nielProton : undefined,
+        niel_electron: nielOn && !engineIsG4 && nielElectron.length >= 2 ? nielElectron : undefined,
+        // The pure-adjoint pseudo-particles are BORN AT the detector; recording tracks
+        // here (not the forward pass) shows the adjoint point source emitting isotropically.
+        record_tracks: pointTracks && !engineIsG4,
+        tracks_per_type: pointTracks ? 40 : 1,
+        neutrons,
+      };
 
       // 1) Dose runs — the pure-adjoint source is born AT one point detector, so a run
-      // only scores that detector. Loop one adjoint pass per (detector × source); each
+      // only scores that detector. One adjoint pass per (detector × source); each
       // source is sampled independently so its dose can be kept separate (per_source)
       // as well as summed into the detector total. The status bar spans all runs, each
       // sweeping its adjoint source groups.
       const totalRuns = chosen.length * doseSources.length;
+      // SRTC runs every pass in one process, started here: reading a CAD model and
+      // the physics library once instead of once per pass is most of a short run.
+      // Each pass is still a job, in the order of the loop below. (Geant4 passes are
+      // started one at a time, in the loop.)
+      const setIds = engineIsG4
+        ? null
+        : await startAdjointSet({
+            ...common,
+            environments: doseSources.map((s) => ({ particle: s.species, spectrum: s.spectrum })),
+            score: chosen.map((d) => ({
+              point_detector_id: d.id,
+              response_material: detectorMaterials[d.id]?.slug,
+            })),
+          });
+      if (setIds) {
+        // Recorded now, not as each is awaited: a run whose page is closed half
+        // way still knows what all its passes were.
+        setIds.forEach((id, k) => {
+          const det = chosen[Math.floor(k / doseSources.length)];
+          const src = doseSources[k % doseSources.length];
+          void recordRun(id, "adjoint_point", {
+            species: [src.species as Species],
+            sourceIds: [src.sourceId],
+            label: `${det.name} · ${src.label}`,
+            batch: pointLaunch.current,
+          });
+        });
+      }
       let runIdx = 0;
       let groups: any = null;
       const acc = new Map<number, any>();
@@ -615,36 +670,24 @@ export function AdjointTab({
         for (const src of doseSources) {
           setPointStatus(`dose: ${det.name} · ${src.label}${engineIsG4 ? " (Geant4)" : ""}…`);
           const cur = runIdx;
-          // The pure-adjoint pseudo-particles are BORN AT this detector; recording tracks
-          // here (not the forward pass) shows the adjoint point source emitting isotropically.
-          const id = await startAdjointPoint(
-            common(src.species, src.spectrum, {
-              n_histories: pointHistories,
+          let id = setIds?.[cur];
+          if (!id) {
+            id = await startAdjointPoint({
+              ...common,
+              particle: src.species,
+              spectrum: src.spectrum,
               point_detector_id: det.id,
               response_material: detectorMaterials[det.id]?.slug,
-              // Per-species dose (electron/photon/proton/neutron blocks) needs the
-              // full-species pass engine — the single-species block discards the
-              // brems-photon and (p,xn)-neutron shares at adjoint birth. The old
-              // Batch tab set this; the point loop lost it when Batch was removed.
-              full_species: !engineIsG4,
-              // Displacement damage is folded by srtc over these same adjoint
-              // histories (src/damage/response.rs); the Geant4 engine has no fold.
-              niel_proton: nielOn && !engineIsG4 && nielProton.length >= 2 ? nielProton : undefined,
-              niel_electron:
-                nielOn && !engineIsG4 && nielElectron.length >= 2 ? nielElectron : undefined,
-              record_tracks: pointTracks && !engineIsG4,
-              tracks_per_type: pointTracks ? 40 : 1,
               transport_engine: engine,
-              neutrons,
-            }),
-          );
-          void recordRun(id, engineIsG4 ? "geant4_adjoint" : "adjoint_point", {
-            species: [src.species as Species],
-            sourceIds: [src.sourceId],
-            label: `${det.name} · ${src.label}`,
-            batch: pointLaunch.current,
-          });
-          const r = await awaitJob(id, 700, (snap) => {
+            });
+            void recordRun(id, "geant4_adjoint", {
+              species: [src.species as Species],
+              sourceIds: [src.sourceId],
+              label: `${det.name} · ${src.label}`,
+              batch: pointLaunch.current,
+            });
+          }
+          const r = await awaitJob(id, 500, (snap) => {
             const gp = parseAdjointGroup(snap.log_tail ?? "");
             const passFrac = gp ? gp.k / Math.max(gp.ng, 1) : 0;
             const overall = Math.round(((cur + passFrac) / Math.max(totalRuns, 1)) * 100);

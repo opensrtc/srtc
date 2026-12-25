@@ -84,6 +84,27 @@ struct Job {
     /// history reads it back off disk), which is why what the run was a run OF
     /// is written into it — see `POST /api/jobs/:id/basis`.
     dir: PathBuf,
+    /// How many jobs its process runs: 1, or the size of its batch.
+    batch: usize,
+}
+
+/// One job of a batch ([`JobRegistry::start_batch`]).
+pub struct BatchMember {
+    pub dir: PathBuf,
+    pub parse: ResultParser,
+}
+
+/// `[mc3d-batch] run <k>/<n> <what>`, which `srtc mc3d-batch` prints on both its
+/// output streams: `k` counted from 0, and whether the run is done (else begun).
+fn batch_mark(line: &str) -> Option<(usize, bool)> {
+    let mut words = line.strip_prefix("[mc3d-batch] run ")?.split(' ');
+    let k: usize = words.next()?.split('/').next()?.parse().ok()?;
+    let done = match words.next()? {
+        "start" => false,
+        "done" => true,
+        _ => return None,
+    };
+    Some((k.checked_sub(1)?, done))
 }
 
 /// A job's raw track dump on disk, plus how to serve it.
@@ -155,8 +176,11 @@ impl JobRegistry {
     }
 
     /// Drop the oldest terminal (done/failed) jobs beyond `history_cap`.
-    /// Running jobs are never evicted. Caller holds the lock.
+    /// Running jobs are never evicted. A batch larger than the cap raises it, so
+    /// its first results are still there when the client comes for them. Caller
+    /// holds the lock.
     fn evict_terminal(jobs: &mut HashMap<String, Job>, cap: usize) {
+        let cap = jobs.values().map(|j| j.batch).fold(cap, usize::max);
         let mut terminal: Vec<(u64, String)> = jobs
             .values()
             .filter(|j| j.status != "running")
@@ -273,32 +297,156 @@ impl JobRegistry {
         cwd: PathBuf,
         parse: ResultParser,
     ) -> String {
-        let (id, seq) = self.next_id(kind);
-        {
-            let mut jobs = self.jobs.lock().unwrap();
-            jobs.insert(
-                id.clone(),
-                Job {
-                    id: id.clone(),
-                    owner: owner.to_string(),
-                    kind: kind.to_string(),
-                    status: "running",
-                    log: String::new(),
-                    result: None,
-                    error: None,
-                    created_unix: now_unix(),
-                    seq,
-                    tracks: None,
-                    spectra: None,
-                    dir: cwd.clone(),
-                },
-            );
-            Self::evict_terminal(&mut jobs, self.history_cap);
-        }
+        let id = self.insert(owner, kind, cwd.clone(), 1);
         let reg = self.clone();
         let id2 = id.clone();
         tokio::spawn(async move { reg.run(id2, program, args, env, cwd, parse).await });
         id
+    }
+
+    fn insert(&self, owner: &str, kind: &str, dir: PathBuf, batch: usize) -> String {
+        let (id, seq) = self.next_id(kind);
+        let mut jobs = self.jobs.lock().unwrap();
+        jobs.insert(
+            id.clone(),
+            Job {
+                id: id.clone(),
+                owner: owner.to_string(),
+                kind: kind.to_string(),
+                status: "running",
+                log: String::new(),
+                result: None,
+                error: None,
+                created_unix: now_unix(),
+                seq,
+                tracks: None,
+                spectra: None,
+                dir,
+                batch,
+            },
+        );
+        Self::evict_terminal(&mut jobs, self.history_cap);
+        id
+    }
+
+    /// Several jobs run by ONE process, `srtc mc3d-batch`, which takes them in
+    /// order and shares what they have in common (reading a CAD model and the
+    /// physics library is most of a short run). To a client each is a job like
+    /// any other: its own log, result, folder and tracks, finishing as its turn
+    /// ends. If one fails, those after it fail too. Returns the ids, in order.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_batch(
+        &self,
+        owner: &str,
+        kind: &str,
+        program: PathBuf,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+        cwd: PathBuf,
+        members: Vec<BatchMember>,
+    ) -> Vec<String> {
+        let n = members.len();
+        let (mut ids, mut parsers) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        for m in members {
+            ids.push(self.insert(owner, kind, m.dir, n));
+            parsers.push(Some(m.parse));
+        }
+        let (reg, ids2) = (self.clone(), ids.clone());
+        tokio::spawn(async move { reg.run_batch(ids2, program, args, env, cwd, parsers).await });
+        ids
+    }
+
+    async fn run_batch(
+        &self,
+        ids: Vec<String>,
+        program: PathBuf,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+        cwd: PathBuf,
+        mut parsers: Vec<Option<ResultParser>>,
+    ) {
+        let fail_all = |why: &str| ids.iter().for_each(|id| self.finish_fail(id, why));
+        let _slot = match self.slots.clone().acquire_owned().await {
+            Ok(permit) => permit,
+            Err(_) => return fail_all("server is shutting down"),
+        };
+        let spawned = Command::new(&program)
+            .args(&args)
+            .envs(env)
+            .current_dir(&cwd)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn();
+        let mut child = match spawned {
+            Ok(c) => c,
+            Err(e) => return fail_all(&format!("failed to spawn {}: {e}", program.display())),
+        };
+
+        // Each stream says for itself which run its lines belong to.
+        let (reg, out_ids, stdout) = (self.clone(), ids.clone(), child.stdout.take());
+        let out_task = tokio::spawn(async move {
+            let Some(s) = stdout else { return };
+            let mut lines = BufReader::new(s).lines();
+            let mut now = 0;
+            while let Ok(Some(line)) = lines.next_line().await {
+                if let Some((k, _)) = batch_mark(&line) {
+                    now = k.min(out_ids.len() - 1);
+                }
+                reg.append(&out_ids[now], &format!("{line}\n"));
+            }
+        });
+        // Results are collected from here: a run's files are written before it is
+        // marked done, and errors come out on this stream.
+        let mut now = 0;
+        if let Some(s) = child.stderr.take() {
+            let mut lines = BufReader::new(s).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let mark = batch_mark(&line).filter(|(k, _)| *k < ids.len());
+                if let Some((k, _)) = mark {
+                    now = k;
+                }
+                self.append(&ids[now], &format!("{line}\n"));
+                if let Some((k, true)) = mark {
+                    match parsers[k].take().map(|parse| parse()) {
+                        Some(Ok(v)) => self.finish_ok(&ids[k], v),
+                        Some(Err(e)) => {
+                            self.finish_fail(&ids[k], &format!("parsing result: {e:#}"))
+                        }
+                        None => {}
+                    }
+                }
+            }
+        }
+        let status = child.wait().await;
+        let _ = out_task.await;
+
+        // Whatever has no result by now never will have.
+        let left: Vec<&String> = ids
+            .iter()
+            .zip(&parsers)
+            .filter_map(|(id, p)| p.is_some().then_some(id))
+            .collect();
+        let Some((failed, after)) = left.split_first() else {
+            return;
+        };
+        let ended = match status {
+            Ok(st) => format!("srtc exited early ({st})"),
+            Err(e) => format!("waiting on srtc: {e}"),
+        };
+        let reason = self.last_error_lines(failed);
+        let msg = if reason.is_empty() {
+            ended
+        } else {
+            format!("{ended}: {reason}")
+        };
+        self.finish_fail(failed, &msg);
+        for id in after {
+            self.finish_fail(
+                id,
+                &format!("not run: an earlier run of the set failed: {msg}"),
+            );
+        }
     }
 
     async fn run(
@@ -536,6 +684,7 @@ mod tests {
                 tracks: None,
                 spectra: None,
                 dir: PathBuf::new(),
+                batch: 1,
             },
         );
         JobRegistry::evict_terminal(&mut jobs, reg.history_cap);
@@ -650,6 +799,77 @@ mod tests {
         assert!(reg.snapshot(&b, 0, OWNER).is_some());
         assert!(reg.snapshot(&c, 0, OWNER).is_some());
         assert_eq!(ids(&reg).len(), 2);
+    }
+
+    #[test]
+    fn batch_marks_are_read_and_nothing_else_is() {
+        assert_eq!(batch_mark("[mc3d-batch] run 1/6 start"), Some((0, false)));
+        assert_eq!(batch_mark("[mc3d-batch] run 6/6 done"), Some((5, true)));
+        assert_eq!(batch_mark("[mc3d-batch] run 0/6 done"), None);
+        assert_eq!(batch_mark("[mc3d] wrote tally"), None);
+    }
+
+    /// Run `script` as a three-run batch and wait for every job to end.
+    async fn batch_of_three(script: &str) -> Vec<Value> {
+        // A cap below the batch size: its results must survive all the same.
+        let reg = JobRegistry::with_history_cap(1);
+        let members = (0..3)
+            .map(|k| BatchMember {
+                dir: std::env::temp_dir(),
+                parse: Box::new(move || Ok(json!({ "run": k }))),
+            })
+            .collect();
+        let ids = reg.start_batch(
+            "me",
+            "adjoint_point",
+            "/bin/sh".into(),
+            vec!["-c".into(), script.into()],
+            Vec::new(),
+            std::env::temp_dir(),
+            members,
+        );
+        for _ in 0..500 {
+            let jobs: Vec<Value> = ids
+                .iter()
+                .map(|id| reg.snapshot(id, 4096, "me").expect("job kept"))
+                .collect();
+            if jobs.iter().all(|j| j["status"] != "running") {
+                return jobs;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("batch did not finish");
+    }
+
+    #[tokio::test]
+    async fn each_run_of_a_batch_is_its_own_job() {
+        let jobs = batch_of_three(
+            "for k in 1 2 3; do echo \"[mc3d-batch] run $k/3 start\" >&2; \
+             echo \"group $k\" >&2; echo \"[mc3d-batch] run $k/3 done\" >&2; done",
+        )
+        .await;
+        for (k, j) in jobs.iter().enumerate() {
+            assert_eq!(j["status"], "done", "{j}");
+            assert_eq!(j["result"]["run"], k);
+            let log = j["log_tail"].as_str().unwrap();
+            assert!(log.contains(&format!("group {}", k + 1)), "{log}");
+            assert_eq!(log.matches("group").count(), 1, "{log}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_run_keeps_the_results_before_it_and_fails_those_after() {
+        let jobs = batch_of_three(
+            "echo '[mc3d-batch] run 1/3 start' >&2; echo '[mc3d-batch] run 1/3 done' >&2; \
+             echo '[mc3d-batch] run 2/3 start' >&2; echo 'Error: no such region' >&2; exit 1",
+        )
+        .await;
+        assert_eq!(jobs[0]["status"], "done");
+        for j in &jobs[1..] {
+            assert_eq!(j["status"], "failed");
+            assert!(j["error"].as_str().unwrap().contains("no such region"));
+        }
+        assert!(jobs[2]["error"].as_str().unwrap().starts_with("not run"));
     }
 
     #[test]

@@ -984,6 +984,23 @@ export async function startAdjointPoint(req: AdjointPointJobRequest): Promise<st
   return (await postJson<{ job_id: string }>("/api/jobs/adjoint_point", req)).job_id;
 }
 
+/** Every (detector, environment) pair of a point-adjoint run, in one engine
+ *  process: the CAD model and the physics library are read once for all of them.
+ *  The rest of the request is what the pairs share. SRTC engine only. */
+export interface AdjointSetRequest
+  extends Omit<
+    AdjointPointJobRequest,
+    "particle" | "spectrum" | "point_detector_id" | "response_material" | "transport_engine"
+  > {
+  environments: { particle: string; spectrum: SpectrumPoint[] }[];
+  score: { point_detector_id: number; response_material?: string }[];
+}
+
+/** One job id per pair: every environment of the first detector, then the next. */
+export async function startAdjointSet(req: AdjointSetRequest): Promise<string[]> {
+  return (await postJson<{ job_ids: string[] }>("/api/jobs/adjoint_set", req)).job_ids;
+}
+
 export interface HealthInfo {
   status?: string;
   geant4_available?: boolean;
