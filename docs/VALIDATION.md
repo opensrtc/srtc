@@ -495,7 +495,11 @@ to inference.
   `adjoint_electron_deep_dose`). **Open:** tungsten now reads low, 2 / 5 mm 0.38 /
   0.61 (5 mm pinned): electrons knocked out of a heavy wall exceed a kerma in
   silicon, and a point detector has no silicon ball to follow them back from.
-  Polyethylene 20 mm reads 2.3, all of it in the photon column (not investigated).
+  Polyethylene 20 mm reads 2.3, all of it in the photon column: the Geant4
+  detector is a silicon ball of 2 mm radius, whose outside shades its inside from
+  the 10–30 keV photons polyethylene lets through, and a point has no inside. A
+  side calculation that gives the photon response the ball's size reads 0.97 at
+  20 mm and 0.87 at 50 mm.
 - **Very thin shields — against Shield2Dose only.** Below roughly 0.5 mm aluminium,
   the 1D proton dose reads about **0.6× Shield2Dose at 0.1 mm**. Against OLTARIS with a
   matched input, geometry and thin-silicon dose it reads **1.00 at 0.1 g/cm²** (0.37 mm),
