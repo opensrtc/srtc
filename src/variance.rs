@@ -62,6 +62,18 @@ impl HistoryBatchStats {
         total
     }
 
+    /// Standard error of the mean of the bin-integrated total (`None` before
+    /// any history). One history scores in many bins as it slows down, so
+    /// adding the bins' own errors in quadrature understates this (issue #119).
+    pub fn total_sem(&self) -> Option<f64> {
+        if self.n_histories == 0 {
+            return None;
+        }
+        let n = self.n_histories as f64;
+        let mean = self.sum.iter().sum::<f64>() / n;
+        Some(((self.total_sum_sq / n - mean * mean).max(0.0) / n).sqrt())
+    }
+
     pub fn merge(&mut self, other: &Self) {
         debug_assert_eq!(self.sum.len(), other.sum.len());
         self.n_histories += other.n_histories;
@@ -93,7 +105,8 @@ pub fn mean_and_sem(sum: &[f64], sum_sq: &[f64], n_histories: u64) -> (Vec<f64>,
     (mean, sem)
 }
 
-/// Quadrature sum of bin SEMs (useful for integrated-tally relative error).
+/// Quadrature sum of bin SEMs: right only when no history scores in two bins.
+/// For a detector total use [`HistoryBatchStats::total_sem`].
 pub fn combined_sem(sem: &[f64]) -> f64 {
     sem.iter().map(|u| u * u).sum::<f64>().sqrt()
 }
@@ -122,6 +135,21 @@ mod tests {
         let (m, sem) = mean_and_sem(&h.sum, &h.sum_sq, h.n_histories);
         assert!((m[0] - 0.5).abs() < 1e-12);
         assert!(sem[0] > 0.0);
+    }
+
+    /// Histories that each fill both bins: the total is 0 or 2, so its error is
+    /// √2 times what the bins' own errors give in quadrature (issue #119).
+    #[test]
+    fn total_sem_keeps_the_covariance_between_bins() {
+        let mut h = HistoryBatchStats::new(2);
+        assert_eq!(h.total_sem(), None);
+        for v in [0.0, 1.0, 0.0, 1.0] {
+            h.record_history(&[v, v]);
+        }
+        let (_, sem) = mean_and_sem(&h.sum, &h.sum_sq, h.n_histories);
+        let total = h.total_sem().unwrap();
+        assert!((total - 0.5).abs() < 1e-12, "{total}");
+        assert!((total / combined_sem(&sem) - 2f64.sqrt()).abs() < 1e-12);
     }
 
     /// `record_history_delta(cur, snap)` must be bit-identical to

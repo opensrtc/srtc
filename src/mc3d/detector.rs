@@ -413,7 +413,7 @@ impl SurfaceDetector {
         // (identical math to the former temporary `delta_combined` Vec).
         let stats = &mut self.history_current;
         stats.n_histories += 1;
-        let mut outward = 0.0;
+        let (mut outward, mut total) = (0.0, 0.0);
         for i in 0..self.energy_groups {
             let d_in = self.current_tally[0][i] - self.snap_current[0][i];
             let d_out = self.current_tally[1][i] - self.snap_current[1][i];
@@ -421,7 +421,9 @@ impl SurfaceDetector {
             stats.sum[i] += d;
             stats.sum_sq[i] += d * d;
             outward += d_out;
+            total += d;
         }
+        stats.total_sum_sq += total * total;
         outward
     }
 
@@ -1074,6 +1076,9 @@ impl DetectorBank {
         }
         for d in &mut self.volumetric_detectors {
             scores.push((d.id, d.finish_history()));
+        }
+        for m in &mut self.mesh_tallies {
+            m.finish_history();
         }
         scores
     }

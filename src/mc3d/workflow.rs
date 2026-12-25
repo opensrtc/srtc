@@ -59,8 +59,9 @@ pub struct DetectorResult {
     /// `flux` array (the viewer job result does) would otherwise have no way to
     /// report a total flux at all.
     pub flux_total: f64,
-    /// Combined SEM of `flux_total` (groups added in quadrature), matching how
-    /// `dose_unc` is formed from the per-group dose SEMs.
+    /// Standard error of `flux_total`, from each history's total over the
+    /// groups. NOT the `flux_unc` added in quadrature: one history scores many
+    /// groups. `dose_unc` is formed the same way.
     pub flux_total_unc: f64,
     pub dose: Option<f64>,
     pub dose_unc: Option<f64>,
@@ -1810,7 +1811,9 @@ impl WorkflowRunner {
             .detectors
             .mesh_tallies
             .iter()
-            .map(|m| 8 * (m.flux.len() + m.flux_sq.len() + m.dose.len() + m.dose_sq.len()))
+            // Six arrays: score, its squares and the running history, for each
+            // of flux and dose.
+            .map(|m| 6 * 8 * m.n_voxels())
             .sum();
         let by_memory = (2usize << 30).checked_div(mesh_bytes).unwrap_or(usize::MAX);
         // Four chunks per job evens out histories of very different length
@@ -2349,7 +2352,7 @@ impl WorkflowRunner {
             } else {
                 fallback_mean_unc(&d.fluence, &d.fluence_sq, self.config.n_histories)
             };
-            let (flux_total, flux_total_unc) = total_and_unc(&flux, &flux_unc);
+            let (flux_total, flux_total_unc) = total_and_unc(&flux, &flux_unc, &d.history_fluence);
             out.push(DetectorResult {
                 detector_id: d.id,
                 detector_name: d.name.clone(),
@@ -2383,7 +2386,7 @@ impl WorkflowRunner {
                     .collect();
                 fallback_mean_unc(&combined, &combined_sq, self.config.n_histories)
             };
-            let (flux_total, flux_total_unc) = total_and_unc(&flux, &flux_unc);
+            let (flux_total, flux_total_unc) = total_and_unc(&flux, &flux_unc, &d.history_current);
             out.push(DetectorResult {
                 detector_id: d.id,
                 detector_name: d.name.clone(),
@@ -2413,8 +2416,8 @@ impl WorkflowRunner {
                 fallback_mean_unc(&d.dose, &d.dose_sq, self.config.n_histories)
             };
             let dose_total: f64 = dose_per_hist.iter().sum();
-            let dose_unc = crate::variance::combined_sem(&dose_sem);
-            let (flux_total, flux_total_unc) = total_and_unc(&flux, &flux_unc);
+            let (_, dose_unc) = total_and_unc(&dose_per_hist, &dose_sem, &d.history_dose);
+            let (flux_total, flux_total_unc) = total_and_unc(&flux, &flux_unc, &d.history_flux);
             out.push(DetectorResult {
                 detector_id: d.id,
                 detector_name: d.name.clone(),
@@ -2435,10 +2438,18 @@ impl WorkflowRunner {
     }
 }
 
-/// Sum a per-group tally into a scalar total and combine the per-group SEMs in
-/// quadrature — the same reduction `dose`/`dose_unc` already use.
-fn total_and_unc(v: &[f64], unc: &[f64]) -> (f64, f64) {
-    (v.iter().sum(), crate::variance::combined_sem(unc))
+/// Sum a per-group tally into a scalar total, with the error of that total from
+/// the per-history totals. Without history batches the per-group errors are
+/// combined in quadrature, which ignores that one history scores many groups.
+fn total_and_unc(
+    v: &[f64],
+    unc: &[f64],
+    history: &crate::variance::HistoryBatchStats,
+) -> (f64, f64) {
+    let sem = history
+        .total_sem()
+        .unwrap_or_else(|| crate::variance::combined_sem(unc));
+    (v.iter().sum(), sem)
 }
 
 /// Legacy event-level fallback when no per-history batches were recorded.
@@ -2448,10 +2459,8 @@ fn fallback_mean_unc(sum: &[f64], sq: &[f64], n_histories: usize) -> (Vec<f64>, 
 
 fn representative_fom(results: &[DetectorResult], time_s: f64) -> f64 {
     for r in results {
-        let total: f64 = r.flux.iter().sum();
-        let total_unc: f64 = r.flux_unc.iter().map(|u| u * u).sum::<f64>().sqrt();
-        if total > 0.0 {
-            let rel = total_unc / total;
+        if r.flux_total > 0.0 {
+            let rel = r.flux_total_unc / r.flux_total;
             return WeightDiagnostics::figure_of_merit(rel, time_s);
         }
     }
@@ -3121,6 +3130,23 @@ mod tests {
         assert_eq!(u, vec![0.0, 0.0]);
     }
 
+    /// The reported total error comes from whole histories (issue #119), and
+    /// from the bins only when no history was recorded.
+    #[test]
+    fn detector_total_error_uses_whole_histories() {
+        use crate::variance::{mean_and_sem, HistoryBatchStats};
+        let mut h = HistoryBatchStats::new(2);
+        let empty = h.clone();
+        for v in [0.0, 1.0, 0.0, 1.0] {
+            h.record_history(&[v, v]);
+        }
+        let (mean, sem) = mean_and_sem(&h.sum, &h.sum_sq, h.n_histories);
+        let (total, unc) = total_and_unc(&mean, &sem, &h);
+        assert!((total - 1.0).abs() < 1e-12 && (unc - 0.5).abs() < 1e-12);
+        let (_, quadrature) = total_and_unc(&mean, &sem, &empty);
+        assert!((quadrature - 0.125f64.sqrt()).abs() < 1e-12);
+    }
+
     #[test]
     fn surface_detector_flux_unc_positive_for_variable_histories() {
         use crate::mc3d::detector::{DetectorBank, SurfaceDetector, SurfaceSide};
@@ -3150,6 +3176,12 @@ mod tests {
         bank.surface_detectors[0].current_tally[1][1] += 1.0;
         bank.finish_history();
         assert_eq!(bank.surface_detectors[0].history_current.n_histories, 2);
+        // Each history crossed once: the total is 1 both times, its error zero,
+        // where the per-group errors in quadrature gave 0.5.
+        assert_eq!(
+            bank.surface_detectors[0].history_current.total_sem(),
+            Some(0.0)
+        );
     }
 }
 
