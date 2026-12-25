@@ -4970,6 +4970,22 @@ struct AdjointSetJobRequest {
     score: Vec<AdjointSetDetector>,
 }
 
+/// Most runs one adjoint set may ask for: each gets a folder and a job.
+const MAX_ADJOINT_SET_RUNS: usize = 4096;
+
+fn check_adjoint_set_size(detectors: usize, environments: usize) -> Result<(), ApiError> {
+    match detectors.checked_mul(environments) {
+        Some(runs) if runs <= MAX_ADJOINT_SET_RUNS => Ok(()),
+        _ => Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!(
+                "{detectors} detectors x {environments} environments is more than the \
+                 {MAX_ADJOINT_SET_RUNS} runs one launch may start; select fewer detectors"
+            ),
+        )),
+    }
+}
+
 /// Start the runs `adjoint_point` would start one by one, in one engine process,
 /// which reads the CAD model and the physics library once for all of them. Answers
 /// `job_ids`: one job per pair, every environment of the first detector first.
@@ -4991,6 +5007,7 @@ async fn start_adjoint_set(
             "an adjoint set needs at least one environment and one detector".into(),
         ));
     }
+    check_adjoint_set_size(score.len(), environments.len())?;
     let base_text = read_base_deck(&user, common.deck_text, common.path)?.0;
     check_runnable_scene(base_text.as_deref(), &common.shapes)?;
     let internal = |what: &str, e: std::io::Error| {
@@ -5007,7 +5024,7 @@ async fn start_adjoint_set(
     )
     .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
 
-    let mut dirs: Vec<PathBuf> = Vec::with_capacity(score.len() * environments.len());
+    let mut dirs: Vec<PathBuf> = Vec::new();
     for det in &score {
         // The shared detector slab: see `start_adjoint_point`.
         let areal = common.detector_areal_g_cm2.unwrap_or_else(|| {
@@ -6352,6 +6369,13 @@ mod project_tests {
             db: None,
             auth: Arc::new(Cli::parse_from(["srtc-viewer"]).auth_config()),
         }
+    }
+
+    #[test]
+    fn an_adjoint_set_has_a_size_limit() {
+        assert!(check_adjoint_set_size(1024, 4).is_ok());
+        assert!(check_adjoint_set_size(1025, 4).is_err());
+        assert!(check_adjoint_set_size(usize::MAX, 2).is_err());
     }
 
     #[tokio::test]
