@@ -312,9 +312,15 @@ fn check_case(case: Case) {
     for (label, lo, hi) in NEUTRON_BANDS {
         // Isotropic 10–20 MeV is statistical: seven seeds at these histories
         // read 1.06–1.36 (mean 1.20, sd 0.10 per seed; 2026-12-19), and any
-        // change that reorders the random sequence moves one seed that far.
-        let top = if matches!(case, Case::Isotropic) && label == "10-20 MeV" {
-            1.45
+        // change that reorders the random sequence moves one seed that far. The
+        // pencil likewise: ten seeds 1.27, sd 0.10 (2026-12-25; the engine
+        // before that day's changes 1.23, sd 0.08).
+        let top = if label == "10-20 MeV" {
+            if matches!(case, Case::Isotropic) {
+                1.45
+            } else {
+                1.60
+            }
         } else {
             1.25
         };

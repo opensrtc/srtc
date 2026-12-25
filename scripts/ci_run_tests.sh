@@ -337,7 +337,7 @@ NEUTRON_TESTS=(
   reference_slab_species_shape:proton_100_mev_species_behind_aluminium_match_geant4
   reference_slab_spectra:srtc_3d_slab_proton_100mev_matches_geant4
   scatter_angular_validation:forward_photon_and_neutron_scatter_are_anisotropic
-  species_production:low_energy_proton_and_neutron_secondaries_pinned
+  species_production:low_energy_proton_and_neutron_secondaries_match_the_library
   species_production:species_fluence_behind_thin_slabs_pinned_vs_geant4
 )
 # Integration targets that read the raw evaluations rather than the built library.
