@@ -20,13 +20,6 @@ use geometry::{DVec3, Geometry};
 pub const MAY_MATTER_G_CM2: f64 = 20.0;
 /// Thin-side shielding [g/cm²] above which neutrons are recommended.
 pub const RECOMMENDED_G_CM2: f64 = 50.0;
-/// Below this, the neutrons-on bias in hydrogen-rich shields is under ~2%.
-const HYDROGEN_BIAS_G_CM2: f64 = 5.0;
-/// A material counts as hydrogen-rich above this hydrogen weight fraction
-/// (polyethylene 0.14, water 0.11, epoxies ~0.07; concrete ~0.01).
-const HYDROGEN_RICH_WEIGHT: f64 = 0.05;
-/// Share of the shielding that has to be hydrogen-rich to be worth saying.
-const HYDROGEN_SHARE: f64 = 0.1;
 const N_RAYS: usize = 400;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -65,22 +58,6 @@ pub struct Shielding {
     pub p10_g_cm2: f64,
     pub min_g_cm2: f64,
     pub mean_g_cm2: f64,
-    /// Share of the mean areal density in hydrogen-rich materials.
-    pub hydrogen_rich: f64,
-}
-
-fn hydrogen_rich(material_id: usize) -> bool {
-    u16::try_from(material_id)
-        .ok()
-        .and_then(|id| crate::physics::MaterialKind::from_id(id).ok())
-        .is_some_and(|m| {
-            m.elements()
-                .iter()
-                .filter(|e| e.z == 1)
-                .map(|e| e.weight_fraction)
-                .sum::<f64>()
-                > HYDROGEN_RICH_WEIGHT
-        })
 }
 
 /// Measure the shielding round a detector from `points` (one for a point
@@ -94,16 +71,9 @@ pub fn measure(
 ) -> Option<Shielding> {
     let dirs = geometry::fibonacci_sphere(N_RAYS);
     let mut totals = Vec::with_capacity(points.len() * dirs.len());
-    let mut hydrogen = 0.0;
     for &p in points {
         for path in geometry.slant_depths_from_point(p, &dirs, density, 256) {
             totals.push(path.total_areal_density_g_cm2());
-            hydrogen += path
-                .segments
-                .iter()
-                .filter(|s| s.areal_density_g_cm2 > 0.0 && hydrogen_rich(s.material_id))
-                .map(|s| s.areal_density_g_cm2)
-                .sum::<f64>();
         }
     }
     if totals.is_empty() {
@@ -117,7 +87,6 @@ pub fn measure(
         p10_g_cm2: totals[(totals.len() - 1) / 10],
         min_g_cm2: totals[0],
         mean_g_cm2: sum / totals.len() as f64,
-        hydrogen_rich: if sum > 0.0 { hydrogen / sum } else { 0.0 },
     })
 }
 
@@ -148,19 +117,6 @@ pub fn warnings(
         }
     };
     if neutrons {
-        let wet: Vec<&Shielding> = detectors
-            .iter()
-            .filter(|d| d.hydrogen_rich >= HYDROGEN_SHARE && d.p10_g_cm2 >= HYDROGEN_BIAS_G_CM2)
-            .collect();
-        if !wet.is_empty() {
-            out.push(format!(
-                "Neutrons were transported, and {} behind hydrogen-rich shielding ({}). With \
-                 neutrons on, the dose is known to read low there: by about 2%, 6% and 14% \
-                 behind 5, 20 and 50 g/cm² of polyethylene.",
-                of(wet.len()),
-                names(&wet)
-            ));
-        }
         return out;
     }
     let remedy = if library_has_neutrons {
@@ -173,13 +129,12 @@ pub fn warnings(
         (
             Level::Recommended,
             RECOMMENDED_G_CM2,
-            "Neutrons probably carry about 10% or more of the dose there (20-40% behind 100 g/cm² \
-             of aluminium).",
+            "Neutrons probably carry 1-5% of the dose there (6-10% behind 100 g/cm²).",
         ),
         (
             Level::MayMatter,
             MAY_MATTER_G_CM2,
-            "Neutrons may carry about 2-10% of the dose there.",
+            "Neutrons may carry up to about 5% of the dose there.",
         ),
     ] {
         let hit: Vec<&Shielding> = detectors
@@ -189,14 +144,9 @@ pub fn warnings(
         if hit.is_empty() {
             continue;
         }
-        let wet = if hit.iter().any(|d| d.hydrogen_rich >= HYDROGEN_SHARE) {
-            " Part of that shielding is hydrogen-rich, where the neutron share is uncertain."
-        } else {
-            ""
-        };
         out.push(format!(
             "Neutrons were not transported, and {} behind more than {limit:.0} g/cm² in 90% of \
-             directions ({}). {cost}{wet} {remedy}",
+             directions ({}). {cost} {remedy}",
             of(hit.len()),
             names(&hit)
         ));
@@ -215,7 +165,6 @@ pub fn to_json(detectors: &[Shielding]) -> serde_json::Value {
             "p10_g_cm2": d.p10_g_cm2,
             "min_g_cm2": d.min_g_cm2,
             "mean_g_cm2": d.mean_g_cm2,
-            "hydrogen_rich_share": d.hydrogen_rich,
             "level": Level::of(d.p10_g_cm2).key(),
         })).collect::<Vec<_>>(),
     })
@@ -225,14 +174,13 @@ pub fn to_json(detectors: &[Shielding]) -> serde_json::Value {
 mod tests {
     use super::*;
 
-    fn shell(id: usize, p10: f64, hydrogen_rich: f64) -> Shielding {
+    fn shell(id: usize, p10: f64) -> Shielding {
         Shielding {
             detector_id: id,
             name: format!("det{id}"),
             p10_g_cm2: p10,
             min_g_cm2: p10,
             mean_g_cm2: p10,
-            hydrogen_rich,
         }
     }
 
@@ -258,7 +206,6 @@ mod tests {
         let pinhole = thin(0.1); // 6°: 0.3%
         assert!((pinhole.p10_g_cm2 - 26.989).abs() < 1e-3, "{pinhole:?}");
         assert!(pinhole.min_g_cm2 < 1e-9);
-        assert_eq!(pinhole.hydrogen_rich, 0.0);
     }
 
     #[test]
@@ -271,9 +218,9 @@ mod tests {
 
     #[test]
     fn warnings_count_name_and_order_the_detectors() {
-        assert!(warnings(&[shell(1, 5.0, 0.0)], false, true).is_empty());
+        assert!(warnings(&[shell(1, 5.0)], false, true).is_empty());
         let w = warnings(
-            &[shell(1, 5.0, 0.0), shell(2, 30.0, 0.0), shell(3, 80.0, 0.0)],
+            &[shell(1, 5.0), shell(2, 30.0), shell(3, 80.0)],
             false,
             true,
         );
@@ -282,24 +229,9 @@ mod tests {
         assert!(w[1].contains("20 g/cm²") && w[1].contains("det2") && !w[1].contains("det3"));
         assert!(w[0].contains("Run again with neutrons"));
         // No data: say how to get it, not to do what will be refused.
-        let w = warnings(&[shell(1, 30.0, 0.0)], false, false);
+        let w = warnings(&[shell(1, 30.0)], false, false);
         assert!(w[0].contains("--neutrons") && !w[0].contains("Run again"));
-        // On: nothing, except where neutrons-on is known to be biased.
-        assert!(warnings(&[shell(1, 80.0, 0.0)], true, true).is_empty());
-        assert!(warnings(&[shell(1, 30.0, 0.9)], true, true)[0].contains("read low"));
-        assert!(warnings(&[shell(1, 30.0, 0.9)], false, true)[0].contains("uncertain"));
-    }
-
-    #[test]
-    fn polyethylene_and_water_are_hydrogen_rich_metals_are_not() {
-        for (slug, rich) in [
-            ("polyethylene_non_borated", true),
-            ("water_liquid", true),
-            ("aluminum", false),
-            ("tungsten", false),
-        ] {
-            let m: crate::physics::MaterialKind = slug.parse().expect(slug);
-            assert_eq!(hydrogen_rich(m.id() as usize), rich, "{slug}");
-        }
+        // On: nothing to say.
+        assert!(warnings(&[shell(1, 80.0)], true, true).is_empty());
     }
 }

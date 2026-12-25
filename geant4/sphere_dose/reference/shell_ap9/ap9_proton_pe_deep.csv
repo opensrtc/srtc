@@ -1,0 +1,10 @@
+# AP9 proton dose behind a DEEP polyethylene (G4_POLYETHYLENE, 0.94 g/cm3) shell, 200 and 500 mm (18.8 and 47 g/cm2)
+# Geant4 11.4.1 forward sphere_dose (Release build), FTFP_BERT_EMZ, GEOMETRY=shell: R of shield OUTSIDE a Si ball of
+# radius R/10. Same source spectrum (spectra/ap9_proton.txt), physics list and 1e6-event seed chunks as
+# ap9_proton_deep.csv; made by scripts/run_sweep_parallel.py on 2026-12-25 with --material G4_POLYETHYLENE
+# --geometry shell --events-depth-cap 1 --chunk-events 1000000. sem_rad_day = standard error over the chunks.
+#   200 mm: 160 chunks (1.6e+08 events), --seed 1620000, SE 1.6%
+#   500 mm: 400 chunks (4e+08 events), --seed 1630000, SE 2.2%
+particle,shield_mm,geant4_rad_day,edep_MeV,n_events,det_mm,sem_rad_day,nonzero_chunks
+proton,200,1.121174e-01,1.749310e+05,160000000,20,1.799e-03,160
+proton,500,1.549434e-02,1.515066e+05,400000000,50,3.404e-04,400

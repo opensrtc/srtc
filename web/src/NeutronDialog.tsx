@@ -6,15 +6,13 @@ interface Props {
   measure: () => Promise<ShieldedPoint[]>;
   /** False when the physics library has no neutron data. */
   available: boolean;
-  /** Hydrogen-rich materials in the model, by name. */
-  hydrogenRich: string[];
   /** The answer: include neutrons or not; null when the run was cancelled. */
   onDone: (neutrons: boolean | null) => void;
 }
 
 /** Asks, before an adjoint run, whether to transport neutrons. Never remembers
  *  the last answer: they are off unless this run needs them. */
-export function NeutronDialog({ measure, available, hydrogenRich, onDone }: Props) {
+export function NeutronDialog({ measure, available, onDone }: Props) {
   const [neutrons, setNeutrons] = useState(false);
   const [points, setPoints] = useState<ShieldedPoint[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -73,13 +71,6 @@ export function NeutronDialog({ measure, available, hydrogenRich, onDone }: Prop
           </div>
         )}
         {failed && <div className="dosewarning">⚠ The shielding could not be measured: {failed}</div>}
-        {hydrogenRich.length > 0 && (
-          <div className="dosewarning">
-            ⚠ This model has hydrogen-rich material ({hydrogenRich.join(", ")}). The neutron share
-            there is uncertain, and with neutrons on the dose behind it is known to read low (about 6%
-            behind 20 g/cm² of polyethylene).
-          </div>
-        )}
         <label className="checkrow">
           <input
             type="checkbox"
