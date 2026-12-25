@@ -813,14 +813,18 @@ summary row (`dose_rad_day`, `dose_proton`, `min_depth_g_cm2` ...);
 ### `srtc.dose_depth_curve`
 
 ```python
-srtc.dose_depth_curve(spectrum: Spectrum | str | os.PathLike, *, particle: str | None = None, material: str = 'al', depths_mm: Sequence[float] | None = None, depths_g_cm2: Sequence[float] | None = None, histories_per_bin: int = 2000, seed: int = 1, transport_geometry: str | None = None, detector_material: str | None = None, spectra: bool = False, extra_args: Sequence[str] = (), engine: Engine | None = None, workdir: str | os.PathLike | None = None, echo: bool = False) -> TableResult
+srtc.dose_depth_curve(spectrum: Spectrum | str | os.PathLike, *, particle: str | None = None, material: str = 'al', depths_mm: Sequence[float] | None = None, depths_g_cm2: Sequence[float] | None = None, histories_per_bin: int = 2000, seed: int = 1, transport_geometry: str | None = None, detector_material: str | None = None, spectra: bool = False, damage_material: str | None = None, damage_thickness_um: float = 100.0, extra_args: Sequence[str] = (), engine: Engine | None = None, workdir: str | os.PathLike | None = None, echo: bool = False) -> TableResult
 ```
 
 Dose behind a range of shield thicknesses, by 1D forward Monte Carlo.
 
 Give `depths_mm` or `depths_g_cm2`. The result's columns are the
 engine's curve table. With `spectra=True` the transmitted spectra are in
-`result.sections["spectra"]`. `extra_args` passes any further
+`result.sections["spectra"]`. `damage_material` (`"si"`, `"gaas"`,
+... or any material in the library) adds displacement-damage columns in
+MeV/g for a part of that material, `damage_thickness_um` thick:
+`niel_proton`, `niel_electron`, `niel_neutron` (only when the library
+has neutron data) and `niel_total`. `extra_args` passes any further
 `srtc dose-depth-curve` options through unchanged.
 
 ### `srtc.run_deck`

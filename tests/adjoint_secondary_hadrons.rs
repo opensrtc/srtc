@@ -87,6 +87,103 @@ fn floats(v: &serde_json::Value) -> Vec<f64> {
         .collect()
 }
 
+/// A hard proton spectrum behind 50 g/cm², dose against Geant4
+/// (`geant4/sphere_dose/reference/hard_protons.csv`, ±0.5%). Secondaries carry a
+/// third of it, so this read 0.67 / 0.66 with neutrons and 0.64 without. Seeds 1–3,
+/// 2026-12-25: with 1.01 / 0.99 (sd 0.005 / 0.02), without 0.91 / 0.90.
+#[test]
+fn hard_proton_dose_matches_geant4() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let lib = root.join("data/processed/jendl-5");
+    if !lib.join("multigroup_coupled.h5").is_file() {
+        srtc_rs::testsupport::note_skip("adjoint_secondary_hadrons: no jendl-5 library");
+        return;
+    }
+    let read = |f: &str| std::fs::read_to_string(root.join("geant4/sphere_dose").join(f)).unwrap();
+    let (mut energies, mut values) = (Vec::new(), Vec::new());
+    for l in read("spectra/hard_protons.txt").lines() {
+        if let Some((e, v)) = l.split_once(' ').filter(|_| !l.starts_with('#')) {
+            energies.push(e.to_string());
+            values.push(v.to_string());
+        }
+    }
+    let spectrum = format!(
+        "# Energy levels (MeV): {}\n# mjd,x,y,z,fluence\n57024.0,0.0,0.0,0.0,{}\n",
+        energies.join(" "),
+        values.join(",")
+    );
+    let reference = read("reference/hard_protons.csv");
+    let mut failures = Vec::new();
+    for (shield, material, density) in [("al", 182, 2.6989), ("fe", 271, 7.874)] {
+        let row: Vec<&str> = reference
+            .lines()
+            .find(|l| l.starts_with(&format!("proton,{shield},")))
+            .expect("reference row")
+            .split(',')
+            .collect();
+        let f = |i: usize| row[i].parse::<f64>().unwrap();
+        let (cavity, outer) = (f(3) / 10.0, (f(3) + f(2)) / 10.0);
+        for (neutrons, lo, hi) in [(true, 0.90, 1.10), (false, 0.80, 1.00)] {
+            let dir = std::env::temp_dir().join(format!(
+                "srtc-hard-protons-{}-{shield}-{neutrons}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("source.txt"), &spectrum).unwrap();
+            std::fs::write(
+                dir.join("g.mcnp"),
+                format!(
+                    "c shell\n1 SO {cavity}\n2 SO {outer}\n3 SO {}\n10 0 -1 imp=1.0\n\
+                     20 {material} -{density} 1 -2 imp=1.0\n25 0 2 -3 imp=1.0\n\
+                     30 0 3 imp=0.0\nFC1 TYPE POINT 0 0 0\n",
+                    1.3 * outer
+                ),
+            )
+            .unwrap();
+            std::fs::write(
+                dir.join("c.toml"),
+                format!(
+                    "mode = \"adjoint\"\nworkflow = \"pure_adjoint\"\nn_histories = 1000\n\
+                     source_sampling = \"fixed_per_bin\"\noutput_path = \"o.h5\"\n\
+                     geometry_path = \"g.mcnp\"\nxs_path = \"{lib}\"\nsource_path = \"{lib}\"\n\
+                     [forward_source]\nregion_id = 2\nparticle = \"proton\"\n\
+                     fluence_file = \"source.txt\"\ntransport_geometry = \"spherical_4pi\"\n\
+                     [weight]\nregion_importances = [1.0, 1.0, 1.0, 0.0]\n\
+                     detector_response_material = \"silicon\"\ndetector_areal_g_cm2 = 0.0233\n\
+                     adjoint_full_species = true\nadjoint_point_detector_id = 1\n\
+                     weight_diagnostics = false\nadjoint_neutrons = {neutrons}\n",
+                    lib = lib.display()
+                ),
+            )
+            .unwrap();
+            let out = Command::new(env!("CARGO_BIN_EXE_srtc"))
+                .current_dir(&dir)
+                .args(["mc3d", "--config", "c.toml", "--seed", "1"])
+                .args(["--tally-output", "t.json"])
+                .output()
+                .expect("run srtc mc3d");
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let text = std::fs::read_to_string(dir.join("t.json")).unwrap();
+            let _ = std::fs::remove_dir_all(&dir);
+            let t: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let dose = t["detectors"][0]["dose"].as_f64().unwrap();
+            let what = if neutrons { "with" } else { "without" };
+            let case =
+                format!("hard protons behind 50 g/cm2 {shield}: adjoint {what} neutrons / Geant4");
+            println!("{case}: {:.3}", dose / f(5));
+            srtc_rs::testsupport::record_comparison(&case, dose, f(5), lo, hi);
+            if !(lo..=hi).contains(&(dose / f(5))) {
+                failures.push(format!("{case}: {:.3} outside [{lo}, {hi}]", dose / f(5)));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn secondary_hadron_fluence_matches_the_forward_run() {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/processed/jendl-5");

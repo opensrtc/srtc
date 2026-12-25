@@ -166,10 +166,11 @@ per-group down-scatter stays below the next group's transport removal
   free-flight rate and excluded from collision sampling, so slowing-down is not
   counted twice. Forward steps lose `S·ρ·ℓ`; adjoint steps gain it and carry the
   **energy-measure weight** `(E_low/E_high)·(S_high/S_low)` per step, which
-  telescopes to `(E_birth/E_arrival)·(S_arrival/S_birth)` over a climb. Since
-  2026-11-25 every adjoint hadron energy *jump* (nuclear transfer, p↔n conversion)
-  carries `E_before/E_after` as well (`adj_hadron_jump_measure`,
-  `SRTC_ADJ_HADRON_JUMP_MEASURE=0` disables).
+  telescopes to `(E_birth/E_arrival)·(S_arrival/S_birth)` over a climb. Discrete
+  jumps (nuclear transfer, p↔n conversion) carry no such factor: a matrix element is
+  already integrated over the group arrived in. From 2026-11-25 to 2026-12-25 adjoint
+  hadron jumps did carry `E_before/E_after`, which cancelled an older branching error in
+  the dose of trapped protons and starved secondaries: see "Exact branching" below.
 
 - **Positron annihilation (library format 2, 2026-11-28):** pair production's two
   0.511 MeV photons are NOT in `t_forward`. The library stores them as a separate
@@ -287,10 +288,8 @@ per-group down-scatter stays below the next group's transport removal
     gave a low-energy adjoint proton a cross-block rate ~10³ × its collision rate: the
     alpha adjoint kept ~5 effective histories of 16 000 (`SRTC_ADJ_TAIL=1`), ±50%.
 
-  In a light-ion run an adjoint hadron collision banks its cross-block transfer as one
-  expected-value daughter (`adj_hadron_branch_fix` in `track.rs`,
-  `SRTC_ADJ_HADRON_BRANCH_FIX=0|1`) instead of the sampled-and-boosted branch; measured
-  on the alpha reciprocity sphere it changes the result by < 2% (within noise).
+  An adjoint hadron collision banks its cross-block transfer as one expected-value
+  daughter ("Exact branching", below).
 
 ### Neutrons are off by default
 
@@ -313,15 +312,15 @@ an analytic solar-modulated proton spectrum, not a tabulated environment; 2026-1
 
 | Shield | g/cm² | AP9 protons | GCR protons |
 |---|---|---|---|
-| Al | 20 | 0.997 ± 0.001 | 0.979 ± 0.003 |
-| Al | 50 | 0.981 ± 0.001 | 0.955 ± 0.004 |
-| Al | 100 | 0.927 ± 0.003 | 0.904 ± 0.001 |
-| Fe | 50 | 0.991 ± 0.003 | 0.961 ± 0.003 |
-| Fe | 100 | 0.941 ± 0.004 | 0.929 ± 0.006 |
-| W | 50 | 0.994 ± 0.004 | 0.981 ± 0.003 |
-| PE | 20 | 0.991 ± 0.002 | 0.975 ± 0.001 |
-| PE | 50 | 0.984 ± 0.005 | 0.948 ± 0.002 |
-| PE | 100 | 0.927 ± 0.005 | 0.897 ± 0.003 |
+| Al | 20 | 0.991 ± 0.004 | 0.952 ± 0.003 |
+| Al | 50 | 0.961 ± 0.003 | 0.874 ± 0.024 |
+| Al | 100 | 0.833 ± 0.004 | 0.802 ± 0.003 |
+| Fe | 50 | 0.966 ± 0.009 | 0.910 ± 0.008 |
+| Fe | 100 | 0.90 ± 0.03 | 0.824 ± 0.012 |
+| W | 50 | 0.988 ± 0.007 | 0.930 ± 0.005 |
+| PE | 20 | 0.991 ± 0.002 | 0.961 ± 0.005 |
+| PE | 50 | 0.963 ± 0.006 | 0.891 ± 0.003 |
+| PE | 100 | 0.859 ± 0.006 | 0.788 ± 0.003 |
 
 So turn them on behind more than about 20 g/cm². A run with a proton environment checks
 this itself (`src/mc3d/neutron_advice.rs`): it casts 400 rays from each scored detector and
@@ -331,29 +330,39 @@ side. The warning goes to the log, the text report and the JSON results
 (`warnings`, `neutron_advice`); it never switches neutrons on. Transport takes 1.2–1.55× longer with
 them on these spheres, and about 2.2× for one detector in a 560-part CAD assembly.
 
-**Exact branching (2026-12-25).** With neutrons on, an adjoint proton or neutron
-collision banks its other-species transfer as one expected-value daughter and carries
-on in its own species (`adj_hadron_branch_fix`), as a light-ion run already did. The
-sampled branch it replaces took the same-species continuation low by
-`same/(same + cross)`. Hydrogen makes the n → p `cross` large, so a run with neutrons
-read *below* one without: 0.94 behind 50 g/cm² of polyethylene. In metals it overstated
-the neutron share instead (GCR behind 50 g/cm² of Al: 8% for 4.5%).
+**Displacement damage needs them much sooner**: Geant4 gives neutrons 10% of the damage
+behind 8 g/cm² of aluminium, 43% behind 27 and 75% behind 54. A run that scores damage
+without them warns from 5 g/cm² (`DAMAGE_G_CM2`).
 
-The exact rule needs the weight window to follow each collision's `S/σ_coll`, the
-in-scatter from every energy above: 4.6 in the lowest neutron group, hundreds for a slow
-proton in hydrogen. Splitting on that factor made copies that split again at their next
-collision, and a run did not finish. Without neutrons nothing changed: such a run keeps
-the sampled branch, which agrees with the exact one there to within 1%.
+**Exact branching (2026-12-25).** Every adjoint proton, neutron and light-ion collision
+banks its other-species transfer as one expected-value daughter and carries on in its own
+species with the exact weight. Three faults went with the code it replaced:
 
-Dose over Geant4 with neutrons on, AP9, four seeds:
+- a sampled branch took the same-species continuation low by `same/(same + cross)`, so in
+  polyethylene, where n → p makes `cross` large, neutrons *lowered* the dose;
+- an energy-ratio factor on every jump, put in to cancel that branch's overweighted
+  neutrons, left the protons and neutrons made in a shield at 0.01–0.3 of a forward run
+  below 100 MeV;
+- slow protons redrew their origin until it was not the slowing-down neighbour, gave up
+  after 128 tries, and lost most reactions below a few MeV. The origin is now drawn
+  directly (`sample_same_block_out_group_except`), in the forward run too.
 
-| Shield | Sampled | Exact |
+The weight window follows each collision's `S/σ_coll`, the in-scatter from every energy
+above: 4.6 in the lowest neutron group, hundreds for a slow proton. Splitting on that
+factor made copies that split again, and a run with neutrons did not finish.
+
+Forward and adjoint now agree on the secondary fluence (`adjoint_secondary_hadrons`:
+0.96–1.07 behind 10 cm of aluminium, 0.1–100 MeV). Dose over Geant4, neutrons on:
+
+| Shield, source | Before 2026-12-25 | Now |
 |---|---|---|
-| Al 100 mm | 0.983 | 0.998 |
-| Al 200 mm | 1.010 | 0.995 |
-| Al 300 mm | 1.059 | 0.983 |
-| PE 200 mm | 0.911 | 0.978 |
-| PE 500 mm | 0.909 | 1.077 (1.063 without neutrons; open) |
+| Al 100 / 200 / 300 mm, AP9 | 0.98 / 1.01 / 1.06 | 1.04 / 1.06 / 1.16 |
+| PE 200 / 500 mm, AP9 | 0.91 / 0.91 | 1.01 / 1.13 |
+| Al, Fe 50 g/cm², hard protons (10–1600 MeV) | 0.67 / 0.66 | 1.01 / 0.98 |
+
+Without neutrons the hard-proton rows read 0.91 (were 0.64). Trapped-proton doses rose by
+2–8%. What is left above 1 grows with depth and is in the shared tables: the 1D engine
+reads the same, and neutron production is 1.3–1.5 of Geant4's.
 
 ### Forward ≡ adjoint operator, by construction
 

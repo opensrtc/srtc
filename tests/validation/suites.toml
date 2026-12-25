@@ -102,6 +102,7 @@ name = "adjoint_electron_deep_dose"
 inputs = ["test_spectrums/350x350x53_export", "geant4/sphere_dose/reference/shell_ae9", "geant4/sphere_dose/reference/thin_detector_ae9.csv"]
 [[suite]]
 name = "adjoint_secondary_hadrons"
+inputs = ["geant4/sphere_dose/spectra/hard_protons.txt", "geant4/sphere_dose/reference/hard_protons.csv"]
 [[suite]]
 name = "reference_damage_curve"
 inputs = ["test_spectrums/350x350x53_export", "data/niel", "geant4/sphere_dose/spectra", "geant4/sphere_dose/reference/thin_cell_ddd", "geant4/sphere_dose/reference/deep_damage.csv"]

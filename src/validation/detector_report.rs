@@ -519,12 +519,20 @@ pub fn run_batch(
     } else {
         Vec::new()
     };
-    let run_warnings = crate::mc3d::neutron_advice::warnings(
+    let mut run_warnings = crate::mc3d::neutron_advice::warnings(
         &shielding,
         neutrons,
         niel.is_some(),
         !srtc_data::library_omits_neutrons(&base_config.xs_path),
     );
+    for src in sources {
+        let spectrum = parse_irene_fluence(&src.fluence_file)?;
+        run_warnings.extend(MultigroupData::source_above_mesh(
+            al_m,
+            &spectrum,
+            src.particle,
+        ));
+    }
     for w in &run_warnings {
         eprintln!("[detector-report] WARNING: {w}");
     }

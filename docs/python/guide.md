@@ -273,7 +273,7 @@ The environment is isotropic and enters from the space around the geometry.
 
 Neutrons are **not** transported unless you ask: `neutrons=True`. Without them
 `dose_by_species()` has no `"neutron"` entry and the total leaves out what
-neutrons carry: up to about 2% behind 20 g/cm² of aluminium, 7–10% behind 100.
+neutrons carry: 1–5% behind 20 g/cm² of aluminium, 17–20% behind 100.
 See
 [Neutrons in the adjoint](../adjoint-multigroup.md#neutrons-are-off-by-default).
 
@@ -311,6 +311,13 @@ curve = srtc.dose_depth_curve(protons, material="al", depths_mm=[0.5, 1, 2, 5, 1
                               transport_geometry="spherical_4pi")
 curve["depth (mm Aluminum)"], curve["dose (rad/day)"]
 ```
+
+`damage_material="si"` (or `"gaas"`, `"ge"`, any material in the library) adds the
+displacement damage at every depth in a part of that material, `damage_thickness_um`
+thick: `niel_proton`, `niel_electron`, `niel_neutron` and `niel_total`, in MeV/g. The
+neutrons are those the shield makes, and need a library with neutron data; without it
+there is no neutron column. The curve assumes a part touching its shield. For one inside
+a hollow box electrons read 1.5–2.5 times high: use `adjoint`.
 
 Every run function also takes `engine=`, `workdir=` and `echo=True` (show the
 engine's progress). `adjoint` and `forward` take `config={...}`: extra engine

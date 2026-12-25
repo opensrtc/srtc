@@ -26,12 +26,14 @@ RHO_SI = 2.33
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--app", default="build/sphere_dose")
-# particle:shield:wall mm:cavity mm:ball mm:million events
+# particle:shield:wall mm:cavity mm:ball mm:chunks
 ap.add_argument("--rows", default=(
     "proton:al:1:10:3:40,proton:al:3:10:3:40,proton:al:10:20:10:80,proton:al:30:50:30:80,"
     "proton:al:100:100:60:80,proton:al:200:150:100:120,proton:fe:50:50:30:120,proton:pe:200:150:100:80,"
     "electron:al:1:10:3:40,electron:al:2:10:3:80,electron:al:4:10:3:120"))
 ap.add_argument("--areal", type=float, default=0.0233, help="mean chord [g/cm2]; 0.0233 = 100 um Si")
+ap.add_argument("--spectrum", help="spectra/<name>.txt instead of the trapped-belt one")
+ap.add_argument("--chunk-events", type=int, default=1_000_000)
 ap.add_argument("--jobs", type=int, default=90)
 ap.add_argument("--out", required=True)
 a = ap.parse_args()
@@ -52,8 +54,8 @@ def chunk(job):
         os.environ, GEOMETRY="cavity", CAVITY_RADIUS_MM=cavity, SPHERE_RADIUS_MM=wall,
         DET_RADIUS_MM=ball, DET_DENSITY_SCALE=str(a.areal / (4 / 3 * float(ball) * 0.1 * RHO_SI)),
         SHIELD_MATERIAL=SHIELD[shield], PARTICLE=name,
-        SPECTRUM_FILE=os.path.join(HERE, "..", "spectra", spectrum + ".txt"),
-        SOURCE_SAMPLING="loguniform", N_EVENTS="1000000", SEED=str(seed),
+        SPECTRUM_FILE=os.path.join(HERE, "..", "spectra", (a.spectrum or spectrum) + ".txt"),
+        SOURCE_SAMPLING="loguniform", N_EVENTS=str(a.chunk_events), SEED=str(seed),
         NIEL_PROTON_CSV=os.path.join(NIEL, "si_proton.csv"),
         NIEL_ELECTRON_CSV=os.path.join(NIEL, "si_electron.csv"),
         NIEL_NEUTRON_CSV=curve, G4FORCENUMBEROFTHREADS="1")
@@ -76,8 +78,8 @@ with tempfile.TemporaryDirectory() as tmp, open(a.out, "w") as f:
             "# Geant4 11.4.1 sphere_dose GEOMETRY=cavity, FTFP_BERT_EMZ, SOURCE_SAMPLING=loguniform.\n"
             f"# Si ball, density scaled to a mean chord of {a.areal} g/cm2 (100 um at 0.0233). Damage is\n"
             "# track length x NIEL: data/niel/si_{proton,electron}.csv and the Z14 column of\n"
-            "# neutron_elements.csv. Spectra spectra/{ap9_proton,ae9_electron}.txt. *_se: 1e6-event\n"
-            "# chunks. Written by scripts/run_deep_damage.py.\n"
+            "# neutron_elements.csv. Spectra spectra/{ap9_proton,ae9_electron}.txt. *_se: chunk to\n"
+            "# chunk. Written by scripts/run_deep_damage.py.\n"
             "particle,shield,wall_mm,cavity_mm,ball_mm,tid_rad_day,tid_se,"
             "ddd_p_mev_g_day,ddd_p_se,ddd_e_mev_g_day,ddd_e_se,ddd_n_mev_g_day,ddd_n_se,events\n")
     seed = 1_700_000
@@ -87,7 +89,7 @@ with tempfile.TemporaryDirectory() as tmp, open(a.out, "w") as f:
             got = list(ex.map(chunk, [(row, seed + i, curve) for i in range(n)]))
         seed += n
         cols = [f"{st.mean(c):.4e},{st.stdev(c) / math.sqrt(n):.1e}" for c in zip(*got)]
-        line = ",".join(row[:5] + cols + [str(n * 1_000_000)])
+        line = ",".join(row[:5] + cols + [str(n * a.chunk_events)])
         print(line, flush=True)
         f.write(line + "\n")
         f.flush()

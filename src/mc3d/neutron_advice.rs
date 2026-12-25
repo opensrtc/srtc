@@ -148,7 +148,8 @@ pub fn warnings(
         (
             Level::Recommended,
             RECOMMENDED_G_CM2,
-            "Neutrons probably carry 1-5% of the dose there (6-10% behind 100 g/cm²).",
+            "Neutrons probably carry 1-13% of the dose there (10-20% behind 100 g/cm²), the more the \
+             harder the environment.",
         ),
         (
             Level::MayMatter,

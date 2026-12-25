@@ -1,0 +1,8 @@
+# Dose and displacement damage in a thin Si part behind 50 g/cm2, HARD protons (spectra/hard_protons.txt,
+# GCR-like, 10-1600 MeV): where secondaries carry a third of the dose, unlike the trapped-belt rows.
+# Geant4 11.4.1 sphere_dose GEOMETRY=cavity, FTFP_BERT_EMZ, SOURCE_SAMPLING=loguniform, 90 chunks of 1e5
+# events per row; otherwise as deep_damage.csv. Written by scripts/run_deep_damage.py --spectrum hard_protons
+# --chunk-events 100000 --rows proton:al:185.25:100:70:90,proton:fe:63.5:50:35:90.
+particle,shield,wall_mm,cavity_mm,ball_mm,tid_rad_day,tid_se,ddd_p_mev_g_day,ddd_p_se,ddd_e_mev_g_day,ddd_e_se,ddd_n_mev_g_day,ddd_n_se,events
+proton,al,185.25,100,70,8.9600e-03,4.6e-05,2.4862e+02,8.1e-01,9.9734e-01,1.1e-02,8.5380e+02,2.2e+00,9000000
+proton,fe,63.5,50,35,9.4267e-03,4.9e-05,2.5795e+02,6.7e-01,1.0065e+00,1.1e-02,1.2241e+03,2.3e+00,9000000

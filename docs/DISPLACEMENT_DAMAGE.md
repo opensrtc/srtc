@@ -110,10 +110,18 @@ shipped per-element table `data/niel/proton_nuclear_elements.csv` (63 elements;
 no raw ENDF store needed). The curve's label names any element the table does
 not cover.
 
-**Not included.** Damage by secondary neutrons and by ions heavier than
-protons; electrons set in motion by bremsstrahlung photons in the last wall;
-angular dependence of the path through the cell (the cell is crossed at its
-stated thickness).
+**Neutrons.** The 3D adjoint adds the damage of the neutrons protons make in the shield
+when it transports neutrons (`adjoint_neutrons = true`); without them `by_species.neutron`
+is `null` and the run warns from 5 g/cm². Their NIEL is computed for every element with a
+JENDL-5 evaluation (`src/damage/neutron_niel.rs`, shipped as
+`data/niel/neutron_elements.csv`): elastic, inelastic and charged-particle reactions, 0.1 keV
+to 200 MeV, held above. Against the ASTM E722 functions as Sandia tabulates them
+(SAND2016-2269; OSTI 1868140), band averages from 0.1 to 20 MeV read 0.86–1.08 for silicon
+and 0.87–1.18 for GaAs, from different nuclear data.
+
+**Not included.** Damage by ions heavier than protons; electrons set in motion by
+bremsstrahlung photons in the last wall; angular dependence of the path through the cell
+(the cell is crossed at its stated thickness).
 
 ### In a run config
 
@@ -165,6 +173,22 @@ mostly sees it at a slant. Electron ionising dose in these µm-scale cells reads
 0.94–1.37 and is not gated: it is carried by sub-100 keV electrons, a separate
 known gap that displacement damage (electrons above ~0.25 MeV) does not share.
 
+Behind deep shields (`geant4/sphere_dose/reference/deep_damage.csv`, 100 µm of silicon in a
+cavity; `tests/reference_damage_curve.rs`), SRTC ÷ Geant4 with neutrons:
+
+| shield, source | neutron share (Geant4) | adjoint: total | neutrons | 1D curve: total | neutrons |
+|---|---|---|---|---|---|
+| Al 10 mm, AP9 | 2% | 1.03 | 1.46 | 1.04 | 1.75 |
+| Al 30 mm | 10% | 1.06 | 1.33 | 1.12 | 1.73 |
+| Al 100 mm | 43% | 1.16 | 1.32 | 1.29 | 1.60 |
+| Al 200 mm | 75% | 1.38 | 1.48 | 1.49 | 1.61 |
+| Fe 50 mm | 64% | 0.94 | 0.87 | 1.17 | 1.20 |
+| PE 200 mm | 13% | 1.09 | 1.42 | 1.02 | 1.74 |
+| Al 1 / 2 / 4 mm, AE9 | – | 1.05 / 1.04 / 1.02 | – | see below | – |
+
+Geant4's nuclear models disagree by 20% on the neutrons behind 100 mm of aluminium
+(FTFP_BERT 1.00, BERT-HP 0.96, INCL 1.13, BIC 1.17).
+
 Two things the reference taught:
 
 - The July 2026 "proton DDD 1.4–2.1× Geant4" (`docs/THIN_CELL_DDD_COMPARISON.md`)
@@ -175,6 +199,30 @@ Two things the reference taught:
   0.76. `_EMY`, the standard EM list and a 25 µm ball under `_EMZ` read
   0.76–0.82, and SRTC 0.74. The electron reference therefore uses no ball
   under 25 µm.
+
+## Against depth (`srtc dose-depth-curve`)
+
+```bash
+srtc dose-depth-curve --spectrum-csv ap9.csv --particle proton \
+  --spectrum-csv ae9.csv --particle electron --transport-geometry spherical_4pi \
+  --depths-mm 0.1,1,3,10,30 --data-dir data/processed/jendl-5 \
+  --damage-material si --damage-thickness-um 100 --out curve.csv
+```
+
+adds `niel_proton`, `niel_electron`, `niel_neutron` and `niel_total` columns [MeV/g, per day
+for a flux]. `--damage-material` takes the names above; `--niel-proton-csv` and
+`--niel-electron-csv` replace the calculated functions with your own. The neutron column is
+left out when the physics library has no neutron data. In the viewer it is "also displacement
+damage vs depth" on the 1D Transport tab, and in Python
+`srtc.dose_depth_curve(..., damage_material="si")`.
+
+The part responds as the thin cell above. Until 2026-12-25 the curve multiplied the arriving
+fluence by NIEL alone, and counted electrons below the damage threshold: 4.9 of Geant4 for
+protons behind 1 µm of aluminium, 1.27 for electrons. Now 1.00–1.17 and 1.01–1.05 to 500 µm;
+the rest of the proton excess is the reference's ball seeing the shield at a slant.
+
+**The part touches its shield.** Electrons read 0.88 / 0.96 of Geant4 behind 1 / 2 mm that way,
+but 1.6 / 1.9 / 2.6 at 1 / 2 / 4 mm for a part inside a hollow box. Use the 3D adjoint there.
 
 ## Usage
 

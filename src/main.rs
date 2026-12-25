@@ -6222,12 +6222,23 @@ fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result
     } else {
         Vec::new()
     };
-    let run_warnings = srtc_rs::mc3d::neutron_advice::warnings(
+    let mut run_warnings = srtc_rs::mc3d::neutron_advice::warnings(
         &neutron_advice,
         neutrons,
         !config.displacement_damage.materials.is_empty(),
         !srtc_data::library_omits_neutrons(&config.xs_path),
     );
+    if let Some((m, fwd)) = mg.materials.first().zip(config.forward_source.as_ref()) {
+        for (particle, file) in fwd
+            .fluence_file
+            .iter()
+            .map(|f| (fwd.particle, f))
+            .chain(fwd.extra.iter().map(|e| (e.particle, &e.fluence_file)))
+        {
+            let spectrum = srtc_rs::validation::shield2dose::parse_fluence_csv(file)?;
+            run_warnings.extend(MultigroupData::source_above_mesh(m, &spectrum, particle));
+        }
+    }
     for w in &run_warnings {
         eprintln!("[mc3d] WARNING: {w}");
     }

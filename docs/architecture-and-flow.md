@@ -318,7 +318,6 @@ continuation (it read +4% median, +20% at 22 g/cm², raytrace/adjoint in the tru
 adjoint also never carries p → light-ion production (`mgxs::p_to_light_ion_in`): its transpose
 banks adjoint protons from adjoint ions at weights `w·X/σ_coll` with `X` summed over every proton
 group, and leaving it out keeps a proton environment, a light-ion environment and their sum
-consistent (each adjoint omits exactly the dose of light ions made by protons). In a
-light-ion run the adjoint hadron collision banks its cross-block transfer as an expected-value
-daughter (`adj_hadron_branch_fix` in `track.rs`) instead of the sampled-and-boosted branch,
-whose same-block continuation is drained by `S/(S+X)` and whose cross branch is overweighted.
+consistent (each adjoint omits exactly the dose of light ions made by protons). An adjoint
+hadron collision banks its cross-block transfer as an expected-value daughter
+(`docs/adjoint-multigroup.md`, "Exact branching").

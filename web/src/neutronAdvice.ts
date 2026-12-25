@@ -52,8 +52,8 @@ export function neutronAdvice(
     return {
       level: "recommended",
       text:
-        `${count(strong.length, RECOMMENDED_G_CM2)}. Neutrons probably carry 1–5% of the dose ` +
-        `there (6–10% behind 100 g/cm²): including them is recommended.`,
+        `${count(strong.length, RECOMMENDED_G_CM2)}. Neutrons probably carry 1–13% of the dose ` +
+        `there (10–20% behind 100 g/cm²), the more the harder the environment: including them is recommended.`,
     };
   return {
     level: "may_matter",

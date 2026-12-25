@@ -650,7 +650,9 @@ to inference.
   evaluated (p,xp) secondaries, consistently in both modes; a 300 MeV pencil's
   primaries survive 24 g/cm² Al at 0.81 (expected ~0.79; was 0.96).
   (2) Adjoint hadron energy *jumps* — nuclear transfers and p↔n conversions —
-  carried no energy-measure factor, so a 1 MeV adjoint neutron converting to a
+  carried no energy-measure factor (**wrong, removed 2026-12-25**: it cancelled an
+  older branching error and starved every secondary below 100 MeV; see
+  `docs/adjoint-multigroup.md`, "Exact branching"), so a 1 MeV adjoint neutron converting to a
   300 MeV adjoint proton was over-weighted ~300x and the p→n→p lineage alone
   read 0.5–2.9 of the Geant4 dose. Now **1.05 / 1.13** at 100 / 200 mm
   (gated) and 1.64 at 300 mm (converged at 2.6e5 histories; pinned), where the
@@ -791,12 +793,13 @@ to inference.
 Stated explicitly, because absence of a row above is easy to miss:
 
 - The **neutron share** of an adjoint dose has no benchmark of its own: the Geant4
-  rows are total dose, of which neutrons are a few percent. With neutrons on
-  (off by default) the total behind AP9 reads 1.00 / 1.00 / 0.98 of Geant4 at
-  100 / 200 / 300 mm Al and 0.98 at 200 mm of polyethylene. Behind 500 mm of
-  polyethylene it reads 1.08, and 1.06 without neutrons, so that excess is mostly
-  not theirs (open). Until 2026-12-25 neutrons on read 0.91 at both polyethylene
-  depths (`docs/adjoint-multigroup.md`, "Neutrons are off by default").
+  rows are total dose. With neutrons on the total reads 1.04 / 1.06 / 1.16 of Geant4
+  behind 100 / 200 / 300 mm of aluminium under AP9, 1.01 / 1.13 behind 200 / 500 mm of
+  polyethylene, and 1.01 / 0.98 behind 50 g/cm² of aluminium / iron under a hard proton
+  spectrum. Neutron *damage*, which is separable, reads 1.3–1.5 of FTFP_BERT, against a
+  20% spread between Geant4's own nuclear models.
+- **Protons above 2 GeV** are outside the 3D tables: a third of a cosmic-ray proton
+  spectrum's fluence. Runs say so in their warnings.
 - The built-in **NIEL** curves are order-of-magnitude reference data, not
   validated against SR-NIEL or OMERE. See `data/niel/README.md`.
 - The `data/xs_sample/` **seed tables are not physics**. A library built from them

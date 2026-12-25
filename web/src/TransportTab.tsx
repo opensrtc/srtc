@@ -774,7 +774,8 @@ export function TransportTab({
             {ownDamage
               ? ", with the damage (NIEL) functions uploaded on the Environment tab."
               : ", with calculated damage functions. Upload your own on the Environment tab."}{" "}
-            Heavy-ion damage is not included.
+            Heavy-ion damage is not included. The curve is for a part touching its shield: inside a
+            hollow box electrons read 1.5–2.5 times high, so use Adjoint MC there.
           </div>
         )}
         {(addable.length === 0 || run.busy) && (
