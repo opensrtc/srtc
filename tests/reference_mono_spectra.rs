@@ -446,7 +446,9 @@ fn band(dir: &str, mm: f64, what: &str) -> Option<(f64, f64, &'static str)> {
         // flux 1e-4 per unit fluence at 5 mm); SRTC has no range straggling,
         // so it sees nothing. ABSENT, pinned at zero: it flips red the day
         // straggling lands, which is the point.
-        ("mono_p30", "dose") if mm >= 4.5 => pin(0.0, 0.0),
+        // The dose may hold a recoil or two made by neutrons, which stop in the
+        // detector (0.31 ± 0.31 since issue #118; dropped before that).
+        ("mono_p30", "dose") if mm >= 4.5 => pin(0.0, 1.0),
         ("mono_p30", "proton flux") if mm >= 4.5 => pin(0.0, 0.0),
         ("mono_p30", "dose") => gate(0.85, 1.12),
         ("mono_p30", "proton flux") => gate(0.88, 1.12),

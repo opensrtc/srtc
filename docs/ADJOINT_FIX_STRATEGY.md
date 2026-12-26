@@ -939,6 +939,8 @@ and adjoint:
    read 1.26–2.05. The step dose is now the realised CSD loss, plus the whole residual on the
    stopping step: electrons **0.999–1.000**, photons 0.97–1.03 of E0 with every secondary
    transported. `SRTC_E_DOSE_CSD_LOSS=0` restores the stopping-power tally.
+   *(2026-12-25, issue #118: protons and light ions had the same two errors, +0.4–0.8% at
+   10–30 MeV and −9% at 1 MeV; they now score the realised loss and the stopping residual too.)*
 4. **Adjoint forced conversion daughter.** It was emitted after implicit capture and the
    weight window with `w_post·cross/σ_coll`, an extra `min(σ_s/σ_coll, 1)`. The transpose of
    a production rate carries no survival factor of the converting particle (an adjoint
