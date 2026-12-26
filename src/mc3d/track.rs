@@ -1309,7 +1309,7 @@ pub fn track_particle_3d(
                     rng,
                 )
             {
-                deposit_electron_residual(
+                deposit_stopped_residual(
                     particle, pre_csd, geometry, xs, stopping, detectors, region, step,
                 );
                 record!(region, TrackEvent::Death);
@@ -1320,6 +1320,9 @@ pub fn track_particle_3d(
                 && xs.as_multigroup().is_some()
                 && !apply_proton_mg_csd(particle, stopping, material_id, step, max_hadron_e)
             {
+                deposit_stopped_residual(
+                    particle, pre_csd, geometry, xs, stopping, detectors, region, step,
+                );
                 record!(region, TrackEvent::Death);
                 break;
             }
@@ -1347,7 +1350,7 @@ pub fn track_particle_3d(
                 detectors,
                 region,
                 step,
-                electron_csd_loss(particle, pre_csd, xs, opts),
+                csd_step_loss(particle, pre_csd, xs, opts),
                 Some(pre_csd.0),
             );
             n_vr_roulette_kills += bank_adjoint_photon_track_conversion(
@@ -1583,7 +1586,7 @@ pub fn track_particle_3d(
                     rng,
                 )
             {
-                deposit_electron_residual(
+                deposit_stopped_residual(
                     particle, pre_csd, geometry, xs, stopping, detectors, region, step,
                 );
                 record!(region, TrackEvent::Death);
@@ -1594,6 +1597,9 @@ pub fn track_particle_3d(
                 && xs.as_multigroup().is_some()
                 && !apply_proton_mg_csd(particle, stopping, material_id, step, max_hadron_e)
             {
+                deposit_stopped_residual(
+                    particle, pre_csd, geometry, xs, stopping, detectors, region, step,
+                );
                 record!(region, TrackEvent::Death);
                 break;
             }
@@ -1621,7 +1627,7 @@ pub fn track_particle_3d(
                 detectors,
                 region,
                 step,
-                electron_csd_loss(particle, pre_csd, xs, opts),
+                csd_step_loss(particle, pre_csd, xs, opts),
                 Some(pre_csd.0),
             );
             n_vr_roulette_kills += bank_adjoint_photon_track_conversion(
@@ -2131,7 +2137,7 @@ pub fn track_particle_3d(
                 && xs.as_multigroup().is_some()
                 && material_id != super::mgxs::VOID_MATERIAL;
             let mut forward_nuclear_event = false;
-            let mut nuclear_weight_factor = 1.0f64;
+            let mut nuclear_products = 1.0f64;
             // Forward neutrons: the (n,xn) multiplicity, applied to the
             // SCATTERED neutron after the outcome is drawn (see below).
             let fwd_neutron = particle.mode == TransportMode::Forward
@@ -2156,9 +2162,10 @@ pub fn track_particle_3d(
                 // continuously: angle by CH-MS, energy by the CSD step) and
                 // NUCLEAR (everything else in σ_t: a non-elastic reaction that
                 // removes the primary). A nuclear collision is taken with
-                // probability σ_nuc/σ_t and replaced by one product sampled
-                // from the production row, weighted by production/σ_nuc — the
-                // multiplicities. Non-nuclear collisions leave the weight alone.
+                // probability σ_nuc/σ_t and replaced by products sampled from
+                // the production row, production/σ_nuc of them on average (the
+                // multiplicities), each at the primary's weight. Non-nuclear
+                // collisions leave the weight alone.
                 //
                 // The clamped same/σ_t it replaces treated the (p,xp) entries
                 // as like-particle scatter: the primary was transferred down at
@@ -2176,11 +2183,7 @@ pub fn track_particle_3d(
                     && rng.gen::<f64>() * sigma_collision.max(1.0e-30) < sig_nuc
                 {
                     forward_nuclear_event = true;
-                    // Applied to the PRODUCT after the outcome is drawn, not
-                    // here: the weight window runs in between, and splitting a
-                    // ×(production/σ_nuc) weight at the incident energy cloned
-                    // full-energy primaries that never had the reaction.
-                    nuclear_weight_factor = (production / sig_nuc).min(50.0);
+                    nuclear_products = (production / sig_nuc).min(50.0);
                     Ok(particle.weight)
                 } else {
                     Ok(particle.weight)
@@ -2365,19 +2368,58 @@ pub fn track_particle_3d(
                         .map(|&to| xs.same_block_element_cm1(group, to, material_id, mode))
                         .sum();
                     let same = (same - carried).max(0.0);
-                    let drawn = if rng.gen::<f64>() * (same + cross) < same {
-                        mg.sample_same_block_out_group_except(group, &skip, material_id, mode, rng)
+                    let draw = |rng: &mut dyn rand::RngCore| {
+                        let (kind, out_group) = if rng.gen::<f64>() * (same + cross) < same {
+                            mg.sample_same_block_out_group_except(
+                                group,
+                                &skip,
+                                material_id,
+                                mode,
+                                rng,
+                            )
                             .map(|to| (CollisionKind::SameBlockScatter, to))
-                    } else {
-                        mg.sample_cross_out_group(group, material_id, mode, rng)
-                            .map(|to| (CollisionKind::CrossSpeciesProduction, to))
-                    };
-                    if let Some((kind, out_group)) = drawn {
-                        sample = super::mgxs::CollisionSample {
+                        } else {
+                            mg.sample_cross_out_group(group, material_id, mode, rng)
+                                .map(|to| (CollisionKind::CrossSpeciesProduction, to))
+                        }?;
+                        Some(super::mgxs::CollisionSample {
                             kind,
                             out_group,
                             mu: mg.sample_transfer_mu(group, out_group, material_id, mode, rng),
-                        };
+                        })
+                    };
+                    // As many products as the reaction makes on average, each
+                    // drawn on its own at the primary's weight. One product
+                    // carrying all of that weight put up to 50 copies of the
+                    // same proton in one history (single 30 MeV histories
+                    // depositing 8 times their energy, issue #118). The history
+                    // goes on as the first; the rest are banked.
+                    let n_products = (nuclear_products + rng.gen::<f64>()) as usize;
+                    for _ in 1..n_products {
+                        let Some(extra) = draw(rng) else { break };
+                        let species = species_of_group(mg.matrices_ref(), extra.out_group);
+                        // Neutrons switched off: they leave with their energy.
+                        if species == ParticleType::Neutron && !mg.neutrons_live() {
+                            continue;
+                        }
+                        let azimuth = rng.gen::<f64>() * std::f64::consts::TAU;
+                        let mut energy = xs.energy_of_group(extra.out_group);
+                        if species == particle.particle_type {
+                            energy = energy.min(particle.energy);
+                        }
+                        enqueue_cross_species_secondary(
+                            &mut secondaries,
+                            particle,
+                            particle.position,
+                            rotate_direction(particle.direction, extra.mu, azimuth),
+                            energy,
+                            species,
+                            particle.weight,
+                            opts.max_secondaries_emitted,
+                        );
+                    }
+                    if let Some(first) = draw(rng) {
+                        sample = first;
                     }
                     // Light ions: the reaction's z ≥ 3 slow remnants have no
                     // block; their kinetic energy is deposited here, at the
@@ -2391,7 +2433,9 @@ pub fn track_particle_3d(
                         group,
                         material_id,
                     );
-                    particle.weight *= nuclear_weight_factor;
+                    if n_products == 0 {
+                        particle.weight = 0.0;
+                    }
                 }
                 sample
             };
@@ -3846,30 +3890,33 @@ fn cuts_electron_min() -> f64 {
         .electron_energy_cut_mev
 }
 
-/// Energy a forward multigroup electron's continuous slowing-down step actually
-/// removed, `E_before − E_after`, to score as that step's dose in place of
-/// `S(E_after)·ρ·step` — `None` (keep the stopping-power estimator) for
-/// everything else or with `SRTC_E_DOSE_CSD_LOSS=0`. See the flag.
-fn electron_csd_loss(
+/// Energy a forward multigroup charged particle's continuous slowing-down step
+/// actually removed, `E_before − E_after`, to score as that step's dose. The
+/// step loses `S(E_before)·ρ·step`; scoring `S(E_after)·ρ·step` instead gives a
+/// slowing particle more dose than it lost (protons and light ions +0.4–0.8%
+/// at 10–30 MeV until issue #118). `None` (the stopping-power estimator) for
+/// everything else, and for electrons with `SRTC_E_DOSE_CSD_LOSS=0`.
+fn csd_step_loss(
     particle: &Particle,
     pre_csd: (f64, f64),
     xs: &dyn CrossSections,
     opts: &TrackOptions,
 ) -> Option<f64> {
-    (hot_env().e_dose_csd_loss
-        && particle.mode == TransportMode::Forward
-        && particle.particle_type == ParticleType::Electron
-        && xs.as_multigroup().is_some()
-        && !opts.disable_electron_csd)
+    let slowed = if particle.particle_type == ParticleType::Electron {
+        hot_env().e_dose_csd_loss && !opts.disable_electron_csd
+    } else {
+        opts.proton_csd && is_csd_hadron(particle.particle_type)
+    };
+    (slowed && particle.mode == TransportMode::Forward && xs.as_multigroup().is_some())
         .then(|| (pre_csd.0 - particle.energy).max(0.0))
 }
 
-/// A forward multigroup electron the CSD step just stopped at the energy cut:
-/// its whole remaining energy (this step's loss plus the sub-cut residual) is
-/// deposited here. Under `SRTC_E_DOSE_CSD_LOSS=0` the step that stops an
-/// electron scores nothing, as before.
+/// A forward multigroup electron, proton or light ion the CSD step just stopped
+/// at its energy cut: its whole remaining energy (this step's loss plus the
+/// sub-cut residual) is deposited here. Under `SRTC_E_DOSE_CSD_LOSS=0` the step
+/// that stops an electron scores nothing.
 #[allow(clippy::too_many_arguments)]
-fn deposit_electron_residual(
+fn deposit_stopped_residual(
     particle: &Particle,
     pre_csd: (f64, f64),
     geometry: &Geometry,
@@ -3879,9 +3926,10 @@ fn deposit_electron_residual(
     region: usize,
     step: f64,
 ) {
-    if !(hot_env().e_dose_csd_loss
-        && particle.mode == TransportMode::Forward
-        && particle.particle_type == ParticleType::Electron
+    let hadron = is_csd_hadron(particle.particle_type);
+    if !(particle.mode == TransportMode::Forward
+        && (hadron
+            || (hot_env().e_dose_csd_loss && particle.particle_type == ParticleType::Electron))
         && xs.as_multigroup().is_some())
     {
         return;

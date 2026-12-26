@@ -190,6 +190,8 @@ struct Balance {
     escaped: f64,
     /// Energy of particles still alive when the collision cap stopped them.
     stuck: f64,
+    /// The most any one history deposited.
+    largest_history: f64,
 }
 
 /// Run `n` monoenergetic isotropic photons from the centre of a ball of `mat`,
@@ -217,6 +219,7 @@ fn energy_balance(
     bank.volumetric_detectors.push(vol);
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     let mut bal = Balance::default();
+    let mut deposited = 0.0;
     for _ in 0..n {
         let mut stack = vec![Particle::new(
             DVec3::ZERO,
@@ -248,6 +251,9 @@ fn energy_balance(
             }
             stack.extend(res.secondaries);
         }
+        let so_far: f64 = bank.volumetric_detectors[0].dose.iter().sum();
+        bal.largest_history = bal.largest_history.max(so_far - deposited);
+        deposited = so_far;
     }
     let dose = &bank.volumetric_detectors[0].dose;
     bal.dep_electron = dose[..n_e].iter().sum::<f64>() / n as f64;
@@ -560,6 +566,51 @@ fn coupled_transport_conserves_energy() {
         assert!(
             (ratio - 1.0).abs() < tol,
             "{sp:?} {mat:?} {e0} MeV: deposited + escaped = {ratio:.4} of E0"
+        );
+    }
+}
+
+/// Gate 4b (issue #118): a proton or light ion that stops deposits what it
+/// brought in, less what reactions spend on binding or send out of the ball.
+/// Until 2026-12-25 each step scored `S(E_after)·ρ·step` (30 MeV protons 1.004
+/// in Al with that deficit included), the last 0.1 MeV per nucleon was dropped
+/// (1 MeV protons 0.91), and one reaction product carried the weight of all.
+#[test]
+fn stopped_protons_and_ions_conserve_energy() {
+    let Some(data) = library() else { return };
+    let tables = PhysicsTables::load(std::path::Path::new(LIB)).expect("pointwise tables");
+    let (p, alpha) = (ParticleType::Proton, ParticleType::Alpha);
+    // (E0, lowest share of it deposited in 2 cm of Al).
+    for (sp, e0, low) in [
+        (p, 1.0, 0.9999),
+        (p, 5.0, 0.9995),
+        (p, 30.0, 0.985),
+        (alpha, 40.0, 0.999),
+        (alpha, 100.0, 0.985),
+    ] {
+        let b = energy_balance(&data, &tables, MaterialKind::Al, 2.0, e0, sp, 5_000, 7);
+        let ratio = (b.dep_photon + b.dep_electron) / e0;
+        let largest = b.largest_history / e0;
+        eprintln!("{sp:?} {e0} MeV in Al: deposits {ratio:.4} of E0, largest history {largest:.2}");
+        srtc_rs::testsupport::record_ratio(
+            &format!("{sp:?} Al {e0} MeV stopped: deposit / E0"),
+            ratio,
+            low,
+            1.0005,
+        );
+        assert!(
+            (low..=1.0005).contains(&ratio),
+            "{sp:?} {e0} MeV: {ratio:.4} of E0"
+        );
+        assert!(
+            b.stuck == 0.0,
+            "{sp:?} {e0} MeV: histories ran out of steps"
+        );
+        // Products are drawn from the mean spectrum, so one reaction may exceed
+        // E0; a single product standing for all of them reached 8.
+        assert!(
+            largest < 4.0,
+            "{sp:?} {e0} MeV: one history {largest:.2} E0"
         );
     }
 }
