@@ -38,6 +38,11 @@ impl McnpRaytraceModel {
             geometry,
             material_map: config.material_map.clone(),
         };
+        // An unknown material would be traced as empty space.
+        crate::cell_materials::require_cell_materials(&model.geometry, |id| {
+            model.material_map.contains_key(&id)
+        })?;
+        crate::cell_materials::require_written_densities(&text, &model.geometry)?;
         // An atom density needs its material's composition: find out now, not
         // on the first ray.
         for region in &model.geometry.regions {
@@ -106,7 +111,10 @@ impl McnpRaytraceModel {
         if let Some(kind) = self.material_map.get(&material_id) {
             return Some(*kind);
         }
-        MaterialKind::from_id(material_id as u16).ok()
+        // `from_config` has refused any other number that does not resolve.
+        u16::try_from(material_id)
+            .ok()
+            .and_then(|id| MaterialKind::from_id(id).ok())
     }
 }
 

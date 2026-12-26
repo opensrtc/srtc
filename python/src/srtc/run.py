@@ -40,8 +40,15 @@ class _Workdir:
             self.path.mkdir(parents=True, exist_ok=True)
         else:
             self.path = Path(tempfile.mkdtemp(prefix="srtc-"))
+        #: Pass on the engine's list of void cells: for a deck this package did
+        #: not write, only the engine knows them.
+        self.relay_void_warning = False
 
     def record(self, done: CompletedRun) -> None:
+        if self.relay_void_warning:
+            for line in done.log.splitlines():
+                if line.startswith("srtc: warning:") and " void " in line:
+                    warnings.warn(line.removeprefix("srtc: warning:").strip(), SrtcWarning, stacklevel=3)
         (self.path / "command.txt").write_text(done.command_line + "\n")
         (self.path / "engine.log").write_text(done.log)
 
@@ -118,6 +125,17 @@ def _write_geometry(geometry, engine: Engine, path: Path):
     if deck.material_ids:
         engine.materials.require_in_library(deck.material_ids)
     path.write_text(deck.text)
+    void = [
+        *(b.name for b in getattr(geometry, "bodies", []) if b.material is None),
+        *(i.path for i in getattr(geometry, "instances", []) if i.material is None),
+    ]
+    if void:
+        more = f" and {len(void) - 12} more" if len(void) > 12 else ""
+        warnings.warn(
+            f"{len(void)} part(s) are void and will be crossed as empty space: {', '.join(void[:12])}{more}",
+            SrtcWarning,
+            stacklevel=3,
+        )
     return geometry, deck
 
 
@@ -216,6 +234,7 @@ def adjoint(
     work = _Workdir(workdir)
     try:
         geometry, deck = _write_geometry(geometry, engine, work.path / "geometry.mcnp")
+        work.relay_void_warning = isinstance(geometry, DeckGeometry)
         n_points = len(getattr(geometry, "point_detectors", [])) + len(
             getattr(geometry, "existing_point_detectors", [])
         )
@@ -369,12 +388,15 @@ def forward(
                 geometry.world = (tuple(centre), 1.25 * reach)
                 try:
                     geometry, deck = _write_geometry(geometry, engine, work.path / "geometry.mcnp")
+                    work.relay_void_warning = isinstance(geometry, DeckGeometry)
                 finally:
                     geometry.world = None
             else:
                 geometry, deck = _write_geometry(geometry, engine, work.path / "geometry.mcnp")
+                work.relay_void_warning = isinstance(geometry, DeckGeometry)
         else:
             geometry, deck = _write_geometry(geometry, engine, work.path / "geometry.mcnp")
+            work.relay_void_warning = isinstance(geometry, DeckGeometry)
         has_volume = bool(getattr(geometry, "volume_detectors", [])) or "VOLUME" in deck.text.upper()
         if not has_volume and not mesh_tallies:
             raise GeometryError(
@@ -534,6 +556,7 @@ def raytrace(
     work = _Workdir(workdir)
     try:
         _geometry, _deck, lines = _raytrace_inputs(geometry, sources, curve, engine, work.path)
+        work.relay_void_warning = isinstance(_geometry, DeckGeometry)
         done, result = _raytrace_point(detector, lines, "raytrace", options, curve is not None, engine,
                                        work.path, echo)
         work.record(done)
@@ -579,6 +602,7 @@ def raytrace_detectors(
     work = _Workdir(workdir)
     try:
         geometry, _deck, lines = _raytrace_inputs(geometry, sources, curve, engine, work.path)
+        work.relay_void_warning = isinstance(geometry, DeckGeometry)
         points = [*getattr(geometry, "existing_point_detectors", []), *geometry.point_detectors]
         if not points:
             raise GeometryError("the geometry has no point detectors; add some with add_detector()")

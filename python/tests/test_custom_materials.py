@@ -103,3 +103,30 @@ def test_a_lighter_aluminium_shields_like_aluminium(own_library):
     (a, sa), (b, sb) = dose
     assert abs(a - b) < 4.0 * np.hypot(sa, sb)
     assert ray[1] == pytest.approx(ray[0], rel=0.01)
+
+
+@pytest.mark.engine
+def test_void_parts_are_named_before_a_run(engine, tmp_path):
+    protons = srtc.Spectrum([1, 100], [1e6, 1e4], "proton")
+    geo = srtc.Geometry()
+    geo.add_shell(0.5, 0.1, "aluminum", name="can")
+    geo.add_detector((0, 0, 0))
+    with pytest.warns(srtc.SrtcWarning, match=r"1 part\(s\) are void.*can_interior"):
+        srtc.raytrace(geo, [protons], n_azimuth=4, n_polar=4, engine=engine)
+    # A deck from elsewhere: the engine finds the void cell, and Python passes it on.
+    deck = srtc.DeckGeometry(geo.to_deck(engine.materials))
+    with pytest.warns(srtc.SrtcWarning, match="void.*cell 2"):
+        srtc.raytrace(deck, [protons], n_azimuth=4, n_polar=4, engine=engine)
+
+
+@pytest.mark.engine
+def test_a_deck_with_an_unknown_material_is_refused(engine):
+    protons = srtc.Spectrum([1, 100], [1e6, 1e4], "proton")
+    geo = srtc.Geometry()
+    geo.add(srtc.Sphere(1.0), "aluminum", "ball")
+    geo.add_detector((0, 0, 0))
+    deck = srtc.DeckGeometry(geo.to_deck(engine.materials).replace("1 182 ", "1 60000 "))
+    for run in (lambda: srtc.raytrace(deck, [protons], engine=engine),
+                lambda: srtc.adjoint(deck, [protons], histories=10, engine=engine)):
+        with pytest.raises(srtc.EngineError, match="cell 1: material 60000"):
+            run()

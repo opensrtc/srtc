@@ -68,6 +68,20 @@ MCNP_MATERIAL ID=2 MATERIAL=WATER
 Alternatively, put the srtc [`MaterialKind`](../src/physics/materials.rs) numeric id
 directly in the cell card (e.g. `182` for aluminium).
 
+### Materials and void
+
+No run starts until every cell has a material and a density.
+
+- **An unknown material number is an error** that names the cell. A material of your own
+  needs `SRTC_USER_MATERIALS_DIR` to point at its definition; without it the number is
+  unknown. (Up to v0.1.9 such a cell was traced as empty space, without a message.)
+- **Void is material `0`**, written `<cell> 0 <region>`, with no density. The run prints a
+  warning that lists the void cells inside the model.
+- **A card without its density** reads its first surface as the density. The run is refused
+  when that number is a whole number, a surface of the deck, and more than 10% from the
+  material's own density. If it is the density you mean, write it with a decimal point,
+  such as `-2.0`.
+
 ### Detector position (Cartesian)
 
 Detector origin [cm] for ray casting:
