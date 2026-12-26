@@ -75,6 +75,9 @@ def test_the_engine_reads_a_definition(engine, own_library):
     geo.add(srtc.Sphere(1.0), "My silica")
     geo.add_detector((0, 0, 0))
     assert f"1 {entry.id} -2 " in geo.to_deck(own_library.materials)
+    # A rerun by hand needs the definitions, so the recorded command names them.
+    done = own_library.run(["info", "--data-dir", own_library.data_dir])
+    assert done.command_line.startswith("SRTC_USER_MATERIALS_DIR=") and '"my_silica"' in done.stdout
     with pytest.raises(srtc.MissingLibraryMaterial, match="my_silica"):
         srtc.adjoint(geo, [srtc.Spectrum([1, 100], [1, 1], "proton")], engine=own_library)
 

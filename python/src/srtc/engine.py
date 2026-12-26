@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
 
@@ -43,6 +44,14 @@ class CompletedRun:
     returncode: int
     stdout: str
     stderr: str
+    #: Environment variables the result depends on.
+    env: "dict[str, str]" = field(default_factory=dict)
+
+    @property
+    def command_line(self) -> str:
+        """The command as a shell would take it, with the variables it needs."""
+        settings = "".join(f"{k}={shlex.quote(v)} " for k, v in self.env.items())
+        return settings + shlex.join(self.args)
 
     @property
     def log(self) -> str:
@@ -174,13 +183,15 @@ class Engine:
         self._materials = None
         return self
 
-    def _command(self, args: list[str], cwd: Path) -> list[str]:
+    def _command(self, args: list[str], cwd: Path, env: "dict[str, str] | None" = None) -> list[str]:
         if self._docker is None:
             return [str(self.binary), *args]
         exe, image, volume = self._docker
         user = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else None
         cmd = [exe, "run", "--rm", "-v", f"{cwd}:{cwd}", "-w", str(cwd), "-v", f"{volume}:/data:ro"]
         cmd += ["-e", f"SRTC_USER_MATERIALS_DIR={self.data_dir}/{CUSTOM_DIR}"]
+        for name, value in (env or {}).items():
+            cmd += ["-e", f"{name}={value}"]
         if user:
             cmd += ["-u", user]
         return [*cmd, image, "srtc", *args]
@@ -206,24 +217,29 @@ class Engine:
 
         This is the escape hatch: any engine command works, including ones this
         package has no function for. ``echo=True`` streams the engine's
-        progress to the terminal instead of capturing it.
+        progress to the terminal instead of capturing it. ``env`` adds
+        environment variables for the engine.
         """
         cwd = Path(cwd).resolve() if cwd is not None else Path.cwd()
-        cmd = self._command([str(a) for a in args], cwd)
+        cmd = self._command([str(a) for a in args], cwd, env)
         full_env = dict(os.environ)
+        needed = {}
         custom = self.custom_materials_dir
         if self._docker is None and custom is not None and custom.is_dir():
-            full_env["SRTC_USER_MATERIALS_DIR"] = str(custom)
+            # Without it the engine does not know these materials, and a ray
+            # trace passes through them as if they were empty.
+            needed["SRTC_USER_MATERIALS_DIR"] = str(custom.resolve())
+            full_env |= needed
         if env:
             full_env.update(env)
         if echo:
             proc = subprocess.run(cmd, cwd=cwd, env=full_env, timeout=timeout)
-            done = CompletedRun(cmd, proc.returncode, "", "")
+            done = CompletedRun(cmd, proc.returncode, "", "", needed)
         else:
             proc = subprocess.run(
                 cmd, cwd=cwd, env=full_env, timeout=timeout, capture_output=True, text=True
             )
-            done = CompletedRun(cmd, proc.returncode, proc.stdout, proc.stderr)
+            done = CompletedRun(cmd, proc.returncode, proc.stdout, proc.stderr, needed)
         if check and done.returncode != 0:
             raise EngineError(cmd, done.returncode, done.stdout, done.stderr)
         return done

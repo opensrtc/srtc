@@ -185,8 +185,9 @@ def test_raytrace_every_detector_with_a_curve(engine, tmp_path):
     # the second ball blocks a few of the first's rays, so compare loosely
     np.testing.assert_allclose(r.dose(method="curve"), total[1:], rtol=0.05)
     one = srtc.raytrace(geo, [protons, electrons], (3, 0, 0), curve=curve, n_azimuth=12, n_polar=6, engine=engine)
-    assert r.dose()[1] == one["dose_rad_day"][0]
-    assert r.dose(method="curve")[1] == one["curve_dose_rad_day"][0]
+    # (the thread count moves the last digit of the sum over rays)
+    assert r.dose()[1] == pytest.approx(one["dose_rad_day"][0], rel=1e-5)
+    assert r.dose(method="curve")[1] == pytest.approx(one["curve_dose_rad_day"][0], rel=1e-5)
     assert r.rows()[1]["detector"] == "ball1"
     assert len((tmp_path / "rt" / "command.txt").read_text().splitlines()) == 2
     short = srtc.dose_depth_curve([protons], depths_g_cm2=[0.1, 0.3], histories_per_bin=100, fluence=True,

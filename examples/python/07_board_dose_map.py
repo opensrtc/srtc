@@ -21,7 +21,7 @@ SILICON_UM = 100.0             # score both methods in the same thickness of sil
 geo = srtc.Geometry("board with a backing plate")
 geo.add(srtc.Box((-BOARD / 2, -BOARD / 2, 0), (BOARD / 2, BOARD / 2, THICKNESS)), "fiberglass_type_e", "board")
 geo.add(srtc.Box((-PLATE / 2, -PLATE / 2, -GAP - THICKNESS), (PLATE / 2, PLATE / 2, -GAP)), "aluminum", "plate")
-sites = srtc.points.grid((-BOARD / 2, -BOARD / 2, -STANDOFF), (BOARD / 2, BOARD / 2, -STANDOFF), spacing=(1.5, 1.5, 1))
+sites = srtc.points.grid((-BOARD / 2, -BOARD / 2, -STANDOFF), (BOARD / 2, BOARD / 2, -STANDOFF), spacing=(2, 2, 1))
 for i, site in enumerate(sites):
     geo.add(srtc.Sphere(RADIUS, site), "aluminum", f"part{i + 1:03d}")
 geo.add_detectors(sites, prefix="part")

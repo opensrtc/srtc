@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 import re
-import shlex
 import shutil
 import tempfile
 import warnings
@@ -43,7 +42,7 @@ class _Workdir:
             self.path = Path(tempfile.mkdtemp(prefix="srtc-"))
 
     def record(self, done: CompletedRun) -> None:
-        (self.path / "command.txt").write_text(shlex.join(done.args) + "\n")
+        (self.path / "command.txt").write_text(done.command_line + "\n")
         (self.path / "engine.log").write_text(done.log)
 
     def finish(self, result, done: CompletedRun):
@@ -442,7 +441,8 @@ def _raytrace_inputs(geometry, sources, curve, engine: Engine, folder: Path):
     return geometry, deck, lines
 
 
-def _raytrace_point(position, lines, stem: str, options: dict, curve: bool, engine: Engine, folder: Path, echo: bool):
+def _raytrace_point(position, lines, stem: str, options: dict, curve: bool, engine: Engine, folder: Path, echo: bool,
+                    threads: "int | None" = None):
     """Trace one point; returns ``(command, table)``."""
     x, y, z = (float(v) for v in position)
     # Log-log: dose falls by decades between the depths of a curve.
@@ -462,7 +462,7 @@ def _raytrace_point(position, lines, stem: str, options: dict, curve: bool, engi
     ]
     (folder / f"{stem}.deck").write_text("\n".join(text))
     done = engine.run(["raytrace", "-i", f"{stem}.deck", "-o", f"{stem}.csv"] + engine.common_args(),
-                      cwd=folder, echo=echo)
+                      cwd=folder, echo=echo, env=None if threads is None else {"RAYON_NUM_THREADS": str(threads)})
     return done, TableResult.from_csv_text((folder / f"{stem}.csv").read_text())
 
 
@@ -559,7 +559,7 @@ def raytrace_detectors(
     n_polar: int = 90,
     detector_material: str = "SI",
     detector_thickness_cm: float = 0.01,
-    parallel: int = 4,
+    parallel: int = 8,
     engine: Engine | None = None,
     workdir: "str | os.PathLike | None" = None,
 ) -> RaytraceResult:
@@ -571,7 +571,7 @@ def raytrace_detectors(
     and the engine's own transport of the spectra through each ray's materials.
     Warns when a path is thinner or thicker than the curve covers.
 
-    ``parallel`` points are traced at once.
+    ``parallel`` points are traced at once, sharing the cores between them.
     """
     engine = engine or default_engine()
     options = dict(n_azimuth=n_azimuth, n_polar=n_polar, detector_material=detector_material,
@@ -583,16 +583,21 @@ def raytrace_detectors(
         if not points:
             raise GeometryError("the geometry has no point detectors; add some with add_detector()")
 
+        workers = min(max(1, int(parallel)), len(points))
+        # Left alone, every trace starts a thread per core and they fight over
+        # them, which is slower than taking turns.
+        threads = max(1, (engine.jobs or os.cpu_count() or 1) // workers)
+
         def trace(item):
             i, det = item
             return _raytrace_point(det.position, lines, f"raytrace_{i + 1:04d}", options, curve is not None,
-                                   engine, work.path, False)
+                                   engine, work.path, False, threads)
 
-        with ThreadPoolExecutor(max(1, int(parallel))) as pool:
+        with ThreadPoolExecutor(workers) as pool:
             runs = list(pool.map(trace, enumerate(points)))
         done = runs[-1][0]
         work.record(done)
-        (work.path / "command.txt").write_text("".join(shlex.join(d.args) + "\n" for d, _t in runs))
+        (work.path / "command.txt").write_text("".join(d.command_line + "\n" for d, _t in runs))
         names = list(runs[0][1].keys())
         table = {n: np.concatenate([np.atleast_1d(t[n]) for _done, t in runs]) for n in names}
         result = RaytraceResult(table, [d.name for d in points], [d.position for d in points])

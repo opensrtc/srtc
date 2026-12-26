@@ -63,7 +63,8 @@ allow_stale_data:
 >
 > This is the escape hatch: any engine command works, including ones this
 > package has no function for. `echo=True` streams the engine's
-> progress to the terminal instead of capturing it.
+> progress to the terminal instead of capturing it. `env` adds
+> environment variables for the engine.
 
 **`common_args() -> list[str]`**
 
@@ -132,10 +133,14 @@ Make `engine` the one every function uses by default (`None` resets).
 ### `CompletedRun`
 
 ```python
-CompletedRun(args: list[str], returncode: int, stdout: str, stderr: str) -> None
+CompletedRun(args: list[str], returncode: int, stdout: str, stderr: str, env: dict[str, str] = <factory>) -> None
 ```
 
 What one engine invocation printed.
+
+**`command_line`** (property)
+
+> The command as a shell would take it, with the variables it needs.
 
 **`log`** (property)
 
@@ -882,7 +887,7 @@ of a geometry at once.
 ### `srtc.raytrace_detectors`
 
 ```python
-srtc.raytrace_detectors(geometry, sources, *, curve: TableResult | str | os.PathLike | None = None, n_azimuth: int = 180, n_polar: int = 90, detector_material: str = SI, detector_thickness_cm: float = 0.01, parallel: int = 4, engine: Engine | None = None, workdir: str | os.PathLike | None = None) -> RaytraceResult
+srtc.raytrace_detectors(geometry, sources, *, curve: TableResult | str | os.PathLike | None = None, n_azimuth: int = 180, n_polar: int = 90, detector_material: str = SI, detector_thickness_cm: float = 0.01, parallel: int = 8, engine: Engine | None = None, workdir: str | os.PathLike | None = None) -> RaytraceResult
 ```
 
 `raytrace` at every point detector of `geometry`.
@@ -893,7 +898,7 @@ doses from the same rays: the curve looked up at each ray's areal depth,
 and the engine's own transport of the spectra through each ray's materials.
 Warns when a path is thinner or thicker than the curve covers.
 
-`parallel` points are traced at once.
+`parallel` points are traced at once, sharing the cores between them.
 
 ### `srtc.dose_depth_curve`
 
