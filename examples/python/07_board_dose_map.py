@@ -2,7 +2,7 @@
 
 A board faces space on one side and an aluminium plate on the other. The parts
 sit on the plate side, each a small aluminium sphere with a detector at its
-centre. Both methods score every part; each writes its doses as a matrix, and
+centre. Both methods score every part; each writes its doses as a matrix and a colour map, and
 the whole study goes into one file.
 
     python examples/python/07_board_dose_map.py
@@ -43,6 +43,11 @@ out = out_dir("07_board_dose_map")
 ray, adj = study.raytrace.dose_map(), study.adjoint.dose_map(by_source=True)
 ray.to_csv(out / "dose_raytrace.csv", comment=f"{study.name}: ray trace, per day")
 adj.to_csv(out / "dose_adjoint.csv", comment=f"{study.name}: 3D adjoint, per day; rsd is the relative standard error")
+# The same colour scale on both, so the pictures compare.
+low = min(ray["curve dose"].min(), adj["dose"].min())
+high = max(ray["curve dose"].max(), adj["dose"].max())
+ray.color_map(out / "dose_raytrace.svg", title="Ray trace, per day", limits=(low, high))
+adj.color_map(out / "dose_adjoint.svg", title="3D adjoint, per day", limits=(low, high))
 study.save(out / "board.srtcstudy.json.gz")
 study.write_viewer_files(out)
 
