@@ -62,6 +62,9 @@ ion deposits the energy it brought in; it used to deposit about 1% more.
 mission's own. When two parts overlap you choose which one keeps the space, and every
 calculation follows that choice.
 
+**Security.** The library that reads HDF5 files is updated to fix a memory-safety bug a
+crafted file could trigger (RUSTSEC-2026-0719). Shared installs should upgrade.
+
 ### Validation in this release
 
 The repository records every reference comparison in a validation ledger: 80 suites
