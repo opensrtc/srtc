@@ -50,7 +50,7 @@ doc_lazy_continuation = "allow"
 
 [package]
 name = "srtc-rs"
-version = "0.1.8"
+version = "0.1.9"
 edition = "2021"
 rust-version = "1.96"
 description = "Monte Carlo space radiation transport: 1D forward, 3D forward, and 3D adjoint"
@@ -78,7 +78,7 @@ anyhow = "1"
 clap = { version = "4", features = ["derive", "env"] }
 csv = "1"
 glam = { version = "0.27", features = ["serde"] }
-hdf5 = { package = "hdf5-metno", version = "0.12" }
+hdf5 = { package = "hdf5-metno", version = "0.15.5" }
 # the array types hdf5 datasets are written from; already in the tree via srtc-cad
 ndarray = "0.15"
 rayon = "1.10"
