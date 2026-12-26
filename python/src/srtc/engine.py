@@ -9,18 +9,31 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
 
-from .errors import EngineError, EngineNotFound, EngineTooOld
-from .materials import Materials
+from .errors import EngineError, EngineNotFound, EngineTooOld, SrtcError
+from .materials import (
+    CUSTOM_ID_BASE,
+    CustomMaterial,
+    Material,
+    Materials,
+    append_custom_material,
+    read_custom_materials,
+)
 
 # Output schemas this version of the package reads.
 INFO_SCHEMA = "srtc.info/1"
 DETECTOR_REPORT_SCHEMA = "srtc.detector_report/1"
+
+# Where a library keeps the definitions of materials of the user's own. They
+# live inside it because the library stores their cross sections by id: a
+# definition and the data built from it must travel together.
+CUSTOM_DIR = "custom_materials"
 
 
 @dataclass
@@ -31,6 +44,14 @@ class CompletedRun:
     returncode: int
     stdout: str
     stderr: str
+    #: Environment variables the result depends on.
+    env: "dict[str, str]" = field(default_factory=dict)
+
+    @property
+    def command_line(self) -> str:
+        """The command as a shell would take it, with the variables it needs."""
+        settings = "".join(f"{k}={shlex.quote(v)} " for k, v in self.env.items())
+        return settings + shlex.join(self.args)
 
     @property
     def log(self) -> str:
@@ -162,12 +183,15 @@ class Engine:
         self._materials = None
         return self
 
-    def _command(self, args: list[str], cwd: Path) -> list[str]:
+    def _command(self, args: list[str], cwd: Path, env: "dict[str, str] | None" = None) -> list[str]:
         if self._docker is None:
             return [str(self.binary), *args]
         exe, image, volume = self._docker
         user = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else None
         cmd = [exe, "run", "--rm", "-v", f"{cwd}:{cwd}", "-w", str(cwd), "-v", f"{volume}:/data:ro"]
+        cmd += ["-e", f"SRTC_USER_MATERIALS_DIR={self.data_dir}/{CUSTOM_DIR}"]
+        for name, value in (env or {}).items():
+            cmd += ["-e", f"{name}={value}"]
         if user:
             cmd += ["-u", user]
         return [*cmd, image, "srtc", *args]
@@ -193,21 +217,29 @@ class Engine:
 
         This is the escape hatch: any engine command works, including ones this
         package has no function for. ``echo=True`` streams the engine's
-        progress to the terminal instead of capturing it.
+        progress to the terminal instead of capturing it. ``env`` adds
+        environment variables for the engine.
         """
         cwd = Path(cwd).resolve() if cwd is not None else Path.cwd()
-        cmd = self._command([str(a) for a in args], cwd)
+        cmd = self._command([str(a) for a in args], cwd, env)
         full_env = dict(os.environ)
+        needed = {}
+        custom = self.custom_materials_dir
+        if self._docker is None and custom is not None and custom.is_dir():
+            # Without it the engine does not know these materials, and a ray
+            # trace passes through them as if they were empty.
+            needed["SRTC_USER_MATERIALS_DIR"] = str(custom.resolve())
+            full_env |= needed
         if env:
             full_env.update(env)
         if echo:
             proc = subprocess.run(cmd, cwd=cwd, env=full_env, timeout=timeout)
-            done = CompletedRun(cmd, proc.returncode, "", "")
+            done = CompletedRun(cmd, proc.returncode, "", "", needed)
         else:
             proc = subprocess.run(
                 cmd, cwd=cwd, env=full_env, timeout=timeout, capture_output=True, text=True
             )
-            done = CompletedRun(cmd, proc.returncode, proc.stdout, proc.stderr)
+            done = CompletedRun(cmd, proc.returncode, proc.stdout, proc.stderr, needed)
         if check and done.returncode != 0:
             raise EngineError(cmd, done.returncode, done.stdout, done.stderr)
         return done
@@ -289,6 +321,99 @@ class Engine:
         self._info = None
         self._materials = None
         return done
+
+
+    # -- custom materials --------------------------------------------------
+
+    @property
+    def custom_materials_dir(self) -> Path | None:
+        """Where this library's custom materials are defined:
+        ``$SRTC_USER_MATERIALS_DIR`` if set, else ``custom_materials`` inside
+        the library."""
+        env = os.environ.get("SRTC_USER_MATERIALS_DIR")
+        if env:
+            return Path(env)
+        return None if self.data_dir is None else self.data_dir / CUSTOM_DIR
+
+    def custom_materials(self) -> dict[int, CustomMaterial]:
+        """``{id: material}`` for every custom material defined for this library."""
+        if self._docker is not None:
+            return {}
+        where = self.custom_materials_dir
+        return {} if where is None else read_custom_materials(where)
+
+    def with_library_copy(self, directory: "str | os.PathLike") -> "Engine":
+        """This engine on its own copy of the physics library in ``directory``.
+
+        Adding a material changes the library on disk. Work on a copy to leave
+        a shared one as it is. A copy that already exists is used as it stands,
+        so a script can be run again.
+        """
+        if self._docker is not None:
+            raise SrtcError("a library inside a Docker volume cannot be copied from here")
+        target = Path(directory).resolve()
+        if not (target / "multigroup_coupled.h5").is_file():
+            if target.exists() and any(target.iterdir()):
+                raise SrtcError(f"{target} exists and is not a physics library")
+            partial = target.with_name(target.name + ".partial")
+            shutil.copytree(self.require_data_dir(), partial, dirs_exist_ok=True)
+            if target.exists():
+                target.rmdir()
+            partial.rename(target)
+        return Engine(self.binary, target, jobs=self.jobs, allow_stale_data=self.allow_stale_data)
+
+    def add_custom_material(
+        self, material: CustomMaterial, *, build: bool = True, echo: bool = False
+    ) -> Material:
+        """Define ``material`` for this library and build its cross sections.
+
+        Building takes several minutes, changes the library on disk (see
+        :meth:`with_library_copy`) and needs the raw nuclear-data store. A
+        material that is already there is not built again. The name of an
+        existing material cannot be reused for a different one: the library
+        keeps cross sections, not the recipe, so a changed composition would
+        silently run on the old data.
+        """
+        if self._docker is not None:
+            raise SrtcError(
+                "the Docker image has no raw nuclear data to build a material from; "
+                "add it with an engine from a source checkout"
+            )
+        where = self.custom_materials_dir
+        if where is None:
+            self.require_data_dir()  # raises, saying what to set
+        defined = self.custom_materials()
+        same = [i for i, m in defined.items() if m.slug == material.slug]
+        if same:
+            if not _same_recipe(defined[same[0]], material):
+                raise SrtcError(
+                    f"this library already has a different material called {material.name!r}; "
+                    "give the new one another name"
+                )
+        else:
+            if material.slug in self.materials:
+                raise SrtcError(f"{material.name!r} is a built-in material; choose another name")
+            # Skip ids the library holds data for even if their definition is gone.
+            taken = [*defined, *(self.materials.library_ids or ())]
+            new_id = max([CUSTOM_ID_BASE - 1, *taken]) + 1
+            append_custom_material(where, material, new_id)
+            self._info = None
+            self._materials = None
+        entry = self.materials.resolve(material.slug)
+        if build and not self.materials.in_library(entry):
+            self.build_materials([entry.id], echo=echo)
+            if not self.materials.in_library(entry):
+                raise SrtcError(f"the engine did not add {material.name!r} to {self.data_dir}")
+        return self.materials.resolve(material.slug)
+
+
+def _same_recipe(a: CustomMaterial, b: CustomMaterial) -> bool:
+    fa, fb = a.weight_fractions(), b.weight_fractions()
+    return (
+        abs(a.density_g_cm3 - b.density_g_cm3) <= 1e-9 * b.density_g_cm3
+        and fa.keys() == fb.keys()
+        and all(abs(fa[s] - fb[s]) <= 1e-6 for s in fa)
+    )
 
 
 _default: Engine | None = None

@@ -89,8 +89,9 @@ geo = srtc.Geometry("first run")
 geo.add_shell(inner_radius=5.0, thickness=0.2, material="aluminum")   # cm
 geo.add_detector((0, 0, 0), name="centre")
 
-protons = srtc.Spectrum.from_file("geant4/sphere_dose/spectra/ap9_proton.txt", "proton")
-electrons = srtc.Spectrum.from_file("geant4/sphere_dose/spectra/ae9_electron.txt", "electron")
+# These two files are the fluence of a 31.5-day AP9/AE9 run; make them daily.
+protons = srtc.Spectrum.from_file("geant4/sphere_dose/spectra/ap9_proton.txt", "proton") * (1 / 31.5)
+electrons = srtc.Spectrum.from_file("geant4/sphere_dose/spectra/ae9_electron.txt", "electron") * (1 / 31.5)
 
 run = srtc.adjoint(geo, [protons, electrons], histories=20000)
 
@@ -99,7 +100,7 @@ print(run.dose_by_source())       # split by source spectrum
 print(run.dose_by_species())      # split by the particle arriving at the detector
 ```
 
-Lengths are centimetres, energies MeV. The spectra here are per day, so the
+Lengths are centimetres, energies MeV. The spectra are now per day, so the
 dose is per day; multiply the result to get a mission total
 (`run * 365.25 * 5`).
 

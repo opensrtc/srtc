@@ -9,7 +9,7 @@ python examples/python/01_detector_grid.py
 ```
 
 The examples use the AP9 proton and AE9 electron spectra bundled under
-`geant4/sphere_dose/spectra/` (350 km, 53°, per day). Set
+`geant4/sphere_dose/spectra/` (350 km, 53°), scaled to one day. Set
 `SRTC_EXAMPLE_HISTORIES=2000` for a quick, noisier run.
 
 - [Place detectors automatically](#place-detectors-automatically)
@@ -17,6 +17,7 @@ The examples use the AP9 proton and AE9 electron spectra bundled under
 - [Custom response functions](#custom-response-functions)
 - [Automate geometry](#automate-geometry)
 - [A beam test](#a-beam-test)
+- [A dose map of a board](#a-dose-map-of-a-board)
 - [Shorter recipes](#shorter-recipes)
 
 ## Place detectors automatically
@@ -240,6 +241,24 @@ Read `×2` and `×3` as multipliers down the tree: two L-bracket assemblies, eac
 with three nut-and-bolt pairs, so six bolts. The nut also sits in the rod
 assembly; `"nut"` reaches all eight because the material is the part's, not the
 branch's.
+
+## A dose map of a board
+
+[`07_board_dose_map.py`](../../examples/python/07_board_dose_map.py) — a circuit board
+with an aluminium plate behind it and a grid of parts between the two, each part a small
+aluminium sphere with a detector at its centre. The parts are scored by ray trace, with
+one dose-depth curve for protons and electrons, and by 3D adjoint; each method writes a
+matrix, and the study is saved whole.
+
+```python
+study.curve = srtc.dose_depth_curve(study.sources, transport_geometry="spherical_4pi", depths_g_cm2=[...])
+study.raytrace = srtc.raytrace_detectors(geo, study.sources, curve=study.curve)
+study.adjoint = srtc.adjoint(geo, study.sources, histories=20000, detector_areal_g_cm2=0.0233)
+
+study.raytrace.dose_map().to_csv("dose_raytrace.csv")   # layers: curve dose, transport dose
+study.adjoint.dose_map().to_csv("dose_adjoint.csv")     # layers: dose, rsd
+study.save("board.srtcstudy.json.gz")
+```
 
 ## Shorter recipes
 

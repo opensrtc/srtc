@@ -12,6 +12,7 @@ For how the pieces fit together, read the [guide](guide.md).
 - [Running](#running)
 - [Results](#results)
 - [Responses](#responses)
+- [Saving a study](#saving-a-study)
 - [Sweeps](#sweeps)
 - [Errors](#errors)
 
@@ -62,7 +63,8 @@ allow_stale_data:
 >
 > This is the escape hatch: any engine command works, including ones this
 > package has no function for. `echo=True` streams the engine's
-> progress to the terminal instead of capturing it.
+> progress to the terminal instead of capturing it. `env` adds
+> environment variables for the engine.
 
 **`common_args() -> list[str]`**
 
@@ -83,6 +85,35 @@ allow_stale_data:
 > This changes the library on disk and needs the raw nuclear-data store,
 > so it is never done implicitly.
 
+**`custom_materials_dir`** (property)
+
+> Where this library's custom materials are defined:
+> `$SRTC_USER_MATERIALS_DIR` if set, else `custom_materials` inside
+> the library.
+
+**`custom_materials() -> dict[int, CustomMaterial]`**
+
+> `{id: material}` for every custom material defined for this library.
+
+**`with_library_copy(directory: str | os.PathLike) -> Engine`**
+
+> This engine on its own copy of the physics library in `directory`.
+>
+> Adding a material changes the library on disk. Work on a copy to leave
+> a shared one as it is. A copy that already exists is used as it stands,
+> so a script can be run again.
+
+**`add_custom_material(material: CustomMaterial, *, build: bool = True, echo: bool = False) -> Material`**
+
+> Define `material` for this library and build its cross sections.
+>
+> Building takes several minutes, changes the library on disk (see
+> `with_library_copy`) and needs the raw nuclear-data store. A
+> material that is already there is not built again. The name of an
+> existing material cannot be reused for a different one: the library
+> keeps cross sections, not the recipe, so a changed composition would
+> silently run on the old data.
+
 ### `srtc.default_engine`
 
 ```python
@@ -102,10 +133,14 @@ Make `engine` the one every function uses by default (`None` resets).
 ### `CompletedRun`
 
 ```python
-CompletedRun(args: list[str], returncode: int, stdout: str, stderr: str) -> None
+CompletedRun(args: list[str], returncode: int, stdout: str, stderr: str, env: dict[str, str] = <factory>) -> None
 ```
 
 What one engine invocation printed.
+
+**`command_line`** (property)
+
+> The command as a shell would take it, with the variables it needs.
 
 **`log`** (property)
 
@@ -142,6 +177,37 @@ Material(id: int, name: str, slug: str, density_g_cm3: float) -> None
 ```
 
 One catalogue material.
+
+### `CustomMaterial`
+
+```python
+CustomMaterial(name: str, density_g_cm3: float, weight: dict[str, float] | None = None, atoms: dict[str, float] | None = None) -> None
+```
+
+A material of your own: a name, a density and an elemental composition.
+
+Give the composition by weight or by atoms; it is normalised, so parts,
+percentages and fractions all work.
+
+>>> srtc.CustomMaterial("Board laminate", 1.85, weight={"Si": 0.27, "O": 0.42, "C": 0.27, "H": 0.04})
+>>> srtc.CustomMaterial("Silica", 2.2, atoms={"Si": 1, "O": 2})
+
+Make it usable with `Engine.add_custom_material`. The density is
+part of the material: the 3D Monte Carlo transports a material at its own
+density and refuses a cell that asks for another, so the same composition
+at two densities is two materials.
+
+**`slug`** (property)
+
+> The name as the engine looks it up.
+
+**`atom_fractions() -> dict[str, float]`**
+
+> `{symbol: atom fraction}`, summing to 1.
+
+**`weight_fractions() -> dict[str, float]`**
+
+> `{symbol: weight fraction}`, summing to 1.
 
 ## Geometry
 
@@ -649,9 +715,8 @@ Spectrum(energy_mev, flux, particle: str | None = None, label: str | None = None
 
 A differential spectrum: `flux` [1/cm²/MeV per time unit] at `energy_mev`.
 
-The time unit is whatever the source data uses (per day for the bundled
-AP9/AE9 files; a mission total for a fluence). Doses come back per the same
-unit. Points are kept sorted by energy; non-positive points are dropped,
+The time unit is whatever the source data uses: per day for a daily flux,
+the whole mission for a fluence. Doses come back per the same unit. Points are kept sorted by energy; non-positive points are dropped,
 as the engine drops them when it reads the file.
 
 **`from_file(path: str | os.PathLike, particle: str | None = None, label: str | None = None)`**
@@ -662,6 +727,10 @@ as the engine drops them when it reads the file.
 > (comma or whitespace separated, `#`/`!` comments, optional header
 > row), and the wide IRENE/Shield2Dose export with an
 > `Energy levels (MeV):` header line.
+>
+> Of a wide export the last row is read. IRENE's accumulated fluence
+> grows from row to row, so that is the total over the whole run, not
+> one day: divide by the run's length for a daily flux.
 
 **`from_function(fn: Callable[[ndarray], ndarray], e_min_mev: float, e_max_mev: float, n: int = 200, particle: str | None = None, label: str | None = None)`**
 
@@ -798,7 +867,7 @@ A Cartesian mesh tally, written by the run as a VTK `.vti` file.
 ### `srtc.raytrace`
 
 ```python
-srtc.raytrace(geometry, sources, detector: Sequence[float] = (0.0, 0.0, 0.0), *, n_azimuth: int = 180, n_polar: int = 90, detector_material: str = SI, detector_thickness_cm: float = 0.01, engine: Engine | None = None, workdir: str | os.PathLike | None = None, echo: bool = False) -> TableResult
+srtc.raytrace(geometry, sources, detector: Sequence[float] = (0.0, 0.0, 0.0), *, curve: TableResult | str | os.PathLike | None = None, n_azimuth: int = 180, n_polar: int = 90, detector_material: str = SI, detector_thickness_cm: float = 0.01, engine: Engine | None = None, workdir: str | os.PathLike | None = None, echo: bool = False) -> TableResult
 ```
 
 Sector-analysis (ray-trace) dose at one point: rays from `detector`
@@ -810,13 +879,43 @@ summary row (`dose_rad_day`, `dose_proton`, `min_depth_g_cm2` ...);
 `result.sections` holds the `thickness` distribution, the transmitted
 `spectra` and the `let` spectrum when the engine wrote them.
 
+`curve` is a dose-depth curve (from `dose_depth_curve`, or a curve
+file) to look up on the same rays: its dose is `curve_dose_rad_day`,
+beside the engine's own. See `raytrace_detectors` for every detector
+of a geometry at once.
+
+### `srtc.raytrace_detectors`
+
+```python
+srtc.raytrace_detectors(geometry, sources, *, curve: TableResult | str | os.PathLike | None = None, n_azimuth: int = 180, n_polar: int = 90, detector_material: str = SI, detector_thickness_cm: float = 0.01, parallel: int = 8, engine: Engine | None = None, workdir: str | os.PathLike | None = None) -> RaytraceResult
+```
+
+`raytrace` at every point detector of `geometry`.
+
+With `curve`, a dose-depth curve covering all the sources
+(`dose_depth_curve([protons, electrons], ...)`), each detector gets two
+doses from the same rays: the curve looked up at each ray's areal depth,
+and the engine's own transport of the spectra through each ray's materials.
+Warns when a path is thinner or thicker than the curve covers.
+
+`parallel` points are traced at once, sharing the cores between them.
+
 ### `srtc.dose_depth_curve`
 
 ```python
-srtc.dose_depth_curve(spectrum: Spectrum | str | os.PathLike, *, particle: str | None = None, material: str = 'al', depths_mm: Sequence[float] | None = None, depths_g_cm2: Sequence[float] | None = None, histories_per_bin: int = 2000, seed: int = 1, transport_geometry: str | None = None, detector_material: str | None = None, spectra: bool = False, damage_material: str | None = None, damage_thickness_um: float = 100.0, extra_args: Sequence[str] = (), engine: Engine | None = None, workdir: str | os.PathLike | None = None, echo: bool = False) -> TableResult
+srtc.dose_depth_curve(spectrum, *, particle: str | None = None, material: str = 'al', depths_mm: Sequence[float] | None = None, depths_g_cm2: Sequence[float] | None = None, histories_per_bin: int = 2000, seed: int = 1, transport_geometry: str | None = None, detector_material: str | None = None, spectra: bool = False, damage_material: str | None = None, damage_thickness_um: float = 100.0, fluence: bool = False, extra_args: Sequence[str] = (), engine: Engine | None = None, workdir: str | os.PathLike | None = None, echo: bool = False) -> TableResult
 ```
 
 Dose behind a range of shield thicknesses, by 1D forward Monte Carlo.
+
+`spectrum` is one spectrum (or a path to its file), or several sources
+in any form `adjoint` takes, e.g. `[protons, electrons]` — one curve
+for the whole environment, with a column for each particle's share.
+
+The dose column is labelled per day. If the spectra are totals over a
+mission, `fluence=True` labels it `rad` instead; the numbers are the
+same. `result.text` is the curve file itself, which `raytrace` and
+`raytrace_detectors` take as `curve=`.
 
 Give `depths_mm` or `depths_g_cm2`. The result's columns are the
 engine's curve table. With `spectra=True` the transmitted spectra are in
@@ -942,6 +1041,12 @@ environments.
 > standard error per group — an error bar that assumes nothing about the
 > estimator. Needs two or more runs.
 
+**`dose_map(unit: str = 'rad', by_source: bool = False) -> DoseMap`**
+
+> The doses as a grid, for detectors laid out on one. Layers `dose`
+> and `rsd` (standard error / dose); `by_source=True` adds the same
+> pair for each source.
+
 **`rows(unit: str = 'rad') -> list[dict]`**
 
 > One row per detector: name, position, total dose, dose per source
@@ -1003,6 +1108,33 @@ One volume detector of a forward run.
 
 > The dose in rad (per whatever `units["dose"]` is per).
 
+### `RaytraceResult`
+
+```python
+RaytraceResult(columns: dict, detector_names: Sequence[str], detector_positions)
+```
+
+Ray-trace doses at every detector (`raytrace_detectors`): one
+row per detector of the columns `raytrace` returns.
+
+The columns carry the engine's names, which say "per day"; the doses are per
+the time unit of the spectra, like every other result.
+
+**`has_curve`** (property)
+
+> Whether the run was given a dose-depth curve.
+
+**`dose(unit: str = 'rad', method: str = 'transport') -> ndarray`**
+
+> Dose per detector. `method="transport"` is the engine's own, through
+> each ray's materials; `"curve"` is the dose-depth curve looked up on
+> the same rays.
+
+**`dose_map(unit: str = 'rad') -> DoseMap`**
+
+> The doses as a grid, for detectors laid out on one: layer
+> `curve dose` first if the run had a curve, then `transport dose`.
+
 ### `TableResult`
 
 ```python
@@ -1014,6 +1146,37 @@ A CSV the engine wrote, as columns. Used by `raytrace` and
 
 `result["column"]` is a numpy array (floats where the column is numeric).
 `sections` holds any further named tables from the same run.
+
+### `DoseMap`
+
+```python
+DoseMap(columns_cm, rows_cm, layers: Mapping[str, ndarray], units: Mapping[str, str] | None = None, axes: tuple[str, str, str] = ('x', 'y', 'z'), plane_cm: float = 0.0)
+```
+
+Values on a flat grid of points: one matrix per layer.
+
+Made by `AdjointResult.dose_map` and `RaytraceResult.dose_map`.
+`layers[name][row, column]` is the value at `rows_cm[row]`,
+`columns_cm[column]`; grid places with no detector are `nan`.
+
+>>> m = result.dose_map()
+>>> m["dose"].max(), m["rsd"].max()
+>>> m.to_csv("dose_map.csv")
+
+**`from_points(positions, layers: Mapping[str, ndarray], units: Mapping[str, str] | None = None) -> DoseMap`**
+
+> Arrange one value per point into matrices. The points must share one
+> coordinate (the plane of the grid); any order works.
+
+**`to_csv(path: str | os.PathLike | None = None, comment: str = '') -> str`**
+
+> Write the matrices, one block per layer: a `# name [unit]` line, a
+> header row of column coordinates, then one line per row starting with
+> its coordinate. `comment` adds lines of your own at the top.
+
+**`from_csv(path: str | os.PathLike) -> DoseMap`**
+
+> Read a file `to_csv` wrote.
 
 ### `Groups`
 
@@ -1071,6 +1234,59 @@ Fold a response over an *unshielded* spectrum: `∫ R(E) φ(E) dE`.
 
 A quick check of a response against a hand calculation, or the zero-shield
 limit of a run.
+
+## Saving a study
+
+### `Study`
+
+```python
+Study(name: str, geometry: Geometry | DeckGeometry, sources: list[Spectrum], duration: tuple[float, str] | None = None, spectra: str = 'per_day', description: str = '', settings: dict = <factory>, custom_materials: list[CustomMaterial] = <factory>, curve: TableResult | None = None, raytrace: RaytraceResult | None = None, adjoint: AdjointResult | None = None) -> None
+```
+
+A model with its environment, run settings and results, in one file.
+
+>>> study = srtc.Study("board", geo, [protons, electrons], duration=(5, "years"), spectra="total")
+>>> study.curve = srtc.dose_depth_curve(study.sources, ...)
+>>> study.adjoint = srtc.adjoint(study.geometry, study.sources, ...)
+>>> study.save("board.srtcstudy.json.gz")
+>>> again = srtc.Study.load("board.srtcstudy.json.gz")
+
+`spectra` says what the spectra are: `"per_day"`, or `"total"` for a
+fluence over the whole `duration`. It is recorded, and tells the viewer
+how to read them; results stay per the spectra's own time unit.
+
+`custom_materials` is filled in from the engine's library when the study
+is saved. `settings` is a free place for anything else worth keeping
+(histories, seeds). `geometry` may be a `Geometry` or a
+`DeckGeometry`; an imported CAD assembly stays in its own artifact
+and is not supported here.
+
+**`save(path: str | os.PathLike, engine: Engine | None = None) -> Path`**
+
+> Write the study as JSON; a name ending in `.gz` is compressed.
+>
+> Besides everything needed to `load` it, the file holds the deck
+> the engine runs, so the model can be read without this package.
+
+**`load(path: str | os.PathLike) -> Study`**
+
+> Read a study back, results included. To run it again in a library
+> that lacks its custom materials, call `install_materials` first.
+
+**`install_materials(engine: Engine | None = None, *, echo: bool = False) -> list[Material]`**
+
+> Define and build this study's custom materials in the engine's
+> library (`Engine.add_custom_material`).
+
+**`write_viewer_files(directory: str | os.PathLike, engine: Engine | None = None) -> tuple[Path, Path]`**
+
+> Write `<name>.srtcproj.json` (geometry, detectors, spectra) and
+> `<name>.srtcmission.json` (spectra, duration, dose-depth curve) for
+> the web viewer: open the first with Project → Load and the second with
+> File → Mission profiles → Import.
+>
+> The viewer keeps its own custom materials, numbered in its own order;
+> it cannot take them from these files. Warns when the model uses one.
 
 ## Sweeps
 

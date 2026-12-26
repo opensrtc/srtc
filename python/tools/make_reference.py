@@ -24,17 +24,18 @@ import srtc  # noqa: E402
 TARGET = ROOT / "docs" / "python" / "reference.md"
 
 SECTIONS = [
-    ("Engine", ["Engine", "default_engine", "set_default_engine", "CompletedRun", "Materials", "Material"]),
+    ("Engine", ["Engine", "default_engine", "set_default_engine", "CompletedRun", "Materials", "Material", "CustomMaterial"]),
     ("Geometry", ["Geometry", "DeckGeometry", "Sphere", "Box", "Cylinder", "OrientedBox", "Body",
                   "PointDetector", "VolumeDetector"]),
     ("CAD assemblies", ["Assembly", "Part", "Instance", "TreeNode"]),
     ("Detector positions (`srtc.points`)", ["points.grid", "points.line", "points.depths_below",
                                             "points.circle", "points.sphere_surface"]),
     ("Spectra", ["Spectrum"]),
-    ("Running", ["adjoint", "forward", "Beam", "PointSource", "Environment", "MeshTally", "raytrace",
+    ("Running", ["adjoint", "forward", "Beam", "PointSource", "Environment", "MeshTally", "raytrace", "raytrace_detectors",
                  "dose_depth_curve", "run_deck", "cli"]),
-    ("Results", ["AdjointResult", "ForwardResult", "ForwardDetector", "TableResult", "Groups"]),
+    ("Results", ["AdjointResult", "ForwardResult", "ForwardDetector", "RaytraceResult", "TableResult", "DoseMap", "Groups"]),
     ("Responses", ["Response", "spectrum_weighted"]),
+    ("Saving a study", ["Study"]),
     ("Sweeps", ["sweep", "replicate"]),
     ("Errors", ["SrtcError", "SrtcWarning", "EngineNotFound", "EngineTooOld", "EngineError", "GeometryError",
                 "UnknownMaterial", "MissingLibraryMaterial", "CadImportError"]),

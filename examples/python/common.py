@@ -17,11 +17,16 @@ OUT = Path(os.environ.get("SRTC_EXAMPLE_OUT", REPO / "out" / "python_examples"))
 HISTORIES = int(os.environ.get("SRTC_EXAMPLE_HISTORIES", "20000"))
 
 
+# The two files hold the fluence IRENE accumulated over a 31.5-day run (the last
+# row of test_spectrums/350x350x53_export), although their header says per day.
+IRENE_RUN_DAYS = 31.5
+
+
 def trapped_environment():
     """AP9 protons and AE9 electrons for a 350 km, 53 degree orbit, per day."""
     return [
-        srtc.Spectrum.from_file(SPECTRA / "ap9_proton.txt", "proton", label="AP9"),
-        srtc.Spectrum.from_file(SPECTRA / "ae9_electron.txt", "electron", label="AE9"),
+        srtc.Spectrum.from_file(SPECTRA / name, particle, label=label).scaled(1.0 / IRENE_RUN_DAYS)
+        for name, particle, label in (("ap9_proton.txt", "proton", "AP9"), ("ae9_electron.txt", "electron", "AE9"))
     ]
 
 
