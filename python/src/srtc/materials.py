@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import math
+import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Iterable, Iterator
 
-from .errors import MissingLibraryMaterial, UnknownMaterial
+from ._elements import ELEMENTS
+from .errors import MissingLibraryMaterial, SrtcError, UnknownMaterial
 
 
 @dataclass(frozen=True)
@@ -122,3 +128,128 @@ class Materials:
                 + ". Add them once with engine.build_materials([...]) "
                 "(needs the raw nuclear-data store)."
             )
+
+
+# ---------------------------------------------------------------------------
+# Custom materials
+# ---------------------------------------------------------------------------
+
+#: First id the engine gives a material of the user's own; below it is the
+#: built-in catalogue.
+CUSTOM_ID_BASE = 411
+
+_MATERIALS_HEADER = ["id", "name", "slug", "density_g_cm3", "atomic_mass_g_mol", "effective_z", "aliases"]
+_ELEMENTS_HEADER = ["material_id", "element", "z", "weight_fraction", "atom_fraction", "atom_density_atoms_b_cm"]
+_AVOGADRO = 6.02214076e23
+
+
+@dataclass(frozen=True)
+class CustomMaterial:
+    """A material of your own: a name, a density and an elemental composition.
+
+    Give the composition by weight or by atoms; it is normalised, so parts,
+    percentages and fractions all work.
+
+    >>> srtc.CustomMaterial("Board laminate", 1.85, weight={"Si": 0.27, "O": 0.42, "C": 0.27, "H": 0.04})
+    >>> srtc.CustomMaterial("Silica", 2.2, atoms={"Si": 1, "O": 2})
+
+    Make it usable with :meth:`srtc.Engine.add_custom_material`. The density is
+    part of the material: the 3D Monte Carlo transports a material at its own
+    density and refuses a cell that asks for another, so the same composition
+    at two densities is two materials.
+    """
+
+    name: str
+    density_g_cm3: float
+    weight: "dict[str, float] | None" = None
+    atoms: "dict[str, float] | None" = None
+
+    def __post_init__(self):
+        if not self.slug or '"' in self.name or "\n" in self.name or ";" in self.name:
+            raise SrtcError(f"{self.name!r} cannot be a material name (use letters and digits)")
+        if not (math.isfinite(self.density_g_cm3) and self.density_g_cm3 > 0):
+            raise SrtcError("density must be a positive number [g/cm3]")
+        if (self.weight is None) == (self.atoms is None):
+            raise SrtcError("give the composition as exactly one of weight= or atoms=")
+        given = self.weight if self.weight is not None else self.atoms
+        if not given:
+            raise SrtcError("a material needs at least one element")
+        for symbol, part in given.items():
+            if symbol not in ELEMENTS:
+                raise SrtcError(f"unknown element {symbol!r}; use chemical symbols such as 'Si'")
+            if not (math.isfinite(part) and part > 0):
+                raise SrtcError(f"the amount of {symbol} must be positive")
+
+    @property
+    def slug(self) -> str:
+        """The name as the engine looks it up."""
+        return normalize_key(self.name)
+
+    def atom_fractions(self) -> dict[str, float]:
+        """``{symbol: atom fraction}``, summing to 1."""
+        if self.atoms is not None:
+            parts = dict(self.atoms)
+        else:
+            parts = {s: w / ELEMENTS[s][1] for s, w in self.weight.items()}
+        total = sum(parts.values())
+        return {s: v / total for s, v in parts.items()}
+
+    def weight_fractions(self) -> dict[str, float]:
+        """``{symbol: weight fraction}``, summing to 1."""
+        parts = {s: v * ELEMENTS[s][1] for s, v in self.atom_fractions().items()}
+        total = sum(parts.values())
+        return {s: v / total for s, v in parts.items()}
+
+    def _rows(self, material_id: int) -> tuple[list, list[list]]:
+        atoms, weight = self.atom_fractions(), self.weight_fractions()
+        mean_a = sum(f * ELEMENTS[s][1] for s, f in atoms.items())
+        mean_z = sum(f * ELEMENTS[s][0] for s, f in atoms.items())
+        n_total = self.density_g_cm3 * _AVOGADRO / mean_a * 1.0e-24
+        aliases = f"{self.name.strip().lower()};{self.slug}"
+        head = [material_id, self.name.strip(), self.slug, self.density_g_cm3, mean_a, mean_z, aliases]
+        return head, [
+            [material_id, s, ELEMENTS[s][0], weight[s], f, f * n_total] for s, f in atoms.items()
+        ]
+
+
+def _read_table(path: Path, header: list[str]) -> list[dict]:
+    if not path.is_file():
+        return []
+    with path.open(newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    if rows and set(header) - set(rows[0]):
+        raise SrtcError(f"{path} does not have the columns {', '.join(header)}")
+    return rows
+
+
+def read_custom_materials(directory: "str | os.PathLike") -> dict[int, CustomMaterial]:
+    """``{id: material}`` defined in ``directory`` (empty if there are none)."""
+    directory = Path(directory)
+    elements: dict[int, dict[str, float]] = {}
+    for row in _read_table(directory / "user_material_elements.csv", _ELEMENTS_HEADER):
+        elements.setdefault(int(row["material_id"]), {})[row["element"]] = float(row["atom_fraction"])
+    out = {}
+    for row in _read_table(directory / "user_materials.csv", _MATERIALS_HEADER):
+        i = int(row["id"])
+        if i in elements:
+            out[i] = CustomMaterial(row["name"], float(row["density_g_cm3"]), atoms=elements[i])
+    return out
+
+
+def append_custom_material(directory: "str | os.PathLike", material: CustomMaterial, material_id: int) -> None:
+    """Add one definition to the two tables the engine reads."""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    head, elements = material._rows(material_id)
+    # Elements first: a definition is only seen once its own row is written.
+    for name, header, rows in (
+        ("user_material_elements.csv", _ELEMENTS_HEADER, elements),
+        ("user_materials.csv", _MATERIALS_HEADER, [head]),
+    ):
+        path = directory / name
+        old = path.read_text(encoding="utf-8") if path.is_file() else ",".join(header) + "\n"
+        if not old.endswith("\n"):
+            old += "\n"
+        buf = io.StringIO()
+        csv.writer(buf, lineterminator="\n").writerows(rows)
+        path.write_text(old + buf.getvalue(), encoding="utf-8")

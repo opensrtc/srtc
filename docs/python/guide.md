@@ -52,6 +52,25 @@ the run stops before it starts with a `MissingLibraryMaterial` error naming it.
 the library on disk and needs the raw nuclear-data store, so it is never done
 for you.
 
+### Materials of your own
+
+A material is a composition and a density. Define one with a name, a density and
+its elements, by weight or by atoms:
+
+```python
+laminate = srtc.CustomMaterial("Board laminate", 2.0, weight={"Si": 0.27, "O": 0.42, "C": 0.27, "H": 0.04})
+engine = srtc.default_engine().with_library_copy("libraries/board")   # leave the shared library alone
+engine.add_custom_material(laminate)                                   # builds its data: some minutes
+srtc.set_default_engine(engine)
+geo.add(srtc.Box((0, 0, 0), (10, 10, 0.2)), "Board laminate")
+```
+
+You also need one to change a density: the 3D Monte Carlo transports a material at
+its own density and refuses a cell that asks for another, so the same composition at
+two densities is two materials. The definition is kept in the library
+(`custom_materials/`), because the library stores the data under the material's
+number. Building needs the raw nuclear-data store, as for `build_materials`.
+
 ## Geometry
 
 A `Geometry` is an ordered list of solid shapes, each filled with one material
@@ -236,7 +255,8 @@ s(25.0)                     # interpolated value
 ```
 
 Flux is per cm² per MeV per *time unit of your data*. The bundled AP9/AE9
-files are per day, so doses come back per day. Give a mission-integrated
+files are not per day, whatever their header says: they are the fluence of a
+31.5-day run, so divide by 31.5 for a daily dose. Give a mission-integrated
 fluence instead and the result is a mission total.
 
 Wherever a function takes sources, these forms all work:
@@ -304,6 +324,25 @@ rt["dose_rad_day"][0], rt["min_al_equiv_mm"][0]
 rt.sections["thickness"]        # the shielding distribution over 4π
 ```
 
+`raytrace_detectors` does the same for every point detector of the geometry. Give it
+a dose-depth curve and it also looks that curve up on the same rays:
+
+```python
+curve = srtc.dose_depth_curve([protons, electrons], material="al", transport_geometry="spherical_4pi",
+                              depths_g_cm2=[0.05, 0.1, 0.3, 1, 3, 10, 30])
+rt = srtc.raytrace_detectors(geo, [protons, electrons], curve=curve)
+rt.dose(method="curve")         # the curve, at each ray's areal depth
+rt.dose(method="transport")     # the engine's own, through each ray's materials
+```
+
+The curve must reach from the thinnest path to the thickest: beyond its ends the
+engine uses the end value, and Python warns.
+
+A thin detector and a thick one read different doses from particles that stop in
+them. The ray trace and the curve score in 100 µm of silicon and `adjoint` in 4.3 µm
+unless told otherwise. To compare them, set `detector_thickness_cm=0.01` and
+`detector_areal_g_cm2=0.0233`, which are the same thickness.
+
 ### `dose_depth_curve`
 
 ```python
@@ -311,6 +350,10 @@ curve = srtc.dose_depth_curve(protons, material="al", depths_mm=[0.5, 1, 2, 5, 1
                               transport_geometry="spherical_4pi")
 curve["depth (mm Aluminum)"], curve["dose (rad/day)"]
 ```
+
+Several sources make one curve with a column for each particle:
+`dose_depth_curve([protons, electrons], ...)`. Spectra that are totals over a mission
+take `fluence=True`, which labels the dose `rad`.
 
 `damage_material="si"` (or `"gaas"`, `"ge"`, any material in the library) adds the
 displacement damage at every depth in a part of that material, `damage_thickness_um`
@@ -368,6 +411,19 @@ run.to_dataframe()         # pandas, if installed
 species)`, `.species_flux(detector)`, `.fold(response)`), with the engine's
 statistical errors. `raytrace` and `dose_depth_curve` return a `TableResult`:
 the engine's CSV as named columns.
+
+### Dose maps
+
+For detectors on a flat grid, `dose_map()` arranges the doses as matrices:
+
+```python
+m = run.dose_map(by_source=True)      # layers "dose", "rsd", and the same for each source
+m["dose"], m["rsd"]                   # [row, column] arrays; m.rows_cm, m.columns_cm
+m.to_csv("dose_map.csv")              # one block per layer; srtc.DoseMap.from_csv reads it back
+rt.dose_map().to_csv("raytrace.csv")  # "curve dose" and "transport dose"
+```
+
+`rsd` is the standard error divided by the dose.
 
 ## Custom responses
 
@@ -452,6 +508,27 @@ With `workdir="some/dir"` they are kept:
 | `report.json`, `report.txt`, `tally.json`, … | the engine's outputs |
 
 Running `command.txt` in that directory repeats the run without Python.
+
+## Saving a study
+
+`srtc.Study` keeps the model, detectors, spectra, custom materials, settings and
+results in one file:
+
+```python
+study = srtc.Study("board", geo, [protons, electrons], duration=(5, "years"), spectra="total")
+study.curve, study.raytrace, study.adjoint = curve, rt, run
+study.save("board.srtcstudy.json.gz")
+
+again = srtc.Study.load("board.srtcstudy.json.gz")
+again.adjoint.dose_map()                                         # the results, without running
+again.install_materials(engine)                                  # its custom materials, if any
+srtc.adjoint(again.geometry, again.sources, histories=100000)    # the same model again
+```
+
+`spectra="total"` records that the spectra are a fluence over the whole duration; the
+default is per day. `study.write_viewer_files("out")` writes the model and spectra as a
+viewer project, and the spectra, duration and curve as a mission profile. The viewer
+does not take custom materials from them; create those there first.
 
 ## Anything else the engine can do
 

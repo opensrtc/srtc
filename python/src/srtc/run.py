@@ -10,10 +10,12 @@ is in it, with the command line in ``command.txt``.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 import tempfile
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -25,7 +27,7 @@ from .engine import DETECTOR_REPORT_SCHEMA, CompletedRun, Engine, default_engine
 from .errors import GeometryError, SrtcError, SrtcWarning
 from .cad import Assembly
 from .geometry import DeckGeometry, Geometry
-from .results import AdjointResult, ForwardResult, TableResult, _columns
+from .results import AdjointResult, ForwardResult, RaytraceResult, TableResult, _columns
 from .spectrum import Spectrum, particle_name
 
 
@@ -422,11 +424,88 @@ def forward(
 # ---------------------------------------------------------------------------
 
 
+def _raytrace_inputs(geometry, sources, curve, engine: Engine, folder: Path):
+    """Write what every ray trace of one geometry shares; return it with the
+    deck lines that name the source files."""
+    geometry, deck = _write_geometry(geometry, engine, folder / "geometry.mcnp")
+    lines = ["# ray-trace deck written by the srtc Python package", ""]
+    for i, (_label, spec) in enumerate(_normalise_sources(sources)):
+        name = f"source_{i + 1}_{spec.particle}.csv"
+        spec.write_csv(folder / name)
+        lines += [f"SPECTRUM PARTICLE={spec.particle.upper()} FILE={name}", ""]
+    if curve is not None:
+        text = curve.text if isinstance(curve, TableResult) else Path(curve).read_text()
+        if not text:
+            raise SrtcError("curve= takes the result of dose_depth_curve() or a path to a curve file")
+        (folder / "curve.csv").write_text(text)
+        lines.append("RAYTRACE_CURVE NAME=C FILE=curve.csv")
+    return geometry, deck, lines
+
+
+def _raytrace_point(position, lines, stem: str, options: dict, curve: bool, engine: Engine, folder: Path, echo: bool):
+    """Trace one point; returns ``(command, table)``."""
+    x, y, z = (float(v) for v in position)
+    # Log-log: dose falls by decades between the depths of a curve.
+    use_curve = " CURVE=C INTERP=LOG" if curve else ""
+    text = [
+        *lines,
+        f"DETECTOR MATERIAL={options['detector_material']} THICKNESS_CM={options['detector_thickness_cm']}"
+        f" X={x} Y={y} Z={z}",
+        # The deck reader insists on a SHIELD card; with GEOMETRY=MCNP the
+        # shielding is the geometry below, not this card.
+        "SHIELD MATERIAL=AL THICKNESS_G_CM2=1.0",
+        "MCNP_GEOMETRY FILE=geometry.mcnp",
+        f"PHYSICS DATA_DIR={engine.require_data_dir()}",
+        f"RAYTRACE N_AZIMUTH={int(options['n_azimuth'])} N_POLAR={int(options['n_polar'])} GEOMETRY=MCNP{use_curve}",
+        "TRANSPORT METHOD=RAYTRACE",
+        "",
+    ]
+    (folder / f"{stem}.deck").write_text("\n".join(text))
+    done = engine.run(["raytrace", "-i", f"{stem}.deck", "-o", f"{stem}.csv"] + engine.common_args(),
+                      cwd=folder, echo=echo)
+    return done, TableResult.from_csv_text((folder / f"{stem}.csv").read_text())
+
+
+def _curve_range_g_cm2(curve, engine: Engine) -> "tuple[float, float] | None":
+    """Shallowest and deepest areal depth of a curve file, or ``None`` if its
+    depth column is not one this package writes."""
+    table = curve if isinstance(curve, TableResult) else _read_curve(Path(curve).read_text())
+    for name in table.keys():
+        found = re.fullmatch(r"depth \((mm|g/cm²|g/cm2)\s*(.*)\)", name.strip())
+        if not found:
+            continue
+        factor = 1.0
+        if found[1] == "mm":
+            try:
+                factor = 0.1 * engine.materials.resolve(found[2]).density_g_cm3
+            except SrtcError:
+                return None
+        depth = table[name] * factor
+        return float(depth.min()), float(depth.max())
+    return None
+
+
+def _check_curve_covers(curve, engine: Engine, shallowest: float, deepest: float) -> None:
+    """The engine holds a curve flat beyond its ends; say so when that happens."""
+    covered = _curve_range_g_cm2(curve, engine)
+    if covered is None:
+        return
+    lo, hi = covered
+    if shallowest < lo * 0.999 or deepest > hi * 1.001:
+        warnings.warn(
+            f"the paths run from {shallowest:.3g} to {deepest:.3g} g/cm2 but the curve only covers "
+            f"{lo:.3g} to {hi:.3g}; beyond its ends the curve's end value was used",
+            SrtcWarning,
+            stacklevel=3,
+        )
+
+
 def raytrace(
     geometry,
     sources,
     detector: Sequence[float] = (0.0, 0.0, 0.0),
     *,
+    curve: "TableResult | str | os.PathLike | None" = None,
     n_azimuth: int = 180,
     n_polar: int = 90,
     detector_material: str = "SI",
@@ -443,39 +522,82 @@ def raytrace(
     summary row (``dose_rad_day``, ``dose_proton``, ``min_depth_g_cm2`` ...);
     ``result.sections`` holds the ``thickness`` distribution, the transmitted
     ``spectra`` and the ``let`` spectrum when the engine wrote them.
+
+    ``curve`` is a dose-depth curve (from :func:`dose_depth_curve`, or a curve
+    file) to look up on the same rays: its dose is ``curve_dose_rad_day``,
+    beside the engine's own. See :func:`raytrace_detectors` for every detector
+    of a geometry at once.
     """
     engine = engine or default_engine()
-    named = _normalise_sources(sources)
+    options = dict(n_azimuth=n_azimuth, n_polar=n_polar, detector_material=detector_material,
+                   detector_thickness_cm=detector_thickness_cm)
     work = _Workdir(workdir)
     try:
-        geometry, deck = _write_geometry(geometry, engine, work.path / "geometry.mcnp")
-        x, y, z = (float(v) for v in detector)
-        lines = ["# ray-trace deck written by the srtc Python package", ""]
-        for i, (_label, spec) in enumerate(named):
-            name = f"source_{i + 1}_{spec.particle}.csv"
-            spec.write_csv(work.path / name)
-            lines += [f"SPECTRUM PARTICLE={spec.particle.upper()} FILE={name}", ""]
-        lines += [
-            f"DETECTOR MATERIAL={detector_material} THICKNESS_CM={detector_thickness_cm} X={x} Y={y} Z={z}",
-            # The deck reader insists on a SHIELD card; with GEOMETRY=MCNP the
-            # shielding is the geometry below, not this card.
-            "SHIELD MATERIAL=AL THICKNESS_G_CM2=1.0",
-            "MCNP_GEOMETRY FILE=geometry.mcnp",
-            f"PHYSICS DATA_DIR={engine.require_data_dir()}",
-            f"RAYTRACE N_AZIMUTH={int(n_azimuth)} N_POLAR={int(n_polar)} GEOMETRY=MCNP",
-            "TRANSPORT METHOD=RAYTRACE",
-            "",
-        ]
-        (work.path / "raytrace.deck").write_text("\n".join(lines))
-        args = ["raytrace", "-i", "raytrace.deck", "-o", "raytrace.csv"] + engine.common_args()
-        done = engine.run(args, cwd=work.path, echo=echo)
+        _geometry, _deck, lines = _raytrace_inputs(geometry, sources, curve, engine, work.path)
+        done, result = _raytrace_point(detector, lines, "raytrace", options, curve is not None, engine,
+                                       work.path, echo)
         work.record(done)
-        result = TableResult.from_csv_text((work.path / "raytrace.csv").read_text())
+        if curve is not None:
+            _check_curve_covers(curve, engine, result["min_depth_g_cm2"][0], result["max_depth_g_cm2"][0])
         for section in ("thickness", "spectra", "let"):
             extra = work.path / f"raytrace.{section}.csv"
             if extra.is_file():
                 body = [ln for ln in extra.read_text().splitlines() if ln.strip() and not ln.startswith("#")]
                 result.sections[section] = TableResult(_columns(body))
+    except BaseException:
+        work.abandon()
+        raise
+    return work.finish(result, done)
+
+
+def raytrace_detectors(
+    geometry,
+    sources,
+    *,
+    curve: "TableResult | str | os.PathLike | None" = None,
+    n_azimuth: int = 180,
+    n_polar: int = 90,
+    detector_material: str = "SI",
+    detector_thickness_cm: float = 0.01,
+    parallel: int = 4,
+    engine: Engine | None = None,
+    workdir: "str | os.PathLike | None" = None,
+) -> RaytraceResult:
+    """:func:`raytrace` at every point detector of ``geometry``.
+
+    With ``curve``, a dose-depth curve covering all the sources
+    (``dose_depth_curve([protons, electrons], ...)``), each detector gets two
+    doses from the same rays: the curve looked up at each ray's areal depth,
+    and the engine's own transport of the spectra through each ray's materials.
+    Warns when a path is thinner or thicker than the curve covers.
+
+    ``parallel`` points are traced at once.
+    """
+    engine = engine or default_engine()
+    options = dict(n_azimuth=n_azimuth, n_polar=n_polar, detector_material=detector_material,
+                   detector_thickness_cm=detector_thickness_cm)
+    work = _Workdir(workdir)
+    try:
+        geometry, _deck, lines = _raytrace_inputs(geometry, sources, curve, engine, work.path)
+        points = [*getattr(geometry, "existing_point_detectors", []), *geometry.point_detectors]
+        if not points:
+            raise GeometryError("the geometry has no point detectors; add some with add_detector()")
+
+        def trace(item):
+            i, det = item
+            return _raytrace_point(det.position, lines, f"raytrace_{i + 1:04d}", options, curve is not None,
+                                   engine, work.path, False)
+
+        with ThreadPoolExecutor(max(1, int(parallel))) as pool:
+            runs = list(pool.map(trace, enumerate(points)))
+        done = runs[-1][0]
+        work.record(done)
+        (work.path / "command.txt").write_text("".join(shlex.join(d.args) + "\n" for d, _t in runs))
+        names = list(runs[0][1].keys())
+        table = {n: np.concatenate([np.atleast_1d(t[n]) for _done, t in runs]) for n in names}
+        result = RaytraceResult(table, [d.name for d in points], [d.position for d in points])
+        if curve is not None:
+            _check_curve_covers(curve, engine, table["min_depth_g_cm2"].min(), table["max_depth_g_cm2"].max())
     except BaseException:
         work.abandon()
         raise
@@ -488,7 +610,7 @@ def raytrace(
 
 
 def dose_depth_curve(
-    spectrum: "Spectrum | str | os.PathLike",
+    spectrum,
     *,
     particle: str | None = None,
     material: str = "al",
@@ -501,12 +623,22 @@ def dose_depth_curve(
     spectra: bool = False,
     damage_material: str | None = None,
     damage_thickness_um: float = 100.0,
+    fluence: bool = False,
     extra_args: Sequence[str] = (),
     engine: Engine | None = None,
     workdir: "str | os.PathLike | None" = None,
     echo: bool = False,
 ) -> TableResult:
     """Dose behind a range of shield thicknesses, by 1D forward Monte Carlo.
+
+    ``spectrum`` is one spectrum (or a path to its file), or several sources
+    in any form :func:`adjoint` takes, e.g. ``[protons, electrons]`` — one curve
+    for the whole environment, with a column for each particle's share.
+
+    The dose column is labelled per day. If the spectra are totals over a
+    mission, ``fluence=True`` labels it ``rad`` instead; the numbers are the
+    same. ``result.text`` is the curve file itself, which :func:`raytrace` and
+    :func:`raytrace_detectors` take as ``curve=``.
 
     Give ``depths_mm`` or ``depths_g_cm2``. The result's columns are the
     engine's curve table. With ``spectra=True`` the transmitted spectra are in
@@ -518,18 +650,25 @@ def dose_depth_curve(
     ``srtc dose-depth-curve`` options through unchanged.
     """
     engine = engine or default_engine()
-    spec = _as_spectrum(spectrum, particle and particle_name(particle))
-    if spec.particle is None:
-        raise SrtcError("dose_depth_curve needs a particle (on the spectrum or as particle=)")
+    if isinstance(spectrum, (Spectrum, str, os.PathLike)):
+        spec = _as_spectrum(spectrum, particle and particle_name(particle))
+        if spec.particle is None:
+            raise SrtcError("dose_depth_curve needs a particle (on the spectrum or as particle=)")
+        spectra_in = [spec]
+    else:
+        if particle is not None:
+            raise SrtcError("particle= goes with a single spectrum; give each of several its own")
+        spectra_in = [spec for _label, spec in _normalise_sources(spectrum)]
     if (depths_mm is None) == (depths_g_cm2 is None):
         raise SrtcError("give exactly one of depths_mm= or depths_g_cm2=")
     work = _Workdir(workdir)
     try:
-        spec.write_csv(work.path / "source.csv")
-        args = [
-            "dose-depth-curve",
-            "--spectrum-csv", "source.csv",
-            "--particle", spec.particle,
+        args = ["dose-depth-curve"]
+        for i, spec in enumerate(spectra_in):
+            name = f"source_{i + 1}_{spec.particle}.csv" if len(spectra_in) > 1 else "source.csv"
+            spec.write_csv(work.path / name)
+            args += ["--spectrum-csv", name, "--particle", spec.particle]
+        args += [
             "--material", material,
             "--data-dir", str(engine.require_data_dir()),
             "--histories-per-bin", str(int(histories_per_bin)),
@@ -540,6 +679,8 @@ def dose_depth_curve(
             args += ["--depths-mm", ",".join(f"{float(d):g}" for d in depths_mm)]
         else:
             args += ["--depths-g-cm2", ",".join(f"{float(d):g}" for d in depths_g_cm2)]
+        if fluence:
+            args += ["--rate", "false"]
         if transport_geometry:
             args += ["--transport-geometry", transport_geometry]
         if detector_material:
@@ -579,6 +720,7 @@ def _read_curve(text: str) -> TableResult:
             continue
         current.append(line)
     result = TableResult(_columns(main), comments=comments)
+    result.text = text
     for name, body in sections.items():
         result.sections[name] = TableResult(_columns(body))
     return result

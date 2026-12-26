@@ -21,9 +21,10 @@ automatically; elsewhere set `SRTC_BIN` and `SRTC_DATA_DIR`, or
 | [`03_custom_response.py`](03_custom_response.py) | Three custom responses folded over one run: displacement damage (NIEL), a proton threshold count, and a user-written function | 3D adjoint |
 | [`04_geometry_sweep.py`](04_geometry_sweep.py) | Geometry built by a function and swept over material and thickness: a shield trade study | 3D adjoint |
 | [`05_forward_beam.py`](05_forward_beam.py) | A proton beam through a degrader onto a device, with a volume tally and a 3D dose map (VTK) | 3D forward |
+| [`07_board_dose_map.py`](07_board_dose_map.py) | A grid of parts on a circuit board: dose matrices from both methods, and the study saved in one file | Ray trace and 3D adjoint |
 
 `common.py` holds what they share: the bundled AP9 proton and AE9 electron
-spectra (350 km, 53°, per day) and two settings read from the environment:
+spectra (350 km, 53°), scaled to one day, and two settings read from the environment:
 
 | Variable | Default | Meaning |
 |---|---|---|

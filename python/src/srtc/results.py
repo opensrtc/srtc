@@ -428,6 +428,25 @@ class AdjointResult(_Tabular):
 
     # -- export ------------------------------------------------------------
 
+    def dose_map(self, unit: str = "rad", by_source: bool = False) -> "DoseMap":
+        """The doses as a grid, for detectors laid out on one. Layers ``dose``
+        and ``rsd`` (standard error / dose); ``by_source=True`` adds the same
+        pair for each source."""
+        from .dosemap import DoseMap
+
+        def pair(prefix, dose, se):
+            out = {f"{prefix}dose": dose}
+            if se is not None:
+                out[f"{prefix}rsd"] = np.divide(se, dose, out=np.full_like(dose, np.nan), where=dose > 0)
+            return out
+
+        layers = pair("", self.dose(unit), self.dose_se(unit))
+        if by_source:
+            for lab in self.source_labels:
+                layers |= pair(f"{lab} ", self.dose(unit, lab), self.dose_se(unit, lab))
+        units = {k: "fraction" if k.endswith("rsd") else unit for k in layers}
+        return DoseMap.from_points(self.detector_positions, layers, units)
+
     def rows(self, unit: str = "rad") -> list[dict]:
         """One row per detector: name, position, total dose, dose per source
         and per arriving species."""
@@ -638,6 +657,8 @@ class TableResult(_Tabular):
         self.columns = columns
         self.sections = sections or {}
         self.comments = comments or []
+        #: The file the engine wrote, for results that are one (a dose-depth curve).
+        self.text = ""
         self.log = ""
         self.workdir: Path | None = None
 
@@ -668,6 +689,57 @@ class TableResult(_Tabular):
     def rows(self) -> list[dict]:
         keys = list(self.columns)
         return [{k: self.columns[k][i] for k in keys} for i in range(len(self))]
+
+
+class RaytraceResult(TableResult):
+    """Ray-trace doses at every detector (:func:`srtc.raytrace_detectors`): one
+    row per detector of the columns :func:`srtc.raytrace` returns.
+
+    The columns carry the engine's names, which say "per day"; the doses are per
+    the time unit of the spectra, like every other result.
+    """
+
+    def __init__(self, columns: dict, detector_names: Sequence[str], detector_positions):
+        super().__init__(columns)
+        self.detector_names = list(detector_names)
+        self.detector_positions = np.asarray(detector_positions, dtype=float).reshape(-1, 3)
+
+    @property
+    def has_curve(self) -> bool:
+        """Whether the run was given a dose-depth curve."""
+        return self.columns["curve_dose_rad_day"].dtype != object
+
+    def dose(self, unit: str = "rad", method: str = "transport") -> np.ndarray:
+        """Dose per detector. ``method="transport"`` is the engine's own, through
+        each ray's materials; ``"curve"`` is the dose-depth curve looked up on
+        the same rays."""
+        factors = {"rad": 1.0, "krad": 1e-3, "gy": 1e-2}
+        if unit.lower() not in factors:
+            raise SrtcError(f"unknown dose unit {unit!r}; use rad, krad or Gy")
+        if method == "curve":
+            if not self.has_curve:
+                raise SrtcError("this run had no dose-depth curve; pass curve= to raytrace_detectors()")
+            column = "curve_dose_rad_day"
+        elif method == "transport":
+            column = "dose_rad_day"
+        else:
+            raise SrtcError(f"unknown method {method!r}; use 'transport' or 'curve'")
+        return self.columns[column] * factors[unit.lower()]
+
+    def dose_map(self, unit: str = "rad") -> "DoseMap":
+        """The doses as a grid, for detectors laid out on one: layer
+        ``curve dose`` first if the run had a curve, then ``transport dose``."""
+        from .dosemap import DoseMap
+
+        methods = (["curve"] if self.has_curve else []) + ["transport"]
+        layers = {f"{m} dose": self.dose(unit, m) for m in methods}
+        return DoseMap.from_points(self.detector_positions, layers, {k: unit for k in layers})
+
+    def rows(self) -> list[dict]:
+        out = []
+        for name, (x, y, z), row in zip(self.detector_names, self.detector_positions, super().rows()):
+            out.append({"detector": name, "x_cm": x, "y_cm": y, "z_cm": z, **row})
+        return out
 
 
 def _number(value) -> float:
