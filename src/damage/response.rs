@@ -58,9 +58,10 @@ pub fn cell_niel_response(
 }
 
 /// Displacement-damage response over the coupled groups of `m`: the electron
-/// block from `niel.electron`, the proton block from `niel.proton`, zero
-/// elsewhere (photons displace only through the electrons they set in motion,
-/// which the electron block scores; neutron and light-ion damage functions are
+/// block from `niel.electron`, the proton block from `niel.proton`, the neutron
+/// block from `niel.neutron` where there is one (its damage is local: no cell to
+/// cross), zero elsewhere (photons displace only through the electrons they set
+/// in motion, which the electron block scores; light-ion damage functions are
 /// not built). Each group takes the lethargy average of
 /// [`cell_niel_response`] over four points inside it.
 ///
@@ -112,6 +113,18 @@ pub fn niel_group_response(
         ParticleKind::Proton,
         &niel.proton,
     );
+    if let (Some(curve), true) = (&niel.neutron, m.n_n() > 0) {
+        let gs = MultigroupData::neutron_structure(m);
+        for g in 0..m.n_n() {
+            let nodes = gs.within_group_nodes(g, 4);
+            let width: f64 = nodes.iter().map(|(_, du)| du).sum();
+            let sum: f64 = nodes
+                .iter()
+                .map(|&(e_ev, du)| du * curve.eval(e_ev / 1.0e6))
+                .sum();
+            r[m.neutron_base() + g] = if width > 0.0 { sum / width } else { 0.0 };
+        }
+    }
     r
 }
 

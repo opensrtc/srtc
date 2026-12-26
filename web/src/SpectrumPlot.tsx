@@ -152,7 +152,7 @@ export function SpectrumPlot({
         },
       ],
       series: [
-        { label: "E (MeV)", value: (_u, v) => sci(v) },
+        { label: xLabel, value: (_u, v) => sci(v) },
         ...nonEmpty.map((s) => ({
           label: s.label,
           stroke: s.color,

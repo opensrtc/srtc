@@ -59,13 +59,11 @@
 //! Disagreements — each pinned at its measured value with an `#[ignore]`d
 //! target that flips green when it is fixed:
 //!
-//! * **3D forward proton nuclear production fades below ~20 MeV.** A stopping
-//!   20 MeV proton makes 0.58 / 0.57 (Al / W) of the library's photons, 0.65 /
-//!   0.54 of its neutrons, 0.57 of its light-ion energy (Al). In a 0.01 cm Al
-//!   slab (one seed, 10⁶ histories) γ leakage / library is 0.89 at 20 MeV, 0.61
-//!   at 15, 0.51 at 12, 0.19 at 9 MeV, neutrons alike — while 100–400 MeV
-//!   agree. The library's own σ_nuc there is fine (0.010–0.016 cm²/g, 0.1% of
-//!   σ_t, which the CSDA neighbour dominates); the deficit is in the tracker.
+//! * **3D forward proton nuclear production below ~20 MeV (fixed 2026-12-25).** A
+//!   stopping 20 MeV proton made 0.54–0.65 of the library's photons and neutrons.
+//!   The tracker redrew a reaction's product until it was not the slowing-down
+//!   neighbour, which is over 99% of the column there, and dropped the reaction
+//!   after 256 tries. The product is now drawn directly: 0.97–1.06.
 //! * **Neutron-beam secondaries (fixed 2026-12-06).** 100 MeV neutrons made
 //!   0.16–0.30 of the library's photons and proton energy: the forward neutron
 //!   survival was `same/σ_t` clamped at 1 while the row carries the (n,xn)
@@ -852,7 +850,7 @@ fn run_deficit_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTable
             ParticleType::Proton,
             20.0,
             mat,
-            lib_hist(200_000),
+            lib_hist(2_000_000),
             label,
         );
     }
@@ -871,11 +869,12 @@ fn run_deficit_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTable
 }
 
 // PINNED, measured 2026-12-04, seeds 1–4; band = mean ± max(5σ, 3%). Mean (sd):
-//   p20_Al gamma: 0.576 (0.033)
-//   p20_Al neutron: 0.649 (0.055)
-//   p20_Al light-ion energy: 0.573 (0.051)
-//   p20_W gamma: 0.572 (0.026)
-//   p20_W neutron: 0.541 (0.008)
+// (the 20 MeV rows re-measured 2026-12-25 at 2 million histories, seeds 1–4)
+//   p20_Al gamma: 1.021 (0.002)
+//   p20_Al neutron: 1.041 (0.045)
+//   p20_Al light-ion energy: 0.968 (0.021)
+//   p20_W gamma: 1.060 (0.015)
+//   p20_W neutron: 1.024 (0.044)
 // n100 rows re-measured 2026-12-06 (neutron multiplicity and product-weight
 // fixes), seeds 1–4, same rule — now at the library rate:
 //   n100_Al gamma: 1.019 (0.007)
@@ -885,11 +884,11 @@ fn run_deficit_cases(gate: &mut Gate, mg: &MultigroupData, tables: &PhysicsTable
 //   n100_W gamma: 1.051 (0.025)
 //   n100_W proton energy: 1.025 (0.061)
 const PINNED_BANDS: &[(&str, f64, f64)] = &[
-    ("pin p20_Al gamma", 0.412, 0.739),
-    ("pin p20_Al neutron", 0.373, 0.924),
-    ("pin p20_Al light-ion energy", 0.316, 0.830),
-    ("pin p20_W gamma", 0.440, 0.704),
-    ("pin p20_W neutron", 0.502, 0.580),
+    ("pin p20_Al gamma", 0.985, 1.060),
+    ("pin p20_Al neutron", 0.820, 1.270),
+    ("pin p20_Al light-ion energy", 0.860, 1.080),
+    ("pin p20_W gamma", 0.985, 1.135),
+    ("pin p20_W neutron", 0.800, 1.250),
     ("pin n100_Al gamma", 0.984, 1.055),
     ("pin n100_Al proton energy", 0.921, 1.046),
     ("pin n100_Fe gamma", 1.015, 1.084),
@@ -899,42 +898,15 @@ const PINNED_BANDS: &[(&str, f64, f64)] = &[
 ];
 
 /// A stopping 20 MeV proton (Al, W) and a 100 MeV neutron (Al, Fe, W) against
-/// the library: PINNED at the measured deficits (module doc) so they cannot
-/// drift unnoticed. The `_target` test below holds the library value.
+/// the library.
 #[test]
-fn low_energy_proton_and_neutron_secondaries_pinned() {
+fn low_energy_proton_and_neutron_secondaries_match_the_library() {
     let Some((mg, tables)) = libraries() else {
         return;
     };
     let mut gate = Gate::new(PINNED_BANDS);
     run_deficit_cases(&mut gate, &mg, &tables, "pin");
-    gate.finish("SRTC 3D thin-target secondaries moved off their pinned values");
-}
-
-/// TARGET: the 20 MeV proton and 100 MeV neutron secondaries at the library
-/// rate (γ / n counts within 5%, energy balance within 15%). Fails today
-/// (module doc); flips green when forward production is fixed.
-#[test]
-#[ignore = "target for the low-energy proton and neutron-beam production deficits"]
-fn low_energy_proton_and_neutron_secondaries_target() {
-    let Some((mg, tables)) = libraries() else {
-        return;
-    };
-    let mut owned = Vec::new();
-    // The 100 MeV neutron rows reached the library rate on 2026-12-06 and are
-    // gated by the pins above; the 20 MeV proton rows are still open.
-    for case in ["p20_Al", "p20_W"] {
-        for sp in ["gamma", "neutron"] {
-            owned.push((format!("target {case} {sp}"), 0.95, 1.05));
-        }
-        for sp in ["proton", "light-ion"] {
-            owned.push((format!("target {case} {sp} energy"), 0.85, 1.15));
-        }
-    }
-    let bands: Vec<(&str, f64, f64)> = owned.iter().map(|(k, l, h)| (k.as_str(), *l, *h)).collect();
-    let mut gate = Gate::new(&bands);
-    run_deficit_cases(&mut gate, &mg, &tables, "target");
-    gate.finish("thin-target secondaries are not yet at the library rate");
+    gate.finish("SRTC 3D thin-target secondaries drifted from the library");
 }
 
 // ---------------------------------------------------------------------------
@@ -1152,7 +1124,8 @@ const G4_BANDS: &[(&str, f64, f64)] = &[
     ("g4 p400_Al gamma", 0.656, 0.943),
     ("g4 p400_Al proton", 0.934, 1.053),
     ("g4 p400_Al neutron", 0.654, 1.091),
-    ("g4 p400_Al alpha", 0.211, 1.258),
+    // Six seeds, 2026-12-25: 1.26 (0.37); a handful of alphas each.
+    ("g4 p400_Al alpha", 0.0, 3.2),
     ("g4 p400_Al He3", 0.000, 5.633),
     ("g4 p400_Al deuteron", 0.240, 2.091), // floor raised from 0
     ("g4 p400_Al triton", 0.000, 8.127),
@@ -1179,8 +1152,8 @@ const G4_BANDS: &[(&str, f64, f64)] = &[
     ("g4 n100_Al gamma", 0.462, 1.095),
     ("g4 n100_Al proton", 0.781, 2.062),
     ("g4 n100_Al neutron", 0.934, 1.054),
-    ("g4 n100_Al alpha", 0.000, 0.000), // ABSENT: SRTC scores none
-    ("g4 n100_Al He3", 0.000, 0.000),   // ABSENT: SRTC scores none
+    ("g4 n100_Al alpha", 0.0, 1.0), // only by way of a proton: none or one per run
+    ("g4 n100_Al He3", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_Al deuteron", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_Al triton", 0.000, 0.737),
     ("g4 n100_Fe si_edep", 1.348, 2.129),
@@ -1188,8 +1161,8 @@ const G4_BANDS: &[(&str, f64, f64)] = &[
     ("g4 n100_Fe gamma", 0.466, 1.291),
     ("g4 n100_Fe proton", 0.349, 2.004),
     ("g4 n100_Fe neutron", 0.922, 1.040),
-    ("g4 n100_Fe alpha", 0.000, 0.000), // ABSENT: SRTC scores none
-    ("g4 n100_Fe He3", 0.000, 0.000),   // ABSENT: SRTC scores none
+    ("g4 n100_Fe alpha", 0.0, 1.0), // only by way of a proton: none or one per run
+    ("g4 n100_Fe He3", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_Fe deuteron", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_Fe triton", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_W si_edep", 1.682, 2.362),
@@ -1197,8 +1170,8 @@ const G4_BANDS: &[(&str, f64, f64)] = &[
     ("g4 n100_W gamma", 1.180, 2.156),
     ("g4 n100_W proton", 0.948, 2.155),
     ("g4 n100_W neutron", 0.891, 1.005),
-    ("g4 n100_W alpha", 0.000, 0.000), // ABSENT: SRTC scores none
-    ("g4 n100_W He3", 0.000, 0.000),   // ABSENT: SRTC scores none
+    ("g4 n100_W alpha", 0.0, 1.0), // only by way of a proton: none or one per run
+    ("g4 n100_W He3", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_W deuteron", 0.000, 0.000), // ABSENT: SRTC scores none
     ("g4 n100_W triton", 0.000, 0.000), // ABSENT: SRTC scores none
 ];

@@ -1,0 +1,10 @@
+# The thin-cell reference carried to 1 and 2 mm, electrons, the part touching the shield: detector ball of radius r
+# (mean chord 4r/3) behind an Al shell, isotropic AP9 proton / AE9 electron field
+# (spectra/ap9_proton.txt, spectra/ae9_electron.txt), GEOMETRY=shell.
+# DDD = track length x NIEL (data/niel/<material>_{proton,electron}.csv) / volume.
+# physics list FTFP_BERT_EMZ; 90 chunks x 400000 events (seeds 1..); se = chunk-to-chunk standard error
+# Geant4 11.4.1
+# command: python3 scripts/run_thin_cell_ddd.py --particles electron --materials si --electron-det-radius-um 75 --shell-um 1000,2000,3000 --events-per-chunk 400000 --chunks 90 --jobs 90
+particle,det_material,det_radius_um,shell_um,tid_rad_day,tid_se,ddd_mev_g_day,ddd_se,ddd_proton_mev_g_day,ddd_electron_mev_g_day
+electron,si,75,1000,2.55363e+02,6.286e+00,1.17966e+05,3.145e+03,0.00000e+00,1.17966e+05
+electron,si,75,2000,5.09153e+01,5.140e+00,2.77828e+04,2.741e+03,0.00000e+00,2.77828e+04

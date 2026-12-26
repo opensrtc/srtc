@@ -9,6 +9,9 @@
 export const MAY_MATTER_G_CM2 = 20;
 export const RECOMMENDED_G_CM2 = 50;
 
+/** The same for a run that also scores displacement damage. */
+export const DAMAGE_G_CM2 = 5;
+
 export type NeutronLevel = "none" | "may_matter" | "recommended";
 
 /** One scored point: a detector, or the middle of a scoring volume. */
@@ -24,8 +27,20 @@ export function neutronLevel(thin: number): NeutronLevel {
   return "none";
 }
 
-/** The dialog's message for a set of scored points; null when all are thin. */
-export function neutronAdvice(points: ShieldedPoint[]): { level: NeutronLevel; text: string } | null {
+/** The dialog's message for a set of scored points; null when all are thin.
+ *  `damage`: the run also scores displacement damage. */
+export function neutronAdvice(
+  points: ShieldedPoint[],
+  damage = false,
+): { level: NeutronLevel; text: string } | null {
+  if (damage && points.some((p) => p.thin >= DAMAGE_G_CM2))
+    return {
+      level: "recommended",
+      text:
+        `This run scores displacement damage behind more than ${DAMAGE_G_CM2} g/cm². Neutrons made in the ` +
+        `shield do about 10% of the damage behind 8 g/cm² of aluminium, 40% behind 27 and 75% behind 54: ` +
+        `including them is recommended.`,
+    };
   const over = points.filter((p) => p.thin >= MAY_MATTER_G_CM2);
   if (over.length === 0) return null;
   const strong = over.filter((p) => p.thin >= RECOMMENDED_G_CM2);
@@ -37,8 +52,8 @@ export function neutronAdvice(points: ShieldedPoint[]): { level: NeutronLevel; t
     return {
       level: "recommended",
       text:
-        `${count(strong.length, RECOMMENDED_G_CM2)}. Neutrons probably carry 1–5% of the dose ` +
-        `there (6–10% behind 100 g/cm²): including them is recommended.`,
+        `${count(strong.length, RECOMMENDED_G_CM2)}. Neutrons probably carry 1–13% of the dose ` +
+        `there (10–20% behind 100 g/cm²), the more the harder the environment: including them is recommended.`,
     };
   return {
     level: "may_matter",

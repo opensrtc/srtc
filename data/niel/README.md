@@ -46,6 +46,14 @@ element with no column contributes its Coulomb term only, and the curve label
 says so. A unit test holds the table to within 1% of the shipped Si, GaAs and
 Ge curves.
 
+## Per-element neutron NIEL
+
+`neutron_elements.csv` holds the neutron NIEL of each element, all reactions, 0.1 keV to
+200 MeV, written by `srtc data build-niel --neutron-table` from the JENDL-5 evaluations
+(`src/damage/neutron_niel.rs`; needs the raw store). A material is the weight-fraction sum.
+Hydrogen has no column on purpose: its recoils are protons, which transport carries on.
+Checked against the ASTM E722 functions for Si and GaAs (0.86–1.18, 0.1–20 MeV).
+
 ## How NIEL for a compound is built (the FASTRAD/composite question)
 
 Commercial tools compute a material's NIEL from the elastic/inelastic

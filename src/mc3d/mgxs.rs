@@ -1479,6 +1479,42 @@ impl MultigroupXs {
         self.sample_out_group(m, from, mode, true, rng)
     }
 
+    /// [`Self::sample_same_block_out_group`] among the outcomes not in `skip`
+    /// (ascending), whose channels the caller carries continuously. `None` when
+    /// nothing else is left. Drawn directly: a slow proton's CSDA neighbour is
+    /// over 99% of its column, so redrawing until something else came up gave up
+    /// most of the time below a few MeV and lost those reactions.
+    pub fn sample_same_block_out_group_except(
+        &self,
+        from: usize,
+        skip: &[usize],
+        material_id: usize,
+        mode: TransportMode,
+        rng: &mut dyn RngCore,
+    ) -> Option<usize> {
+        let t = self.table(material_id, mode, from)?;
+        // Cumulative interval of each skipped outcome.
+        let mut gaps = Vec::with_capacity(skip.len());
+        let mut left = t.same;
+        for s in skip {
+            if let Some(i) = t.same_cdf.iter().position(|(to, _)| *to as usize == *s) {
+                let start = if i == 0 { 0.0 } else { t.same_cdf[i - 1].1 };
+                gaps.push((start, t.same_cdf[i].1 - start));
+                left -= t.same_cdf[i].1 - start;
+            }
+        }
+        if left <= 1.0e-12 * t.same {
+            return None;
+        }
+        let mut target = rng.gen::<f64>() * left;
+        for (start, width) in gaps {
+            if target >= start {
+                target += width;
+            }
+        }
+        Some(sample_from_cdf(&t.same_cdf, target, from)).filter(|to| !skip.contains(to))
+    }
+
     /// Sample scatter cosine for a transfer from `from` to `to`.
     pub fn sample_transfer_mu(
         &self,

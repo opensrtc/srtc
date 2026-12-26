@@ -308,13 +308,15 @@ pub fn combine_by_mass_fraction(
     NielCurve::from_points(points, label)
 }
 
-/// NIEL curves for one material's proton and electron channels.
+/// NIEL curves for one material's proton, electron and neutron channels.
 #[derive(Debug, Clone)]
 pub struct MaterialNiel {
     /// Human-readable material name (curated enum name or compendium name).
     pub material_label: String,
     pub proton: NielCurve,
     pub electron: NielCurve,
+    /// `None`: neutron damage is not calculated for this material.
+    pub neutron: Option<NielCurve>,
 }
 
 impl MaterialNiel {
@@ -324,6 +326,7 @@ impl MaterialNiel {
             material_label: material.name().to_string(),
             proton: NielCurve::builtin(material, ParticleKind::Proton)?,
             electron: NielCurve::builtin(material, ParticleKind::Electron)?,
+            neutron: Some(neutron_niel_curve(&material.elements(), material.name())?),
         })
     }
 
@@ -340,6 +343,7 @@ impl MaterialNiel {
             material_label: material.name().to_string(),
             proton,
             electron: super::niel_calc::coulomb_niel_curve(material, ParticleKind::Electron)?,
+            neutron: Some(neutron_niel_curve(material.elements(), material.name())?),
         })
     }
 
@@ -347,6 +351,7 @@ impl MaterialNiel {
         match particle {
             ParticleKind::Proton => Some(&self.proton),
             ParticleKind::Electron => Some(&self.electron),
+            ParticleKind::Neutron => self.neutron.as_ref(),
             _ => None,
         }
     }
@@ -363,7 +368,7 @@ impl MaterialNiel {
 #[derive(Debug, Clone)]
 pub struct DddResult {
     pub material_label: String,
-    /// (particle, DDD) for each contributing particle (proton, electron).
+    /// (particle, DDD) for each contributing particle (proton, electron, neutron).
     pub per_particle: Vec<(ParticleKind, f64)>,
     /// Total DDD over all contributing particles.
     pub total: f64,
@@ -409,6 +414,7 @@ pub fn displacement_damage_dose_capped(
 ) -> DddResult {
     let mut proton = 0.0_f64;
     let mut electron = 0.0_f64;
+    let mut neutron = 0.0_f64;
     for row in rows {
         if row.hi_secondary {
             continue;
@@ -422,18 +428,32 @@ pub fn displacement_damage_dose_capped(
         if row.weighted_counts <= 0.0 {
             continue;
         }
-        // Geometric-mean bin energy (log bins).
-        let e_mid = (row.bin_low_mev.max(0.0) * row.bin_high_mev.max(0.0)).sqrt();
+        let (lo, hi) = (row.bin_low_mev.max(0.0), row.bin_high_mev.max(0.0));
         let niel_eff = match stop_cap {
-            Some((tables, det_mat, areal)) if areal > 0.0 => {
-                super::response::cell_niel_response(tables, det_mat, particle, curve, areal, e_mid)
+            // Averaged over the bin in ln E: an electron bin can straddle the
+            // displacement threshold, where the midpoint is all or nothing.
+            // Not neutrons: they cross any such cell unslowed.
+            Some((tables, det_mat, areal))
+                if areal > 0.0 && lo > 0.0 && particle != ParticleKind::Neutron =>
+            {
+                const N: usize = 4;
+                (0..N)
+                    .map(|i| {
+                        let e = lo * (hi / lo).powf((i as f64 + 0.5) / N as f64);
+                        super::response::cell_niel_response(
+                            tables, det_mat, particle, curve, areal, e,
+                        )
+                    })
+                    .sum::<f64>()
+                    / N as f64
             }
-            _ => curve.eval(e_mid),
+            _ => curve.eval((lo * hi).sqrt()),
         };
         let contribution = row.weighted_counts * niel_eff;
         match particle {
             ParticleKind::Proton => proton += contribution,
             ParticleKind::Electron => electron += contribution,
+            ParticleKind::Neutron => neutron += contribution,
             _ => {}
         }
     }
@@ -441,10 +461,11 @@ pub fn displacement_damage_dose_capped(
     let per_particle = vec![
         (ParticleKind::Proton, proton),
         (ParticleKind::Electron, electron),
+        (ParticleKind::Neutron, neutron),
     ];
     DddResult {
         material_label: niel.material_label.clone(),
-        total: proton + electron,
+        total: proton + electron + neutron,
         per_particle,
         used_builtin_reference: niel.uses_builtin_reference(),
     }
@@ -624,6 +645,65 @@ mod tests {
         assert!((ddd.total - expected).abs() / expected < 1e-9);
     }
 
+    /// Neutron NIEL against the ASTM E722 displacement functions as Sandia
+    /// tabulates them: Si (SAND2016-2269, in OSTI 1259547) and GaAs (OSTI
+    /// 1868140, Table A-1), averaged in ln E over each band. Other nuclear data
+    /// and another threshold model. Measured 2026-12-25: Si 0.86-1.08, GaAs
+    /// 0.87-1.18.
+    #[test]
+    fn neutron_curves_match_the_astm_e722_functions() {
+        // (E from, to [MeV], Si, GaAs [MeV cm2/g])
+        const BANDS: &[(f64, f64, f64, f64)] = &[
+            (0.1, 0.3, 8.723e-4, 2.200e-4),
+            (0.3, 0.6, 1.258e-3, 3.676e-4),
+            (0.6, 1.0, 1.767e-3, 4.636e-4),
+            (1.0, 1.5, 1.799e-3, 5.341e-4),
+            (1.5, 2.5, 2.514e-3, 6.893e-4),
+            (2.5, 4.0, 2.547e-3, 1.040e-3),
+            (4.0, 8.0, 3.368e-3, 1.359e-3),
+            (8.0, 14.0, 3.706e-3, 1.745e-3),
+            (14.0, 19.9, 4.033e-3, 2.479e-3),
+        ];
+        let si = MaterialNiel::builtin(Material::Si)
+            .unwrap()
+            .neutron
+            .unwrap();
+        let gaas = MaterialNiel::builtin(Material::GaAs).unwrap();
+        let gaas = gaas.neutron.unwrap();
+        for &(lo, hi, si_ref, gaas_ref) in BANDS {
+            for (name, curve, reference) in [("Si", &si, si_ref), ("GaAs", &gaas, gaas_ref)] {
+                let n = 200;
+                let mean = (0..n)
+                    .map(|i| curve.eval(lo * (hi / lo).powf((i as f64 + 0.5) / n as f64)))
+                    .sum::<f64>()
+                    / n as f64;
+                let r = mean / reference;
+                assert!(
+                    (0.80..=1.25).contains(&r),
+                    "{name} neutron NIEL over {lo}-{hi} MeV: {r:.3} of ASTM E722"
+                );
+            }
+        }
+    }
+
+    /// Hydrogen adds nothing, an element without data is named.
+    #[test]
+    fn neutron_curve_of_a_composition() {
+        use std::str::FromStr;
+        let pe = crate::physics::MaterialKind::from_str("polyethylene_non_borated").unwrap();
+        let curve = neutron_niel_curve(pe.elements(), "PE").unwrap();
+        assert!(curve.eval(1.0) > 0.0 && !curve.label().contains("nothing for"));
+        let mut odd = pe.elements().to_vec();
+        odd[0].z = 91;
+        odd[0].element = "Pa".into();
+        let curve = neutron_niel_curve(&odd, "odd").unwrap();
+        assert!(
+            curve.label().contains("nothing for Pa"),
+            "{}",
+            curve.label()
+        );
+    }
+
     #[test]
     fn mass_fraction_combiner_is_weighted_average() {
         let a = NielCurve::from_points(vec![(1.0, 2.0), (10.0, 2.0)], "a").unwrap();
@@ -634,37 +714,76 @@ mod tests {
     }
 }
 
+/// Per-element neutron NIEL [MeV·cm²/g of the element], all reactions, by
+/// `srtc data build-niel --neutron-table` ([`super::neutron_niel`]).
+const NEUTRON_ELEMENTS: &str = include_str!("../../data/niel/neutron_elements.csv");
+
+/// Neutron NIEL of a composition: the weight-fraction sum of its elements'
+/// columns. Hydrogen is left out on purpose (its recoils are transported
+/// protons); any other element without data is named in the label.
+pub fn neutron_niel_curve(
+    elements: &[crate::physics::materials::ElementFraction],
+    name: &str,
+) -> Result<NielCurve> {
+    static TABLE: std::sync::OnceLock<ElementTable> = std::sync::OnceLock::new();
+    let (grid, cols) = TABLE.get_or_init(|| parse_element_table(NEUTRON_ELEMENTS));
+    let mut sum = vec![0.0; grid.len()];
+    let mut missing = Vec::new();
+    for el in elements {
+        match cols.get(&el.z) {
+            Some(col) => sum
+                .iter_mut()
+                .zip(col)
+                .for_each(|(s, v)| *s += el.weight_fraction * v),
+            None if el.z > 1 => missing.push(el.element.clone()),
+            None => {}
+        }
+    }
+    let label = if missing.is_empty() {
+        format!("{name} neutron (JENDL-5, computed)")
+    } else {
+        format!(
+            "{name} neutron (JENDL-5, computed; nothing for {})",
+            missing.join(",")
+        )
+    };
+    NielCurve::from_points(grid.iter().copied().zip(sum).collect(), label)
+}
+
 /// Per-element proton nuclear-inelastic NIEL [MeV·cm²/g of the element], by
 /// `srtc data build-niel --element-table` from the ENDF MF6 MT5 recoil spectra
 /// of every natural isotope.
 const PROTON_NUCLEAR_ELEMENTS: &str = include_str!("../../data/niel/proton_nuclear_elements.csv");
 
-/// (energy grid [MeV], Z → column) of [`PROTON_NUCLEAR_ELEMENTS`].
-fn proton_nuclear_table() -> &'static (Vec<f64>, std::collections::HashMap<u32, Vec<f64>>) {
-    static TABLE: std::sync::OnceLock<(Vec<f64>, std::collections::HashMap<u32, Vec<f64>>)> =
-        std::sync::OnceLock::new();
-    TABLE.get_or_init(|| {
-        let mut lines = PROTON_NUCLEAR_ELEMENTS
-            .lines()
-            .filter(|l| !l.starts_with('#') && !l.trim().is_empty());
-        let zs: Vec<u32> = lines
-            .next()
-            .expect("element table header")
-            .split(',')
-            .skip(1)
-            .map(|c| c.trim_start_matches('Z').parse().expect("Z column"))
-            .collect();
-        let mut grid = Vec::new();
-        let mut cols: Vec<Vec<f64>> = vec![Vec::new(); zs.len()];
-        for line in lines {
-            let mut f = line.split(',');
-            grid.push(f.next().expect("energy").parse().expect("energy"));
-            for (col, v) in cols.iter_mut().zip(f) {
-                col.push(v.parse().expect("NIEL"));
-            }
+/// Energy grid [MeV] and Z → column of a per-element table.
+type ElementTable = (Vec<f64>, std::collections::HashMap<u32, Vec<f64>>);
+
+fn proton_nuclear_table() -> &'static ElementTable {
+    static TABLE: std::sync::OnceLock<ElementTable> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| parse_element_table(PROTON_NUCLEAR_ELEMENTS))
+}
+
+fn parse_element_table(text: &str) -> ElementTable {
+    let mut lines = text
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty());
+    let zs: Vec<u32> = lines
+        .next()
+        .expect("element table header")
+        .split(',')
+        .skip(1)
+        .map(|c| c.trim_start_matches('Z').parse().expect("Z column"))
+        .collect();
+    let mut grid = Vec::new();
+    let mut cols: Vec<Vec<f64>> = vec![Vec::new(); zs.len()];
+    for line in lines {
+        let mut f = line.split(',');
+        grid.push(f.next().expect("energy").parse().expect("energy"));
+        for (col, v) in cols.iter_mut().zip(f) {
+            col.push(v.parse().expect("NIEL"));
         }
-        (grid, zs.into_iter().zip(cols).collect())
-    })
+    }
+    (grid, zs.into_iter().zip(cols).collect())
 }
 
 /// Proton nuclear-inelastic NIEL [MeV·cm²/g] of one element at `e_mev`

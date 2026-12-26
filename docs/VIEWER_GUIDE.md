@@ -824,12 +824,19 @@ Controls:
   separate runs each discard. On a 2 cm Al shell over a 5 mm Si die that channel is worth
   ~13% of the volume flux and ~1.7% of the dose.
 
+**Displacement damage against depth.** On the 1D Transport tab, tick **also displacement
+damage vs depth** and give the part's thickness. The curve then carries proton, electron and
+shield-made neutron damage [MeV/g] in the detector material, drawn under the dose. Damage
+(NIEL) functions uploaded on the Environment tab replace the calculated ones. Heavy ions are
+left out, and neutrons too on a server whose physics library has no neutron data; the plot
+says so. It is for a part touching its shield (`docs/DISPLACEMENT_DAMAGE.md`).
+
 **Include neutrons?** With a proton environment, both the scoring-volume and the
 point-detector run ask this first. The box starts unticked every time: neutrons add run
-time and usually carry little of the dose (up to about 2% behind 20 g/cm² of aluminium,
-7–10% behind 100). The dialog measures the shielding round each scored point and says
+time and usually carry little of the dose (1–5% behind 20 g/cm² of aluminium,
+17–20% behind 100). The dialog measures the shielding round each scored point and says
 when they may matter (more than 20 g/cm² in nine of ten directions) or are recommended
-(more than 50). For a scoring volume it measures from the middle of the part.
+(more than 50, or more than 5 when the run scores displacement damage). For a scoring volume it measures from the middle of the part.
 The box is greyed out when the server's physics library has no neutron data, as the
 default download does not. The answer covers everything the run starts, including the
 later spectrum passes, and the results and reports say which it was. If neutrons were left

@@ -337,7 +337,8 @@ pub fn run_batch(
     // R_niel the cell's displacement-damage response (`damage::niel_group_response`:
     // the non-ionising energy a particle spends slowing through a cell of this
     // material and the detector's areal thickness). Any compendium or user
-    // material; proton and electron only (photon/neutron columns stay 0).
+    // material. Neutron damage only when the run transports neutrons; the photon
+    // column stays 0.
     let niel: Option<Vec<f64>> = match niel_material {
         Some(m) => {
             let cell = crate::damage::resolve_damage_cell(m)?;
@@ -518,11 +519,20 @@ pub fn run_batch(
     } else {
         Vec::new()
     };
-    let run_warnings = crate::mc3d::neutron_advice::warnings(
+    let mut run_warnings = crate::mc3d::neutron_advice::warnings(
         &shielding,
         neutrons,
+        niel.is_some(),
         !srtc_data::library_omits_neutrons(&base_config.xs_path),
     );
+    for src in sources {
+        let spectrum = parse_irene_fluence(&src.fluence_file)?;
+        run_warnings.extend(MultigroupData::source_above_mesh(
+            al_m,
+            &spectrum,
+            src.particle,
+        ));
+    }
     for w in &run_warnings {
         eprintln!("[detector-report] WARNING: {w}");
     }

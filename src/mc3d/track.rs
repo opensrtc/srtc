@@ -60,16 +60,6 @@ struct HotEnvFlags {
     adj_forced_conv: bool,
     adj_conv_measure: bool,
     adj_g_measure: bool,
-    /// Energy-measure factor E_before/E_after on every adjoint proton/neutron
-    /// discrete energy jump (nuclear transfers and p<->n conversions), the jump
-    /// leg of the same E_birth/E_arrival law the continuous CSD step applies.
-    /// Without it a 1 MeV adjoint neutron converting to a 300 MeV adjoint
-    /// proton carried ~300x too much weight: the p->n->p lineage read 0.5-2.9 of
-    /// the Geant4 deep AP9 dose on its own. DEFAULT ON (2026-11-25): deep AP9
-    /// 1.08/1.13/1.51/4.03 -> 1.05/1.05/1.13/1.64 of Geant4 at 37/100/200/300 mm,
-    /// neutron-source reciprocity 1.26 -> 1.10-1.17. `SRTC_ADJ_HADRON_JUMP_MEASURE=0`
-    /// disables (diagnostic).
-    adj_hadron_jump_measure: bool,
     /// Fold an adjoint particle against a VOID source region when it leaves the
     /// geometry from it, not when it first enters it (see `track_particle_3d`).
     /// `SRTC_ADJ_FOLD_AT_ESCAPE=0` restores fold-on-entry, for A/B only.
@@ -256,7 +246,6 @@ fn hot_env() -> &'static HotEnvFlags {
             adj_forced_conv: on_unless_zero("SRTC_ADJ_FORCED_CONV"),
             adj_conv_measure: on_if_one("SRTC_ADJ_CONV_MEASURE"),
             adj_g_measure: on_if_one("SRTC_ADJ_G_MEASURE"),
-            adj_hadron_jump_measure: on_unless_zero("SRTC_ADJ_HADRON_JUMP_MEASURE"),
             adj_fold_at_escape: on_unless_zero("SRTC_ADJ_FOLD_AT_ESCAPE"),
             adj_photon_unclamped: on_unless_zero("SRTC_ADJ_PHOTON_UNCLAMPED"),
             adj_conv_boost: on_unless_zero("SRTC_ADJ_CONV_BOOST"),
@@ -1966,14 +1955,21 @@ pub fn track_particle_3d(
             // crossed-lineage fold was ~1e-6 of the direct fold while the
             // physical deep dose is γ-carried (variance catastrophe, not just
             // rate bias). SRTC_ADJ_FORCED_CONV=0 disables.
-            // Adjoint hadrons of a light-ion run take the same forced
-            // (expected-value) cross-block branch — see `adj_hadron_branch_fix`.
+            // Adjoint hadrons take the same expected-value branch. At a collision
+            // (rate σ_coll = σ_t − CSDA) the transposed operator moves weight
+            // `w·S/σ_coll` along the block (S its non-CSDA column) and
+            // `w·X/σ_coll` into the others: the daughter carries the second, the
+            // primary continues with the first. No energy-ratio factor on either:
+            // the matrix elements are already integrated over the group arrived
+            // in, unlike the continuous step's stopping power. Until 2026-12-25
+            // one was applied, which made up for an older, sampled branch that
+            // overweighted the other species, and left secondary protons and
+            // neutrons below 100 MeV at 0.01–0.3 of a forward run.
             let forced_adj_hadron = particle.mode == TransportMode::Adjoint
                 && (is_csd_hadron(particle.particle_type)
                     || particle.particle_type == ParticleType::Neutron)
                 && xs.as_multigroup().is_some()
-                && material_id != super::mgxs::VOID_MATERIAL
-                && adj_hadron_branch_fix(xs);
+                && material_id != super::mgxs::VOID_MATERIAL;
             let forced_adj_conv = (particle.mode == TransportMode::Adjoint
                 && matches!(
                     particle.particle_type,
@@ -2078,22 +2074,8 @@ pub fn track_particle_3d(
                         } else {
                             1.0
                         };
-                        // Adjoint hadron → hadron energy jump: the same
-                        // `E_before/E_after` measure the sampled branch carries.
-                        let e_out_x = xs.energy_of_group(out);
-                        let hadron_jump = if forced_adj_hadron
-                            && hot_env().adj_hadron_jump_measure
-                            && (matches!(sec_kind, ParticleType::Proton | ParticleType::Neutron)
-                                || is_light_ion(sec_kind))
-                            && e_out_x > 0.0
-                            && particle.energy > 0.0
-                        {
-                            (particle.energy / e_out_x).clamp(1.0e-6, 1.0e3)
-                        } else {
-                            1.0
-                        };
-                        let w_x = particle.weight * capture * conv_measure * hadron_jump * cross
-                            / sigma_collision;
+                        let w_x =
+                            particle.weight * capture * conv_measure * cross / sigma_collision;
                         let e_x = xs.energy_of_group(out);
                         if particle.mode == TransportMode::Forward
                             && !super::limits::secondary_energy_is_trackable(e_x)
@@ -2164,16 +2146,9 @@ pub fn track_particle_3d(
                 && material_id != super::mgxs::VOID_MATERIAL;
             let survival = if proton_csd_split {
                 let csda_el = xs.csda_neighbor_element(group, material_id, particle.mode);
-                // Under `adj_hadron_branch_fix` the cross channel was banked
-                // above with its own expected weight, and this numerator — the
-                // non-CSDA same-block rate — is then exact, unclamped.
-                let cap = if forced_adj_hadron {
-                    f64::INFINITY
-                } else {
-                    2.0
-                };
-                let ratio =
-                    ((sigma_s - csda_el).max(0.0) / sigma_collision.max(1.0e-30)).clamp(0.0, cap);
+                // The cross channel was banked above with its own expected weight,
+                // and this numerator — the non-CSDA same-block rate — is exact.
+                let ratio = (sigma_s - csda_el).max(0.0) / sigma_collision.max(1.0e-30);
                 Ok(particle.weight * ratio)
             } else if let (true, Some(mg)) = (forward_proton_nuclear, xs.as_multigroup()) {
                 // Forward protons: split the collision into NON-nuclear (the
@@ -2212,10 +2187,8 @@ pub fn track_particle_3d(
                 }
             } else if particle.mode == TransportMode::Adjoint
                 && particle.particle_type == ParticleType::Neutron
-                && adj_hadron_branch_fix(xs)
             {
-                // Adjoint neutrons under `adj_hadron_branch_fix`: the cross
-                // channel was banked above; the same-block numerator is exact
+                // Adjoint neutrons: the cross channel was banked above; the same-block numerator is exact
                 // and not clamped at 1 ((n,xn) multiplicity can exceed it).
                 Ok(particle.weight * (sigma_s / sigma_collision.max(1.0e-30)).max(0.0))
             } else if fwd_neutron {
@@ -2333,16 +2306,19 @@ pub fn track_particle_3d(
                 if proton_csd_split {
                     // Conditional-given-not-CSDA within the same block (the cross
                     // channels were already expected-value spawned above).
-                    let neighbor = csda_neighbor_group(group, particle.mode);
-                    let mut tries = 0;
-                    while Some(out_group) == neighbor && tries < 128 {
-                        out_group =
-                            mg.sample_same_block_out_group(group, material_id, particle.mode, rng);
-                        tries += 1;
-                    }
-                    if Some(out_group) == neighbor {
-                        out_group = group; // pure-CSDA group: treat as a no-op elastic
-                    }
+                    let skip: Vec<usize> = csda_neighbor_group(group, particle.mode)
+                        .into_iter()
+                        .collect();
+                    out_group = mg
+                        .sample_same_block_out_group_except(
+                            group,
+                            &skip,
+                            material_id,
+                            particle.mode,
+                            rng,
+                        )
+                        // Nothing but CSDA in this group: a no-op.
+                        .unwrap_or(group);
                 }
                 let mu = mg.sample_transfer_mu(group, out_group, material_id, particle.mode, rng);
                 super::mgxs::CollisionSample {
@@ -2376,22 +2352,32 @@ pub fn track_particle_3d(
                         mu: 1.0,
                     };
                 } else if forward_proton_nuclear && forward_nuclear_event {
-                    // Nuclear: draw a product, rejecting the non-nuclear
+                    // Nuclear: draw a product from what is left without the
                     // elements (self, CSDA neighbour) the split already took.
-                    let neighbor = csda_neighbor_group(group, particle.mode);
-                    let mut tries = 0;
-                    while matches!(sample.kind, CollisionKind::SameBlockScatter)
-                        && (sample.out_group == group || Some(sample.out_group) == neighbor)
-                        && tries < 256
-                    {
-                        sample = xs.sample_collision_csd_excluded(
-                            group,
-                            material_id,
-                            particle.mode,
-                            csd_excluded,
-                            rng,
-                        );
-                        tries += 1;
+                    let mg = xs.as_multigroup().expect("multigroup proton split");
+                    let mode = particle.mode;
+                    let skip: Vec<usize> = std::iter::once(group)
+                        .chain(csda_neighbor_group(group, mode))
+                        .collect();
+                    let (same, cross) = mg.reactive_macroscopic_cm1(group, material_id, mode);
+                    let carried: f64 = skip
+                        .iter()
+                        .map(|&to| xs.same_block_element_cm1(group, to, material_id, mode))
+                        .sum();
+                    let same = (same - carried).max(0.0);
+                    let drawn = if rng.gen::<f64>() * (same + cross) < same {
+                        mg.sample_same_block_out_group_except(group, &skip, material_id, mode, rng)
+                            .map(|to| (CollisionKind::SameBlockScatter, to))
+                    } else {
+                        mg.sample_cross_out_group(group, material_id, mode, rng)
+                            .map(|to| (CollisionKind::CrossSpeciesProduction, to))
+                    };
+                    if let Some((kind, out_group)) = drawn {
+                        sample = super::mgxs::CollisionSample {
+                            kind,
+                            out_group,
+                            mu: mg.sample_transfer_mu(group, out_group, material_id, mode, rng),
+                        };
                     }
                     // Light ions: the reaction's z ≥ 3 slow remnants have no
                     // block; their kinetic energy is deposited here, at the
@@ -2406,32 +2392,6 @@ pub fn track_particle_3d(
                         material_id,
                     );
                     particle.weight *= nuclear_weight_factor;
-                }
-                if proton_csd_split {
-                    // Reject CSDA-neighbour draws and resample from the full
-                    // conditional so the remaining channels occur at their true
-                    // rates: rate(real) = σ_collision · (σ_s−csda)/σ_collision ·
-                    // σ_real/(σ_s−csda) = σ_real.
-                    let neighbor = csda_neighbor_group(group, particle.mode);
-                    let mut tries = 0;
-                    while matches!(sample.kind, CollisionKind::SameBlockScatter)
-                        && Some(sample.out_group) == neighbor
-                        && tries < 128
-                    {
-                        sample = xs.sample_collision_csd_excluded(
-                            group,
-                            material_id,
-                            particle.mode,
-                            csd_excluded,
-                            rng,
-                        );
-                        tries += 1;
-                    }
-                    if matches!(sample.kind, CollisionKind::SameBlockScatter)
-                        && Some(sample.out_group) == neighbor
-                    {
-                        sample.out_group = group; // pure-CSDA group: no-op elastic
-                    }
                 }
                 sample
             };
@@ -2782,20 +2742,6 @@ pub fn track_particle_3d(
                             if nuclear_proton_transfer && particle.mode == TransportMode::Forward {
                                 carried_off_mev = (e_prev - particle.energy).max(0.0);
                             }
-                            if (nuclear_proton_transfer
-                                || particle.particle_type == ParticleType::Neutron)
-                                && particle.mode == TransportMode::Adjoint
-                                && hot_env().adj_hadron_jump_measure
-                                && particle.energy > 0.0
-                                && e_prev > 0.0
-                            {
-                                let f = (e_prev / particle.energy).clamp(1.0e-6, 1.0);
-                                particle.weight *= f;
-                                particle.weight_min *= f;
-                                if particle.weight_max.is_finite() {
-                                    particle.weight_max *= f;
-                                }
-                            }
                             // Phase 3b PROBE (env-gated OFF): γ-leg lattice measure.
                             // The adjoint photon climbs the ilog lattice by sampling
                             // transposed Compton elements as probabilities — the toy's
@@ -3017,20 +2963,6 @@ pub fn track_particle_3d(
                             _ => {}
                         }
                         let e_out = xs.energy_of_group(sample.out_group);
-                        let hadronic = |t: ParticleType| {
-                            matches!(t, ParticleType::Proton | ParticleType::Neutron)
-                                || is_light_ion(t)
-                        };
-                        let jump_measure = if hot_env().adj_hadron_jump_measure
-                            && hadronic(particle.particle_type)
-                            && hadronic(sec_kind)
-                            && e_out > 0.0
-                            && particle.energy > 0.0
-                        {
-                            (particle.energy / e_out).clamp(1.0e-6, 1.0e3)
-                        } else {
-                            1.0
-                        };
                         enqueue_cross_species_secondary(
                             &mut secondaries,
                             particle,
@@ -3038,7 +2970,7 @@ pub fn track_particle_3d(
                             out_dir,
                             e_out,
                             sec_kind,
-                            particle.weight * boost * jump_measure,
+                            particle.weight * boost,
                             opts.max_secondaries_emitted,
                         );
                         particle.weight = 0.0;
@@ -3637,48 +3569,6 @@ fn apply_electron_mg_csd(
         }
     }
     true
-}
-
-/// Adjoint hadron collisions (protons, the light ions and neutrons) of a run
-/// that transports neutrons or light ions: bank the cross-block transfer as ONE expected-value daughter
-/// of weight `w·X/σ_coll` (the forced-conversion construction the adjoint e/γ
-/// use) and continue the primary same-block only, at `w·S/σ_coll`.
-///
-/// At such a collision (rate σ_coll = σ_t − CSDA) the adjoint must move weight
-/// `w·T(g→g')/σ_coll` into every non-CSDA same-block group and
-/// `w·X(g→g')/σ_coll` into every cross-block one (X = the transposed
-/// production column, e.g. adjoint α → p for forward p → α). The historical
-/// sampled scheme multiplies by `S/σ_coll` (S = non-CSDA same-block rate),
-/// takes the cross branch with `P = X/(S+X)` and boosts it by
-/// `(same+X)/min(same, σ_coll)` — the electron conversion boost, whose `same`
-/// still holds the large CSDA element. That leaves the same-block
-/// continuation low by `S/(S+X)` (the "drain" that made the light-ion blocks
-/// adjoint-dead without a light-ion source) and the cross branch high by
-/// `(S+CSDA+X)·S/(σ_coll(S+X))`. Since schema 3 an adjoint alpha's X holds
-/// the transposed p → α column — evaporation alphas from every proton energy,
-/// ≫ S in the low alpha groups — so the sampled scheme was no longer usable for
-/// light-ion runs at all. Neutrons are the same case: hydrogen's n → p recoil is a
-/// large X at low proton energy, and with it the sampled scheme read BELOW a run
-/// without neutrons (0.94 behind 50 g/cm² of polyethylene, 2026-12-25). With the
-/// banked daughter both expectations are exact.
-///
-/// `SRTC_ADJ_HADRON_BRANCH_FIX=1` forces it on for every run, `=0` off; unset,
-/// it is on when the neutron or the light-ion blocks are live. A run without
-/// either has almost no X and keeps its validated, bit-identical sampling.
-fn adj_hadron_branch_fix(xs: &dyn CrossSections) -> bool {
-    static FORCE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
-    let force =
-        *FORCE.get_or_init(
-            || match std::env::var("SRTC_ADJ_HADRON_BRANCH_FIX").as_deref() {
-                Ok("1") => Some(true),
-                Ok("0") => Some(false),
-                _ => None,
-            },
-        );
-    force.unwrap_or_else(|| {
-        xs.as_multigroup()
-            .is_some_and(|mg| mg.light_ions_live() || mg.neutrons_live())
-    })
 }
 
 /// Diagnostic: drop the S-ratio leg of the adjoint proton climb toll

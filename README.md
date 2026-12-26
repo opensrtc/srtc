@@ -428,7 +428,8 @@ history behind each figure is in [docs/VALIDATION.md](docs/VALIDATION.md).
 - **Secondary-neutron production is uncertain to a factor of a few.** Against OLTARIS the 1D fast-neutron flux reads 0.76–0.87 in iron to 100 mm, but in tungsten it falls to 0.55 at 10 mm and 0.26 at 100 mm. Against Geant4 the 3D forward engine reads 1.5× behind 30 mm of aluminium.
 - **The neutron group just below 20 MeV** reads 9–32% above the pointwise total cross section in every element (#42).
 - **Very deep iron in 1D** (beyond about 150 g/cm²) over-produces 1–10 MeV neutrons, 1.8× OLTARIS, because straight-ahead transport keeps every secondary on the axis.
-- **The adjoint neutron pass** has no external benchmark; it is checked for self-consistency only.
+- **Protons above 2 GeV** are outside the 3D tables (a third of a cosmic-ray proton spectrum). Runs warn; the 1D engine carries them.
+- **Displacement damage by neutrons** reads 1.2–1.8× Geant4 behind thick shields, whose own nuclear models differ by 20%. Damage by heavy ions is not calculated.
 
 **General**
 

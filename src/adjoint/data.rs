@@ -196,6 +196,39 @@ impl MultigroupData {
         s
     }
 
+    /// What to tell the user when more than 1% of a source lies ABOVE the
+    /// species' top group, where nothing is transported: the dose is low by at
+    /// least what those particles would have given (a cosmic-ray proton spectrum
+    /// has a third of its fluence above the 2 GeV top).
+    pub fn source_above_mesh(
+        m: &MultigroupMatrices,
+        fluence: &[SpectrumPoint],
+        particle: ParticleKind,
+    ) -> Option<String> {
+        let (gs, _, _) = Self::species_block(m, particle).ok()?;
+        let top = gs.bounds_ev.first()? / 1.0e6;
+        let (first, last) = (fluence.first()?.energy_mev, fluence.last()?.energy_mev);
+        let total = trapz_fluence(fluence, first, last);
+        let above = trapz_fluence(fluence, top.max(first), last);
+        (last > top && total > 0.0 && above > 0.01 * total).then(|| {
+            let limit = if top >= 1000.0 {
+                format!("{:.0} GeV", top / 1000.0)
+            } else {
+                format!("{top:.0} MeV")
+            };
+            let instead = if particle == ParticleKind::Proton {
+                " The 1D engine carries it."
+            } else {
+                ""
+            };
+            format!(
+                "{:.0}% of the {particle} environment is above {limit}, the top of the 3D \
+                 transport tables, and was not transported: the dose leaves it out.{instead}",
+                100.0 * above / total
+            )
+        })
+    }
+
     /// Combined-space dose-response detector (length `n_total`).
     ///
     /// Energy-deposition (kerma-like) response: the response per unit group
@@ -620,6 +653,30 @@ mod tests {
             (hadron_sum - 999.0).abs() / 999.0 < 0.05,
             "expected ~999, got {hadron_sum}"
         );
+    }
+
+    #[test]
+    fn a_source_above_the_mesh_is_reported() {
+        let gs = srtc_data::GroupStructure::make_log_structure(1.0e6, 2.0e9, 100);
+        let m = MultigroupMatrices {
+            n_total: 102,
+            group_bounds_hadron: gs.bounds_ev,
+            group_bounds_e: srtc_data::GroupStructure::make_log_structure(1.0e3, 1.0e8, 50)
+                .bounds_ev,
+            ..Default::default()
+        };
+        let flat = |top: f64| {
+            [10.0, 1000.0, top].map(|energy_mev| SpectrumPoint {
+                energy_mev,
+                value: 1.0,
+            })
+        };
+        let says = |top| MultigroupData::source_above_mesh(&m, &flat(top), ParticleKind::Proton);
+        assert_eq!(says(1500.0), None);
+        let w = says(4000.0).expect("half the flux is above the top group");
+        assert!(w.contains("50%") && w.contains("above 2 GeV"), "{w}");
+        let w = MultigroupData::source_above_mesh(&m, &flat(1500.0), ParticleKind::Electron);
+        assert!(w.unwrap().contains("above 100 MeV"));
     }
 
     #[test]

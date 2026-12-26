@@ -235,7 +235,12 @@ fn a_thick_shield_without_neutrons_warns() {
     let mut electrons = point("thick_electron", "electron", FULL, &[]);
     electrons.outer = 8.0;
     let v = ok(&lib, &electrons);
-    assert!(v["warnings"].is_null() && v["neutron_advice"].is_null());
+    assert!(v["neutron_advice"].is_null());
+    // The proton spectrum stands in for electrons here and runs past their
+    // 100 MeV limit, which the run does report.
+    let said = v["warnings"].to_string();
+    assert!(!said.contains("eutron"), "{said}");
+    assert!(said.contains("above 100 MeV"), "{said}");
 }
 
 #[test]

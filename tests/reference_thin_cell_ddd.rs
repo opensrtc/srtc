@@ -141,7 +141,12 @@ fn srtc_case(
         });
     }
     let born = MultigroupData::detector_response(al_m, tables, cell.kind, areal);
-    let niel = niel_group_response(al_m, tables, cell.kind, &cell.niel, areal);
+    // Geant4 scored proton and electron damage only.
+    let charged = srtc_rs::damage::MaterialNiel {
+        neutron: None,
+        ..cell.niel
+    };
+    let niel = niel_group_response(al_m, tables, cell.kind, &charged, areal);
     let config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),

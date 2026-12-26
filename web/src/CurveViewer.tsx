@@ -23,6 +23,8 @@ const PARTICLE_COLOR: Record<string, string> = {
   electron: "#4ea1ff",
   photon: "#b085f5",
 };
+/** Displacement-damage columns of a curve file. */
+const DAMAGE_PREFIX = "niel_";
 // Distinct from every particle color above so the total always stands out
 // from the per-particle contribution lines it sums.
 const TOTAL_COLOR = "#f2f2f2";
@@ -141,9 +143,8 @@ export function CurveViewer({ curveName, duration, action, onClose }: Props) {
 
   // series[0] is always the total; any further series are per-particle-type
   // contributions (only present when the curve combined >1 particle type).
-  // niel_proton/niel_electron columns (MeV/g/day, not rad/day) are excluded
-  // from this dose plot — wildly different scale — but still shown in the
-  // table view below, which lists every column generically.
+  // The niel_* columns are displacement damage in MeV/g, a different quantity:
+  // they get their own plot below.
   const doseSeries = useMemo(
     () =>
       (curve?.series ?? [])
@@ -154,10 +155,33 @@ export function CurveViewer({ curveName, duration, action, onClose }: Props) {
           points: s.points
             .filter(([, y]) => y > 0)
             .map(([x, y]) => [x, y * k] as [number, number]),
-          isNiel: s.label.startsWith("niel_"),
+          isNiel: s.label.startsWith(DAMAGE_PREFIX),
         }))
         .filter((s) => !s.isNiel),
     [curve, k],
+  );
+
+  // Displacement damage. A particle that does none (all zeros) is left off.
+  const damageSeries = useMemo(
+    () =>
+      (curve?.series ?? [])
+        .filter((s) => s.label.startsWith(DAMAGE_PREFIX))
+        .map((s) => {
+          const particle = s.label.slice(DAMAGE_PREFIX.length).split(" ")[0];
+          return {
+            label: particle,
+            color: seriesColor(particle, particle === "total"),
+            width: particle === "total" ? 3 : 2,
+            points: s.points
+              .filter(([, y]) => y > 0)
+              .map(([x, y]) => [x, y * k] as [number, number]),
+          };
+        })
+        .filter((s) => s.points.length > 0),
+    [curve, k],
+  );
+  const damageHasNeutrons = (curve?.series ?? []).some((s) =>
+    s.label.startsWith(`${DAMAGE_PREFIX}neutron`),
   );
 
   const selectedInfo = files.find((f) => f.file === selected);
@@ -333,6 +357,26 @@ export function CurveViewer({ curveName, duration, action, onClose }: Props) {
               </div>
             </div>
           ))}
+
+        {curve && !table && damageSeries.length > 0 && (
+          <>
+            <div className="popup-section">displacement damage vs depth</div>
+            <SpectrumPlot
+              width={780}
+              height={300}
+              xLabel={curve.x_label}
+              yLabel={`${k !== 1 ? "mission " : isRate ? "average " : ""}damage [MeV/g${perTime}]`}
+              logX={false}
+              series={damageSeries}
+            />
+            <div className="rayhint">
+              {damageHasNeutrons
+                ? "Protons, electrons and the neutrons protons make in the shield."
+                : "Protons and electrons only: this server's physics library has no neutron data, and behind more than about 20 g/cm² neutrons do most of the damage."}{" "}
+              Heavy ions are not included.
+            </div>
+          </>
+        )}
 
         {files.length > 0 && (
           <>

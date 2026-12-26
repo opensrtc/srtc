@@ -319,6 +319,9 @@ NEUTRON_TESTS=(
   hadron_xs_collapse:neutron_group_totals_are_the_collapse_of_the_pointwise_evaluation
   adjoint_neutron_switch:neutrons_can_be_switched_on
   adjoint_neutron_polyethylene:neutrons_behind_thick_polyethylene_match_geant4
+  adjoint_secondary_hadrons:secondary_hadron_fluence_matches_the_forward_run
+  adjoint_secondary_hadrons:hard_proton_dose_matches_geant4
+  reference_damage_curve:adjoint_damage_behind_deep_shields_matches_geant4
   adjoint_neutron_switch:a_forward_pass_can_leave_neutrons_out
   neutron_adjoint:forward_neutron_source_produces_protons
   neutron_adjoint:neutron_response_is_the_kerma_factor
@@ -334,7 +337,7 @@ NEUTRON_TESTS=(
   reference_slab_species_shape:proton_100_mev_species_behind_aluminium_match_geant4
   reference_slab_spectra:srtc_3d_slab_proton_100mev_matches_geant4
   scatter_angular_validation:forward_photon_and_neutron_scatter_are_anisotropic
-  species_production:low_energy_proton_and_neutron_secondaries_pinned
+  species_production:low_energy_proton_and_neutron_secondaries_match_the_library
   species_production:species_fluence_behind_thin_slabs_pinned_vs_geant4
 )
 # Integration targets that read the raw evaluations rather than the built library.
@@ -639,6 +642,12 @@ run_physics() {
     # against Geant4 and against the same run without them: they can only add
     # dose. Needs a full library. ~30 s.
     adjoint_neutron_polyethylene
+    # The protons and neutrons protons make in a shield: 3D adjoint against 3D
+    # forward, which read one operator and so must agree. Full library. ~1 min.
+    adjoint_secondary_hadrons
+    # Displacement damage against depth (1D curve) and behind deep shields (3D
+    # adjoint), against Geant4. The adjoint half needs a full library. ~2 min.
+    reference_damage_curve
     # The transport operator exported as an HDF5 response kernel: folding a
     # spectrum against it must reproduce transporting that spectrum. A kernel
     # that silently disagrees with the engine it was exported from is the one

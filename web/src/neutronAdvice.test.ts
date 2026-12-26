@@ -25,6 +25,13 @@ describe("neutron advice before an adjoint run", () => {
     expect(neutronAdvice([p("FC1", 25)])!.text).toMatch(/^FC1 is behind/);
   });
 
+  it("asks for neutrons much sooner when displacement damage is scored", () => {
+    const at = (thin: number) => neutronAdvice([{ name: "FC1", thin }], true);
+    expect(at(4)).toBeNull();
+    expect(at(8)!.level).toBe("recommended");
+    expect(at(8)!.text).toContain("displacement damage");
+  });
+
   it("applies only to an SRTC run with a proton environment", () => {
     expect(neutronsApply(["proton", "electron"], "srtc")).toBe(true);
     expect(neutronsApply(["electron"], "srtc")).toBe(false);

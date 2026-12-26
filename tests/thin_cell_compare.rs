@@ -65,6 +65,7 @@ fn si_niel() -> MaterialNiel {
         material_label: "Silicon".into(),
         proton: coulomb_niel_curve(MaterialKind::Si, ParticleKind::Proton).expect("p niel"),
         electron: coulomb_niel_curve(MaterialKind::Si, ParticleKind::Electron).expect("e niel"),
+        neutron: None,
     };
     let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
     if repo.join("data/reference/endf").is_dir() {

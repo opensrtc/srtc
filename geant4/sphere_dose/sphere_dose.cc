@@ -85,6 +85,7 @@
 #include "G4ParticleDefinition.hh"
 #include "G4Proton.hh"
 #include "G4Electron.hh"
+#include "G4Neutron.hh"
 #include "G4Material.hh"
 
 #include <algorithm>
@@ -137,7 +138,7 @@ struct FluxAccum {
 FluxAccum gFlux;
 
 // ---- displacement-damage (NIEL) track-length fold ---------------------------
-// With NIEL_PROTON_CSV / NIEL_ELECTRON_CSV set ("energy_MeV,NIEL_MeV_cm2_per_g",
+// With NIEL_PROTON_CSV / NIEL_ELECTRON_CSV / NIEL_NEUTRON_CSV set ("energy_MeV,NIEL_MeV_cm2_per_g",
 // `#` comments), every proton / electron step in the detector adds
 //   len [cm] x <NIEL> over the step's energy interval [E_post, E_pre],
 // the average weighted by the PATH spent at each energy (dx = dE / S, Geant4's
@@ -218,7 +219,7 @@ struct NielCurve {
     return (interp(gE, gD, hi) - interp(gE, gD, lo)) / dr;
   }
 };
-NielCurve gNielP, gNielE;
+NielCurve gNielP, gNielE, gNielN;
 
 // ---- single-primary track dump (Phase-0 range/Bragg diagnostic) -------------
 // When TRACK_DUMP is set, dump every step of the primary proton (track 1) to a CSV:
@@ -499,15 +500,17 @@ public:
   // kinetic energy). Scores on every crossing, so a tiny detector -- a point --
   // is affordable where the edep tally is not (see POINT REFERENCE in README).
   G4Accumulable<G4double> fEdepTl{"EdepTl", 0.0};
-  // Sum of len [cm] x NIEL [MeV cm2/g] in the detector, protons / electrons.
+  // Sum of len [cm] x NIEL [MeV cm2/g] in the detector: protons, electrons, neutrons.
   G4Accumulable<G4double> fNielP{"NielP", 0.0};
   G4Accumulable<G4double> fNielE{"NielE", 0.0};
+  G4Accumulable<G4double> fNielN{"NielN", 0.0};
   const Detector* fDet;
   RunAct(const Detector* det) : fDet(det) {
     G4AccumulableManager::Instance()->RegisterAccumulable(fEdep);
     G4AccumulableManager::Instance()->RegisterAccumulable(fEdepTl);
     G4AccumulableManager::Instance()->RegisterAccumulable(fNielP);
     G4AccumulableManager::Instance()->RegisterAccumulable(fNielE);
+    G4AccumulableManager::Instance()->RegisterAccumulable(fNielN);
   }
   void BeginOfRunAction(const G4Run*) override {
     G4AccumulableManager::Instance()->Reset();
@@ -531,6 +534,7 @@ public:
               << " det_volume_cm3=" << fDet->fSi->GetSolid()->GetCubicVolume() / cm3
               << " niel_p_MeV_cm3_per_g=" << fNielP.GetValue()
               << " niel_e_MeV_cm3_per_g=" << fNielE.GetValue()
+              << " niel_n_MeV_cm3_per_g=" << fNielN.GetValue()
               << std::endl;
     // Differential flux spectrum CSV (track-length per source, per species).
     std::string specOut = envs("SPECTRUM_OUT", "");
@@ -586,6 +590,9 @@ void Stepping::UserSteppingAction(const G4Step* step) {
         fRun->fNielP += len * 0.1 * gNielP.mean(pd, step->GetPreStepPoint()->GetMaterial(), ePost, e) * wt;
       if (gNielE.on && pd == G4Electron::Definition())
         fRun->fNielE += len * 0.1 * gNielE.mean(pd, step->GetPreStepPoint()->GetMaterial(), ePost, e) * wt;
+      // A neutron does not slow along its path: NIEL at its energy.
+      if (gNielN.on && pd == G4Neutron::Definition())
+        fRun->fNielN += len * 0.1 * gNielN.eval(e) * wt;
       gFlux.add(step->GetTrack()->GetParticleDefinition()->GetParticleName(), e, len * wt);
     }
   }
@@ -615,6 +622,7 @@ int main() {
   spec.load(envs("SPECTRUM_FILE", ""));
   gNielP.load("NIEL_PROTON_CSV");
   gNielE.load("NIEL_ELECTRON_CSV");
+  gNielN.load("NIEL_NEUTRON_CSV");
 
   auto* rm = G4RunManagerFactory::CreateRunManager();
   auto* det = new Detector();

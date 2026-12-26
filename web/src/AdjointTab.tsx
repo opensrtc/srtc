@@ -905,6 +905,7 @@ export function AdjointTab({
         <NeutronDialog
           measure={neutronAsk.measure}
           available={neutronData}
+          damage={nielOn}
           onDone={neutronAsk.done}
         />
       )}

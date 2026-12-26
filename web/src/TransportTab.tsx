@@ -42,6 +42,9 @@ export interface DoseDepthSettings {
   spacing: "linear" | "log";
   /** Also tally spectrum vs depth (charging / SEE). */
   spectra: boolean;
+  /** Also displacement damage, in a part of the detector material this thick. */
+  damage: boolean;
+  damageThicknessUm: number;
   gcm2Set: string;
   /**
    * Shield and detector material by compendium slug. Slugs rather than resolved
@@ -71,6 +74,8 @@ export function emptyDoseDepthSettings(): DoseDepthSettings {
     numPoints: 22,
     spacing: "log",
     spectra: false,
+    damage: false,
+    damageThicknessUm: 100,
     gcm2Set: "0,0.1,0.5,1,2,5,10,20",
     materialSlug: "",
     detectorMaterialSlug: "",
@@ -258,6 +263,8 @@ export function TransportTab({
     spectra,
     gcm2Set,
     materialSlug,
+    damage,
+    damageThicknessUm,
     detectorMaterialSlug,
     useProton,
     useElectron,
@@ -296,6 +303,9 @@ export function TransportTab({
   const [materials, setMaterials] = useState<MaterialEntry[]>([]);
   const material = materials.find((m) => m.slug === materialSlug) ?? null;
   const detectorMaterial = materials.find((m) => m.slug === detectorMaterialSlug) ?? null;
+  // Uploaded damage functions ask for the damage curve by themselves.
+  const ownDamage = nielOn && (nielProton.length >= 2 || nielElectron.length >= 2);
+  const withDamage = damage || ownDamage;
   useEffect(() => {
     listForwardMaterials()
       .then((m) => {
@@ -382,8 +392,10 @@ export function TransportTab({
       made_from: madeFrom,
       folder: outputFolder.trim() || undefined,
       rate,
-      niel_proton: nielOn && nielProton.length >= 2 ? nielProton : undefined,
-      niel_electron: nielOn && nielElectron.length >= 2 ? nielElectron : undefined,
+      damage: withDamage,
+      damage_thickness_um: withDamage ? damageThicknessUm : undefined,
+      niel_proton: ownDamage && nielProton.length >= 2 ? nielProton : undefined,
+      niel_electron: ownDamage && nielElectron.length >= 2 ? nielElectron : undefined,
       // The heavy-ion leg of the SAME run: same depth ladder, same shield and
       // detector material, results folded into the same curve file (a
       // heavy_ion dose column inside the total, plus the per-species summary
@@ -733,11 +745,37 @@ export function TransportTab({
             interpolated spectra per detector.
           </div>
         )}
-        {nielOn && (nielProton.length >= 2 || nielElectron.length >= 2) && (
+        <div className="row" style={{ alignItems: "center", gap: 6 }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            <input
+              type="checkbox"
+              checked={withDamage}
+              disabled={ownDamage}
+              onChange={(e) => set({ damage: e.target.checked })}
+            />
+            <span>also displacement damage vs depth</span>
+          </label>
+          {withDamage && (
+            <label className="num" style={{ marginLeft: "auto" }}>
+              <span>part thickness [µm]</span>
+              <NumField
+                value={damageThicknessUm}
+                min={0.01}
+                title="thickness of the part whose damage is wanted; a particle that stops in the part does less damage than its arrival energy suggests"
+                onCommit={(v) => set({ damageThicknessUm: v })}
+              />
+            </label>
+          )}
+        </div>
+        {withDamage && (
           <div className="rayhint">
-            Displacement-damage (NIEL) curve set on the Environment tab folds into a
-            niel_proton/niel_electron dose-vs-depth column in the same curve file, independent
-            of "also spectrum vs depth".
+            Proton, electron and shield-made neutron damage [MeV/g] in{" "}
+            {detectorMaterial?.name ?? "the detector material"}
+            {ownDamage
+              ? ", with the damage (NIEL) functions uploaded on the Environment tab."
+              : ", with calculated damage functions. Upload your own on the Environment tab."}{" "}
+            Heavy-ion damage is not included. The curve is for a part touching its shield: inside a
+            hollow box electrons read 1.5–2.5 times high, so use Adjoint MC there.
           </div>
         )}
         {(addable.length === 0 || run.busy) && (

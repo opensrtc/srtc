@@ -26,6 +26,10 @@
 //! 300 mm = 1.64 (256000, converged) — the last read as a residual in the
 //! p->n->p lineage and pinned.
 //!
+//! (The second "fault" was not one: an older branch overweighted the neutrons,
+//! and the factor cancelled it while starving every secondary below 100 MeV. Both
+//! are gone since 2026-12-25; see `adjoint_secondary_hadrons`. 1.04 / 1.06 / 1.16.)
+//!
 //! It was the detector. The reference ball is 10 / 20 / 30 mm of silicon in
 //! radius at 100 / 200 / 300 mm, and the adjoint scored a thin 0.43 mm Si
 //! slab. Protons that range out inside a ball that size deposit their energy
