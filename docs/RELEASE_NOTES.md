@@ -13,6 +13,85 @@ the site pages:
 - Write for someone deciding whether to download, not for the commit log. What
   they can now do, and what is known not to work.
 
+## v0.1.9-beta
+
+**Several earlier results are worth rerunning.** This release corrects errors found by
+checking the engines against Geant4 one particle at a time:
+
+- **3D adjoint electron dose behind thick shields** counted part of the dose twice and
+  read up to 2.5× Geant4. It now reads 0.85–1.03 behind polyethylene, aluminium, iron
+  and tungsten.
+- **3D adjoint dose from cosmic-ray or large solar-event protons** lost most protons and
+  neutrons made in the shield. Behind 50 g/cm² it read 0.64 of Geant4 and now reads
+  0.91, or 0.98–1.01 with neutrons on. Trapped-proton doses rise by 2–8%.
+- **3D adjoint runs with neutrons on** read low behind plastics and water.
+- **Viewer electron dose on a server without Geant4** could be about three times too
+  low. Affected results show "± 0.0e+0" and no photon dose.
+- **Raytraces with more than one proton or electron spectrum** used only the first.
+- **Viewer runs with a shape added inside a loaded deck** could leave out the part that
+  overlaps the deck.
+- **Raytrace electrons behind a gap**, as in a hollow box, read up to 4× Geant4 and now
+  read 0.88–1.26.
+- **Damage columns in dose-depth curves** read up to 5× Geant4 for protons behind thin
+  shields.
+- **3D forward error bars** were about 3× too small for proton dose and 7× too small for
+  mesh dose. The doses were not affected.
+
+**Displacement damage against depth.** A dose-depth curve can now carry proton, electron
+and neutron damage, from the viewer's 1D Transport tab, the command line or Python.
+Neutron damage is new and comes from JENDL-5; the 3D adjoint has it too when neutrons
+are on. In 100 µm of silicon under trapped protons the 1D curve reads 1.02–1.17 of
+Geant4 behind 10–30 mm of aluminium, 50 mm of iron and 200 mm of polyethylene, and 1.29
+behind 100 mm of aluminium.
+
+**Neutrons are a choice in 3D adjoint runs.** They are off by default, which is faster.
+The viewer asks before a run, shows the shielding at each point, and warns when leaving
+them out may cost dose: 1–13% behind 50 g/cm² and 10–21% behind 100.
+
+**Faster.** Changes on a 560-part CAD model: a raytrace takes 7 s instead of 18, an
+adjoint proton run 8 s instead of 26, and an adjoint electron run 26 s instead of 62.
+The viewer runs all detectors and environments in one process, two to three times
+faster.
+
+**3D physics.** Protons now scatter by the full Coulomb angle. Reaction products leave in
+the evaluated directions instead of nearly all straight ahead. A stopped proton or light
+ion deposits the energy it brought in; it used to deposit about 1% more.
+
+**Viewer.** Every dose names the environment behind it. A raytrace can be compared with
+1D curves, one per shield material. Curves show progress, and the lists hold only the
+mission's own. When two parts overlap you choose which one keeps the space, and every
+calculation follows that choice.
+
+### Validation in this release
+
+The repository records every reference comparison in a validation ledger: 80 suites
+against Geant4, PHITS, OLTARIS, Shield2Dose, NIST and closed forms, re-run for this
+release. `docs/VALIDATION.md` holds the measured ratios.
+
+### Known limitations
+
+The main ones for this release. The full list, with numbers, is at the end of the
+Physics page and in the repository README.
+
+- **The raytrace and the 1D engine score electrons differently from the 3D adjoint**
+  behind heavy metals. For a thin detector the adjoint reads about 1.5× their dose
+  behind 5 mm of iron and 2–4× behind tungsten. Set the detector's real thickness in 3D.
+- **Electrons behind thin tungsten** read 1.43× Geant4 at 1 mm in the 3D forward engine
+  and 0.48–0.53 at 1–2 mm in the raytrace.
+- **Plasma and trapped electrons behind thin shields read high**: 1.1× Geant4 at 1 µm of
+  aluminium, 2.4× at 100 µm and 4.4× at 200 µm for the plasma spectrum in the raytrace.
+- **1D curves assume the part touches its shield.** In a hollow box they read electrons
+  1.5–2.5× high.
+- **Very deep trapped-proton dose in the 3D adjoint** reads 1.16 of Geant4 behind 300 mm
+  of aluminium.
+- **Neutron damage** reads 1.2–1.8× Geant4 behind thick shields, whose own nuclear models
+  differ by 20%.
+- **The downloaded physics library has no neutron transport.** Build with `--neutrons`
+  for that.
+- **Protons above 2 GeV and ions heavier than helium** are not transported in the 3D
+  engines. Use the 1D engine for those.
+- **Bone-equivalent plastic (B-110)** cannot be used in a 3D run.
+
 ## v0.1.8-beta
 
 **3D adjoint electrons and photons corrected.** The adjoint was not the exact reverse

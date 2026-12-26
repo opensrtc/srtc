@@ -1,2 +1,2 @@
 detector_id,detector_name,region_volume_cm3,region_volume_rel_err,region_mass_g,avg_flux_per_source_cm2,avg_flux_rel_err,avg_dose_per_source_mev_g,avg_dose_rel_err
-1,si_sphere,4.187640e0,2.1335e-3,9.757201e0,4.939159e-1,1.0203e-3,3.864792e0,3.4891e-4
+1,si_sphere,4.187640e0,2.1335e-3,9.757201e0,4.931122e-1,5.8981e-4,3.780604e0,4.2417e-4

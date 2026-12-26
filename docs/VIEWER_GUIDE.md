@@ -942,15 +942,12 @@ correction:
   more**. The viewer used to attach an amber "electron adjoint dose is probably LOW here"
   warning; it was removed on 2026-08-31 because a one-line banner cannot carry a picture
   that depends on the **detector convention** by up to 2.5× and on which reference is held
-  to at which depth. Current figures ([`VALIDATION.md`](VALIDATION.md), 2026-11-25,
-  `dose_depth_materials`): the production 3D adjoint gives AE9 electron dose **0.81–0.87**
-  of the Geant4 forward sphere through 5 mm Al and **1.18–1.31** at 8 mm; behind high-Z it
-  falls further short at matched areal depth (Cu **0.57–0.79**, W **0.46–0.50**). Past the
-  direct-electron range the dose is carried by bremsstrahlung photons, and the production
-  adjoint returns about **half** the photon-carried dose of a forward run on the same deck.
-  `SRTC_ADJ_BREMS_MESH=1` in the server's environment switches on a mesh estimator that
-  recovers it (0.93–1.00 of forward), but only with `SRTC_ADJ_BREMS_MESH_BINS` raised until
-  voxels are ~1 mm, at tens of GB. Read `VALIDATION.md` rather than a banner.
+  to at which depth. Current figures ([`VALIDATION.md`](VALIDATION.md), 2026-12-25,
+  `adjoint_electron_deep_dose`): the production 3D adjoint gives AE9 electron dose
+  **0.85–1.03** of Geant4 behind 20 mm PE, 2–8 mm Al, 1–10 mm Fe and 2–5 mm W, for a
+  100 µm silicon slab and for a silicon ball. Behind Fe or W a thin part gets a higher
+  dose than a thick one, so give the detector its real thickness.
+  Read `VALIDATION.md` rather than a banner.
 - **Which forward leg to cross-check against**: for a solid sphere with a central detector,
   use a 1D dose-depth curve in the **`spherical_4pi`** transport geometry — that is the leg
   validated against the Geant4 sphere reference (AE9 **0.88–1.14** over 0.5–8 mm Al,
