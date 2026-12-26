@@ -425,6 +425,19 @@ rt.dose_map().to_csv("raytrace.csv")  # "curve dose" and "transport dose"
 
 `rsd` is the standard error divided by the dose.
 
+`color_map` draws a layer as a smooth colour map with labelled contour lines:
+
+```python
+m.color_map("dose.svg", title="Dose behind the board")
+m.color_map("rsd.svg", "rsd")
+rt.dose_map().color_map("raytrace.svg", limits=(1e3, 5e4))   # one colour scale for several maps
+```
+
+The SVG opens in any browser; rest on a dot to read that detector. Colours between the
+detectors are interpolated. They pass through every detector and stay within the values
+around it, so they show roughly what the dose does. They cannot show a feature narrower
+than the grid: put detectors closer together where the shielding changes quickly.
+
 ## Custom responses
 
 A transport run gives the particle fluence at each detector as a function of
