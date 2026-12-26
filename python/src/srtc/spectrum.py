@@ -32,9 +32,8 @@ def particle_name(name: str) -> str:
 class Spectrum:
     """A differential spectrum: ``flux`` [1/cm²/MeV per time unit] at ``energy_mev``.
 
-    The time unit is whatever the source data uses (per day for the bundled
-    AP9/AE9 files; a mission total for a fluence). Doses come back per the same
-    unit. Points are kept sorted by energy; non-positive points are dropped,
+    The time unit is whatever the source data uses: per day for a daily flux,
+    the whole mission for a fluence. Doses come back per the same unit. Points are kept sorted by energy; non-positive points are dropped,
     as the engine drops them when it reads the file.
     """
 
@@ -71,6 +70,10 @@ class Spectrum:
         (comma or whitespace separated, ``#``/``!`` comments, optional header
         row), and the wide IRENE/Shield2Dose export with an
         ``Energy levels (MeV):`` header line.
+
+        Of a wide export the last row is read. IRENE's accumulated fluence
+        grows from row to row, so that is the total over the whole run, not
+        one day: divide by the run's length for a daily flux.
         """
         text = Path(path).read_text(encoding="utf-8-sig")
         label = label or Path(path).stem
