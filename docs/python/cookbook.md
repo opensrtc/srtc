@@ -257,6 +257,7 @@ study.adjoint = srtc.adjoint(geo, study.sources, histories=20000, detector_areal
 
 study.raytrace.dose_map().to_csv("dose_raytrace.csv")   # layers: curve dose, transport dose
 study.adjoint.dose_map().to_csv("dose_adjoint.csv")     # layers: dose, rsd
+study.adjoint.dose_map().color_map("dose_adjoint.svg")  # smooth colours and contour lines
 study.save("board.srtcstudy.json.gz")
 ```
 

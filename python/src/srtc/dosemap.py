@@ -108,6 +108,47 @@ class DoseMap:
             Path(path).write_text(text, encoding="utf-8")
         return text
 
+    def color_map(self, path: "str | os.PathLike | None" = None, layer: "str | None" = None, *,
+                  title: "str | None" = None, subtitle: "str | None" = None, levels=None,
+                  limits: "tuple[float, float] | None" = None, log: "bool | None" = None) -> str:
+        """Draw one layer as a smooth colour map with labelled contour lines.
+
+        Writes an SVG file, which any browser opens; rest on a dot to read that
+        detector's value. The colours between detectors are interpolated: they
+        pass through every detector and never go beyond the detectors around
+        them, so they show roughly what the dose does, and cannot show a feature
+        narrower than the grid. Nothing is drawn outside the outermost detectors
+        or next to a missing one.
+
+        ``layer`` defaults to the first. ``levels`` chooses the contour values
+        (``[]`` for none; an ``rsd`` layer has none unless you give some, since
+        they would only trace the noise);
+        ``limits=(low, high)`` fixes the colour scale, so that several maps can
+        be compared. ``log`` sets a logarithmic scale; by default it is used
+        when the values span more than a factor of five.
+
+        >>> result.dose_map().color_map("dose.svg", title="Dose behind the board")
+        """
+        from .colormap import draw
+
+        layer = next(iter(self.layers)) if layer is None else layer
+        grid = self[layer]
+        unit = self.units.get(layer, "")
+        percent = unit == "fraction"
+        c, r, n = self.axes
+        where = f"{n} = {self.plane_cm:g} cm. Dots are detectors; colours between them are interpolated."
+        if percent and levels is None:
+            levels = []
+        if title is None:
+            title = layer[:1].upper() + layer[1:]
+            title = "Relative standard error" if title == "Rsd" else title.replace(" rsd", " relative standard error")
+        text = draw(self.columns_cm, self.rows_cm, grid, title=title,
+                    subtitle=subtitle or where, quantity=layer if percent or not unit else f"{layer} ({unit})",
+                    axes=self.axes, levels=levels, limits=limits, log=log, percent=percent)
+        if path is not None:
+            Path(path).write_text(text, encoding="utf-8")
+        return text
+
     @classmethod
     def from_csv(cls, path: "str | os.PathLike") -> "DoseMap":
         """Read a file :meth:`to_csv` wrote."""
