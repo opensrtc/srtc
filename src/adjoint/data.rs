@@ -211,12 +211,20 @@ impl MultigroupData {
         let total = trapz_fluence(fluence, first, last);
         let above = trapz_fluence(fluence, top.max(first), last);
         (last > top && total > 0.0 && above > 0.01 * total).then(|| {
+            let limit = if top >= 1000.0 {
+                format!("{:.0} GeV", top / 1000.0)
+            } else {
+                format!("{top:.0} MeV")
+            };
+            let instead = if particle == ParticleKind::Proton {
+                " The 1D engine carries it."
+            } else {
+                ""
+            };
             format!(
-                "{:.0}% of the {particle} environment is above {:.0} GeV, the top of the 3D \
-                 transport tables, and was not transported. The dose leaves it out; the 1D \
-                 engine carries it.",
-                100.0 * above / total,
-                top / 1000.0
+                "{:.0}% of the {particle} environment is above {limit}, the top of the 3D \
+                 transport tables, and was not transported: the dose leaves it out.{instead}",
+                100.0 * above / total
             )
         })
     }
@@ -653,6 +661,8 @@ mod tests {
         let m = MultigroupMatrices {
             n_total: 102,
             group_bounds_hadron: gs.bounds_ev,
+            group_bounds_e: srtc_data::GroupStructure::make_log_structure(1.0e3, 1.0e8, 50)
+                .bounds_ev,
             ..Default::default()
         };
         let flat = |top: f64| {
@@ -664,7 +674,9 @@ mod tests {
         let says = |top| MultigroupData::source_above_mesh(&m, &flat(top), ParticleKind::Proton);
         assert_eq!(says(1500.0), None);
         let w = says(4000.0).expect("half the flux is above the top group");
-        assert!(w.contains("50%") && w.contains("2 GeV"), "{w}");
+        assert!(w.contains("50%") && w.contains("above 2 GeV"), "{w}");
+        let w = MultigroupData::source_above_mesh(&m, &flat(1500.0), ParticleKind::Electron);
+        assert!(w.unwrap().contains("above 100 MeV"));
     }
 
     #[test]
