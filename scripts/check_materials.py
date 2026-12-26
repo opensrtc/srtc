@@ -56,18 +56,11 @@ SPECIES_3D = [
 SHORT = {"proton": "p", "electron": "e", "photon": "gamma", "neutron": "n"}
 SPHERE_G_CM2 = 5.0
 SLAB_G_CM2 = 1.0
-# Upper bound on E_dep/E0: 1 + UPPER_SLACK + K_SIGMA sigma. The slack is NOT only
-# statistics: the 3D forward tracker deposits slightly MORE than a stopped charged
-# particle brings in (found by this check, 2026-12-09; same on main with the
-# published library): 30 MeV p in Fe 1.0078 +- 0.0005 at 4000 histories, 10 MeV p
-# 1.005, alpha up to ~1.015 -- where ~0.97 is expected for 30 MeV p. Open. And
-# single histories can deposit several times E0 (a proton collision can multiply
-# the weight ~6x, issue #118); until #119 the tally's error also read about 3x
-# low. At 1% slack 3% of runs failed (six
-# materials, p and alpha, 40 seeds, 2026-12-25; water averages 1.011); at 2% none
-# of 5760 did. Tighten UPPER_SLACK once those are fixed.
+# Upper bound on E_dep/E0: 1 + UPPER_SLACK + K_SIGMA sigma. A stopped charged
+# particle deposits at most what it brought in; until issue #118 was fixed
+# (2026-12-25) protons and light ions read up to 1.5% more and this was 2%.
 K_SIGMA = 4.0
-UPPER_SLACK = 0.02
+UPPER_SLACK = 0.005
 
 
 def compendium():
