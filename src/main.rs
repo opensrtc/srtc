@@ -1770,7 +1770,10 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
             csv.push_str(&format!(",{v:.6e}"));
         }
         if let Some(d) = row.damage {
-            for v in d[..damage_columns].iter().chain(&[d.iter().sum()]) {
+            // The total is of the columns shown: without neutron data the engine
+            // still makes some neutrons, from no data worth reporting.
+            let shown = &d[..damage_columns];
+            for v in shown.iter().chain(&[shown.iter().sum()]) {
                 csv.push_str(&format!(",{v:.6e}"));
             }
         }
