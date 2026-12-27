@@ -19,6 +19,7 @@ use srtc_rs::io::{
     parse_novice_deck, read_config, read_oltaris_dose, HistorySamplingMode, SimulationConfig,
     Spectrum, SpectrumPoint, TransportGeometry, TransportMethod,
 };
+use srtc_rs::library_coverage::{require_built, BuildLock};
 use srtc_rs::parallel::default_jobs;
 use srtc_rs::physics::{MaterialKind, ParticleKind, PhysicsTables};
 use srtc_rs::provenance;
@@ -102,6 +103,14 @@ struct Cli {
     /// library; also readable as `SRTC_ALLOW_STALE_DATA=1`.
     #[arg(long = "allow-stale-data", global = true)]
     allow_stale_data: bool,
+
+    /// Build the materials a run needs and the library lacks, then run.
+    ///
+    /// Without it such a run is refused, naming the materials. A build takes
+    /// several minutes for each, needs the raw nuclear data, and changes the
+    /// library for every later run; also readable as `SRTC_BUILD_MISSING=1`.
+    #[arg(long = "build-missing", global = true)]
+    build_missing: bool,
 
     #[command(subcommand)]
     command: Option<Command>,
@@ -1321,6 +1330,21 @@ enum DataCommand {
         data_dir: PathBuf,
     },
     #[command(
+        name = "coverage",
+        about = "Report, as JSON, which of the given materials a physics library cannot run, and whether this binary can build them"
+    )]
+    Coverage {
+        /// Compendium or user material names, slugs or ids, comma separated.
+        #[arg(long, value_delimiter = ',', required = true)]
+        materials: Vec<String>,
+        #[arg(long, default_value = "data/processed/jendl-5")]
+        data_dir: PathBuf,
+        /// Only the layer the 1D engine and the ray trace read; the 3D engines
+        /// read both.
+        #[arg(long)]
+        pointwise_only: bool,
+    },
+    #[command(
         name = "xs-provenance",
         about = "Report which nuclide evaluation backs each material, per particle"
     )]
@@ -1484,6 +1508,11 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
             config.transport.extra_spectrum_tally_particles = secondary_tally_particles(particle);
         }
         let sampling = config.transport.sampling;
+        build_missing_if_asked(
+            &data_abs,
+            &collect_run_material_ids(&config)?,
+            &[provenance::DataLayer::Pointwise],
+        )?;
         let engine = TransportEngine::new(config)
             .with_context(|| format!("building forward engine for {particle}"))?;
         engines.push((particle.clone(), engine, sampling));
@@ -2295,6 +2324,53 @@ fn require_physics_library(xs_path: &Path, config_path: &Path) -> Result<()> {
     )
 }
 
+/// With `--build-missing`, add the materials among `ids` that the library at
+/// `dir` cannot give this run.
+fn build_missing_if_asked(dir: &Path, ids: &[u16], layers: &[provenance::DataLayer]) -> Result<()> {
+    if !std::env::var("SRTC_BUILD_MISSING").is_ok_and(|v| v != "0" && !v.is_empty()) {
+        return Ok(());
+    }
+    let missing = srtc_rs::library_coverage::unbuilt(dir, ids, layers)?;
+    if missing.is_empty() {
+        return Ok(());
+    }
+    // Where nothing can be built, the refusal that follows names the materials.
+    if let (false, reason, _) = build_capability(dir) {
+        eprintln!(
+            "srtc: --build-missing: nothing can be built here: {}",
+            reason.unwrap_or_default()
+        );
+        return Ok(());
+    }
+    // Another run may be building the same material: wait, then look again.
+    let _lock = match BuildLock::acquire(dir) {
+        Ok(lock) => lock,
+        Err(e) => {
+            eprintln!("srtc: --build-missing: {e:#}");
+            return Ok(());
+        }
+    };
+    let missing = srtc_rs::library_coverage::unbuilt(dir, ids, layers)?;
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let materials: Vec<String> = missing.into_iter().map(|m| m.slug).collect();
+    eprintln!(
+        "srtc: --build-missing: adding {} to {}",
+        materials.join(", "),
+        dir.display()
+    );
+    run_data_command(
+        DataCommand::BuildMaterial {
+            materials,
+            out: dir.to_path_buf(),
+            library: None,
+            charged_only: false,
+        },
+        default_jobs(),
+    )
+}
+
 fn check_physics_data(
     dir: &Path,
     needed: &[provenance::DataLayer],
@@ -2345,6 +2421,9 @@ fn run_cli() -> Result<()> {
     let cli = Cli::parse();
     if cli.progress {
         std::env::set_var("SRTC_PROGRESS", "1");
+    }
+    if cli.build_missing {
+        std::env::set_var("SRTC_BUILD_MISSING", "1");
     }
     // The env var exists for the callers that assemble an argv they do not own —
     // the viewer subprocesses `srtc`, and a container sets policy once for every
@@ -3106,6 +3185,18 @@ fn run_cli() -> Result<()> {
                     region_id: parts.get(3).and_then(|r| r.parse().ok()),
                 });
             }
+            if let Ok(run) = srtc_rs::mc3d::config::TransportConfig::from_file(&config) {
+                if let Ok(geometry) = geometry::parse_geometry_file(&run.geometry_path) {
+                    build_missing_if_asked(
+                        &run.xs_path,
+                        &srtc_rs::cell_materials::material_ids(&geometry),
+                        &[
+                            provenance::DataLayer::Multigroup,
+                            provenance::DataLayer::Pointwise,
+                        ],
+                    )?;
+                }
+            }
             run_batch(
                 &config,
                 &source_inputs,
@@ -3631,12 +3722,15 @@ fn run_cli() -> Result<()> {
                 // Which materials each layer of the library holds. A layer that
                 // cannot be read is reported as null, not as an error: "is this
                 // library usable" is exactly what the caller is asking.
-                let multigroup: Option<Vec<u16>> = srtc_rs::adjoint::MultigroupData::load(&dir)
-                    .ok()
-                    .map(|mg| mg.material_ids());
+                let usable = |layer| {
+                    srtc_rs::library_coverage::usable_ids(&dir, layer)
+                        .ok()
+                        .flatten()
+                };
                 info["library"] = serde_json::json!({
                     "data_dir": dir.display().to_string(),
-                    "multigroup_material_ids": multigroup,
+                    "multigroup_material_ids": usable(provenance::DataLayer::Multigroup),
+                    "pointwise_material_ids": usable(provenance::DataLayer::Pointwise),
                 });
             }
             println!("{}", serde_json::to_string_pretty(&info)?);
@@ -3751,6 +3845,12 @@ fn run_case(options: RunOptions) -> Result<()> {
         }
         _ => {}
     }
+
+    build_missing_if_asked(
+        Path::new(&cfg.physics.data_dir),
+        &collect_run_material_ids(&cfg)?,
+        &[provenance::DataLayer::Pointwise],
+    )?;
 
     // 1D forward MC reads the pointwise tables and nothing else, so a stale
     // multigroup file beside them is none of this run's business.
@@ -4242,27 +4342,14 @@ fn run_deterministic_raytrace(
         DeterministicEngine, SourceCharacteristics, DEFAULT_CHARACTERISTICS, SPECIES,
     };
 
-    // Build every material the rays cross into the library first (an evaluated
-    // library in a source checkout builds them on demand, as the 1D engine does);
-    // the engine then refuses any material it still has no data of its own for.
+    // Every material the rays cross must be in the library before the run.
     {
-        let data_dir = std::path::Path::new(&cfg.physics.data_dir);
-        let evaluated = cfg.physics.provider.to_ascii_lowercase().contains("jendl")
-            || data_dir
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.contains("jendl"));
-        if evaluated {
-            let mut ids: Vec<u16> = runner.scene_materials().iter().map(|m| m.id()).collect();
-            ids.push(cfg.geometry.detector_material.id());
-            ids.sort_unstable();
-            ids.dedup();
-            srtc_data::ensure_run_libraries_for_ids(
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
-                &ids,
-                data_dir,
-            )?;
-        }
+        let data_dir = Path::new(&cfg.physics.data_dir);
+        let mut ids: Vec<u16> = runner.scene_materials().iter().map(|m| m.id()).collect();
+        ids.push(cfg.geometry.detector_material.id());
+        let layers = [provenance::DataLayer::Pointwise];
+        build_missing_if_asked(data_dir, &ids, &layers)?;
+        require_built(data_dir, &ids, &layers)?;
     }
     let tables = PhysicsTables::load(&cfg.physics.data_dir).with_context(|| {
         format!(
@@ -4860,68 +4947,30 @@ fn load_mc3d_inputs(
     // A library that is not there is refused before anything can build one.
     require_physics_library(&config.xs_path, &opts.config)?;
 
-    // Build multigroup data for any material the geometry uses that the library
-    // doesn't have yet (~1.4 s per material). Without this the engine silently
-    // substitutes the default material's cross sections — see
-    // `MultigroupXs::matrices` — so an argon sphere transported as aluminium.
-    // The 1D engine has done this since `prepare_evaluated_libraries`; the 3D
-    // path went straight to `MultigroupData::load` and never checked coverage.
+    // Every material the geometry uses must be in the library before the run:
+    // `MultigroupXs::matrices` would otherwise use the DEFAULT material's cross
+    // sections, so an argon sphere was once transported as aluminium.
     // Material 0 is void, which has no cross sections by definition.
-    let mut geometry_material_ids: Vec<u16> = geometry
-        .regions
-        .iter()
-        .map(|r| r.material_id)
-        .filter(|id| *id != 0)
-        .map(|id| id as u16)
-        .collect();
-    geometry_material_ids.sort_unstable();
-    geometry_material_ids.dedup();
-    // Read the library ONCE. It is ~190 MB of gzipped matrices, and the happy
-    // path used to decompress all of it five times before the first history:
-    // twice here just to count materials, twice inside the coverage check, and
-    // again for the engine — ~9 s of a run that then transported for 1 s
-    // (docs/EFFICIENCY_CAMPAIGN.md P2, finding 2). When this one read already
-    // shows every geometry material present on one consistent mesh, the
-    // on-demand build has nothing to do and the same matrices go to the engine.
-    // Anything else falls through to the build path below, unchanged.
-    //
-    // Since 2026-12-09 that one read is of the HEADERS only (ids and meshes, no
-    // matrices), and the engine below then loads just the materials this run
-    // uses. With the 79-material standard library a full read decoded 3.4 GB of
-    // matrices to transport a two-material demo, 34 s and 10.9 GB peak.
+    let geometry_material_ids = srtc_rs::cell_materials::material_ids(&geometry);
+    // The check reads HEADERS only (ids and meshes); the engine below then loads
+    // just the materials this run uses. With the 79-material standard library a
+    // full read decoded 3.4 GB of matrices to transport a two-material demo, 34 s
+    // and 10.9 GB peak (docs/EFFICIENCY_CAMPAIGN.md P2, finding 2).
     let mg_file = config.xs_path.join("multigroup_coupled.h5");
-    let covered = srtc_data::read_multigroup_headers(&mg_file)
-        .ok()
-        .is_some_and(|ms| multigroup_library_covers(&ms, &geometry_material_ids));
-    if !geometry_material_ids.is_empty() && !covered {
-        let before = srtc_data::read_multigroup_headers(&mg_file)
-            .map(|m| m.len())
-            .unwrap_or(0);
-        // Pass the cross-section version this binary was built with: materials
-        // already in the library are reused verbatim when the stamp matches, so
-        // adding one material costs one material's build instead of the whole
-        // library's. A mismatch falls back to rebuilding everything.
-        srtc_data::ensure_multigroup_materials_present_stamped(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
-            &geometry_material_ids,
-            &config.xs_path,
-            Some(srtc_rs::provenance::xs_source_version()),
-        )?;
-        let after = srtc_data::read_multigroup_headers(&mg_file)
-            .map(|m| m.len())
-            .unwrap_or(0);
-        // Re-stamp only when the library actually changed. `write_data_stamp` is
-        // the single owner of the digest (srtc-data cannot call it — it is the
-        // build-time crate srtc-rs depends on), and without this an on-demand
-        // rebuild would leave the OLD stamp in place: the viewer would then
-        // report `stale` and refuse physics jobs against a library it had itself
-        // just brought up to date.
-        if after != before {
-            srtc_rs::provenance::write_data_stamp_layer(
-                &config.xs_path,
-                srtc_rs::provenance::DataLayer::Multigroup,
-            );
-        }
+    let layers = [
+        provenance::DataLayer::Multigroup,
+        provenance::DataLayer::Pointwise,
+    ];
+    build_missing_if_asked(&config.xs_path, &geometry_material_ids, &layers)?;
+    require_built(&config.xs_path, &geometry_material_ids, &layers)?;
+    if !geometry_material_ids.is_empty() {
+        let library = srtc_data::read_multigroup_headers(&mg_file)?;
+        anyhow::ensure!(
+            multigroup_library_covers(&library, &geometry_material_ids),
+            "the materials in {} are not all on one energy mesh, or were built by an older \
+             version. Rebuild it: `./scripts/refresh_physics_data.sh`",
+            mg_file.display()
+        );
     }
 
     // Both layers, because a 3D run reads both: multigroup carries the transport
@@ -6551,7 +6600,79 @@ avg_dose_rel_err\n",
     Ok(())
 }
 
+/// Whether this binary can build into the library at `data_dir`, why not, and the
+/// checkout it would build from.
+fn build_capability(data_dir: &Path) -> (bool, Option<String>, &'static Path) {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+    // The condition `srtc_data::synthesis_inputs_available` tests, spelled
+    // out here rather than re-exported from that crate: everything under
+    // `srtc-data/src` is hashed into the cross-section digest
+    // (scripts/data_version.sh), so adding even a `pub use` there disowns
+    // every built library — 184 MB of jendl-5 and a multi-hour rebuild —
+    // over a line that changes no physics.
+    //
+    // Both halves are needed: the compendium says WHAT a material is, the
+    // raw ENDF evaluations (data/reference/endf, ~32 GB, never shipped in
+    // an image or a data release) are what either layer is built FROM.
+    // Testing only the compendium reported a checkout without the ENDF
+    // store as able to rebuild, and the job then failed.
+    let has_compendium = repo.join("data/compendium/materials.csv").is_file();
+    // The raw files of the library THIS directory was built from; each
+    // sublibrary may come from any library in its search order (TENDL-2025
+    // takes electrons and photons from ENDF/B-VIII.1).
+    let library = library_for(data_dir, None).unwrap_or_else(|_| "jendl5".into());
+    let selection = library
+        .parse::<srtc_data::LibrarySelection>()
+        .unwrap_or_default();
+    let store_name = selection.search_order()[0];
+    let endf_root = repo.join("data/reference/endf");
+    let endf_dir = endf_root.join(store_name);
+    // A charged-particle library is rebuilt without the neutron sublibrary.
+    let omits_neutrons = srtc_data::library_omits_neutrons(data_dir);
+    let subs: &[&str] = if omits_neutrons {
+        &["photo", "e", "p"]
+    } else {
+        &["photo", "e", "p", "n"]
+    };
+    let has_endf = subs.iter().all(|sub| {
+        selection
+            .search_order()
+            .iter()
+            .any(|lib| endf_root.join(lib).join(sub).is_dir())
+    });
+    let can_rebuild = has_compendium && has_endf;
+    let cannot_rebuild_reason = if !has_compendium {
+        Some(format!(
+            "this srtc binary was built from {}, which is not on this machine \
+             (a deployed image carries the libraries, not the source checkout)",
+            repo.display()
+        ))
+    } else if !has_endf {
+        Some(format!(
+            "no raw {store_name} evaluations under {} ({}); fetch them with \
+             scripts/fetch_evaluations.py --library {store_name}{}",
+            endf_dir.display(),
+            subs.join("/"),
+            if omits_neutrons {
+                " --charged-only"
+            } else {
+                ""
+            }
+        ))
+    } else {
+        None
+    };
+    (can_rebuild, cannot_rebuild_reason, repo)
+}
+
 fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
+    // One build at a time into a library: each rewrites the whole of it.
+    let _lock = match &command {
+        DataCommand::BuildMaterial { out, .. }
+        | DataCommand::RunLibrary { out, .. }
+        | DataCommand::BuildMultigroup { out, .. } => Some(BuildLock::acquire(out)?),
+        _ => None,
+    };
     match command {
         DataCommand::Fetch { manifest } => {
             let manifest_path = manifest.clone();
@@ -6693,6 +6814,15 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                     .filter(|id| !existing.contains(id))
                     .count();
                 for id in existing {
+                    // A user material whose definition is gone (deleted, or
+                    // another account's) cannot be built again. Its data is left
+                    // out; a run that needs it is told it is not built.
+                    if srtc_rs::physics::MaterialKind::from_id(id).is_err() {
+                        eprintln!(
+                            "process-run: material {id} is no longer defined; leaving it out"
+                        );
+                        continue;
+                    }
                     if !material_ids.contains(&id) {
                         material_ids.push(id);
                     }
@@ -6716,6 +6846,11 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 &out,
                 srtc_rs::provenance::DataLayer::Pointwise,
             );
+            srtc_rs::library_coverage::record_recipes(
+                &out,
+                srtc_rs::provenance::DataLayer::Pointwise,
+                &material_ids,
+            )?;
             eprintln!(
                 "evaluated run library written to {} (xs sources {})",
                 out.display(),
@@ -6877,6 +7012,12 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 &out,
                 srtc_rs::provenance::DataLayer::Multigroup,
             );
+            // Only what was built now: a reused material keeps its own record.
+            srtc_rs::library_coverage::record_recipes(
+                &out,
+                srtc_rs::provenance::DataLayer::Multigroup,
+                &build_ids,
+            )?;
             eprintln!(
                 "build-multigroup: wrote {} material(s), reloaded {} from {} (xs sources {})",
                 built.len(),
@@ -7051,6 +7192,38 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
                 }
             }
         }
+        DataCommand::Coverage {
+            materials,
+            data_dir,
+            pointwise_only,
+        } => {
+            let mut ids = Vec::with_capacity(materials.len());
+            for name in &materials {
+                // A number is an id, whatever is or is not defined under it.
+                match name.trim().parse::<u16>() {
+                    Ok(id) => ids.push(id),
+                    Err(_) => ids.push(
+                        name.parse::<srtc_rs::physics::MaterialKind>()
+                            .with_context(|| format!("unknown material '{name}'"))?
+                            .id(),
+                    ),
+                }
+            }
+            let mut layers = vec![provenance::DataLayer::Pointwise];
+            if !pointwise_only {
+                layers.push(provenance::DataLayer::Multigroup);
+            }
+            let missing = srtc_rs::library_coverage::unbuilt(&data_dir, &ids, &layers)?;
+            let (can_build, reason, _) = build_capability(&data_dir);
+            let out = serde_json::json!({
+                "schema": "srtc.coverage/1",
+                "data_dir": data_dir.display().to_string(),
+                "missing": missing.iter().map(|m| m.to_json()).collect::<Vec<_>>(),
+                "can_build": can_build,
+                "cannot_build_reason": reason,
+            });
+            println!("{}", serde_json::to_string_pretty(&out)?);
+        }
         DataCommand::Status { data_dir } => {
             // Everything a caller needs to decide what to DO about a stale
             // library, in one place: which layer is behind, what that layer
@@ -7061,65 +7234,8 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             // there and the only remedy is reloading the volume from a host that
             // can. Offering a rebuild button that always fails is worse than
             // saying so.
-            let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
-            // The condition `srtc_data::synthesis_inputs_available` tests, spelled
-            // out here rather than re-exported from that crate: everything under
-            // `srtc-data/src` is hashed into the cross-section digest
-            // (scripts/data_version.sh), so adding even a `pub use` there disowns
-            // every built library — 184 MB of jendl-5 and a multi-hour rebuild —
-            // over a line that changes no physics.
-            //
-            // Both halves are needed: the compendium says WHAT a material is, the
-            // raw ENDF evaluations (data/reference/endf, ~32 GB, never shipped in
-            // an image or a data release) are what either layer is built FROM.
-            // Testing only the compendium reported a checkout without the ENDF
-            // store as able to rebuild, and the job then failed.
-            let has_compendium = repo.join("data/compendium/materials.csv").is_file();
-            // The raw files of the library THIS directory was built from; each
-            // sublibrary may come from any library in its search order (TENDL-2025
-            // takes electrons and photons from ENDF/B-VIII.1).
-            let library = library_for(&data_dir, None).unwrap_or_else(|_| "jendl5".into());
-            let selection = library
-                .parse::<srtc_data::LibrarySelection>()
-                .unwrap_or_default();
-            let store_name = selection.search_order()[0];
-            let endf_root = repo.join("data/reference/endf");
-            let endf_dir = endf_root.join(store_name);
-            // A charged-particle library is rebuilt without the neutron sublibrary.
+            let (can_rebuild, cannot_rebuild_reason, repo) = build_capability(&data_dir);
             let omits_neutrons = srtc_data::library_omits_neutrons(&data_dir);
-            let subs: &[&str] = if omits_neutrons {
-                &["photo", "e", "p"]
-            } else {
-                &["photo", "e", "p", "n"]
-            };
-            let has_endf = subs.iter().all(|sub| {
-                selection
-                    .search_order()
-                    .iter()
-                    .any(|lib| endf_root.join(lib).join(sub).is_dir())
-            });
-            let can_rebuild = has_compendium && has_endf;
-            let cannot_rebuild_reason = if !has_compendium {
-                Some(format!(
-                    "this srtc binary was built from {}, which is not on this machine \
-                     (a deployed image carries the libraries, not the source checkout)",
-                    repo.display()
-                ))
-            } else if !has_endf {
-                Some(format!(
-                    "no raw {store_name} evaluations under {} ({}); fetch them with \
-                     scripts/fetch_evaluations.py --library {store_name}{}",
-                    endf_dir.display(),
-                    subs.join("/"),
-                    if omits_neutrons {
-                        " --charged-only"
-                    } else {
-                        ""
-                    }
-                ))
-            } else {
-                None
-            };
             let expected = srtc_rs::provenance::xs_source_version();
             let layers = srtc_rs::provenance::read_data_layers(&data_dir);
             let mut out = serde_json::json!({

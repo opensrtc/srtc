@@ -10,8 +10,8 @@ solid-angle average over the fan. Method, physics and measured agreement:
 [RAYTRACE_DETERMINISTIC.md](RAYTRACE_DETERMINISTIC.md).
 
 Requires `PHYSICS DATA_DIR=` pointing at a physics library that holds every
-material the rays cross (an evaluated library in a source checkout builds missing
-ones on first use; otherwise the run is refused). A dose-depth curve is optional
+material the rays cross; the run is refused otherwise (see
+[Materials that are not built](user-manual.md#materials-that-are-not-built)). A dose-depth curve is optional
 and only a cross-check: until 2026-11-27 the dose *was* a curve lookup at each
 ray's total areal depth, which read every material as aluminium of equal g/cm².
 

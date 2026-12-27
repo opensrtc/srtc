@@ -209,16 +209,15 @@ Build a primitive with the **Add geometry** form:
   (editable after). Each entry shows a fidelity badge:
   - `prebuilt` — tabulated hadronic physics (run_materials.txt);
   - `adjoint` — present in `multigroup_coupled.h5`, usable by the 3D adjoint;
-  - `analytic` — not yet in the pointwise library: raytrace and 1D forward build it
-    from its own elemental data on first use (source checkout with an evaluated
-    library), and refuse it otherwise — no material borrows another's tables;
+  - `not built` — in neither library layer: picking it starts the build where the
+    server can, and a run on it is refused where it cannot — no material borrows
+    another's tables;
   - `user` — a material you defined (see below).
 
   **Any compendium material can be used in a 3D/adjoint run.** If it has no
-  multigroup data yet, `srtc mc3d` builds it from JENDL before transporting
-  (`ensure_multigroup_materials_present`) — roughly 1.5 s for the new material
-  plus a rebuild of the ones already in the library, once. The readiness strip
-  says which materials will be built. The rebuild **preserves the installed
+  multigroup data yet, the viewer has it built from JENDL before the run, which
+  takes several minutes, once. The readiness strip says which materials will be
+  built. The rebuild **preserves the installed
   energy mesh** (reconstructed from the library's stored group bounds), so
   adding a material never regrids the ones already there.
 
@@ -240,10 +239,12 @@ Saved materials get ids ≥ 411, live in `user_materials.csv` /
 `user_material_elements.csv` in the server work dir, and appear in every select
 with a `user` badge. The dialog also lists your materials for deletion.
 
-Physics reach: raytrace and 1D forward dose curves build the material into the
-pointwise library from its elements on first use (the server passes
+Physics reach: the material is built into both library layers from its elements,
+when you assign it or before the first run that uses it (the server passes
 `SRTC_USER_MATERIALS_DIR` to every srtc job so the ids resolve); like any material
-missing from the library, it is refused where that build cannot run. The **3D adjoint
+missing from the library, it is refused where that build cannot run. The library
+records the density and composition it was built from: a material that takes over a
+deleted one's number is built afresh, not run on the old data. The **3D adjoint
 needs multigroup data**, which is built automatically before the first run that
 uses the material (or on demand via **build adjoint data** in the builder — a
 `srtc data build-multigroup --merge` job). Either way needs a source checkout with

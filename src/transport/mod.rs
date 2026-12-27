@@ -492,7 +492,7 @@ impl TransportEngine {
     }
 
     pub fn new(config: SimulationConfig) -> Result<Self> {
-        prepare_evaluated_libraries(&config)?;
+        require_built_materials(&config)?;
         let tables = PhysicsTables::load(&config.physics.data_dir)?;
         // Every material this run transports through must have its own data.
         tables.require_material(config.geometry.shield_material, true)?;
@@ -549,40 +549,13 @@ impl TransportEngine {
     }
 }
 
-fn prepare_evaluated_libraries(config: &SimulationConfig) -> Result<()> {
-    let data_dir = std::path::Path::new(&config.physics.data_dir);
-    let provider = config.physics.provider.to_ascii_lowercase();
-    let evaluated = provider.contains("jendl")
-        || data_dir
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.contains("jendl"));
-    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut material_ids = vec![
-        config.geometry.shield_material.id(),
-        config.geometry.detector_material.id(),
-    ];
-    for layer in &config.geometry.layers {
-        material_ids.push(layer.material.id());
-    }
-    material_ids.sort_unstable();
-    material_ids.dedup();
-    let groups = if config.energy_groups.is_empty() {
-        None
-    } else {
-        Some(config.energy_groups.to_srtc_config())
-    };
-    let spectrum_caps = crate::io::spectrum_energy_caps(config);
-    if !evaluated {
-        return Ok(());
-    }
-    srtc_data::ensure_run_libraries_for_ids(repo, &material_ids, data_dir)?;
-    srtc_data::ensure_multigroup_libraries_for_ids(
-        repo,
-        &material_ids,
-        data_dir,
-        groups.as_ref(),
-        spectrum_caps,
+/// Refuse a run on a material the pointwise library has not been built for. It
+/// used to be built here, on the way to the run.
+fn require_built_materials(config: &SimulationConfig) -> Result<()> {
+    crate::library_coverage::require_built(
+        std::path::Path::new(&config.physics.data_dir),
+        &crate::debug::collect_run_material_ids(config)?,
+        &[crate::provenance::DataLayer::Pointwise],
     )
 }
 

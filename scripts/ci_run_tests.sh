@@ -736,6 +736,7 @@ run_physics() {
     mc3d_cell_density
     mc3d_missing_library
     cell_materials_cli
+    library_coverage_cli
     multigroup_streaming_writer
   )
   # Heavier gates that were also unnamed: absolute forward <-> adjoint
