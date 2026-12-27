@@ -144,17 +144,21 @@ const ROUNDED: f64 = 0.10;
 /// reads as 2 g/cm³ and a region of surface 3 alone. Refused when the density is
 /// a whole number, a surface has that number, and the material's own density is
 /// far from it: decks do round, and write water as `-1`.
-pub fn require_written_densities(deck_text: &str, geometry: &Geometry) -> Result<()> {
+///
+/// `resolve` gives a cell's material from its number, since a deck may number
+/// materials itself (`MCNP_MATERIAL`).
+pub fn require_written_densities(
+    deck_text: &str,
+    geometry: &Geometry,
+    resolve: impl Fn(usize) -> Option<MaterialKind>,
+) -> Result<()> {
     let suspects = geometry::cells_with_density_like_a_surface(deck_text);
     let mut lost = Vec::new();
     for region in &geometry.regions {
         let Some(token) = suspects.get(&region.name) else {
             continue;
         };
-        let Some(material) = u16::try_from(region.material_id)
-            .ok()
-            .and_then(|id| MaterialKind::from_id(id).ok())
-        else {
+        let Some(material) = resolve(region.material_id) else {
             continue;
         };
         let own = material.density_g_cm3();
@@ -182,6 +186,10 @@ pub fn require_written_densities(deck_text: &str, geometry: &Geometry) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn own(id: usize) -> Option<MaterialKind> {
+        MaterialKind::from_id(id as u16).ok()
+    }
 
     const SPHERES: &str = "1 SO 1\n2 SO 2\n3 SO 3\n4 SO 9\n";
 
@@ -242,7 +250,7 @@ mod tests {
         let (text, g) = parse(&format!(
             "10 182 -2 1 imp=1\n11 182 -2.6989 -1 imp=1\n{space}"
         ));
-        let err = require_written_densities(&text, &g)
+        let err = require_written_densities(&text, &g, own)
             .unwrap_err()
             .to_string();
         assert!(
@@ -253,6 +261,9 @@ mod tests {
         let (text, g) = parse(&format!(
             "10 182 -2.0 1 -2 imp=1\n11 11 -1 -1 imp=1\n{space}"
         ));
-        require_written_densities(&text, &g).unwrap();
+        require_written_densities(&text, &g, own).unwrap();
+        // The deck's own numbering: material 1 is water here.
+        let (text, g) = parse(&format!("10 1 -1 -1 imp=1\n{space}"));
+        require_written_densities(&text, &g, |_| own(11)).unwrap();
     }
 }

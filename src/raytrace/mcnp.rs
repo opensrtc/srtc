@@ -42,7 +42,9 @@ impl McnpRaytraceModel {
         crate::cell_materials::require_cell_materials(&model.geometry, |id| {
             model.material_map.contains_key(&id)
         })?;
-        crate::cell_materials::require_written_densities(&text, &model.geometry)?;
+        crate::cell_materials::require_written_densities(&text, &model.geometry, |id| {
+            model.resolve_material(id)
+        })?;
         // An atom density needs its material's composition: find out now, not
         // on the first ray.
         for region in &model.geometry.regions {
