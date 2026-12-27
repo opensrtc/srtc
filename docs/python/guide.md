@@ -52,6 +52,9 @@ the run stops before it starts with a `MissingLibraryMaterial` error naming it.
 the library on disk and needs the raw nuclear-data store, so it is never done
 for you.
 
+A part is void only if you pass `None`. Each run warns first and names those parts, so one
+left empty by mistake is seen before the time is spent.
+
 ### Materials of your own
 
 A material is a composition and a density. Define one with a name, a density and

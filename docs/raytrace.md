@@ -53,6 +53,14 @@ Sidecars beside the output: `.spectra.csv` (transmitted spectra per species),
 
 ---
 
+### Materials
+
+Every cell must have a material before a run starts. `srtc raytrace`, `srtc mc3d` and
+`srtc detector-report` refuse a deck with a material number nothing defines and name each
+such cell. A cell is empty space only if its card says material `0`; the command warns
+before it runs and lists those cells, leaving out the space around the model. See
+[mcnp-geometry.md](mcnp-geometry.md#materials-and-void).
+
 ## Deck cards
 
 ### `RAYTRACE`

@@ -127,6 +127,35 @@ pub fn resolve_mesh_refs(geometry: &mut Geometry, _base_dir: &Path) -> Result<()
     Ok(())
 }
 
+/// Cells whose density is written as a whole number that is also a surface of
+/// the deck, by region name (`cell_7`) with the density as written. A card that
+/// lost its density looks like this: its first surface is read in its place.
+/// Whether it did takes the material's density, which this crate does not hold.
+pub fn cells_with_density_like_a_surface(input: &str) -> HashMap<String, String> {
+    let mut surfaces = std::collections::HashSet::new();
+    let mut whole = Vec::new();
+    for raw_line in input.lines() {
+        let line = strip_comment(raw_line);
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        let Some(id) = tokens.first().and_then(|t| t.parse::<usize>().ok()) else {
+            continue;
+        };
+        if is_surface_card(&tokens) {
+            surfaces.insert(id as u64);
+        } else if tokens.len() > 3 && tokens[1].parse::<usize>().is_ok_and(|m| m != 0) {
+            if let Ok(n) = tokens[2].parse::<i64>() {
+                whole.push((id, n.unsigned_abs(), tokens[2].to_string()));
+            }
+        }
+    }
+    // The last card with a number wins, as in `parse_geometry`.
+    whole
+        .into_iter()
+        .filter(|(_, n, _)| surfaces.contains(n))
+        .map(|(id, _, token)| (format!("cell_{id}"), token))
+        .collect()
+}
+
 /// Parse a geometry from an in-memory MCNP-subset deck.
 pub fn parse_geometry(input: &str) -> Result<Geometry, ParseError> {
     let mut surfaces_by_id: HashMap<usize, Surface> = HashMap::new();
@@ -531,7 +560,15 @@ fn parse_cell(id: usize, tokens: &[&str]) -> Result<RawCell, ParseError> {
     }
 
     if expr_tokens.is_empty() {
-        return Err(ParseError::Syntax(format!("cell {id}: empty region")));
+        return Err(ParseError::Syntax(if material_id != 0 {
+            format!(
+                "cell {id}: no region after the density '{}'; is the density missing? \
+                 (a cell card is: number, material, density, region)",
+                tokens[2]
+            )
+        } else {
+            format!("cell {id}: empty region")
+        }));
     }
 
     Ok(RawCell {

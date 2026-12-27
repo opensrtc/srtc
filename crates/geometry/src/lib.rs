@@ -33,7 +33,10 @@ pub use geometry::{
 pub use mass::{MassReport, OverlapPair, RayMass, RegionMass, RegionVolume};
 pub use mesh::{Containment, TriMesh};
 pub use mesh::{CONTAIN_PARITY_NS, CONTAIN_WINDING_NS};
-pub use parser::{parse_geometry, parse_geometry_file, resolve_mesh_refs, ParseError};
+pub use parser::{
+    cells_with_density_like_a_surface, parse_geometry, parse_geometry_file, resolve_mesh_refs,
+    ParseError,
+};
 pub use raytrace::{fibonacci_hemisphere, fibonacci_sphere, RayPath, RaySegment};
 pub use region::{CellDensity, Region, RegionNode, Sense};
 pub use surface::Surface;
