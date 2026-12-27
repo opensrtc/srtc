@@ -7,13 +7,15 @@
 // confusion this gate exists to prevent.
 
 import { MaterialEntry, RaysModel, SceneModel } from "./api";
+import { isUnassigned } from "./voidMaterial";
 
 /** Detector id → assigned dose-response material (App's `detectorMaterials`). */
 export type DetectorMaterialMap = Record<number, { id: number; name: string; slug: string }>;
 
-/** A user shape carries a `material_id`; 0 means unassigned/void. */
+/** A user shape's material; 0 is void if `void` is set, else no material yet. */
 export interface HasMaterialId {
   material_id: number;
+  void?: boolean;
   name?: string;
 }
 
@@ -60,10 +62,10 @@ export function runProblems({
   // handful so the problem list stays readable and points at the bulk fix.
   const unassigned = shapes
     .map((s, i) => ({ s, i }))
-    .filter(({ s }) => !s.material_id);
+    .filter(({ s }) => isUnassigned(s));
   if (unassigned.length > 5) {
     problems.push(
-      `${unassigned.length} parts have no material (imported parts start as void) — ` +
+      `${unassigned.length} parts have no material (imported parts start without one) — ` +
         `select the assembly folder in the parts tree and use its material select to ` +
         `bulk-assign, or click individual parts in the 3D view.`,
     );
@@ -103,7 +105,7 @@ export function workflowSteps(
   }
 
   shapes.forEach((s, i) => {
-    if (!s.material_id) {
+    if (isUnassigned(s)) {
       const label = s.name?.trim() || `shape ${i + 1}`;
       materialProblems.push(`Geometry "${label}" has no material — assign one in the part navigator.`);
     }
@@ -186,10 +188,17 @@ export function adjointMaterialProblems(
 // void). Unlike an unassigned GUI shape, a deck cell is explicitly void by the author's
 // choice — often legitimate empty space (the source/space region) — so this warns rather
 // than blocks. The world/kill (graveyard) region is always void by design and excluded.
-// GUI shapes have no cell number and are handled by `runProblems` (blocking).
-export function deckMaterialWarnings(scene: SceneModel | null): string[] {
-  if (!scene) return [];
-  const warnings: string[] = [];
+// GUI shapes have no cell number: one the user made void is warned about here too, and
+// one without a material is handled by `runProblems` (blocking).
+export function deckMaterialWarnings(scene: SceneModel | null, shapes: HasMaterialId[]): string[] {
+  const warnings = shapes
+    .map((s, i) => ({ s, label: s.name?.trim() || `shape ${i + 1}` }))
+    .filter(({ s }) => s.void && !s.material_id)
+    .map(({ label }) => `Part "${label}" is void — the run crosses it as empty space.`);
+  if (warnings.length > 5) {
+    warnings.splice(0, warnings.length, `${warnings.length} parts are void — the run crosses them as empty space.`);
+  }
+  if (!scene) return warnings;
   for (const r of scene.regions) {
     if (r.is_world || r.cell == null) continue;
     if (r.material_id === 0) {

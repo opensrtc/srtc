@@ -225,6 +225,10 @@ Build a primitive with the **Add geometry** form:
   Before this, a material missing from the library was silently transported with
   the *default* material's cross sections (`MultigroupXs::matrices` falls back to
   `materials[0]`) — an argon sphere ran as aluminium.
+- **Void (empty space)**, first in the list, makes the part empty on purpose, such as a hole
+  through a solid. It shows as `void` in the navigator, and the run tabs warn that the run
+  will cross it as empty space. A part with neither a material nor Void shows `none`, and no
+  run starts until it has one: the server refuses it too.
 - **+ Add to `<group>`** adds the shape into the currently selected tree group.
 
 ### User-defined materials (periodic-table builder)
@@ -308,7 +312,7 @@ combination of:
 
 - **name** — text contained in the part name or its folder path, ignoring case
   (`bracket`, `rod-assembly/`); wrap it in slashes for a regular expression (`/^nut/`)
-- **material** — any material in use, or **unassigned**
+- **material** — any material in use, **void**, or **unassigned** (nothing picked yet)
 - **state** — what the CAD import made of the part: with issues, imported OK, one
   specific state, or "not imported CAD" for boxes, spheres and cylinders
 - **visibility** — shown or hidden

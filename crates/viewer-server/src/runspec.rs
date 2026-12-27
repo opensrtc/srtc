@@ -1699,6 +1699,7 @@ mod tests {
             density: 2.7,
             name: Some("shell".into()),
             overlap_priority: 0,
+            void: false,
         }];
         let spec = AdjointSpec {
             neutrons: false,
@@ -1787,6 +1788,7 @@ mod tests {
             density: 2.7,
             name: Some("shell".into()),
             overlap_priority: 0,
+            void: false,
         }];
         let env = |p: &str, scale: f64| AdjointEnvironment {
             particle: p.into(),
@@ -1845,6 +1847,7 @@ mod tests {
             density: 2.7,
             name: Some("shell".into()),
             overlap_priority: 0,
+            void: false,
         }];
         let env = |p: &str| AdjointEnvironment {
             particle: p.into(),
@@ -1902,6 +1905,7 @@ mod tests {
             density: 2.7,
             name: Some("shell".into()),
             overlap_priority: 0,
+            void: false,
         }];
         let env = |p: &str| AdjointEnvironment {
             particle: p.into(),
@@ -2215,6 +2219,7 @@ mod g4_tests {
             density: 0.0,
             name: None,
             overlap_priority: 0,
+            void: false,
         }];
         let m = env_map(&geant4_geometry_env(&boxsh, 2.0, "t.json"));
         assert_eq!(m["GEOMETRY"], "box");
@@ -2230,6 +2235,7 @@ mod g4_tests {
             density: 0.0,
             name: None,
             overlap_priority: 0,
+            void: false,
         }];
         let m = env_map(&geant4_geometry_env(&sph, 2.0, "t.json"));
         assert_eq!(m["GEOMETRY"], "sphere");

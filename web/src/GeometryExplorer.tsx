@@ -23,6 +23,7 @@ import {
   type PartFilter,
   type PartRow,
 } from "./partFilter";
+import { isUnassigned, pickerValue } from "./voidMaterial";
 
 /// Finding and acting on parts as a SET: the filter bar and the multi-selection.
 /// Every action takes the shape-node ids it applies to and is one tree edit, so
@@ -169,10 +170,10 @@ export function GeometryExplorer({ root, ops, bulk, vis, parts, materials, onNew
                 </span>
               )}
               <span
-                className={`xtag${n.shape.material_id === 0 ? " xtag-unassigned" : ""}`}
-                title={n.shape.material_id === 0 ? "no material assigned" : undefined}
+                className={`xtag${isUnassigned(n.shape) ? " xtag-unassigned" : ""}`}
+                title={isUnassigned(n.shape) ? "no material assigned" : n.shape.void ? "empty space" : undefined}
               >
-                {n.shape.material_id === 0 ? "none" : `m${n.shape.material_id}`}
+                {isUnassigned(n.shape) ? "none" : n.shape.void ? "void" : `m${n.shape.material_id}`}
               </span>
               {region && (
                 <button
@@ -420,14 +421,14 @@ function PartFilterBar({
           value={String(f.material)}
           onChange={(e) => {
             const v = e.target.value;
-            set({ material: v === "any" || v === "unassigned" ? v : Number(v) });
+            set({ material: v === "any" || v === "unassigned" || v === "void" ? v : Number(v) });
           }}
         >
           <option value="any">any material</option>
           {inUse.map(({ id, count }) =>
-            id === 0 ? (
-              <option key={id} value="unassigned">
-                unassigned ({count})
+            typeof id === "string" ? (
+              <option key={id} value={id}>
+                {id} ({count})
               </option>
             ) : (
               <option key={id} value={id}>
@@ -519,6 +520,7 @@ function SelectionActions({
         <MaterialSelect
           materials={materials}
           value={undefined}
+          allowVoid
           onSelect={(m) => parts.onMaterial(ids, m.id)}
           title={`assign to the ${ids.length} selected parts`}
           placeholder="assign to selection…"
@@ -673,7 +675,8 @@ function NodeProperties({
         <span className="k">material</span>
         <MaterialSelect
           materials={materials}
-          value={isGroup ? undefined : node.shape.material_id}
+          value={isGroup ? undefined : pickerValue(node.shape)}
+          allowVoid
           onSelect={(m) => bulk.onBulkMaterial(node.id, m.id)}
           title={isGroup ? "assign to ALL parts in this assembly" : "assign material"}
           placeholder={isGroup ? "bulk assign…" : undefined}
