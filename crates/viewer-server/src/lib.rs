@@ -377,12 +377,8 @@ impl AppState {
     /// `user_materials.csv` pair belonging to whoever launched the run. In
     /// auth-off mode the home is the work dir, so this is unchanged from before
     /// accounts existed.
-    ///
-    /// Also asks for a missing material to be built on the way to the run, which
-    /// `srtc` no longer does unasked: until the viewer offers the build itself, a
-    /// deck with such a material would be refused with a command to type.
     fn user_materials_env(user: &auth::CurrentUser) -> Vec<(String, String)> {
-        let mut env = vec![("SRTC_BUILD_MISSING".to_string(), "1".to_string())];
+        let mut env = Vec::new();
         if let Ok(dir) = abs(user.home()) {
             env.push((
                 "SRTC_USER_MATERIALS_DIR".to_string(),
@@ -1346,6 +1342,15 @@ pub struct ApiError(pub(crate) StatusCode, pub(crate) String);
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> axum::response::Response {
+        // `not_built_error` puts a whole object in the message, for the client's
+        // build dialog; everything else is a sentence.
+        if self.0 == StatusCode::CONFLICT {
+            if let Ok(body) = serde_json::from_str::<serde_json::Value>(&self.1) {
+                if body["code"] == NOT_BUILT {
+                    return (self.0, Json(body)).into_response();
+                }
+            }
+        }
         (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response()
     }
 }
@@ -1873,12 +1878,44 @@ async fn list_materials(
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     mats.extend(materials::load_user_materials(user.home()));
     materials::fill_fidelity_flags(&mut mats, &state.data_dir);
+    // A user material's number may hold data built for another recipe, which only
+    // `srtc` can tell; its badge must not say "built" then.
+    let own: Vec<String> = mats
+        .iter()
+        .filter(|m| m.user)
+        .map(|m| m.id.to_string())
+        .collect();
+    if !own.is_empty() {
+        if let Ok(answer) = material_coverage(&state, &user, &own, false).await {
+            for m in answer["missing"].as_array().into_iter().flatten() {
+                let layer = |name: &str| {
+                    m["layers"]
+                        .as_array()
+                        .is_some_and(|l| l.iter().any(|x| x == name))
+                };
+                for mat in mats.iter_mut().filter(|x| m["id"] == x.id) {
+                    mat.prebuilt &= !layer("pointwise");
+                    mat.adjoint_ready &= !layer("multigroup");
+                }
+            }
+        }
+    }
+    materials::fill_no_proton_data(&mut mats, user.home());
     Ok(Json(serde_json::json!({ "materials": mats })))
 }
 
 #[derive(Debug, Deserialize)]
 struct BuildAdjointDataRequest {
     material_id: usize,
+}
+
+/// One material or several, built in one pass.
+#[derive(Debug, Deserialize)]
+struct BuildMaterialRequest {
+    #[serde(default)]
+    material_id: Option<usize>,
+    #[serde(default)]
+    material_ids: Vec<usize>,
 }
 
 /// Create a user-defined material (atom-percent composition) in the work dir.
@@ -1901,7 +1938,21 @@ async fn delete_material(
 }
 
 async fn list_elements() -> Json<serde_json::Value> {
-    Json(serde_json::json!({ "elements": elements::ELEMENTS }))
+    let elements: Vec<serde_json::Value> = elements::ELEMENTS
+        .iter()
+        .map(|e| {
+            serde_json::json!({
+                "z": e.z,
+                "symbol": e.symbol,
+                "name": e.name,
+                "atomic_mass_g_mol": e.atomic_mass_g_mol,
+                // Without nuclear data no material holding it can be built.
+                "buildable": elements::buildable(e.z),
+                "proton_data": elements::has_proton_data(e.z),
+            })
+        })
+        .collect();
+    Json(serde_json::json!({ "elements": elements }))
 }
 
 /// Per-layer provenance of the mounted physics library, plus whether THIS server is
@@ -2126,21 +2177,30 @@ async fn start_build_adjoint_data(
 async fn start_build_material(
     State(state): State<AppState>,
     user: auth::CurrentUser,
-    Json(req): Json<BuildAdjointDataRequest>,
+    Json(req): Json<BuildMaterialRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let mut all = materials::load_materials(&state.materials_csv)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     all.extend(materials::load_user_materials(user.home()));
-    let slug = all
-        .iter()
-        .find(|m| m.id == req.material_id)
-        .map(|m| m.slug.clone())
-        .ok_or_else(|| {
-            ApiError(
+    let mut slugs: Vec<String> = Vec::new();
+    for id in req.material_ids.into_iter().chain(req.material_id) {
+        let Some(m) = all.iter().find(|m| m.id == id) else {
+            return Err(ApiError(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                format!("unknown material id {}", req.material_id),
-            )
-        })?;
+                format!("unknown material id {id}"),
+            ));
+        };
+        if !slugs.contains(&m.slug) {
+            slugs.push(m.slug.clone());
+        }
+    }
+    if slugs.is_empty() {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "no material to build was named".into(),
+        ));
+    }
+    let slug = slugs.join(",");
     if !data_dir_writable(&state.data_dir) {
         return Err(ApiError(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -2179,7 +2239,7 @@ async fn start_build_material(
         data_dir.to_string_lossy().to_string(),
     ];
     let parse: ResultParser = Box::new(move || {
-        Ok(serde_json::json!({ "material": slug, "prebuilt": true, "adjoint_ready": true }))
+        Ok(serde_json::json!({ "materials": slugs, "prebuilt": true, "adjoint_ready": true }))
     });
     let id = state.jobs.start_with_env(
         &user.owner_key(),
@@ -3813,6 +3873,16 @@ async fn start_dose_depth_curve(
                 .into(),
         ));
     }
+    let shield = req.material.as_deref().unwrap_or("aluminum");
+    let detector = req.detector_material.as_deref().unwrap_or("silicon");
+    require_built_materials(
+        &state,
+        &user,
+        &Default::default(),
+        &[shield, detector],
+        true,
+    )
+    .await?;
     let dir = new_job_dir(user.home())?;
     let srtc = abs(&state.srtc_bin)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
@@ -4080,6 +4150,16 @@ async fn start_hi_depth_sweep(
     require_current_data(&state)?;
     let env_path = abs(&resolve_hi_environment(&state, &user, &req.environment)?)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("env path: {e}")))?;
+    let shield = req.material.as_deref().unwrap_or("aluminum");
+    let detector = req.detector_material.as_deref().unwrap_or("silicon");
+    require_built_materials(
+        &state,
+        &user,
+        &Default::default(),
+        &[shield, detector],
+        true,
+    )
+    .await?;
     let dir = new_job_dir(user.home())?;
     let srtc = abs(&state.srtc_bin)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
@@ -4170,6 +4250,9 @@ async fn start_raytrace(
     check_shapes(&req.shapes)?;
     let base_text = read_base_deck(&user, req.deck_text, req.path)?.0;
     check_runnable_scene(base_text.as_deref(), &req.shapes)?;
+    let scene = scene_materials(base_text.as_deref(), &req.shapes);
+    let scored = [req.detector_material.as_deref().unwrap_or("silicon")];
+    require_built_materials(&state, &user, &scene, &scored, true).await?;
     // The raytrace's dose is always the per-material transport (`srtc raytrace`
     // no longer has a curve-lookup dose); `deterministic` in an older client's
     // request is accepted and ignored.
@@ -4314,6 +4397,8 @@ async fn start_adjoint(
     check_shapes(&req.shapes)?;
     let base_text = read_base_deck(&user, req.deck_text, req.path)?.0;
     check_runnable_scene(base_text.as_deref(), &req.shapes)?;
+    let scene = scene_materials(base_text.as_deref(), &req.shapes);
+    require_built_materials(&state, &user, &scene, &[], false).await?;
     let dir = new_job_dir(user.home())?;
     let srtc = abs(&state.srtc_bin)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
@@ -4450,6 +4535,8 @@ async fn start_forward_tracks(
     check_shapes(&req.shapes)?;
     let base_text = read_base_deck(&user, req.deck_text, req.path)?.0;
     check_runnable_scene(base_text.as_deref(), &req.shapes)?;
+    let scene = scene_materials(base_text.as_deref(), &req.shapes);
+    require_built_materials(&state, &user, &scene, &[], false).await?;
     let dir = new_job_dir(user.home())?;
     let srtc = abs(&state.srtc_bin)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
@@ -4567,6 +4654,8 @@ async fn start_forward_3d(
     check_shapes(&req.shapes)?;
     let base_text = read_base_deck(&user, req.deck_text, req.path)?.0;
     check_runnable_scene(base_text.as_deref(), &req.shapes)?;
+    let scene = scene_materials(base_text.as_deref(), &req.shapes);
+    require_built_materials(&state, &user, &scene, &[], false).await?;
     let dir = new_job_dir(user.home())?;
     let srtc = abs(&state.srtc_bin)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
@@ -4763,6 +4852,17 @@ async fn start_adjoint_point(
     check_shapes(&req.shapes)?;
     let base_text = read_base_deck(&user, req.deck_text, req.path)?.0;
     check_runnable_scene(base_text.as_deref(), &req.shapes)?;
+    let want_g4 = match req.transport_engine.as_deref() {
+        Some("srtc") => false,
+        Some("geant4") => true,
+        _ => state.geant4_bin.is_some(),
+    };
+    // Geant4 brings its own data.
+    if !want_g4 {
+        let scene = scene_materials(base_text.as_deref(), &req.shapes);
+        let scored = [req.response_material.as_str()];
+        require_built_materials(&state, &user, &scene, &scored, false).await?;
+    }
     let dir = new_job_dir(user.home())?;
 
     // The detector, resolved once for every engine below: the shared slab
@@ -4786,11 +4886,6 @@ async fn start_adjoint_point(
     // Unstated, it is Geant4 where SRTC_G4_BIN is configured and SRTC otherwise. A
     // request that names Geant4 is refused without it: running SRTC instead, with a
     // Geant4 request's options, gave a dose without its photon part.
-    let want_g4 = match req.transport_engine.as_deref() {
-        Some("srtc") => false,
-        Some("geant4") => true,
-        _ => state.geant4_bin.is_some(),
-    };
     if want_g4 {
         let g4 = state.geant4_bin.as_ref().ok_or_else(|| {
             ApiError(
@@ -5030,6 +5125,9 @@ async fn start_adjoint_set(
     check_adjoint_set_size(score.len(), environments.len())?;
     let base_text = read_base_deck(&user, common.deck_text, common.path)?.0;
     check_runnable_scene(base_text.as_deref(), &common.shapes)?;
+    let scene = scene_materials(base_text.as_deref(), &common.shapes);
+    let scored = [common.response_material.as_str()];
+    require_built_materials(&state, &user, &scene, &scored, false).await?;
     let internal = |what: &str, e: std::io::Error| {
         ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{what}: {e}"))
     };
@@ -5433,6 +5531,149 @@ fn check_runnable_scene(
         ));
     }
     Ok(())
+}
+
+/// `code` of the refusal the client answers with its build dialog.
+const NOT_BUILT: &str = "materials_not_built";
+
+/// What `srtc data coverage` says about `materials` (names, slugs or ids).
+async fn material_coverage(
+    state: &AppState,
+    user: &auth::CurrentUser,
+    materials: &[String],
+    pointwise_only: bool,
+) -> Result<serde_json::Value, ApiError> {
+    let internal = |e: String| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e);
+    let srtc = abs(&state.srtc_bin).map_err(|e| internal(format!("srtc bin: {e}")))?;
+    let mut cmd = std::process::Command::new(&srtc);
+    cmd.args(["data", "coverage", "--materials", &materials.join(",")])
+        .arg("--data-dir")
+        .arg(&state.data_dir);
+    if pointwise_only {
+        cmd.arg("--pointwise-only");
+    }
+    cmd.envs(AppState::user_materials_env(user));
+    let out =
+        run_helper_with_timeout(cmd, "data coverage", std::time::Duration::from_secs(60)).await?;
+    if !out.status.success() {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!(
+                "the materials of this run could not be checked: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+        ));
+    }
+    serde_json::from_slice(&out.stdout)
+        .map_err(|e| internal(format!("data coverage returned unparseable JSON: {e}")))
+}
+
+/// The materials a scene is made of, each with the parts made of it: the base
+/// deck's cells and the shapes added to it. Void is left out.
+fn scene_materials(
+    base_text: Option<&str>,
+    shapes: &[shapes::UserShape],
+) -> std::collections::BTreeMap<usize, Vec<String>> {
+    let mut found: std::collections::BTreeMap<usize, Vec<String>> = Default::default();
+    // A deck that does not parse is refused, with the reason, by what builds
+    // the run from it.
+    if let Some(geometry) = base_text.and_then(|t| geometry::parse_geometry(t).ok()) {
+        for region in geometry.regions.iter().filter(|r| r.material_id != 0) {
+            let parts = found.entry(region.material_id).or_default();
+            parts.push(region.name.replace('_', " "));
+        }
+    }
+    for (i, shape) in shapes.iter().enumerate() {
+        if shape.material_id() != 0 {
+            let name = shape.name().map(str::to_string);
+            let parts = found.entry(shape.material_id()).or_default();
+            parts.push(name.unwrap_or_else(|| format!("shape {}", i + 1)));
+        }
+    }
+    found
+}
+
+/// Refuse a run on a material the physics library has not been built for: 409
+/// with what is missing, which parts use it, and whether it can be built here.
+/// The client offers the build and sends the run again; `srtc` would refuse it
+/// too, but only as a failed job.
+///
+/// `scene` is transported through; `scored` holds materials that only score a
+/// dose, which take the pointwise layer alone. `pointwise_only` is for the ray
+/// trace and the 1D curve, which read no other.
+async fn require_built_materials(
+    state: &AppState,
+    user: &auth::CurrentUser,
+    scene: &std::collections::BTreeMap<usize, Vec<String>>,
+    scored: &[&str],
+    pointwise_only: bool,
+) -> Result<(), ApiError> {
+    let mut missing: Vec<serde_json::Value> = Vec::new();
+    let mut can_build = serde_json::Value::Null;
+    let mut reason = serde_json::Value::Null;
+    let transported: Vec<String> = scene.keys().map(usize::to_string).collect();
+    let scoring: Vec<String> = scored
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    for (materials, only) in [(&transported, pointwise_only), (&scoring, true)] {
+        if materials.is_empty() {
+            continue;
+        }
+        let answer = material_coverage(state, user, materials, only).await?;
+        can_build = answer["can_build"].clone();
+        reason = answer["cannot_build_reason"].clone();
+        for m in answer["missing"].as_array().into_iter().flatten() {
+            if missing.iter().any(|seen| seen["id"] == m["id"]) {
+                continue;
+            }
+            let mut m = m.clone();
+            let id = m["id"].as_u64().unwrap_or(0) as usize;
+            m["used_by"] = match scene.get(&id) {
+                Some(parts) => serde_json::json!(parts),
+                None => serde_json::json!(["detector"]),
+            };
+            missing.push(m);
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    if can_build == true && !data_dir_writable(&state.data_dir) {
+        can_build = serde_json::json!(false);
+        reason = serde_json::json!(format!(
+            "the physics library ({}) is read-only on this server",
+            state.data_dir.display()
+        ));
+    }
+    let text = |key: &str| -> Vec<String> {
+        missing
+            .iter()
+            .filter_map(|m| m[key].as_str().map(str::to_string))
+            .collect()
+    };
+    let error = format!(
+        "no physics data has been built for: {}. Build it before running",
+        text("name").join(", ")
+    );
+    let command = format!(
+        "srtc data build-material --materials {}",
+        text("slug").join(",")
+    );
+    Err(ApiError(
+        StatusCode::CONFLICT,
+        serde_json::json!({
+            "code": NOT_BUILT,
+            "error": error,
+            "missing": missing,
+            "can_build": can_build,
+            "cannot_build_reason": reason,
+            "command": command,
+        })
+        .to_string(),
+    ))
 }
 
 /// A run refused while its inputs were being written: 422 with the reason, and
@@ -6654,6 +6895,44 @@ mod project_tests {
             "this address does not accept that request method"
         );
         assert_eq!(m(StatusCode::BAD_REQUEST, "plain reason"), "plain reason");
+    }
+
+    #[test]
+    fn scene_materials_name_the_parts_and_leave_void_out() {
+        let deck = "1 182 -2.7 -1 imp=1\n2 0 1 -2 imp=1\n3 182 -2.7 2 -3 imp=1\n4 0 3 imp=0\n\
+                    1 SO 1\n2 SO 2\n3 SO 3\n";
+        let shapes: Vec<shapes::UserShape> = serde_json::from_value(serde_json::json!([
+            {"kind":"sphere","center":[0,0,0],"radius":1,"material_id":411,"density":2.0,"name":"lid"},
+            {"kind":"sphere","center":[0,0,0],"radius":1,"material_id":0,"void":true},
+            {"kind":"sphere","center":[0,0,0],"radius":1,"material_id":182,"density":2.7}
+        ]))
+        .unwrap();
+        let found = scene_materials(Some(deck), &shapes);
+        assert_eq!(found[&182], ["cell 1", "cell 3", "shape 3"]);
+        assert_eq!(found[&411], ["lid"]);
+        assert_eq!(found.len(), 2);
+    }
+
+    #[test]
+    fn a_not_built_refusal_reaches_the_client_as_an_object() {
+        let body = serde_json::json!({ "code": NOT_BUILT, "error": "x", "missing": [] });
+        let as_response = |e: ApiError| {
+            let r = e.into_response();
+            let bytes = tokio::runtime::Runtime::new()
+                .unwrap()
+                .block_on(axum::body::to_bytes(r.into_body(), 10_000))
+                .unwrap();
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
+        };
+        assert_eq!(
+            as_response(ApiError(StatusCode::CONFLICT, body.to_string())),
+            body
+        );
+        // Any other conflict is still a sentence.
+        assert_eq!(
+            as_response(ApiError(StatusCode::CONFLICT, "stale".into())),
+            serde_json::json!({ "error": "stale" })
+        );
     }
 
     #[test]

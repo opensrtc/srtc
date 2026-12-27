@@ -180,7 +180,7 @@ export function curveNameFor(s: DoseDepthSettings): string {
 function MaterialOptionGroups({ materials }: { materials: MaterialEntry[] }) {
   return (
     <>
-      <optgroup label="High-fidelity (pre-built)">
+      <optgroup label="Built">
         {materials
           .filter((m) => m.prebuilt)
           .map((m) => (
@@ -189,7 +189,7 @@ function MaterialOptionGroups({ materials }: { materials: MaterialEntry[] }) {
             </option>
           ))}
       </optgroup>
-      <optgroup label="Analytic fallback (any compendium material)">
+      <optgroup label="Not built yet (the run offers to build it)">
         {materials
           .filter((m) => !m.prebuilt)
           .map((m) => (

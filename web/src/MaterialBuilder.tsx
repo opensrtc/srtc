@@ -2,19 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import {
   createMaterial,
   deleteMaterial,
-  getJob,
   listElements,
-  startBuildMaterial,
   ElementInfo,
   MaterialEntry,
 } from "./api";
 import { NumField } from "./NumField";
+import type { MaterialBuilds } from "./MaterialGate";
+import { noProtonText } from "./materialGate";
 
 interface Props {
   /** Existing user materials (for the manage list). */
   userMaterials: MaterialEntry[];
   onCreated: (m: MaterialEntry) => void;
-  /** Re-fetch the material list (after delete / adjoint build). */
+  /** Builds physics data, with its own progress dialog. */
+  builds: MaterialBuilds;
+  /** Re-fetch the material list (after delete). */
   onChanged: () => void;
   onClose: () => void;
 }
@@ -46,43 +48,28 @@ function gridPos(z: number): { row: number; col: number } {
 // Modal dialog: build a material by atom percent on a clickable periodic table,
 // set density + name, and save it to the server-side user compendium. Also
 // manages existing user materials (delete / build adjoint data).
-export function MaterialBuilder({ userMaterials, onCreated, onChanged, onClose }: Props) {
+export function MaterialBuilder({ userMaterials, builds, onCreated, onChanged, onClose }: Props) {
   const [elements, setElements] = useState<ElementInfo[]>([]);
   const [picked, setPicked] = useState<{ z: number; atom_pct: number }[]>([]);
   const [name, setName] = useState("");
   const [density, setDensity] = useState(1.0);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [buildJob, setBuildJob] = useState<{ id: number; job: string; status: string } | null>(
-    null,
-  );
 
   useEffect(() => {
     listElements().then(setElements).catch(() => undefined);
   }, []);
-
-  // Poll a running adjoint-data build so the badge flip is visible in place.
-  useEffect(() => {
-    if (!buildJob || buildJob.status !== "running") return;
-    const t = setInterval(async () => {
-      try {
-        const snap = await getJob(buildJob.job);
-        if (snap.status !== "running") {
-          setBuildJob({ ...buildJob, status: snap.status });
-          onChanged();
-        }
-      } catch {
-        /* keep polling */
-      }
-    }, 3000);
-    return () => clearInterval(t);
-  }, [buildJob, onChanged]);
 
   const byZ = useMemo(() => new Map(elements.map((e) => [e.z, e])), [elements]);
   const pctSum = picked.reduce((a, p) => a + p.atom_pct, 0);
   const meanA = pctSum
     ? picked.reduce((a, p) => a + (p.atom_pct / pctSum) * (byZ.get(p.z)?.atomic_mass_g_mol ?? 0), 0)
     : 0;
+
+  const noProtons = picked
+    .map((p) => byZ.get(p.z))
+    .filter((e) => e?.proton_data === false)
+    .map((e) => e!.symbol);
 
   const toggle = (z: number) => {
     setPicked((prev) =>
@@ -127,8 +114,16 @@ export function MaterialBuilder({ userMaterials, onCreated, onChanged, onClose }
               <button
                 key={e.z}
                 className={`ptile${sel ? " selected" : ""}`}
+                disabled={e.buildable === false}
                 style={{ gridRow: pos.row, gridColumn: pos.col }}
-                title={`${e.name} (Z=${e.z}, A=${e.atomic_mass_g_mol})`}
+                title={
+                  `${e.name} (Z=${e.z}, A=${e.atomic_mass_g_mol})` +
+                  (e.buildable === false
+                    ? " — no nuclear data, so a material with it cannot be built"
+                    : e.proton_data === false
+                      ? " — no proton reaction data"
+                      : "")
+                }
                 onClick={() => toggle(e.z)}
               >
                 <span className="ptile-z">{e.z}</span>
@@ -175,6 +170,12 @@ export function MaterialBuilder({ userMaterials, onCreated, onChanged, onClose }
           </div>
         )}
 
+        {noProtons.length > 0 && (
+          <div className="dosewarning">
+            ⚠ {noProtonText(noProtons)}
+          </div>
+        )}
+
         <div className="matbuilder-row">
           <span className="k">name</span>
           <input
@@ -196,9 +197,9 @@ export function MaterialBuilder({ userMaterials, onCreated, onChanged, onClose }
         </div>
         {error && <div className="matbuilder-error">{error}</div>}
         <div className="rayhint">
-          A saved material needs its cross-section data built from the nuclear-data
-          evaluations of its elements before any run can use it — build it below after
-          saving (needs a source checkout with the raw ENDF store; ~1–2 min).
+          A saved material needs its physics data built from the nuclear data of its elements
+          before a run can use it. Build it below, or when a run asks for it; it takes several
+          minutes. Greyed-out elements have no nuclear data, so no material with them can be built.
         </div>
 
         {userMaterials.length > 0 && (
@@ -210,24 +211,14 @@ export function MaterialBuilder({ userMaterials, onCreated, onChanged, onClose }
                 <span className="matselect-rho">{m.density_g_cm3.toFixed(3)} g/cm³</span>
                 {m.adjoint_ready && m.prebuilt ? (
                   <span className="matbadge matbadge-adjoint">built</span>
-                ) : buildJob?.id === m.id && buildJob.status === "running" ? (
+                ) : builds.building.includes(m.name) ? (
                   <span className="matbadge matbadge-analytic">building…</span>
-                ) : buildJob?.id === m.id && buildJob.status === "failed" ? (
-                  <span className="matbadge matbadge-error" title="see the job log in the server output">
-                    build failed
-                  </span>
                 ) : (
                   <button
                     className="mini"
-                    title="run srtc data build-material (1D pointwise + 3D multigroup) for this material; needs a source checkout with the raw ENDF store"
-                    onClick={async () => {
-                      try {
-                        const job = await startBuildMaterial(m.id);
-                        setBuildJob({ id: m.id, job, status: "running" });
-                      } catch (e) {
-                        setError(e instanceof Error ? e.message : String(e));
-                      }
-                    }}
+                    title="build this material's physics data (1D and 3D) from the raw nuclear data; several minutes"
+                    disabled={builds.building.length > 0}
+                    onClick={() => builds.build([m])}
                   >
                     build data
                   </button>

@@ -23,7 +23,7 @@ import { CollapsibleSection } from "./CollapsibleSection";
 import { DetectorChecklist, usePointDetectorSelection } from "./DetectorChecklist";
 import { ProgressBar } from "./ProgressBar";
 import { RunProblems } from "./RunProblems";
-import { DetectorMaterialMap, deckMaterialWarnings, adjointMaterialProblems, runProblems, shieldingVerdict } from "./runValidation";
+import { DetectorMaterialMap, deckMaterialWarnings, adjointMaterialProblems, runProblems, sceneMaterials, shieldingVerdict } from "./runValidation";
 import type {
   NormalizedSpectrumSource,
   Species,
@@ -853,8 +853,8 @@ export function AdjointTab({
   // a materialed detector inside materialed, shielding geometry). Shielding-mass is
   // checked at run time in runPoint (needs a ray cast).
   const matFidelity = useMemo(
-    () => adjointMaterialProblems(shapes, materials),
-    [shapes, materials],
+    () => adjointMaterialProblems(sceneMaterials(scene, shapes), materials),
+    [scene, shapes, materials],
   );
   const pointProblems = useMemo(
     () => [

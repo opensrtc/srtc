@@ -4,6 +4,7 @@ import type { DockPanel } from "./MenuBar";
 import {
   adjointMaterialProblems,
   deckMaterialWarnings,
+  sceneMaterials,
   DetectorMaterialMap,
   HasMaterialId,
   WorkflowStep,
@@ -58,7 +59,7 @@ export function ReadinessStrip({
         hasSpectrum,
       ),
       warnings: (() => {
-        const mat = adjointMaterialProblems(shapes, materials);
+        const mat = adjointMaterialProblems(sceneMaterials(scene, shapes), materials);
         return [...deckMaterialWarnings(scene, shapes), ...mat.warnings, ...mat.notes];
       })(),
     };

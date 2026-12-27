@@ -143,7 +143,7 @@ To clear a stale state, rebuild and reload:
 srtc data build-multigroup --materials Al,Si,Iron,Tungsten --out data/processed/jendl-5
 docker compose --profile init up data-init      # copies the stamp into the volume
 ```
-The GUI's "Build adjoint data" job rewrites the library in place and re-stamps it, so
+Building a material from the viewer rewrites the library in place and re-stamps it, so
 it also clears the state without a redeploy.
 
 ### LAN access
@@ -209,17 +209,13 @@ Build a primitive with the **Add geometry** form:
   (editable after). Each entry shows a fidelity badge:
   - `prebuilt` — tabulated hadronic physics (run_materials.txt);
   - `adjoint` — present in `multigroup_coupled.h5`, usable by the 3D adjoint;
-  - `not built` — in neither library layer: picking it starts the build where the
-    server can, and a run on it is refused where it cannot — no material borrows
-    another's tables;
+  - `not built` — in neither library layer: a run on it asks to build it first
+    (see [Building physics data](#building-physics-data));
   - `user` — a material you defined (see below).
 
-  **Any compendium material can be used in a 3D/adjoint run.** If it has no
-  multigroup data yet, the viewer has it built from JENDL before the run, which
-  takes several minutes, once. The readiness strip says which materials will be
-  built. The rebuild **preserves the installed
-  energy mesh** (reconstructed from the library's stored group bounds), so
-  adding a material never regrids the ones already there.
+  **Any compendium material can be used in a run**, once its physics data is built.
+  The rebuild **preserves the installed energy mesh** (reconstructed from the library's
+  stored group bounds), so adding a material never regrids the ones already there.
 
   Before this, a material missing from the library was silently transported with
   the *default* material's cross sections (`MultigroupXs::matrices` falls back to
@@ -239,16 +235,35 @@ Saved materials get ids ≥ 411, live in `user_materials.csv` /
 `user_material_elements.csv` in the server work dir, and appear in every select
 with a `user` badge. The dialog also lists your materials for deletion.
 
-Physics reach: the material is built into both library layers from its elements,
-when you assign it or before the first run that uses it (the server passes
-`SRTC_USER_MATERIALS_DIR` to every srtc job so the ids resolve); like any material
-missing from the library, it is refused where that build cannot run. The library
-records the density and composition it was built from: a material that takes over a
-deleted one's number is built afresh, not run on the old data. The **3D adjoint
-needs multigroup data**, which is built automatically before the first run that
-uses the material (or on demand via **build adjoint data** in the builder — a
-`srtc data build-multigroup --merge` job). Either way needs a source checkout with
-the nuclear-data inputs. The badge flips to `adjoint` when the build lands.
+Elements greyed out in the table have no nuclear data in SRTC (neodymium, samarium,
+rhodium, hafnium, rhenium and most other rare earths among them), so a material that
+contains one cannot be built or saved. A few others (Ne, La, Ce, Eu, Gd, Pt, Th) have none
+for **proton reactions**: protons slow down in them, but their nuclear reactions on those
+elements are left out. The builder and the run tabs say so.
+
+Like any material it needs its physics data built before a run can use it. The library
+records the density and composition it was built from: a material that takes over a deleted
+one's number is built afresh, not run on the old data.
+
+### Building physics data
+
+No run starts on a material the server's physics library has not been built for. Press Run
+and a dialog lists what is missing and which parts use it:
+
+- **Build and run** builds it and then starts the run you asked for.
+- **Build only** builds it; the run is not started.
+- **Cancel** does neither.
+
+A build usually takes several minutes for each material and is done once: the data goes into
+the library every run on this server uses. The dialog shows the step, the time and the log.
+Hiding it leaves the build going, and a run pressed meanwhile starts by itself when the build
+is done. A failed build shows its reason and starts nothing.
+
+Picking a material that is not built shows a notice with **Build now**, to do it ahead of the
+run. Nothing is built unless you ask.
+
+A server that cannot build (a Docker install carries the library read-only, without the raw
+nuclear data) says so and gives the command to run on a machine that can.
 
 A user material's **stopping power is built from its elemental composition** out of
 the same Geant4 ICRU 49 / PSTAR / ASTAR / ESTAR element tables every compendium

@@ -607,3 +607,69 @@ pub const ELEMENTS: &[ElementInfo] = &[
 pub fn by_z(z: u32) -> Option<&'static ElementInfo> {
     ELEMENTS.iter().find(|e| e.z == z)
 }
+
+/// Elements the raw evaluations have no proton file for. A material with one is
+/// built, and transported, without proton nuclear reactions on it. Checked
+/// against the raw files by a test where they are present.
+const NO_PROTON_DATA: [u32; 7] = [10, 57, 58, 63, 64, 78, 90];
+
+/// Whether SRTC has the nuclear data to build a material that holds this
+/// element: the elements `srtc-data` knows the natural isotopes of.
+pub fn buildable(z: u32) -> bool {
+    static KNOWN: std::sync::OnceLock<std::collections::HashSet<u32>> = std::sync::OnceLock::new();
+    KNOWN
+        .get_or_init(|| {
+            include_str!("../../../data/reference/isotopes.csv")
+                .lines()
+                .skip(1)
+                .filter_map(|l| l.split(',').next()?.trim().parse().ok())
+                .collect()
+        })
+        .contains(&z)
+}
+
+/// Whether the build has proton reaction data for this element.
+pub fn has_proton_data(z: u32) -> bool {
+    buildable(z) && !NO_PROTON_DATA.contains(&z)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn common_elements_can_be_built_and_neodymium_cannot() {
+        for z in [1, 6, 8, 13, 14, 26, 29, 74, 82] {
+            assert!(buildable(z) && has_proton_data(z), "Z={z}");
+        }
+        assert!(!buildable(60) && !has_proton_data(60));
+        assert!(buildable(78) && !has_proton_data(78));
+    }
+
+    /// The list above against the raw evaluations, where they are on disk.
+    #[test]
+    fn the_elements_without_proton_data_are_the_ones_listed() {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/reference/endf");
+        if !root.join("jendl-5/p").is_dir() || !root.join("tendl-2025/p").is_dir() {
+            eprintln!("no raw evaluations here; not checked");
+            return;
+        }
+        let mut have = std::collections::HashSet::new();
+        for lib in ["jendl-5", "endf-b-viii.1", "tendl-2025"] {
+            for entry in std::fs::read_dir(root.join(lib).join("p"))
+                .into_iter()
+                .flatten()
+            {
+                // p_013-AL-27_1325.zip
+                let name = entry.unwrap().file_name().to_string_lossy().to_string();
+                if let Some(z) = name.get(2..5).and_then(|t| t.parse::<u32>().ok()) {
+                    have.insert(z);
+                }
+            }
+        }
+        for e in ELEMENTS.iter().filter(|e| buildable(e.z)) {
+            assert_eq!(has_proton_data(e.z), have.contains(&e.z), "{}", e.symbol);
+        }
+    }
+}

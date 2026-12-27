@@ -8,6 +8,7 @@
 
 import { MaterialEntry, RaysModel, SceneModel } from "./api";
 import { isUnassigned } from "./voidMaterial";
+import { noProtonText } from "./materialGate";
 
 /** Detector id → assigned dose-response material (App's `detectorMaterials`). */
 export type DetectorMaterialMap = Record<number, { id: number; name: string; slug: string }>;
@@ -140,9 +141,8 @@ export function workflowSteps(
 
 // Adjoint-specific material fidelity checks.
 //
-// Nothing blocks any more. A material missing from `multigroup_coupled.h5` is built
-// from JENDL before the run (`ensure_multigroup_materials_present`), at roughly
-// 1.5 s per material plus a rebuild of the ones already in the file.
+// Nothing blocks HERE. A material without physics data is refused by the server when
+// the run is sent, and the build offered in place (materialGate.ts); this says so ahead.
 //
 // User materials used to block for a real reason: `em_stopping.h5` carries NIST
 // stopping curves for compendium ids 0-410 only, so a user material built with an
@@ -166,14 +166,16 @@ export function adjointMaterialProblems(
     if (!s.material_id || seen.has(s.material_id)) continue;
     seen.add(s.material_id);
     const m = materials.find((x) => x.id === s.material_id);
-    if (!m || m.adjoint_ready) continue;
+    if (!m) continue;
+    if (m.no_proton_data?.length) warnings.push(`${m.name}: ${noProtonText(m.no_proton_data)}`);
+    if (m.adjoint_ready && m.prebuilt) continue;
     toBuild.push(m.name);
     if (m.user) synthesized.push(m.name);
   }
   const notes: string[] = [];
   if (toBuild.length > 0) {
     notes.push(
-      `Multigroup data will be built before the run for: ${toBuild.join(", ")}. This adds a few seconds to the first run that uses ${toBuild.length > 1 ? "them" : "it"}.`,
+      `No physics data yet for: ${toBuild.join(", ")}. Run offers to build it first, which takes several minutes.`,
     );
   }
   if (synthesized.length > 0) {
@@ -182,6 +184,13 @@ export function adjointMaterialProblems(
     );
   }
   return { problems, warnings, notes };
+}
+
+/// Everything the scene is made of, for the material checks: the shapes added in the
+/// viewer and the cells of a loaded deck.
+export function sceneMaterials(scene: SceneModel | null, shapes: HasMaterialId[]): HasMaterialId[] {
+  const cells = (scene?.regions ?? []).filter((r) => r.cell !== null && !r.is_world);
+  return [...shapes, ...cells];
 }
 
 // Non-blocking heads-up for **loaded-deck** cells that carry no material (material 0 =
