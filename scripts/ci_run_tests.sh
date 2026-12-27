@@ -56,6 +56,11 @@ run_fast() {
   echo "==> [fast] committed examples parse and resolve their inputs"
   $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test examples_smoke
 
+  # `srtc worker` (the process the Python package keeps running between runs):
+  # the request protocol, exit statuses and output files. No physics library.
+  echo "==> [fast] srtc worker answers requests as separate runs would"
+  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test worker_cli
+
   run_cad_tests
   run_web_tests
 }

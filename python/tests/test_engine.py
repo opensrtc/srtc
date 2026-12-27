@@ -258,3 +258,73 @@ def test_no_detectors_is_an_error(engine):
         srtc.adjoint(geo, [trapped_protons()], engine=engine)
     with pytest.raises(srtc.GeometryError, match="volume"):
         srtc.forward(geo, srtc.Beam("proton", 10.0, (0, 0, -5), (0, 0, 1)), engine=engine)
+
+
+# -- keep_loaded: one engine process for many runs ---------------------------
+
+
+def kept(engine):
+    return srtc.Engine(engine.binary, engine.data_dir, jobs=4, keep_loaded=True)
+
+
+def test_kept_engine_gives_the_same_numbers_as_separate_runs(engine):
+    geo = small_shell()
+    sources = [trapped_protons(), trapped_electrons()]
+    apart = srtc.Engine(engine.binary, engine.data_dir, jobs=4)
+    want = [srtc.adjoint(geo, sources, histories=300, seed=s, engine=apart) for s in (1, 2)]
+    with kept(engine) as eng:
+        # Seed 1 twice: the second run reads nothing from disk and must not
+        # differ from the first for it.
+        got = [srtc.adjoint(geo, sources, histories=300, seed=s, engine=eng) for s in (1, 2, 1)]
+        assert len(eng._idle_workers) == 1
+        process = eng._idle_workers[0].proc
+    assert process.poll() == 0 and not eng._idle_workers
+    for a, b in zip(want + want[:1], got):
+        assert a.dose().tolist() == b.dose().tolist()
+        assert a.dose_se().tolist() == b.dose_se().tolist()
+        for species in ("proton", "electron", "photon"):
+            assert a.dose_by_species()[species].tolist() == b.dose_by_species()[species].tolist()
+    assert "detector-report" in got[0].log
+
+
+def test_kept_engine_reports_errors_and_carries_on(engine):
+    with kept(engine) as eng:
+        with pytest.raises(srtc.EngineError) as err:
+            srtc.cli("raytrace", "-i", "/nonexistent/deck", engine=eng)
+        assert err.value.returncode != 0 and "nonexistent" in str(err.value)
+        with pytest.raises(srtc.EngineError, match="unrecognized subcommand"):
+            eng.run(["no-such-command"])
+        process = eng._idle_workers[0].proc
+        r = srtc.adjoint(small_shell(), [trapped_protons()], histories=200, engine=eng)
+        assert r.dose()[0] > 0
+        assert eng._idle_workers[0].proc is process
+        # Standard output comes back as it does from a separate run.
+        assert '"schema": "srtc.info/1"' in eng.run(["info", "--no-materials"]).stdout
+
+
+def test_kept_engine_is_replaced_when_its_settings_change(engine, monkeypatch):
+    with kept(engine) as eng:
+        eng.run(["info", "--no-materials"])
+        first = eng._idle_workers[0].proc
+        eng.run(["info", "--no-materials"])
+        assert eng._idle_workers[0].proc is first
+        # A process read its environment when it started.
+        monkeypatch.setenv("SRTC_ADJ_TL_CONV", "1")
+        eng.run(["info", "--no-materials"])
+        assert eng._idle_workers[0].proc is not first and first.poll() is not None
+        # Variables for one run only, and `data` commands, run on their own.
+        second = eng._idle_workers[0].proc
+        eng.run(["info", "--no-materials"], env={"SRTC_PROGRESS": "1"})
+        eng.run(["data", "status", "--data-dir", engine.data_dir])
+        assert eng._idle_workers == [eng._idle_workers[0]] and eng._idle_workers[0].proc is second
+
+
+def test_kept_engine_runs_cases_side_by_side(engine):
+    geo = small_shell()
+    with kept(engine) as eng:
+        one = srtc.replicate(lambda s: srtc.adjoint(geo, [trapped_protons()], histories=200, seed=s, engine=eng), 4)
+        many = srtc.replicate(
+            lambda s: srtc.adjoint(geo, [trapped_protons()], histories=200, seed=s, engine=eng), 4, parallel=3
+        )
+        assert 1 <= len(eng._idle_workers) <= 3
+    assert one.dose().tolist() == many.dose().tolist()

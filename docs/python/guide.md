@@ -510,6 +510,37 @@ with the standard error taken from the spread between the runs:
 run = srtc.replicate(lambda seed: srtc.adjoint(geo, spectra, seed=seed), seeds=8)
 ```
 
+### Many short runs: keep the engine loaded
+
+Every run is its own `srtc` process, and a process reads the physics libraries
+before its first history: about 4 s for a small model on the standard library.
+A sweep or a `replicate` of short runs can spend most of its time there.
+`keep_loaded=True` keeps one engine process running between runs, so the
+libraries are read once:
+
+```python
+with srtc.Engine(keep_loaded=True) as engine:
+    run = srtc.replicate(lambda seed: srtc.adjoint(geo, spectra, seed=seed, engine=engine), seeds=12)
+```
+
+Twelve 200-history adjoint runs of a small shell took 40 s as separate
+processes and 12 s this way. The numbers are the same to the last digit: it is
+the same engine running the same commands.
+
+- The process holds what it has read (about 1 GB, more with more materials)
+  until the `with` block ends, `engine.close()` is called or the script ends.
+- `SRTC_KEEP_LOADED=1` turns it on for every `Engine` that does not say
+  otherwise, the default engine included, so an existing script needs no edit.
+- With `parallel=N` each case running at the same moment has its own process.
+- A rebuilt `srtc`, a newly defined custom material or a changed `SRTC_*`
+  environment variable starts a fresh process, and a library rebuilt on disk is
+  read again. Commands that change the library (`srtc data ...`) and runs given
+  environment variables of their own always run as separate processes.
+- A warning the engine prints once per process shows only in the log of the
+  first run that raises it. The warnings a result carries (`result.warnings`)
+  are complete for every run.
+- Not available with `Engine.docker`.
+
 ## Keeping the files of a run
 
 By default a run's files are written to a temporary directory and deleted.

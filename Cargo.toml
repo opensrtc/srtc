@@ -92,6 +92,10 @@ srtc-data = { path = "srtc-data" }
 geometry = { path = "crates/geometry", optional = true }
 toml = "0.8"
 
+[target.'cfg(unix)'.dependencies]
+# `srtc worker` points the standard streams at a file for each request.
+libc = "0.2"
+
 [build-dependencies]
 srtc-data = { path = "srtc-data" }
 

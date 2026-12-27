@@ -21,7 +21,7 @@ For how the pieces fit together, read the [guide](guide.md).
 ### `Engine`
 
 ```python
-Engine(binary: str | os.PathLike | None = None, data_dir: str | os.PathLike | None = None, *, jobs: int | None = None, allow_stale_data: bool = False)
+Engine(binary: str | os.PathLike | None = None, data_dir: str | os.PathLike | None = None, *, jobs: int | None = None, allow_stale_data: bool = False, keep_loaded: bool | None = None)
 ```
 
 A handle on one `srtc` binary and one physics library.
@@ -42,6 +42,16 @@ jobs:
 allow_stale_data:
     Pass `--allow-stale-data`: run against a library built by different
     cross-section code than this binary. Off by default, as in the engine.
+keep_loaded:
+    Keep an engine process running between runs (`srtc worker`), so the
+    physics libraries are read once instead of once per run: about 4 s
+    saved on every run after the first. Worth it for sweeps, repeated
+    seeds and any script that makes many short runs; the results are the
+    same. The process holds the libraries in memory (about 1 GB, more as
+    more materials are used) until `close`, the end of a `with`
+    block, or the end of the script. Default: on if `$SRTC_KEEP_LOADED`
+    is set to anything but `0`, else off. Not available with
+    `docker`.
 
 **`docker(image: str = 'srtc-backend', data_volume: str = 'srtc_srtc-data', *, data_dir: str = '/data/jendl-5', docker: str = 'docker', jobs: int | None = None, allow_stale_data: bool = False) -> Engine`**
 
@@ -65,6 +75,11 @@ allow_stale_data:
 > package has no function for. `echo=True` streams the engine's
 > progress to the terminal instead of capturing it. `env` adds
 > environment variables for the engine.
+
+**`close() -> None`**
+
+> Stop the engine processes `keep_loaded` left running and free
+> their memory. The engine stays usable: the next run starts a new one.
 
 **`common_args() -> list[str]`**
 
