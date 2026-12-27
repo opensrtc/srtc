@@ -2543,6 +2543,63 @@ button.rm {
   background: #2b150c;
 }
 
+/* A run refused for want of physics data, and the build that supplies it. */
+.matbuilder.material-gate {
+  width: min(480px, 94vw);
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.material-gate p {
+  margin: 0;
+}
+.material-gate-list {
+  margin: 0;
+  padding-left: 18px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+div.material-gate-list {
+  padding-left: 0;
+  font-weight: 600;
+}
+.material-gate-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.material-gate-stage {
+  flex: 1;
+}
+.material-gate-log {
+  margin: 6px 0;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+.material-gate-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.material-gate-actions .rayhint {
+  flex: 1;
+  margin: 0;
+}
+.material-gate-actions .main {
+  background: #2f6fd0;
+  border-color: #2f6fd0;
+  color: #fff;
+}
+
+.ptile:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
 .matbuilder.neutron-dialog {
   width: min(440px, 94vw);
   gap: 6px;

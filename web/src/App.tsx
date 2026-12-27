@@ -10,9 +10,6 @@ import {
   getDefaultSpectra,
   listCurvesWithSources,
   listMaterials,
-  startBuildAdjointData,
-  startBuildMaterial,
-  waitForJob,
   loadGeometry,
   loadProjectFromServer,
   LoadRequest,
@@ -174,6 +171,7 @@ import { listStepImports, type StepImportSummary } from "./api";
 import { ViewMode, ViewRequest } from "./CameraRig";
 import { signLegacyCellDensities } from "./deckDensity";
 import { isUnassigned, pickedMaterial } from "./voidMaterial";
+import { useMaterialGate } from "./MaterialGate";
 
 type SaveStatus = { ok: boolean; message: string } | null;
 
@@ -2525,59 +2523,25 @@ function ViewerApp({ account }: { account: Account }) {
     });
   }, []);
 
-  // Materials whose multigroup library we have already asked the server to
-  // build this session, so repeatedly reassigning the same material doesn't
-  // queue a build each time.
-  const preparedMaterials = useRef<Set<number>>(new Set());
-  const [preparingMaterials, setPreparingMaterials] = useState<string[]>([]);
+  // Building a material's physics data: asked for here, by the material builder,
+  // or by a run that was refused without it. Never started unasked: it takes
+  // minutes and changes the library every run on this server uses.
+  const { builds, dialog: materialGateDialog } = useMaterialGate(refreshMaterials);
 
-  // Why the last material build could not run (read-only data volume, no ENDF
-  // store) or failed. Shown once, dismissable; before this a refused build was
-  // swallowed and the material just stayed unusable with no explanation.
-  const [materialBuildNotice, setMaterialBuildNotice] = useState<string | null>(null);
-
-  // Build a material's library data the moment it is ASSIGNED, rather than
-  // leaving it to the start of the next run.
-  //
-  // A material outside the pointwise library is built (both layers, via
-  // `srtc data build-material`); one that has pointwise data but is absent from
-  // `multigroup_coupled.h5` gets only the multigroup build. Runs would otherwise
-  // build it on demand at their own start, so the user pays the ~1–2 min at the
-  // moment they expect transport to begin. Not a gate: the user keeps editing.
-  const prepareMaterial = useCallback(
-    (materialId: number) => {
-      if (materialId === 0 || preparedMaterials.current.has(materialId)) return;
-      const entry = materials.find((m) => m.id === materialId);
-      if (entry?.prebuilt && entry?.adjoint_ready) return;
-      preparedMaterials.current.add(materialId);
-      const label = entry?.name ?? `#${materialId}`;
-      setPreparingMaterials((prev) => (prev.includes(label) ? prev : [...prev, label]));
-      const done = () => setPreparingMaterials((prev) => prev.filter((l) => l !== label));
-      const start = entry?.prebuilt
-        ? startBuildAdjointData(materialId)
-        : startBuildMaterial(materialId);
-      start
-        .then((jobId) =>
-          waitForJob(jobId).then(
-            () => refreshMaterials(),
-            () => {
-              preparedMaterials.current.delete(materialId);
-              setMaterialBuildNotice(
-                `Building data for ${label} failed — the job log in the server output has the reason.`,
-              );
-            },
-          ),
-        )
-        .catch((e) => {
-          preparedMaterials.current.delete(materialId);
-          setMaterialBuildNotice(
-            `${label} is not built and cannot be built here: ${e instanceof Error ? e.message : String(e)}`,
-          );
-        })
-        .finally(done);
-    },
-    [materials, refreshMaterials],
+  // Materials picked this session that are not built. Offered to be built now;
+  // a run that needs one asks again.
+  const [pickedUnbuilt, setPickedUnbuilt] = useState<number[]>([]);
+  const unbuiltPicked = useMemo(
+    () =>
+      materials.filter(
+        (m) => pickedUnbuilt.includes(m.id) && !(m.prebuilt && m.adjoint_ready) && !builds.building.includes(m.name),
+      ),
+    [materials, pickedUnbuilt, builds.building],
   );
+
+  const prepareMaterial = useCallback((materialId: number) => {
+    if (materialId !== 0) setPickedUnbuilt((prev) => (prev.includes(materialId) ? prev : [...prev, materialId]));
+  }, []);
 
   // Reassign a GUI shape's material (base-deck cells are set by the deck).
   const assignMaterial = useCallback(
@@ -3038,6 +3002,7 @@ function ViewerApp({ account }: { account: Account }) {
                   shapes={shapes}
                   detectors={resolvedDetectors}
                   scene={scene}
+                  materials={materials}
                   detectorMaterials={detectorMaterials}
                   proton={proton}
                   electron={electron}
@@ -3113,6 +3078,7 @@ function ViewerApp({ account }: { account: Account }) {
       {matBuilder && (
         <MaterialBuilder
           userMaterials={materials.filter((m) => m.user)}
+          builds={builds}
           onCreated={(m) => {
             refreshMaterials();
             matBuilder.assign?.(m);
@@ -3220,20 +3186,17 @@ function ViewerApp({ account }: { account: Account }) {
           );
         })()}
 
-      {preparingMaterials.length > 0 && (
+      {materialGateDialog}
+      {unbuiltPicked.length > 0 && builds.building.length === 0 && (
         <div className="overlay preparing-materials">
-          <span className="spinner-dot" />
           <span>
-            Building cross-section data for {preparingMaterials.join(", ")} — you can
-            keep editing; runs will wait for it.
+            {unbuiltPicked.map((m) => m.name).join(", ")} {unbuiltPicked.length > 1 ? "have" : "has"} no physics
+            data yet. Build it now, or when you run.
           </span>
-        </div>
-      )}
-
-      {materialBuildNotice != null && (
-        <div className="overlay restored-notice">
-          <span>{materialBuildNotice}</span>
-          <button className="rm" title="dismiss" onClick={() => setMaterialBuildNotice(null)}>
+          <button className="mini" onClick={() => builds.build(unbuiltPicked)}>
+            Build now
+          </button>
+          <button className="rm" title="later" onClick={() => setPickedUnbuilt([])}>
             ✕
           </button>
         </div>

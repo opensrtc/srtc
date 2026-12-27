@@ -236,7 +236,7 @@ pub struct ShapeMeta {
 }
 
 impl UserShape {
-    fn material_id(&self) -> usize {
+    pub fn material_id(&self) -> usize {
         match self {
             UserShape::Box { material_id, .. }
             | UserShape::Cylinder { material_id, .. }
@@ -270,7 +270,7 @@ impl UserShape {
             UserShape::MeshPart { .. } => "imported part",
         }
     }
-    fn name(&self) -> Option<&str> {
+    pub fn name(&self) -> Option<&str> {
         match self {
             UserShape::Box { name, .. }
             | UserShape::Cylinder { name, .. }

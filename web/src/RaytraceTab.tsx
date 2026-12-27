@@ -19,9 +19,10 @@ import type { HeavyIonSelection } from "./HeavyIonPanel";
 import { OutputExport } from "./OutputExport";
 import { ProgressBar } from "./ProgressBar";
 import { RunProblems } from "./RunProblems";
-import { DetectorMaterialMap, deckMaterialWarnings, runProblems, shieldingVerdict } from "./runValidation";
+import { DetectorMaterialMap, adjointMaterialProblems, deckMaterialWarnings, runProblems, sceneMaterials, shieldingVerdict } from "./runValidation";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { SpectrumViewer } from "./SpectrumViewer";
+import type { MaterialEntry } from "./api";
 import { newBatchId, recordRun } from "./runRecord";
 import type { RawSpectrum } from "./spectra";
 import type { MissionScale, Species } from "./spectrumUnits";
@@ -139,6 +140,8 @@ interface Props {
   shapes: UserShape[];
   detectors: PointDetector[];
   scene: SceneModel | null;
+  /** The compendium and the user's own, with what is built. */
+  materials: MaterialEntry[];
   detectorMaterials: DetectorMaterialMap;
   proton: SpectrumPoint[];
   electron: SpectrumPoint[];
@@ -171,6 +174,7 @@ export function RaytraceTab({
   shapes,
   detectors,
   scene,
+  materials,
   detectorMaterials,
   proton,
   electron,
@@ -301,7 +305,10 @@ export function RaytraceTab({
     ],
     [problems, deterministic, speciesToRun, proton, electron],
   );
-  const warnings = useMemo(() => deckMaterialWarnings(scene, shapes), [scene, shapes]);
+  const warnings = useMemo(() => {
+    const mat = adjointMaterialProblems(sceneMaterials(scene, shapes), materials);
+    return [...deckMaterialWarnings(scene, shapes), ...mat.warnings, ...mat.notes];
+  }, [scene, shapes, materials]);
 
   const runAll = async () => {
     setBusy(true);

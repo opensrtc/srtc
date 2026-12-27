@@ -2,6 +2,8 @@
 
 import type { CurveNeed, CurveRecord } from "./curveSource";
 import { reportUnauthorized } from "./authEvents";
+import { NotBuiltError, parseNotBuilt, withMaterialGate } from "./materialGate";
+
 
 // Configurable API base so a separate frontend container can target the backend
 // service. Default "" = same-origin (single-server / dev-proxy mode).
@@ -38,6 +40,10 @@ export async function errorMessage(res: Response): Promise<string> {
   } catch {
     /* no body */
   }
+  return messageOf(res.status, text);
+}
+
+function messageOf(status: number, text: string): string {
   if (text) {
     try {
       const b = JSON.parse(text);
@@ -47,7 +53,7 @@ export async function errorMessage(res: Response): Promise<string> {
     }
     if (text.length <= 300 && !text.startsWith("<")) return text;
   }
-  return `HTTP ${res.status}`;
+  return `HTTP ${status}`;
 }
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
@@ -58,10 +64,15 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   });
   checkAuth(res);
   if (!res.ok) {
-    throw new Error(await errorMessage(res));
+    const text = (await res.text().catch(() => "")).trim();
+    const notBuilt = parseNotBuilt(res.status, text);
+    throw notBuilt ? new NotBuiltError(notBuilt) : new Error(messageOf(res.status, text));
   }
   return res.json();
 }
+
+/** Start a run. A material without physics data is offered to be built first. */
+const postRun = <T>(path: string, body: unknown): Promise<T> => withMaterialGate(() => postJson<T>(path, body));
 
 async function getJson<T>(path: string, timeoutMs?: number): Promise<T> {
   const controller = timeoutMs ? new AbortController() : undefined;
@@ -405,6 +416,9 @@ export interface MaterialEntry {
   adjoint_ready?: boolean;
   /// User-defined material (stored server-side, deletable, ids ≥ 411).
   user?: boolean;
+  /// Its elements that have no proton reaction data: built and transported
+  /// without proton nuclear reactions on them.
+  no_proton_data?: string[];
 }
 
 export interface ElementInfo {
@@ -412,6 +426,10 @@ export interface ElementInfo {
   symbol: string;
   name: string;
   atomic_mass_g_mol: number;
+  /// False when there is no nuclear data for it: no material with it can be built.
+  buildable?: boolean;
+  /// False when protons have no nuclear reactions on it in the data.
+  proton_data?: boolean;
 }
 
 export interface UserMaterialSpec {
@@ -478,23 +496,12 @@ export async function deleteMaterial(id: number): Promise<void> {
   if (!res.ok) throw new Error(await errorMessage(res));
 }
 
-/// Kick off a `build-multigroup --merge` job so `materialId` becomes adjoint-ready.
-export async function startBuildAdjointData(materialId: number): Promise<string> {
+/// Kick off `srtc data build-material` (both library layers, merging) for these
+/// materials, in one pass. Rejects with the server's reason where building is
+/// impossible (read-only volume, no ENDF store).
+export async function startBuildMaterials(materialIds: number[]): Promise<string> {
   return (
-    await postJson<{ job_id: string }>("/api/jobs/build_adjoint_data", {
-      material_id: materialId,
-    })
-  ).job_id;
-}
-
-/// Kick off `srtc data build-material` (pointwise + multigroup, merging) so
-/// `materialId` is usable by every transport mode. Rejects with the server's
-/// reason where building is impossible (read-only volume, no ENDF store).
-export async function startBuildMaterial(materialId: number): Promise<string> {
-  return (
-    await postJson<{ job_id: string }>("/api/jobs/build_material", {
-      material_id: materialId,
-    })
+    await postJson<{ job_id: string }>("/api/jobs/build_material", { material_ids: materialIds })
   ).job_id;
 }
 
@@ -699,7 +706,7 @@ export interface HiDepthSweepRequest {
  * scripted use of the endpoint, where the per-species flux CSVs are the point.
  */
 export async function startHiDepthSweep(req: HiDepthSweepRequest): Promise<string> {
-  return (await postJson<{ job_id: string }>("/api/jobs/hi_depth_sweep", req)).job_id;
+  return (await postRun<{ job_id: string }>("/api/jobs/hi_depth_sweep", req)).job_id;
 }
 
 /** One additional raytrace source species; ions set z/a and particle "ion". */
@@ -893,11 +900,11 @@ export interface RaytraceSpectrum {
 export async function startDoseDepthCurve(
   req: DoseDepthCurveRequest,
 ): Promise<{ job_id: string; curve: string }> {
-  return postJson<{ job_id: string; curve: string }>("/api/jobs/dose_depth_curve", req);
+  return postRun<{ job_id: string; curve: string }>("/api/jobs/dose_depth_curve", req);
 }
 
 export async function startRaytrace(req: RaytraceJobRequest): Promise<string> {
-  return (await postJson<{ job_id: string }>("/api/jobs/raytrace", req)).job_id;
+  return (await postRun<{ job_id: string }>("/api/jobs/raytrace", req)).job_id;
 }
 
 export interface Track {
@@ -947,7 +954,7 @@ export interface AdjointJobRequest {
 }
 
 export async function startAdjoint(req: AdjointJobRequest): Promise<string> {
-  return (await postJson<{ job_id: string }>("/api/jobs/adjoint", req)).job_id;
+  return (await postRun<{ job_id: string }>("/api/jobs/adjoint", req)).job_id;
 }
 
 export interface AdjointPointJobRequest {
@@ -986,7 +993,7 @@ export interface AdjointPointJobRequest {
 }
 
 export async function startAdjointPoint(req: AdjointPointJobRequest): Promise<string> {
-  return (await postJson<{ job_id: string }>("/api/jobs/adjoint_point", req)).job_id;
+  return (await postRun<{ job_id: string }>("/api/jobs/adjoint_point", req)).job_id;
 }
 
 /** Every (detector, environment) pair of a point-adjoint run, in one engine
@@ -1003,7 +1010,7 @@ export interface AdjointSetRequest
 
 /** One job id per pair: every environment of the first detector, then the next. */
 export async function startAdjointSet(req: AdjointSetRequest): Promise<string[]> {
-  return (await postJson<{ job_ids: string[] }>("/api/jobs/adjoint_set", req)).job_ids;
+  return (await postRun<{ job_ids: string[] }>("/api/jobs/adjoint_set", req)).job_ids;
 }
 
 export interface HealthInfo {
@@ -1136,7 +1143,7 @@ export interface ChargingResult {
 }
 
 export async function startForwardTracks(req: ForwardTracksJobRequest): Promise<string> {
-  return (await postJson<{ job_id: string }>("/api/jobs/forward_tracks", req)).job_id;
+  return (await postRun<{ job_id: string }>("/api/jobs/forward_tracks", req)).job_id;
 }
 
 // Poll a job to completion and return its result (or throw on failure). `onSnap` is
@@ -1390,7 +1397,7 @@ export interface Forward3dJobRequest {
 }
 
 export function startForward3d(req: Forward3dJobRequest): Promise<{ job_id: string }> {
-  return postJson("/api/jobs/forward_3d", req);
+  return postRun("/api/jobs/forward_3d", req);
 }
 
 // ── Physics-library provenance ──────────────────────────────────────────────

@@ -68,6 +68,33 @@ pub struct MaterialEntry {
     pub adjoint_ready: bool,
     /// User-defined (stored in the work dir, deletable, ids ≥ 411).
     pub user: bool,
+    /// Symbols of its elements that have no proton reaction data
+    /// ([`elements::has_proton_data`]); empty for nearly every material.
+    pub no_proton_data: Vec<String>,
+}
+
+/// Fill [`MaterialEntry::no_proton_data`] from the compositions: the
+/// compendium's, and the user's own in `home`.
+pub fn fill_no_proton_data(mats: &mut [MaterialEntry], home: &Path) {
+    let own = std::fs::read_to_string(user_elements_csv(home)).unwrap_or_default();
+    let compendium = include_str!("../../../data/compendium/material_elements.csv");
+    let mut found: std::collections::HashMap<usize, Vec<String>> = Default::default();
+    for line in compendium.lines().chain(own.lines()) {
+        let f: Vec<&str> = line.split(',').collect();
+        let (Some(Ok(id)), Some(symbol), Some(Ok(z))) = (
+            f.first().map(|v| v.trim().parse::<usize>()),
+            f.get(1),
+            f.get(2).map(|v| v.trim().parse::<u32>()),
+        ) else {
+            continue;
+        };
+        if elements::buildable(z) && !elements::has_proton_data(z) {
+            found.entry(id).or_default().push(symbol.to_string());
+        }
+    }
+    for m in mats {
+        m.no_proton_data = found.remove(&m.id).unwrap_or_default();
+    }
 }
 
 /// Fill the fidelity flags on a loaded material list: `prebuilt` from the
@@ -133,6 +160,7 @@ pub fn load_materials(csv_path: &Path) -> Result<Vec<MaterialEntry>> {
             prebuilt: false,
             adjoint_ready: false,
             user: false,
+            no_proton_data: Vec::new(),
             id,
             name: f[1].clone(),
             slug: f[2].clone(),
@@ -191,6 +219,7 @@ pub fn load_user_materials(dir: &Path) -> Vec<MaterialEntry> {
             prebuilt: false,
             adjoint_ready: false,
             user: true,
+            no_proton_data: Vec::new(),
             id,
             name: f[1].clone(),
             slug: f[2].clone(),
@@ -255,6 +284,14 @@ pub fn create_user_material(dir: &Path, spec: &UserMaterialSpec) -> Result<Mater
     let mut pct_sum = 0.0;
     for e in &spec.elements {
         let info = elements::by_z(e.z).with_context(|| format!("unknown element Z={}", e.z))?;
+        if !elements::buildable(e.z) {
+            bail!(
+                "SRTC has no nuclear data for {} ({}), so a material that contains it cannot be \
+                 built or run",
+                info.name.to_lowercase(),
+                info.symbol
+            );
+        }
         if !(e.atom_pct.is_finite() && e.atom_pct > 0.0) {
             bail!("atom percent for {} must be positive", info.symbol);
         }
@@ -322,6 +359,7 @@ pub fn create_user_material(dir: &Path, spec: &UserMaterialSpec) -> Result<Mater
         prebuilt: false,
         adjoint_ready: false,
         user: true,
+        no_proton_data: Vec::new(),
     })
 }
 
@@ -384,6 +422,7 @@ mod tests {
                 prebuilt: false,
                 adjoint_ready: false,
                 user: false,
+                no_proton_data: Vec::new(),
             },
             MaterialEntry {
                 id: 5,
@@ -393,6 +432,7 @@ mod tests {
                 prebuilt: false,
                 adjoint_ready: false,
                 user: false,
+                no_proton_data: Vec::new(),
             },
         ];
         fill_fidelity_flags(&mut mats, &dir);
