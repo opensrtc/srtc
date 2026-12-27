@@ -165,6 +165,7 @@ export function ShapeContextMenu({
           <div className="popup-section">{target.isGroup ? "material → all parts" : "material"}</div>
           <MaterialSelect
             materials={materials}
+            allowVoid
             onSelect={(m) => {
               onAssignMaterial(m.id, m.density_g_cm3);
               onClose();

@@ -547,6 +547,7 @@ mod tests {
             density: 10.0,
             name: None,
             overlap_priority: 0,
+            void: false,
         }];
         let model =
             trace_rays(Some(DECK), None, &shapes, Some([0.0, 0.0, 0.0]), 400, None).unwrap();
@@ -594,6 +595,7 @@ mod detached_part_rays_tests {
             density: 7.874,
             name: None,
             overlap_priority: 0,
+            void: false,
         }];
         let model =
             trace_rays(Some(DECK), None, &shapes, Some([0.0, 0.0, 0.0]), 2000, None).unwrap();

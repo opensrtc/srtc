@@ -867,8 +867,8 @@ export function AdjointTab({
   // caveat about the result — but they surface in the same strip so the user
   // knows why the first run of a new material takes a few extra seconds.
   const deckWarnings = useMemo(
-    () => [...deckMaterialWarnings(scene), ...matFidelity.warnings, ...matFidelity.notes],
-    [scene, matFidelity],
+    () => [...deckMaterialWarnings(scene, shapes), ...matFidelity.warnings, ...matFidelity.notes],
+    [scene, shapes, matFidelity],
   );
 
   // Every reason a run can't start, as user-readable text — these drive both

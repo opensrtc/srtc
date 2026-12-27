@@ -114,7 +114,7 @@ describe("matchParts", () => {
   });
   it("lists the materials in use, most used first", () => {
     expect(materialsInUse(rows())).toEqual([
-      { id: 0, count: 2 },
+      { id: "unassigned", count: 2 },
       { id: 13, count: 2 },
     ]);
   });

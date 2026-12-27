@@ -301,7 +301,7 @@ export function RaytraceTab({
     ],
     [problems, deterministic, speciesToRun, proton, electron],
   );
-  const warnings = useMemo(() => deckMaterialWarnings(scene), [scene]);
+  const warnings = useMemo(() => deckMaterialWarnings(scene, shapes), [scene, shapes]);
 
   const runAll = async () => {
     setBusy(true);

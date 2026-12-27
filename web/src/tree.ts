@@ -15,6 +15,7 @@ import {
   matToEuler,
   frameFrom3x4,
 } from "./transform";
+import { pickedMaterial } from "./voidMaterial";
 
 export type ShapeNode = { kind: "shape"; id: string; shape: UserShape };
 export type GroupNode = {
@@ -410,7 +411,7 @@ export function setMaterialInSubtree(
   const walk = (n: TreeNode): TreeNode => {
     if (n.kind === "shape") {
       return inSub.has(n.id)
-        ? { ...n, shape: { ...n.shape, material_id: materialId, density } }
+        ? { ...n, shape: { ...n.shape, ...pickedMaterial(materialId, density) } }
         : n;
     }
     return { ...n, children: n.children.map(walk) };

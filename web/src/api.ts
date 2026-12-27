@@ -145,6 +145,9 @@ export interface SceneModel {
  *  and between equals the one first in the tree. Set from the overlap check. */
 interface OverlapRank {
   overlap_priority?: number;
+  /** Empty space on purpose. Material 0 without it is a part nobody has given a
+   *  material, which a run refuses (see voidMaterial.ts). */
+  void?: boolean;
 }
 
 export type UserShape = OverlapRank &

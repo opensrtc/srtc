@@ -275,6 +275,7 @@ mod tests {
             density: 3.0,
             name: Some("addshield".into()),
             overlap_priority: 0,
+            void: false,
         }];
         let m = check_integrity(
             Some(DECK),
@@ -305,6 +306,7 @@ mod tests {
             density,
             name: None,
             overlap_priority,
+            void: false,
         };
         // Iron core, water shell, void, world. The balls sit in the core, so a
         // base cell takes part as well.

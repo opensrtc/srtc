@@ -59,7 +59,7 @@ export function ReadinessStrip({
       ),
       warnings: (() => {
         const mat = adjointMaterialProblems(shapes, materials);
-        return [...deckMaterialWarnings(scene), ...mat.warnings, ...mat.notes];
+        return [...deckMaterialWarnings(scene, shapes), ...mat.warnings, ...mat.notes];
       })(),
     };
   }, [scene, shapes, detectorMaterials, materials, hasSpectrum]);

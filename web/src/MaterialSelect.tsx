@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MaterialEntry } from "./api";
+import { VOID_ENTRY } from "./voidMaterial";
 
 interface Props {
   materials: MaterialEntry[];
-  /// Current material id (0/undefined = none selected).
+  /// Current material id (undefined = none selected; 0 = void, with `allowVoid`).
   value?: number;
+  /// Offer "Void (empty space)", for parts. A detector's response has no void.
+  allowVoid?: boolean;
   onSelect: (m: MaterialEntry) => void;
   placeholder?: string;
   title?: string;
@@ -37,13 +40,19 @@ function badges(m: MaterialEntry): { label: string; cls: string }[] {
 export function MaterialSelect({
   materials,
   value,
+  allowVoid,
   onSelect,
   placeholder,
   title,
   onNew,
   disabled,
 }: Props) {
-  const current = materials.find((m) => m.id === value);
+  // Id 0 is void in a deck, so a part cannot be given the compendium's id 0.
+  const choices = useMemo(
+    () => (allowVoid ? [VOID_ENTRY, ...materials.filter((m) => m.id !== 0)] : materials),
+    [allowVoid, materials],
+  );
+  const current = choices.find((m) => m.id === value);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -60,18 +69,19 @@ export function MaterialSelect({
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = q
-      ? materials.filter(
+      ? choices.filter(
           (m) => m.name.toLowerCase().includes(q) || m.slug.toLowerCase().includes(q),
         )
-      : materials;
+      : choices;
     // Fidelity-first ordering, then name.
     return [...list]
       .sort((a, b) => {
-        const rank = (m: MaterialEntry) => (m.prebuilt ? 0 : m.adjoint_ready ? 1 : 2);
+        const rank = (m: MaterialEntry) =>
+          m === VOID_ENTRY ? -1 : m.prebuilt ? 0 : m.adjoint_ready ? 1 : 2;
         return rank(a) - rank(b) || a.name.localeCompare(b.name);
       })
       .slice(0, 60);
-  }, [materials, query]);
+  }, [choices, query]);
 
   return (
     <div className="matselect" ref={rootRef} title={title}>
@@ -120,8 +130,10 @@ export function MaterialSelect({
               }}
             >
               <span className="matselect-name">{m.name}</span>
-              <span className="matselect-rho">{m.density_g_cm3.toFixed(3)} g/cm³</span>
-              {badges(m).map((b) => (
+              {m !== VOID_ENTRY && (
+                <span className="matselect-rho">{m.density_g_cm3.toFixed(3)} g/cm³</span>
+              )}
+              {(m === VOID_ENTRY ? [] : badges(m)).map((b) => (
                 <span key={b.label} className={`matbadge ${b.cls}`}>
                   {b.label}
                 </span>

@@ -7,6 +7,7 @@
 // it can be tested without a scene.
 import type { StepImportSummary, StepPartSummary, UserShape } from "./api";
 import type { ShapeRow } from "./tree";
+import { isUnassigned } from "./voidMaterial";
 
 export type PartOutcome = StepPartSummary["outcome"];
 
@@ -77,8 +78,8 @@ export interface PartFilter {
   /// Matched against the part's name and the folders above it. Plain text is a
   /// case-insensitive "contains"; `/…/` is a regular expression.
   text: string;
-  /// A material id, "unassigned" (material 0), or "any".
-  material: "any" | "unassigned" | number;
+  /// A material id, "unassigned" (no material yet), "void" (empty on purpose), or "any".
+  material: "any" | "unassigned" | "void" | number;
   /// "ok" = clean or healed, "issues" = everything else the import flagged,
   /// one outcome by name, or "csg" for shapes that are not imported CAD.
   state: "any" | "ok" | "issues" | PartOutcome | "csg";
@@ -128,8 +129,7 @@ export function matchParts(rows: PartRow[], f: PartFilter): string[] {
         const hay = [name, r.folderPath ? `${r.folderPath}/${name}` : "", r.info?.partName ?? ""];
         if (!hay.some((h) => h !== "" && text.test(h))) return false;
       }
-      if (f.material === "unassigned" ? r.shape.material_id !== 0 : f.material !== "any" && r.shape.material_id !== f.material)
-        return false;
+      if (f.material !== "any" && materialKey(r.shape) !== f.material) return false;
       if (f.state !== "any") {
         const o = r.info?.outcome;
         if (f.state === "csg") {
@@ -144,11 +144,19 @@ export function matchParts(rows: PartRow[], f: PartFilter): string[] {
     .map((r) => r.id);
 }
 
-/// Material ids in use, most-used first, for the filter's material list.
-export function materialsInUse(rows: ShapeRow[]): { id: number; count: number }[] {
-  const n = new Map<number, number>();
-  for (const r of rows) n.set(r.shape.material_id, (n.get(r.shape.material_id) ?? 0) + 1);
-  return [...n.entries()].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count || a.id - b.id);
+type MaterialKey = number | "unassigned" | "void";
+
+const materialKey = (s: ShapeRow["shape"]): MaterialKey =>
+  isUnassigned(s) ? "unassigned" : s.void ? "void" : s.material_id;
+
+/// Materials in use, most-used first, for the filter's material list.
+export function materialsInUse(rows: ShapeRow[]): { id: MaterialKey; count: number }[] {
+  const n = new Map<MaterialKey, number>();
+  for (const r of rows) n.set(materialKey(r.shape), (n.get(materialKey(r.shape)) ?? 0) + 1);
+  const order = (id: MaterialKey) => (typeof id === "number" ? id : 0);
+  return [...n.entries()]
+    .map(([id, count]) => ({ id, count }))
+    .sort((a, b) => b.count - a.count || order(a.id) - order(b.id));
 }
 
 /// Next selection after a click on `id`: a plain click selects it alone, ctrl /
