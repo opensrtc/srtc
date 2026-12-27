@@ -119,8 +119,20 @@ def test_void_parts_are_named_before_a_run(engine, tmp_path):
         srtc.raytrace(deck, [protons], n_azimuth=4, n_polar=4, engine=engine)
 
 
+def test_an_engine_error_shows_the_whole_reason_and_no_stack_trace():
+    cells = "\n".join(f"  cell {i}: material 411" for i in range(1, 21))
+    trace = "\n".join(f"  {i}: srtc::frame" for i in range(30))
+    output = f"srtc: loading\nError: 20 cell(s) use a material\n{cells}\n\nStack backtrace:\n{trace}\n"
+    text = str(srtc.EngineError(["srtc", "raytrace"], 1, "", output))
+    assert "cell 1: material" in text and "cell 20: material" in text
+    assert "frame" not in text and "loading" not in text
+    assert str(srtc.EngineError(["srtc"], 101, "", "a\nthread panicked")).endswith("a\nthread panicked")
+
+
 @pytest.mark.engine
-def test_a_deck_with_an_unknown_material_is_refused(engine):
+@pytest.mark.parametrize("backtrace", ["0", "1"])
+def test_a_deck_with_an_unknown_material_is_refused(engine, monkeypatch, backtrace):
+    monkeypatch.setenv("RUST_BACKTRACE", backtrace)
     protons = srtc.Spectrum([1, 100], [1e6, 1e4], "proton")
     geo = srtc.Geometry()
     geo.add(srtc.Sphere(1.0), "aluminum", "ball")

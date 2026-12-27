@@ -19,6 +19,24 @@ class EngineTooOld(SrtcError):
     """The ``srtc`` binary lacks something this package needs."""
 
 
+def _reason(output: str) -> list[str]:
+    """The part of the engine's output that says what went wrong: its error
+    message whole, without the stack trace ``RUST_BACKTRACE`` adds; or, if it
+    printed no error message, the last lines."""
+    lines = output.strip().splitlines()
+    start = next((i for i in reversed(range(len(lines))) if lines[i].startswith("Error:")), None)
+    if start is None:
+        return lines[-12:]
+    message = lines[start:]
+    for i, line in enumerate(message):
+        if line.strip().lower() in ("stack backtrace:", "backtrace:"):
+            message = message[:i]
+            break
+    while message and not message[-1].strip():
+        message.pop()
+    return message[:60] + (["..."] if len(message) > 60 else [])
+
+
 class EngineError(SrtcError):
     """The engine ran and exited with an error.
 
@@ -30,10 +48,10 @@ class EngineError(SrtcError):
         self.returncode = returncode
         self.stdout = stdout
         self.stderr = stderr
-        tail = "\n".join((stderr or stdout or "").strip().splitlines()[-12:])
+        reason = "\n".join(_reason(stderr or stdout or ""))
         super().__init__(
             f"srtc exited with status {returncode}\n"
-            f"  command: {' '.join(str(a) for a in args)}\n{tail}"
+            f"  command: {' '.join(str(a) for a in args)}\n{reason}"
         )
 
 
