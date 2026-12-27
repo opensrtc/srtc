@@ -530,8 +530,8 @@ RAYTRACE N_AZIMUTH=180 N_POLAR=90 GEOMETRY=SPHERE
 TRANSPORT METHOD=RAYTRACE
 ```
 
-Every material a ray crosses must be in the physics library (an evaluated library in a
-source checkout builds missing ones on first use); the run is refused otherwise.
+Every material a ray crosses must be in the physics library; the run is refused otherwise
+([Materials that are not built](#materials-that-are-not-built)).
 
 A dose-depth curve is **optional** and no longer a dose method: when one is configured
 (`RAYTRACE_CURVE NAME=… FILE=…` plus `RAYTRACE CURVE=name`, or `DOSE_CURVE=path`) its
@@ -586,12 +586,32 @@ Common short aliases are preserved: `AL`, `SI`, `SS`, `PE`, `FE`, `W`, and `WATE
 The compendium provides material composition and density. Every material's physics comes
 from its **own** data, never from another material's: stopping powers from
 `data/reference/stopping` (see [§8.3](#83-stopping-powers)), photon and nuclear data from
-its elements' evaluated files. A material the physics library does not contain is
-**refused** before the first history, with a message naming what is missing. In a source
-checkout with an evaluated library (`data/processed/jendl-5`), `srtc run` and `srtc raytrace`
-build missing materials into it on first use; otherwise add them with
-`srtc data process-run --materials …`. (Until 2026-11-27 such a material silently took
+its elements' evaluated files. (Until 2026-11-27 a material without data silently took
 aluminium's tables scaled by Z/A; copper's proton stopping read 19–38% high.)
+
+#### Materials that are not built
+
+No run starts on a material the physics library has not been built for. `srtc run`,
+`raytrace`, `dose-depth-curve`, `mc3d` and `detector-report` refuse it, name each such
+material, and give the command that adds them:
+
+```text
+srtc data build-material --materials water_liquid,copper --out data/processed/jendl-5
+```
+
+A build takes several minutes for each material and needs the raw nuclear data. It changes
+the library for every later run, so a run never does it unasked: `--build-missing` (or
+`SRTC_BUILD_MISSING=1`) builds what is missing and then runs. (Up to v0.1.9 `run`,
+`raytrace` and `mc3d` built on the way without asking.) One build at a time writes a
+library; a second waits for the first.
+
+`srtc data coverage --materials aluminum,copper` reports the same as JSON: what is missing,
+in which layer, and whether this machine can build it.
+
+A material of your own is known to the library by its number, so the library also records the
+density and composition it was built from (`user_materials_built.toml`). If those no longer
+match, because the number was reused or the material came from someone else, it counts as not
+built. One built by v0.1.9 or earlier has no such record and is built once more.
 
 User-defined materials (the viewer's periodic-table builder) are built from their elements
 the same way.

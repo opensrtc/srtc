@@ -28,6 +28,19 @@ fn list(mut items: Vec<String>, separator: &str) -> String {
     items.join(separator)
 }
 
+/// The materials a deck's cells are made of, ascending, void left out.
+pub fn material_ids(geometry: &Geometry) -> Vec<u16> {
+    let mut ids: Vec<u16> = geometry
+        .regions
+        .iter()
+        .filter(|r| r.material_id != VOID_MATERIAL)
+        .filter_map(|r| u16::try_from(r.material_id).ok())
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
 fn known(material_id: usize) -> bool {
     u16::try_from(material_id).is_ok_and(|id| MaterialKind::from_id(id).is_ok())
 }

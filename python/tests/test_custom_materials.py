@@ -142,3 +142,13 @@ def test_a_deck_with_an_unknown_material_is_refused(engine, monkeypatch, backtra
                 lambda: srtc.adjoint(deck, [protons], histories=10, engine=engine)):
         with pytest.raises(srtc.EngineError, match="cell 1: material 60000"):
             run()
+
+
+def test_a_material_counts_as_built_only_with_both_layers():
+    info = {"materials": [{"id": i, "name": n, "slug": n, "density_g_cm3": 1.0} for i, n in ((1, "a"), (2, "b"))],
+            "material_aliases": {"a": 1, "b": 2},
+            "library": {"multigroup_material_ids": [1, 2], "pointwise_material_ids": [1]}}
+    mats = srtc.Materials.from_info(info)
+    assert mats.in_library("a") and not mats.in_library("b")
+    del info["library"]["pointwise_material_ids"]          # an older engine
+    assert srtc.Materials.from_info(info).in_library("b")

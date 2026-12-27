@@ -65,7 +65,11 @@ class Materials:
             Material(int(m["id"]), m["name"], m["slug"], float(m["density_g_cm3"]))
             for m in info.get("materials", [])
         ]
-        lib = (info.get("library") or {}).get("multigroup_material_ids")
+        library = info.get("library") or {}
+        lib = library.get("multigroup_material_ids")
+        # The 3D engines read both layers. (An engine before 0.1.10 reports one.)
+        if lib is not None and library.get("pointwise_material_ids") is not None:
+            lib = set(lib) & set(library["pointwise_material_ids"])
         return cls(mats, {k: int(v) for k, v in info.get("material_aliases", {}).items()}, lib)
 
     def __len__(self) -> int:

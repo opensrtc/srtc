@@ -377,14 +377,19 @@ impl AppState {
     /// `user_materials.csv` pair belonging to whoever launched the run. In
     /// auth-off mode the home is the work dir, so this is unchanged from before
     /// accounts existed.
+    ///
+    /// Also asks for a missing material to be built on the way to the run, which
+    /// `srtc` no longer does unasked: until the viewer offers the build itself, a
+    /// deck with such a material would be refused with a command to type.
     fn user_materials_env(user: &auth::CurrentUser) -> Vec<(String, String)> {
-        match abs(user.home()) {
-            Ok(dir) => vec![(
+        let mut env = vec![("SRTC_BUILD_MISSING".to_string(), "1".to_string())];
+        if let Ok(dir) = abs(user.home()) {
+            env.push((
                 "SRTC_USER_MATERIALS_DIR".to_string(),
                 dir.to_string_lossy().to_string(),
-            )],
-            Err(_) => Vec::new(),
+            ));
         }
+        env
     }
 }
 

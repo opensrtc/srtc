@@ -50,7 +50,8 @@ A 3D run needs each material to be in the physics library. If one is missing,
 the run stops before it starts with a `MissingLibraryMaterial` error naming it.
 `engine.build_materials(["gold"])` adds materials to the library; it changes
 the library on disk and needs the raw nuclear-data store, so it is never done
-for you.
+for you. A material of your own also counts as missing when the library's data was built
+from another density or composition than the one now defined.
 
 A part is void only if you pass `None`. Each run warns first and names those parts, so one
 left empty by mistake is seen before the time is spent.

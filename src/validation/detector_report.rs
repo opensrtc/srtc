@@ -260,6 +260,7 @@ pub fn run_batch(
     };
     use crate::mc3d::config::TransportConfig;
     use crate::physics::{MaterialKind, PhysicsTables};
+    use crate::provenance::DataLayer;
     use crate::validation::shield2dose::parse_irene_fluence;
     use anyhow::Context;
 
@@ -280,30 +281,12 @@ pub fn run_batch(
         .with_context(|| format!("geometry {}", base_config.geometry_path.display()))?;
     crate::cell_density::require_material_densities(&geometry)
         .with_context(|| format!("geometry {}", base_config.geometry_path.display()))?;
+    crate::library_coverage::require_built(
+        &base_config.xs_path,
+        &crate::cell_materials::material_ids(&geometry),
+        &[DataLayer::Multigroup, DataLayer::Pointwise],
+    )?;
     let mg = MultigroupData::load(&base_config.xs_path)?;
-    // A material without data would be transported as empty space or as another
-    // material. `srtc mc3d` builds a missing one; this command never has.
-    let mut no_data: Vec<String> = geometry
-        .regions
-        .iter()
-        .filter(|r| !r.is_world && r.material_id != crate::mc3d::mgxs::VOID_MATERIAL)
-        .filter_map(|r| u16::try_from(r.material_id).ok())
-        .filter(|id| mg.material(*id).is_none())
-        .map(|id| match MaterialKind::from_id(id) {
-            Ok(m) => format!("{m} ({id})"),
-            Err(_) => id.to_string(),
-        })
-        .collect();
-    no_data.sort_unstable();
-    no_data.dedup();
-    anyhow::ensure!(
-        no_data.is_empty(),
-        "the physics library {} has no data for: {}. Add it with `srtc data build-material \
-         --materials <name> --out {}`",
-        base_config.xs_path.display(),
-        no_data.join(", "),
-        base_config.xs_path.display()
-    );
     let tables = PhysicsTables::load(&base_config.xs_path)
         .context("stopping tables required for dose response")?;
     let al_m = mg
