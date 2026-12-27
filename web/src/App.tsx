@@ -173,6 +173,7 @@ import type { ExplorerParts } from "./GeometryExplorer";
 import { listStepImports, type StepImportSummary } from "./api";
 import { ViewMode, ViewRequest } from "./CameraRig";
 import { signLegacyCellDensities } from "./deckDensity";
+import { isUnassigned, pickedMaterial } from "./voidMaterial";
 
 type SaveStatus = { ok: boolean; message: string } | null;
 
@@ -1614,7 +1615,10 @@ function ViewerApp({ account }: { account: Account }) {
         // Re-apply the default void-hiding rule for anything the project didn't
         // itself have an explicit mode for (mirrors `rebuild`'s own default).
         ...Object.fromEntries(
+          // The project's own parts come last and stay visible: one without a
+          // material yet has to be found, and one made void is drawn faintly.
           model.regions
+            .slice(0, model.regions.length - nextShapes.length)
             .filter((r) => r.is_void && !r.is_world)
             .filter((r) => !(r.id in prev))
             .map((r) => [r.id, "hidden" as RenderMode]),
@@ -2450,7 +2454,7 @@ function ViewerApp({ account }: { account: Account }) {
     [liveSelection, regionIdsOf],
   );
   const unassignedRegions = useMemo(
-    () => regionIdsOf(partRows.filter((r) => r.shape.material_id === 0).map((r) => r.id)),
+    () => regionIdsOf(partRows.filter((r) => isUnassigned(r.shape)).map((r) => r.id)),
     [partRows, regionIdsOf],
   );
   const pickableRegions = useMemo(
@@ -2471,7 +2475,7 @@ function ViewerApp({ account }: { account: Account }) {
         prepareMaterial(materialId);
         const density = materials.find((m) => m.id === materialId)?.density_g_cm3 ?? 1.0;
         applyTree((t) =>
-          updateShapes(t, new Set(ids), (sh) => ({ ...sh, material_id: materialId, density })),
+          updateShapes(t, new Set(ids), (sh) => ({ ...sh, ...pickedMaterial(materialId, density) })),
         );
       },
       onHidden: (ids, hidden) =>
@@ -2587,7 +2591,7 @@ function ViewerApp({ account }: { account: Account }) {
         const shapeIdx = pos - (scene.regions.length - shapes.length);
         if (shapeIdx >= 0 && shapeIdx < shapes.length) {
           applyTree((t) =>
-            updateNthShape(t, shapeIdx, (s) => ({ ...s, material_id: materialId, density })),
+            updateNthShape(t, shapeIdx, (s) => ({ ...s, ...pickedMaterial(materialId, density) })),
           );
           return;
         }

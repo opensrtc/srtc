@@ -12,6 +12,7 @@ import { CollapsibleSection } from "./CollapsibleSection";
 import { MaterialSelect } from "./MaterialSelect";
 import type { MaterialEntry } from "./api";
 import { isNonConforming, OUTCOME_HINT } from "./partFilter";
+import { pickedMaterial, pickerValue } from "./voidMaterial";
 
 interface Props {
   onAdd: (shape: UserShape) => void;
@@ -120,9 +121,10 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
     [pollJob],
   );
 
-  // Imported parts start UNASSIGNED (material 0 = void) — the run is blocked until the
+  // Imported parts start UNASSIGNED (material 0, `void` unset) — the run is blocked until the
   // user picks a real material, so a STEP part can't silently trace as the wrong material.
-  const matFor = (key: string) => mats[key] ?? { id: 0, density: 0 };
+  const matFor = (key: string) =>
+    key in mats ? pickedMaterial(mats[key].id, mats[key].density) : { material_id: 0, density: 0, void: undefined };
 
   const addPart = (imp: StepImportSummary, part: StepPartSummary) => {
     const key = `${imp.geo_dir}:${part.id}`;
@@ -132,8 +134,7 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
       file: `${imp.geo_dir}/geometry.h5`,
       part: part.id,
       offset: [0, 0, 0],
-      material_id: m.id,
-      density: m.density,
+      ...m,
       name: part.name,
     });
   };
@@ -171,8 +172,7 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
         file: `${imp.geo_dir}/geometry.h5`,
         ...(chained ? { part: inst.prototype } : { instance: String(k) }),
         offset: [0, 0, 0],
-        material_id: m.id,
-        density: m.density,
+        ...m,
         name: inst.path,
       };
     });
@@ -346,7 +346,8 @@ export function StepImportPanel({ onAdd, materials, onNewMaterial, onAddAssembly
                   </span>
                   <MaterialSelect
                     materials={materials}
-                    value={m.id || undefined}
+                    value={pickerValue(m)}
+                    allowVoid
                     onSelect={(sel) =>
                       setMats((prev) => ({
                         ...prev,

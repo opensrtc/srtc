@@ -817,6 +817,7 @@ mod tests {
                 density: 2.6989,
                 name: Some("shield".into()),
                 overlap_priority: 0,
+                void: false,
             },
             UserShape::Sphere {
                 center: [0.0, 0.0, 0.0],
@@ -826,6 +827,7 @@ mod tests {
                 density: 2.33,
                 name: Some("det".into()),
                 overlap_priority: 0,
+                void: false,
             },
         ];
         // The detector is the second GUI shape, so region index 1.
@@ -872,6 +874,7 @@ mod tests {
             density: 2.0,
             name: None,
             overlap_priority,
+            void: false,
         }
     }
 
@@ -951,6 +954,7 @@ mod tests {
                 density: 2.6989,
                 name: Some("outer".into()),
                 overlap_priority: 0,
+                void: false,
             },
             UserShape::Sphere {
                 center: [0.0, 0.0, 0.0],
@@ -960,6 +964,7 @@ mod tests {
                 density: 2.33,
                 name: Some("inner".into()),
                 overlap_priority: 0,
+                void: false,
             },
         ];
         let deck = emit_deck_with_all_detectors(None, &shapes, &[], &[], false).expect("emit");
@@ -1059,6 +1064,7 @@ FC1 TYPE POINT 0 0 0
                 density: 1.0,
                 name: Some("ball".into()),
                 overlap_priority: 0,
+                void: false,
             },
             UserShape::Box {
                 center: [0.0, 0.0, 0.0],
@@ -1069,6 +1075,7 @@ FC1 TYPE POINT 0 0 0
                 density: 2.7,
                 name: None,
                 overlap_priority: 0,
+                void: false,
             },
         ];
         let deck = emit_deck(Some(BASE), &shapes).unwrap();
@@ -1096,6 +1103,7 @@ FC1 TYPE POINT 0 0 0
             density: 2.7,
             name: None,
             overlap_priority: 0,
+            void: false,
         }];
         let deck = emit_deck(Some(BASE), &shapes).unwrap();
         // World surface 2 (was `SO 10` at origin) becomes an auto-sized, recentered SPH.
@@ -1127,6 +1135,7 @@ FC1 TYPE POINT 0 0 0
             density: 1.0,
             name: Some("shell".into()),
             overlap_priority: 0,
+            void: false,
         }];
         let deck = emit_deck(Some(BASE), &shapes).unwrap();
         // The emitted deck must parse, with the extra region present.
@@ -1150,6 +1159,7 @@ FC1 TYPE POINT 0 0 0
             density: 2.7,
             name: Some("tilted".into()),
             overlap_priority: 0,
+            void: false,
         }];
         let deck = emit_deck(Some(BASE), &shapes).unwrap();
         assert!(deck.contains("BOX "), "no BOX card emitted:\n{deck}");
@@ -1177,6 +1187,7 @@ FC1 TYPE POINT 0 0 0
             density: 1.0,
             name: None,
             overlap_priority: 0,
+            void: false,
         }];
         let deck = emit_deck(None, &shapes).unwrap();
         assert!(deck.contains("authored in the web viewer"));

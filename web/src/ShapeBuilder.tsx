@@ -4,6 +4,7 @@ import { NumField } from "./NumField";
 import { MaterialSelect } from "./MaterialSelect";
 import type { MaterialEntry } from "./api";
 import { CollapsibleSection } from "./CollapsibleSection";
+import { isUnassigned, pickedMaterial, pickerValue } from "./voidMaterial";
 
 type Kind = "box" | "cylinder" | "sphere";
 
@@ -16,6 +17,7 @@ interface Draft {
   radius: number;
   thickness: number;
   material_id: number;
+  void?: boolean;
   density: number;
   name: string;
 }
@@ -28,7 +30,7 @@ const DEFAULT: Draft = {
   rx: 0, ry: 0, rz: 0,
   radius: 3,
   thickness: 0,
-  // New shapes start UNASSIGNED (material 0 = void). The run is blocked until the user
+  // New shapes start UNASSIGNED (material 0, `void` unset). The run is blocked until the user
   // picks a real material — a preset below or the compendium dropdown in the shape popup.
   material_id: 0,
   density: 0,
@@ -69,6 +71,7 @@ function draftToShape(d: Draft): UserShape {
     thickness: Math.max(0, d.thickness || 0),
     material_id: Math.trunc(d.material_id),
     density: d.density,
+    void: d.void,
     name: d.name.trim() || undefined,
   };
   if (d.kind === "box") {
@@ -158,18 +161,19 @@ export function ShapeBuilder({ onAdd, materials, onNewMaterial, targetGroup }: P
       <div className="row">
         <MaterialSelect
           materials={materials}
-          value={d.material_id || undefined}
-          onSelect={(m) => set({ material_id: m.id, density: m.density_g_cm3 })}
+          value={pickerValue(d)}
+          allowVoid
+          onSelect={(m) => set(pickedMaterial(m.id, m.density_g_cm3))}
           title="material (sets density; editable after)"
           onNew={onNewMaterial}
         />
         <Num label="density" value={d.density} onChange={(v) => set({ density: v })} step={0.1} />
       </div>
 
-      {d.material_id === 0 && (
+      {isUnassigned(d) && (
         <div className="rayhint">
-          No material assigned — search the compendium above. Unassigned shapes are
-          treated as void and block the run.
+          No material assigned — search the compendium above, or pick Void for empty
+          space. A run will not start with a shape that has neither.
         </div>
       )}
 

@@ -34,6 +34,8 @@ pub enum UserShape {
         name: Option<String>,
         #[serde(default)]
         overlap_priority: i32,
+        #[serde(default)]
+        void: bool,
     },
     /// Right circular cylinder / disc (`RCC`): base centre + axis vector + radius.
     /// Hollow reduces the radius (a tube).
@@ -50,6 +52,8 @@ pub enum UserShape {
         name: Option<String>,
         #[serde(default)]
         overlap_priority: i32,
+        #[serde(default)]
+        void: bool,
     },
     /// Sphere (`SPH`). Hollow makes a spherical shell.
     Sphere {
@@ -64,6 +68,8 @@ pub enum UserShape {
         name: Option<String>,
         #[serde(default)]
         overlap_priority: i32,
+        #[serde(default)]
+        void: bool,
     },
     /// STEP-imported mesh part: one prototype from an srtc-cad `geometry.h5`
     /// artifact (saved as a `MESH` surface card). `file` should be an absolute
@@ -93,6 +99,8 @@ pub enum UserShape {
         name: Option<String>,
         #[serde(default)]
         overlap_priority: i32,
+        #[serde(default)]
+        void: bool,
     },
 }
 
@@ -107,11 +115,13 @@ fn default_scale() -> f64 {
 /// result. A material with a density of 0 fails later as an MCNP card error
 /// ("bad density '-0'") about a deck the user never wrote.
 ///
-/// A shape with `material_id` 0 is void and its density is ignored.
+/// A shape with `material_id` 0 has no density to check: it is empty space, or
+/// has no material yet.
 ///
-/// `for_run` also refuses a density of exactly 0 on a shape with a material.
-/// The scene view accepts that (the shape is drawn while its density is still
-/// being typed), but the deck a run is written from has no density to give it.
+/// `for_run` also refuses the second of those, a shape with neither a material
+/// nor `void`, and a density of exactly 0 on a shape with a material. The scene
+/// view accepts both (the shape is drawn while it is still being described), but
+/// a run would cross the one as empty space and has no density for the other.
 pub fn validate(shapes: &[UserShape], for_run: bool) -> Result<(), String> {
     for (i, shape) in shapes.iter().enumerate() {
         let label = match shape.name() {
@@ -199,6 +209,12 @@ pub fn validate(shapes: &[UserShape], for_run: bool) -> Result<(), String> {
             }
         }
         let density = shape.density();
+        if for_run && shape.material_id() == 0 && !shape.void() {
+            return bad(
+                "has no material; assign one, or make it void if it is empty space, before running"
+                    .into(),
+            );
+        }
         if shape.material_id() != 0 {
             if !density.is_finite() || density < 0.0 {
                 return bad(format!("density must be positive, got {density} g/cm³"));
@@ -226,6 +242,16 @@ impl UserShape {
             | UserShape::Cylinder { material_id, .. }
             | UserShape::Sphere { material_id, .. }
             | UserShape::MeshPart { material_id, .. } => *material_id,
+        }
+    }
+    /// Whether the user made this part empty space. Material 0 without it is a
+    /// part nobody has given a material.
+    fn void(&self) -> bool {
+        match self {
+            UserShape::Box { void, .. }
+            | UserShape::Cylinder { void, .. }
+            | UserShape::Sphere { void, .. }
+            | UserShape::MeshPart { void, .. } => *void,
         }
     }
     fn density(&self) -> f64 {
@@ -530,6 +556,7 @@ mod tests {
             density,
             name: None,
             overlap_priority: 0,
+            void: false,
         }
     }
 
@@ -538,10 +565,16 @@ mod tests {
         assert!(validate(&[sphere(5.0, 0.5, 182, 2.7)], true).is_ok());
         // Thicker than the radius is a solid, as `surfaces` builds it.
         assert!(validate(&[sphere(5.0, 9.0, 182, 2.7)], true).is_ok());
-        // Void: density is not read.
-        assert!(validate(&[sphere(5.0, 0.0, 0, 0.0)], true).is_ok());
-
         let err = |s: UserShape| validate(&[s], true).unwrap_err();
+        // No material: fine to draw, not to run.
+        assert!(validate(&[sphere(5.0, 0.0, 0, 0.0)], false).is_ok());
+        assert!(err(sphere(5.0, 0.0, 0, 0.0)).contains("has no material"));
+        // Void on purpose: density is not read.
+        let hole: UserShape = serde_json::from_str(
+            r#"{"kind":"sphere","center":[0,0,0],"radius":5,"material_id":0,"void":true}"#,
+        )
+        .unwrap();
+        assert!(validate(&[hole], true).is_ok());
         assert!(err(sphere(-5.0, 0.5, 182, 2.7)).contains("radius must be positive"));
         assert!(err(sphere(0.0, 0.0, 182, 2.7)).contains("radius must be positive"));
         assert!(err(sphere(5.0, -1.0, 182, 2.7)).contains("wall thickness"));
@@ -560,6 +593,7 @@ mod tests {
             density: 2.7,
             name: Some("lid".into()),
             overlap_priority: 0,
+            void: false,
         };
         let e = err(flat);
         assert!(
@@ -575,6 +609,7 @@ mod tests {
             density: 2.7,
             name: None,
             overlap_priority: 0,
+            void: false,
         };
         // The second shape is the bad one, and the message says which.
         let e = validate(&[sphere(1.0, 0.0, 0, 0.0), stub], false).unwrap_err();
@@ -597,6 +632,7 @@ mod tests {
                 density: 2.7,
                 name: None,
                 overlap_priority: 0,
+                void: false,
             }],
         );
         assert_eq!(metas.len(), 1);
@@ -619,6 +655,7 @@ mod tests {
                 density: 2.7,
                 name: Some("shell".into()),
                 overlap_priority: 0,
+                void: false,
             }],
         );
         let r = &g.regions[0];
@@ -645,6 +682,7 @@ mod tests {
                 density: 1.0,
                 name: None,
                 overlap_priority: 0,
+                void: false,
             }],
         );
         let r = &g.regions[0];
@@ -669,6 +707,7 @@ mod tests {
                 density: 2.7,
                 name: None,
                 overlap_priority: 0,
+                void: false,
             }],
         );
         let r = &g.regions[0];
