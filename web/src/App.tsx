@@ -171,7 +171,7 @@ import { listStepImports, type StepImportSummary } from "./api";
 import { ViewMode, ViewRequest } from "./CameraRig";
 import { signLegacyCellDensities } from "./deckDensity";
 import { isUnassigned, pickedMaterial } from "./voidMaterial";
-import { useMaterialGate } from "./MaterialGate";
+import { useMaterialGate } from "./useMaterialGate";
 
 type SaveStatus = { ok: boolean; message: string } | null;
 
