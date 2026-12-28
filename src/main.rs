@@ -4762,7 +4762,12 @@ struct Mc3dOptions {
 /// then hadron (matching the flux vector), so the viewer can plot flux by species.
 fn group_structure_json(mg: &MultigroupData) -> serde_json::Value {
     use serde_json::json;
-    let Some(m) = mg.material(srtc_rs::physics::MaterialKind::Al.id()) else {
+    // Every material of a library is on the same group mesh, so any of them
+    // gives the layout. A library without aluminium used to give `null` (#35).
+    let Some(m) = mg
+        .material(srtc_rs::physics::MaterialKind::Al.id())
+        .or_else(|| mg.materials.first().map(|m| m.as_ref()))
+    else {
         return json!(null);
     };
     let mut energy: Vec<f64> = Vec::new();
@@ -8123,6 +8128,31 @@ fn std_dev_for_particle(rows: &[ParticleDoseRow], particle: ParticleKind) -> Str
 
 #[cfg(test)]
 mod tests {
+    /// A tally's group layout does not depend on aluminium being loaded: any
+    /// material of the library gives the same one (#35).
+    #[test]
+    fn group_structure_needs_no_aluminium() {
+        use srtc_rs::physics::MaterialKind;
+        let library = std::path::Path::new("data/processed/jendl-5/multigroup_coupled.h5");
+        if !library.is_file() {
+            srtc_rs::testsupport::note_skip(
+                "data/processed/jendl-5 multigroup library unavailable",
+            );
+            return;
+        }
+        let with_al = MultigroupData::load_only(library, &[MaterialKind::Al.id()]).unwrap();
+        let without = MultigroupData::load_only(library, &[MaterialKind::Si.id()]).unwrap();
+        assert!(without.material(MaterialKind::Al.id()).is_none());
+        let groups = group_structure_json(&without);
+        assert!(
+            groups["energy_mev"]
+                .as_array()
+                .is_some_and(|e| !e.is_empty()),
+            "{groups}"
+        );
+        assert_eq!(groups, group_structure_json(&with_al));
+    }
+
     use super::*;
 
     #[test]
