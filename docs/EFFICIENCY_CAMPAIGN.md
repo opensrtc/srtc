@@ -577,3 +577,31 @@ Default `--jobs` (80) on a 48-core, 96-thread machine. "Truck" is 560 parts,
 - **Mesh loading** (`mesh_io::load_trimeshes`). Every placed part reopened the
   artifact and reread its whole instance table. Read once, the assembly's
   startup goes 16.6 → 3.9 s, with identical results.
+
+
+## P6 — library loading for adjoint reports (2026-12-27, issue #126)
+
+`srtc detector-report` (what the Python package's `srtc.adjoint` runs) read
+every material of `multigroup_coupled.h5` and then built sampling tables for
+each of them, once per detector and source. Two detectors, protons and
+electrons, 200 histories per group, two-material model, 79-material library,
+`--jobs 16`:
+
+| | wall | peak memory |
+|---|---|---|
+| before | 41.7 s | 7.7 GB |
+| geometry's materials + Al only (`MultigroupData::load_only`) | 4.6 s | 0.9 GB |
+| the same request to a running `srtc worker`, second time on | 1.7 s | — |
+
+Reports are byte-identical in all three. `srtc mc3d` already read selectively;
+it now shares `load_only`.
+
+- **`srtc worker`** (`src/worker.rs`) turns on the per-process library cache
+  and serves commands from standard input, so only the first run reads a
+  library. The multigroup cache is per material (`library_cache::cached_part`),
+  so a long-lived worker holds what its runs used and no more. Python:
+  `Engine(keep_loaded=True)`; 12 short adjoint runs 40 s -> 12 s.
+- **What is left per run in a worker** (one history, one source): ~0.08 s
+  cloning the cached pointwise tables, and ~0.22 s per detector of pass setup
+  (0.05 s of it the sampling tables, rebuilt for every detector and source).
+  For a 400-detector board that setup is the next cost to remove.

@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use srtc_data::multigroup::groups::GroupStructure;
-use srtc_data::{read_multigroup_coupled, MultigroupMatrices};
+use srtc_data::{read_multigroup_coupled, read_multigroup_coupled_only, MultigroupMatrices};
 
 use crate::io::SpectrumPoint;
 use crate::physics::ParticleKind;
@@ -49,6 +49,60 @@ impl MultigroupData {
         Ok(Self {
             materials: materials.into_iter().map(Arc::new).collect(),
         })
+    }
+
+    /// As [`load`](Self::load), but only the materials in `ids`; any the file
+    /// does not hold are absent from the result, and the caller decides whether
+    /// that matters. A run looks up the materials of its geometry and a
+    /// reference material or two, and decoding all 79 of the standard library
+    /// instead cost 20 s and 7 GB before the first history.
+    ///
+    /// The materials come back in the file's own order (names sorted as text),
+    /// whichever way they were read, so the engine's reference material does
+    /// not depend on the cache.
+    pub fn load_only(path: &Path, ids: &[u16]) -> Result<Self> {
+        let file = if path.is_dir() {
+            path.join("multigroup_coupled.h5")
+        } else {
+            path.to_path_buf()
+        };
+        let mut ids = ids.to_vec();
+        ids.sort_by_key(|id| id.to_string());
+        ids.dedup();
+        let context = || format!("reading {}", file.display());
+        let mut materials: Vec<Arc<MultigroupMatrices>> = if crate::library_cache::enabled() {
+            let mut out = Vec::new();
+            for &id in &ids {
+                let one = crate::library_cache::cached_part(
+                    "multigroup material",
+                    u64::from(id),
+                    &file,
+                    || {
+                        Ok(read_multigroup_coupled_only(&file, &[id])?
+                            .into_iter()
+                            .next()
+                            .map(Arc::new))
+                    },
+                )
+                .with_context(context)?;
+                out.extend(one);
+            }
+            out
+        } else {
+            read_multigroup_coupled_only(&file, &ids)
+                .with_context(context)?
+                .into_iter()
+                .map(Arc::new)
+                .collect()
+        };
+        materials.sort_by_key(|m| m.material_id.to_string());
+        if materials.is_empty() {
+            bail!(
+                "none of the materials {ids:?} are in {} (run `srtc data build-multigroup`)",
+                file.display()
+            );
+        }
+        Ok(Self { materials })
     }
 
     /// Ids of every material this library holds, ascending.
@@ -570,6 +624,35 @@ mod tests {
     use crate::io::SpectrumPoint;
     use crate::physics::ParticleKind;
     use srtc_data::MultigroupMatrices;
+
+    /// A selective load holds exactly the materials asked for that the file
+    /// has, in the file's order whatever order they were asked in, and each is
+    /// the material a second read gives. Guarded on the built library.
+    #[test]
+    fn load_only_reads_the_named_materials_in_file_order() {
+        use crate::physics::MaterialKind;
+        let data = Path::new("data/processed/jendl-5");
+        if !data.join("multigroup_coupled.h5").is_file() {
+            eprintln!("skip: multigroup libraries unavailable");
+            return;
+        }
+        let (al, si) = (MaterialKind::Al.id(), MaterialKind::Si.id());
+        // 182 sorts before 88 as text, which is the order of the file's groups.
+        let a = MultigroupData::load_only(data, &[si, al, 65_000, al]).expect("load");
+        let b = MultigroupData::load_only(&data.join("multigroup_coupled.h5"), &[al, si])
+            .expect("load by file");
+        let ids = |mg: &MultigroupData| -> Vec<u16> {
+            mg.materials.iter().map(|m| m.material_id).collect()
+        };
+        assert_eq!(ids(&a), vec![al, si]);
+        assert_eq!(ids(&b), vec![al, si]);
+        for (x, y) in a.materials.iter().zip(&b.materials) {
+            assert_eq!(x.n_total, y.n_total);
+            assert!(!x.t_forward.is_empty() && x.t_forward == y.t_forward);
+            assert!(x.t_adjoint == y.t_adjoint && x.sigma_total == y.sigma_total);
+        }
+        assert!(MultigroupData::load_only(data, &[65_000]).is_err());
+    }
 
     /// Any compendium material must yield a positive charged+photon response
     /// (the material's own tables; never a scaled stand-in) that tracks its

@@ -341,6 +341,16 @@ artifact's `/instances` and so must skip nothing when a failed part is left out.
 `docs/python/reference.md` is generated (`python/tools/make_reference.py`) and checked by
 the tests; `docs/python/README.md` has the notes for AI agents.
 
+**Load once, run many.** `srtc worker` (`src/worker.rs`, `docs/user-manual.md` §4.5)
+stays running with `SRTC_LIBRARY_CACHE` on and runs the commands sent to it as JSON
+lines, each answered with the exit status a separate `srtc` would have had; Python uses
+it through `Engine(keep_loaded=True)` / `SRTC_KEEP_LOADED=1` (off by default; replaced
+when the binary, the custom materials or an `SRTC_*` variable changes; `data` commands
+never go through it). The multigroup cache is per material
+(`MultigroupData::load_only`, which `mc3d` and `detector-report` use to read only the
+geometry's materials plus Al). Statics read once per process (material catalogue,
+`SRTC_*` knobs, warn-once messages) are NOT refreshed between a worker's requests.
+
 ### Heavy-ion (GCR) environments
 
 Read in **two formats, detected from file content**: OLTARIS BON2020 and CREME96

@@ -284,6 +284,42 @@ srtc run examples/fwd_transport/oltaris_al_si.deck --histories 100000 --depth-g-
 
 Equivalent to `srtc -i …` with the same global options.
 
+### 4.5 Many runs from one process: `srtc worker`
+
+Every `srtc` command reads the physics libraries it needs before it starts,
+about 4 s for a small 3D adjoint model on the standard library. `srtc worker`
+stays running, keeps what it has read, and runs the commands it is sent, so a
+script that makes many short runs reads each library once.
+
+It reads one request per line on standard input and writes one answer per line
+on standard output, both JSON:
+
+```text
+-> {"args": ["detector-report", "--config", "config.toml", "--output", "report.txt"],
+    "cwd": "/runs/1", "stdout": "/runs/1/stdout.txt", "stderr": "/runs/1/stderr.txt"}
+<- {"returncode": 0}
+```
+
+`args` is what would follow `srtc` on a command line and `cwd` the directory to
+run it in. `stdout` and `stderr` name files that receive what the command
+prints; a stream without a file goes to the worker's standard error.
+`returncode` is the exit status a separate `srtc <args>` would have had, and
+the results are the same as that separate run's. End of input stops the worker.
+
+- Requests run one at a time. Start several workers to run several at once.
+- Memory grows with the materials used (about 1 GB for a small model) and is
+  held until the worker stops.
+- A library rebuilt on disk is read again, and the stale-data checks run for
+  every request. The material catalogue, user materials included, and the
+  `SRTC_*` environment variables are read once: start a new worker after
+  changing either.
+- A command that ends the process (some `compare-*` harnesses on failure) ends
+  the worker: the caller sees end of file instead of an answer.
+- Unix only.
+
+The Python package uses it through `srtc.Engine(keep_loaded=True)`
+(`docs/python/guide.md`).
+
 ---
 
 ## 5. Input files

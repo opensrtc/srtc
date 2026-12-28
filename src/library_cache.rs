@@ -11,6 +11,8 @@
 //! every file directly in it, so a library rebuilt mid-process (the on-demand
 //! builds do this) is loaded afresh rather than served stale. Off by default:
 //! a long-lived server would otherwise pin every library it ever opened.
+//! `srtc worker` turns it on for itself: keeping libraries between the
+//! commands it runs is what that process is for.
 
 use anyhow::Result;
 use std::any::Any;
@@ -21,17 +23,18 @@ use std::time::SystemTime;
 
 type Fingerprint = (
     &'static str,
+    u64,
     PathBuf,
     Vec<(PathBuf, u64, Option<SystemTime>)>,
 );
 type Slot = Arc<Mutex<Option<Arc<dyn Any + Send + Sync>>>>;
 
-fn enabled() -> bool {
+pub(crate) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var("SRTC_LIBRARY_CACHE").is_ok_and(|v| !v.is_empty() && v != "0"))
 }
 
-fn fingerprint(kind: &'static str, dir: &Path) -> Option<Fingerprint> {
+fn fingerprint(kind: &'static str, part: u64, dir: &Path) -> Option<Fingerprint> {
     let dir = dir.canonicalize().ok()?;
     let scan = if dir.is_dir() {
         dir.clone()
@@ -47,7 +50,7 @@ fn fingerprint(kind: &'static str, dir: &Path) -> Option<Fingerprint> {
         }
     }
     files.sort();
-    Some((kind, dir, files))
+    Some((kind, part, dir, files))
 }
 
 /// `load()` once per (kind, library state) when the cache is enabled; a plain
@@ -57,10 +60,20 @@ where
     T: Clone + Send + Sync + 'static,
     F: FnOnce() -> Result<T>,
 {
+    cached_part(kind, 0, dir, load)
+}
+
+/// As [`cached`], for one separately loadable `part` of a library (a material
+/// of the multigroup file), so a process keeps only the parts it has used.
+pub(crate) fn cached_part<T, F>(kind: &'static str, part: u64, dir: &Path, load: F) -> Result<T>
+where
+    T: Clone + Send + Sync + 'static,
+    F: FnOnce() -> Result<T>,
+{
     if !enabled() {
         return load();
     }
-    let Some(key) = fingerprint(kind, dir) else {
+    let Some(key) = fingerprint(kind, part, dir) else {
         return load();
     };
     static SLOTS: OnceLock<Mutex<HashMap<Fingerprint, Slot>>> = OnceLock::new();

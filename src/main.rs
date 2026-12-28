@@ -33,6 +33,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+mod worker;
+
 /// Seed used when neither `--seed` nor a config's `seed` supplies one.
 const DEFAULT_SEED: u64 = 1;
 
@@ -1061,6 +1063,14 @@ enum Command {
         #[arg(long)]
         no_materials: bool,
     },
+    /// Stay running and keep the physics libraries loaded between commands.
+    /// Reads one JSON request per line on standard input,
+    /// `{"args": [...], "cwd": "...", "stdout": "<file>", "stderr": "<file>"}`,
+    /// runs `srtc <args>` as a separate invocation would, and answers each with
+    /// one line, `{"returncode": N}`. For scripts that make many runs (the
+    /// `srtc` Python package's `Engine(keep_loaded=True)`); `docs/user-manual.md`.
+    #[command(name = "worker")]
+    Worker,
     /// Solid-angle ray-trace dose estimate from a tabulated dose-depth curve.
     #[command(name = "raytrace")]
     Raytrace {
@@ -2418,7 +2428,10 @@ fn missing_raw_data_hint(err: &anyhow::Error) -> Option<String> {
 }
 
 fn run_cli() -> Result<()> {
-    let cli = Cli::parse();
+    run_parsed(Cli::parse())
+}
+
+fn run_parsed(cli: Cli) -> Result<()> {
     if cli.progress {
         std::env::set_var("SRTC_PROGRESS", "1");
     }
@@ -3735,6 +3748,7 @@ fn run_cli() -> Result<()> {
             }
             println!("{}", serde_json::to_string_pretty(&info)?);
         }
+        Some(Command::Worker) => worker::serve()?,
         Some(Command::Raytrace { input, output }) => {
             run_raytrace_command(&input, output.as_deref())?;
         }
@@ -4989,12 +5003,8 @@ fn load_mc3d_inputs(
     let mut wanted = geometry_material_ids.clone();
     wanted.push(srtc_rs::physics::MaterialKind::Al.id());
     let load = || -> (Result<MultigroupData>, Result<PhysicsTables>) {
-        let mg = match srtc_data::read_multigroup_coupled_only(&mg_file, &wanted) {
-            Ok(materials) if !materials.is_empty() && !geometry_material_ids.is_empty() => {
-                Ok(MultigroupData {
-                    materials: materials.into_iter().map(std::sync::Arc::new).collect(),
-                })
-            }
+        let mg = match MultigroupData::load_only(&mg_file, &wanted) {
+            Ok(mg) if !geometry_material_ids.is_empty() => Ok(mg),
             _ => MultigroupData::load(&config.xs_path),
         };
         (mg, PhysicsTables::load(&config.xs_path))

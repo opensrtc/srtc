@@ -9,9 +9,13 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import shlex
 import shutil
 import subprocess
+import tempfile
+import threading
+import weakref
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
@@ -107,6 +111,72 @@ def _find_data_dir(binary: Path) -> Path | None:
     return None
 
 
+class _Worker:
+    """One ``srtc worker`` process: it keeps the physics libraries it has read
+    and runs the commands sent to it, one at a time."""
+
+    def __init__(self, binary: Path, env: "dict[str, str]", stamp: tuple):
+        self.stamp = stamp
+        self.proc = subprocess.Popen(
+            [str(binary), "worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env
+        )
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def run(self, args: list[str], cwd: Path, stdout: "Path | None", stderr: "Path | None", timeout) -> int:
+        """Run one command and return its exit status. A worker that the
+        command ended is reported with the status the process ended with."""
+        request = {
+            "args": args,
+            "cwd": str(cwd),
+            "stdout": None if stdout is None else str(stdout),
+            "stderr": None if stderr is None else str(stderr),
+        }
+        try:
+            self.proc.stdin.write((json.dumps(request) + "\n").encode())
+            self.proc.stdin.flush()
+        except (BrokenPipeError, OSError):
+            return self._ended()
+        ready, _, _ = select.select([self.proc.stdout], [], [], timeout)
+        if not ready:
+            self.close(kill=True)
+            raise subprocess.TimeoutExpired([str(a) for a in args], timeout)
+        line = self.proc.stdout.readline()
+        if not line:
+            return self._ended()
+        return int(json.loads(line)["returncode"])
+
+    def _ended(self) -> int:
+        code = self.proc.wait()
+        return code if code != 0 else 1
+
+    def close(self, kill: bool = False) -> None:
+        if self.proc.poll() is None:
+            if kill:
+                self.proc.kill()
+            else:
+                try:
+                    self.proc.stdin.close()  # end of input: the worker exits
+                except OSError:
+                    pass
+            try:
+                self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        for stream in (self.proc.stdin, self.proc.stdout):
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+
+def _close_workers(workers: "list[_Worker]") -> None:
+    while workers:
+        workers.pop().close()
+
+
 class Engine:
     """A handle on one ``srtc`` binary and one physics library.
 
@@ -126,6 +196,16 @@ class Engine:
     allow_stale_data:
         Pass ``--allow-stale-data``: run against a library built by different
         cross-section code than this binary. Off by default, as in the engine.
+    keep_loaded:
+        Keep an engine process running between runs (``srtc worker``), so the
+        physics libraries are read once instead of once per run: about 4 s
+        saved on every run after the first. Worth it for sweeps, repeated
+        seeds and any script that makes many short runs; the results are the
+        same. The process holds the libraries in memory (about 1 GB, more as
+        more materials are used) until :meth:`close`, the end of a ``with``
+        block, or the end of the script. Default: on if ``$SRTC_KEEP_LOADED``
+        is set to anything but ``0``, else off. Not available with
+        :meth:`docker`.
     """
 
     def __init__(
@@ -135,7 +215,14 @@ class Engine:
         *,
         jobs: int | None = None,
         allow_stale_data: bool = False,
+        keep_loaded: bool | None = None,
     ):
+        if keep_loaded is None:
+            keep_loaded = os.environ.get("SRTC_KEEP_LOADED", "0") not in ("", "0")
+        self.keep_loaded = bool(keep_loaded) and hasattr(select, "select") and os.name == "posix"
+        self._idle_workers: list[_Worker] = []
+        self._worker_lock = threading.Lock()
+        self._worker_finalizer = weakref.finalize(self, _close_workers, self._idle_workers)
         self._docker: list[str] | None = None
         self.binary = Path(binary) if binary is not None else _find_binary()
         if not self.binary.is_file():
@@ -174,6 +261,9 @@ class Engine:
         if exe is None:
             raise EngineNotFound(f"`{docker}` is not on PATH")
         self = cls.__new__(cls)
+        self.keep_loaded = False
+        self._idle_workers = []
+        self._worker_lock = threading.Lock()
         self._docker = [exe, image, data_volume]
         self.binary = Path("srtc")
         self.data_dir = Path(data_dir)
@@ -232,6 +322,8 @@ class Engine:
             full_env |= needed
         if env:
             full_env.update(env)
+        if self._runs_in_worker(cmd, env):
+            return self._run_in_worker(cmd, cwd, full_env, needed, check=check, echo=echo, timeout=timeout)
         if echo:
             proc = subprocess.run(cmd, cwd=cwd, env=full_env, timeout=timeout)
             done = CompletedRun(cmd, proc.returncode, "", "", needed)
@@ -243,6 +335,81 @@ class Engine:
         if check and done.returncode != 0:
             raise EngineError(cmd, done.returncode, done.stdout, done.stderr)
         return done
+
+    # -- the kept engine process ------------------------------------------
+
+    def _runs_in_worker(self, cmd: list[str], env: "dict[str, str] | None") -> bool:
+        """Whether this command goes to a kept process. Not with variables of
+        its own (the process already has its environment), and not ``data``
+        commands: they change the library and the material catalogue, which a
+        running process has already read."""
+        return self.keep_loaded and self._docker is None and not env and cmd[1:2] not in (["data"], ["worker"])
+
+    def _worker_stamp(self, full_env: "dict[str, str]") -> tuple:
+        """Everything a kept process read once at its start. A process whose
+        stamp differs from this is replaced, so a rebuilt binary, a newly
+        defined material or a changed ``SRTC_*`` setting takes effect as it
+        would for a separate run."""
+
+        def state(path: Path):
+            try:
+                st = path.stat()
+            except OSError:
+                return None
+            return (str(path), st.st_mtime_ns, st.st_size)
+
+        custom = self.custom_materials_dir
+        defined = sorted(custom.iterdir()) if custom is not None and custom.is_dir() else []
+        settings = tuple(sorted((k, v) for k, v in full_env.items() if k.startswith("SRTC_")))
+        return (state(self.binary), tuple(state(p) for p in defined), settings)
+
+    def _run_in_worker(self, cmd, cwd: Path, full_env, needed, *, check: bool, echo: bool, timeout) -> CompletedRun:
+        stamp = self._worker_stamp(full_env)
+        worker = None
+        with self._worker_lock:
+            while self._idle_workers and worker is None:
+                candidate = self._idle_workers.pop()
+                if candidate.alive() and candidate.stamp == stamp:
+                    worker = candidate
+                else:
+                    candidate.close()
+        if worker is None:
+            worker = _Worker(self.binary, full_env, stamp)
+        try:
+            if echo:
+                # Shown as it is printed: the process writes to the terminal.
+                code = worker.run(cmd[1:], cwd, None, None, timeout)
+                out = err = ""
+            else:
+                with tempfile.TemporaryDirectory(prefix="srtc-run-") as tmp:
+                    out_path, err_path = Path(tmp) / "stdout", Path(tmp) / "stderr"
+                    code = worker.run(cmd[1:], cwd, out_path, err_path, timeout)
+                    out = out_path.read_text(errors="replace") if out_path.is_file() else ""
+                    err = err_path.read_text(errors="replace") if err_path.is_file() else ""
+        except BaseException:
+            worker.close(kill=True)
+            raise
+        if worker.alive():
+            with self._worker_lock:
+                self._idle_workers.append(worker)
+        else:
+            worker.close()
+        done = CompletedRun(cmd, code, out, err, needed)
+        if check and done.returncode != 0:
+            raise EngineError(cmd, done.returncode, done.stdout, done.stderr)
+        return done
+
+    def close(self) -> None:
+        """Stop the engine processes ``keep_loaded`` left running and free
+        their memory. The engine stays usable: the next run starts a new one."""
+        with self._worker_lock:
+            _close_workers(self._idle_workers)
+
+    def __enter__(self) -> "Engine":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
 
     def common_args(self) -> list[str]:
         """Global options every transport command of this engine should get."""
@@ -360,7 +527,13 @@ class Engine:
             if target.exists():
                 target.rmdir()
             partial.rename(target)
-        return Engine(self.binary, target, jobs=self.jobs, allow_stale_data=self.allow_stale_data)
+        return Engine(
+            self.binary,
+            target,
+            jobs=self.jobs,
+            allow_stale_data=self.allow_stale_data,
+            keep_loaded=self.keep_loaded,
+        )
 
     def add_custom_material(
         self, material: CustomMaterial, *, build: bool = True, echo: bool = False

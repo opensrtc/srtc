@@ -134,7 +134,11 @@ an agent should know that is not obvious from the signatures:
    config and log; they rerun by hand with the command in `command.txt`.
 7. **Statistics.** A Monte Carlo dose from few histories is noisy.
    `srtc.replicate` gives an error bar; quote one with any number that matters.
-8. **Units.** Lengths cm, energies MeV; a dose is per the time unit of the
+8. **Many short runs.** Each run reads the physics libraries (about 4 s).
+   For a sweep or repeated seeds use `srtc.Engine(keep_loaded=True)` in a
+   `with` block ([guide](guide.md#many-short-runs-keep-the-engine-loaded)):
+   same numbers, libraries read once.
+9. **Units.** Lengths cm, energies MeV; a dose is per the time unit of the
    spectrum you passed.
 
 ## What it does not do

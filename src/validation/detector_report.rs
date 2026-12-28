@@ -281,12 +281,19 @@ pub fn run_batch(
         .with_context(|| format!("geometry {}", base_config.geometry_path.display()))?;
     crate::cell_density::require_material_densities(&geometry)
         .with_context(|| format!("geometry {}", base_config.geometry_path.display()))?;
+    let geometry_material_ids = crate::cell_materials::material_ids(&geometry);
     crate::library_coverage::require_built(
         &base_config.xs_path,
-        &crate::cell_materials::material_ids(&geometry),
+        &geometry_material_ids,
         &[DataLayer::Multigroup, DataLayer::Pointwise],
     )?;
-    let mg = MultigroupData::load(&base_config.xs_path)?;
+    // Only the materials this report can look up: the geometry's, plus
+    // aluminium, whose matrices carry the group structure the response, the
+    // species blocks and the NIEL fold are read from (every material shares the
+    // mesh). The silicon response itself comes from the pointwise tables.
+    let mut wanted = geometry_material_ids;
+    wanted.push(MaterialKind::Al.id());
+    let mg = MultigroupData::load_only(&base_config.xs_path, &wanted)?;
     let tables = PhysicsTables::load(&base_config.xs_path)
         .context("stopping tables required for dose response")?;
     let al_m = mg
