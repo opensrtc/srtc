@@ -182,6 +182,84 @@ fn every_example_resolves_the_files_it_names() {
     );
 }
 
+/// Every source spectrum of a 1D example must carry particles: a spectrum that
+/// integrates to zero stops the run before transport. The heavy-ion example
+/// shipped that way, each differential spectrum being a single energy point
+/// (#112). Needs no physics library.
+#[test]
+fn every_1d_example_has_a_source_to_run() {
+    let mut failures = Vec::new();
+    let mut checked = 0;
+    for path in example_configs() {
+        let Ok(Parsed::OneD(cfg)) = parse_example(&path) else {
+            continue;
+        };
+        let specs = match cfg.source.particle_sources() {
+            Ok(specs) => specs,
+            Err(e) => {
+                failures.push(format!("{}: {e:#}", path.display()));
+                continue;
+            }
+        };
+        for spec in specs {
+            checked += 1;
+            match srtc_rs::io::Spectrum::from_spec(&spec) {
+                Ok(spectrum) if spectrum.integral() > 0.0 => {}
+                Ok(_) => failures.push(format!(
+                    "{}: the {} spectrum integrates to zero",
+                    path.display(),
+                    spec.particle
+                )),
+                Err(e) => failures.push(format!(
+                    "{}: {} spectrum: {e:#}",
+                    path.display(),
+                    spec.particle
+                )),
+            }
+        }
+    }
+    assert!(
+        checked >= 10,
+        "only {checked} source spectra found in the 1D examples"
+    );
+    assert!(
+        failures.is_empty(),
+        "{} example source(s) cannot be run:\n  {}",
+        failures.len(),
+        failures.join("\n  ")
+    );
+}
+
+/// The heavy-ion example, run for real at trivial statistics: five primaries
+/// through the PROTON, ALPHA, named-ion and generic ION cards (#112).
+#[test]
+fn the_heavy_ion_example_runs() {
+    let config = Path::new("examples/fwd_transport/gcr_heavy_ions.deck");
+    let cfg = srtc_rs::io::read_config(config).expect("read the heavy-ion example");
+    let data_dir = Path::new(&cfg.physics.data_dir);
+    if !data_dir.join("em_stopping.h5").is_file() {
+        srtc_rs::testsupport::note_skip(&format!(
+            "physics libraries ({}) unavailable",
+            data_dir.display()
+        ));
+        return;
+    }
+    let engine = srtc_rs::transport::TransportEngine::new(cfg).expect("TransportEngine::new");
+    let run = engine
+        .run(srtc_rs::transport::RunRequest::new(
+            1.0,
+            16,
+            srtc_rs::io::HistorySamplingMode::FixedPerBin,
+            1,
+        ))
+        .expect("the heavy-ion example run");
+    assert!(
+        run.dose_rad_day.is_finite() && run.dose_rad_day > 0.0,
+        "heavy-ion example produced dose {}",
+        run.dose_rad_day
+    );
+}
+
 /// The README's quick start, run for real at trivial statistics.
 ///
 /// Whatever else changes, the first command a new user types has to work.
