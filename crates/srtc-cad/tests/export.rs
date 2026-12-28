@@ -148,3 +148,57 @@ fn stl_bundle_sizes_and_headers() {
         assert_eq!(data.len(), 84 + 50 * n, "{fname}");
     }
 }
+
+/// A flat artifact (no `/instances`) is written with `part=<id>` selectors, and
+/// the deck loads: `instance=<k>` on one is refused by the engine (#111).
+#[test]
+fn emit_deck_of_a_flat_artifact_loads() {
+    let _turn = one_at_a_time();
+    use srtc_cad::deck_emit::{emit_deck, DeckOptions};
+
+    let dir = tempfile::tempdir().unwrap();
+    let step = dir.path().join("box.step");
+    srtc_cad::ffi::write_test_step(step.to_str().unwrap(), "box").unwrap();
+    let geo = dir.path().join("box.geo");
+    import(&step, &geo, &ImportOptions::default()).unwrap();
+    let exp = load(&geo).unwrap();
+    assert!(!exp.placed, "a single box has no /instances table");
+
+    let out = dir.path().join("box.mcnp");
+    emit_deck(&exp, &DeckOptions::default(), "box.geo/geometry.h5", &out).unwrap();
+    let text = std::fs::read_to_string(&out).unwrap();
+    assert!(!text.contains("instance="), "{text}");
+    assert!(
+        text.contains(&format!(
+            "1 MESH file=box.geo/geometry.h5 part={} ",
+            exp.parts[0].0
+        )),
+        "{text}"
+    );
+
+    let geometry = geometry::parse_geometry_file(&out).expect("the emitted deck loads");
+    assert!(
+        geometry
+            .surfaces
+            .iter()
+            .any(|s| matches!(s, geometry::Surface::Mesh(_))),
+        "the imported part is a surface of the loaded deck"
+    );
+    assert_eq!(geometry.regions.len(), 3, "the part, the gap, the world");
+}
+
+/// An assembly's emitted deck loads too, every instance placed.
+#[test]
+fn emit_deck_of_an_assembly_loads() {
+    let _turn = one_at_a_time();
+    use srtc_cad::deck_emit::{emit_deck, DeckOptions};
+
+    let dir = tempfile::tempdir().unwrap();
+    let geo = as1_artifact(dir.path());
+    let exp = load(&geo).unwrap();
+    assert!(exp.placed);
+    let out = dir.path().join("scene.mcnp");
+    emit_deck(&exp, &DeckOptions::default(), "as1.geo/geometry.h5", &out).unwrap();
+    let geometry = geometry::parse_geometry_file(&out).expect("the emitted deck loads");
+    assert_eq!(geometry.regions.len(), 20);
+}

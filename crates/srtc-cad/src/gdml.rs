@@ -120,6 +120,10 @@ fn is_identity(m: [[f64; 3]; 3]) -> bool {
 pub struct Exportable {
     pub parts: Vec<(String, String, IndexedMesh)>,
     pub instances: Vec<InstanceRecord>,
+    /// Whether `instances` is the artifact's own `/instances` table. False for
+    /// a flat artifact, whose instances are made up here (one per part, in
+    /// place) and cannot be selected by index in the artifact.
+    pub placed: bool,
 }
 
 /// Read an artifact dir (or a `geometry.h5` path). Flat artifacts (no
@@ -136,7 +140,8 @@ pub fn load(input: &Path) -> Result<Exportable> {
         bail!("{} holds no parts", h5.display());
     }
     let mut instances = artifact::read_instances(&h5)?;
-    if instances.is_empty() {
+    let placed = !instances.is_empty();
+    if !placed {
         instances = (0..parts.len())
             .map(|i| InstanceRecord {
                 path: parts[i].1.clone(),
@@ -152,7 +157,11 @@ pub fn load(input: &Path) -> Result<Exportable> {
             })
             .collect();
     }
-    Ok(Exportable { parts, instances })
+    Ok(Exportable {
+        parts,
+        instances,
+        placed,
+    })
 }
 
 /// Write a single self-contained GDML file. Returns per-part warnings.
