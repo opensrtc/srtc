@@ -35,4 +35,4 @@ occt-sys = "0.6"
 [dev-dependencies]
 tempfile = "3"
 # CSG-vs-STEP raytrace parity test: build Geometry / Surface::Mesh and cast rays.
-geometry = { path = "../geometry" }
+geometry = { path = "../geometry", features = ["mesh_hdf5"] }
