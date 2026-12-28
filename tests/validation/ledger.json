@@ -2732,11 +2732,11 @@
    "results": []
   },
   "examples_smoke": {
-   "key": "8d6588b7db497e1d",
+   "key": "947d8dc98da6cd6b",
    "components": {
     "engine": "e1dd89eb84c79ddb",
     "data": "3e5674ac1a3d3066",
-    "suite": "4a1663bd5acd5e3c"
+    "suite": "b397c76dc17889da"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
@@ -2745,15 +2745,16 @@
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
+    "examples/fwd_transport/gcr_heavy_ions.deck",
     "examples/fwd_transport/oltaris_al_si.toml",
     "tests/examples_smoke.rs"
    ],
-   "recorded_at": "2026-12-28T00:06:50Z",
-   "commit": "36f31df",
+   "recorded_at": "2026-12-28T03:31:27Z",
+   "commit": "c5067c5",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 26.1,
-   "passed": 5,
+   "threads": 96,
+   "duration_s": 25.8,
+   "passed": 7,
    "ignored": 0,
    "results": []
   },

@@ -7,7 +7,7 @@ import {
   MaterialEntry,
 } from "./api";
 import { NumField } from "./NumField";
-import type { MaterialBuilds } from "./MaterialGate";
+import type { MaterialBuilds } from "./useMaterialGate";
 import { noProtonText } from "./materialGate";
 
 interface Props {
