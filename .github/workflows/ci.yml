@@ -161,6 +161,18 @@ jobs:
           node-version-file: web/.nvmrc
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # macOS and Windows checkouts cannot hold two files whose names differ
+      # only by case: the second replaces the first and the build fails there
+      # while passing here.
+      - name: No file names that differ only by case
+        working-directory: .
+        run: |
+          clash=$(git ls-files | tr '[:upper:]' '[:lower:]' | sort | uniq -d)
+          if [ -n "$clash" ]; then
+            echo "These paths exist more than once, differing only by case:"
+            echo "$clash"
+            exit 1
+          fi
       - run: npm ci
       - name: Typecheck
         run: npx tsc --noEmit
