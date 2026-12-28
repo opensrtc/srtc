@@ -6,6 +6,17 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+/// `srtc` without error backtraces: with `RUST_BACKTRACE` set, as hosted CI
+/// sets it, an error prints the call stack, and the worker's has frames of its
+/// own that a separate run's does not.
+fn srtc() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_srtc"));
+    command
+        .env_remove("RUST_BACKTRACE")
+        .env_remove("RUST_LIB_BACKTRACE");
+    command
+}
+
 struct Worker {
     child: std::process::Child,
     answers: BufReader<std::process::ChildStdout>,
@@ -13,7 +24,7 @@ struct Worker {
 
 impl Worker {
     fn start() -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_srtc"))
+        let mut child = srtc()
             .arg("worker")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -62,17 +73,14 @@ fn worker_runs_each_request_as_a_separate_srtc_would() {
     assert_eq!(info["schema"], "srtc.info/1");
 
     // What a separate process prints is what the worker's request prints.
-    let apart = Command::new(env!("CARGO_BIN_EXE_srtc"))
-        .args(["info", "--no-materials"])
-        .output()
-        .unwrap();
+    let apart = srtc().args(["info", "--no-materials"]).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&apart.stdout), out);
 
     // A command that fails: status 1 and the error text, and the worker lives.
     let (code, out, err) = worker.run(&["raytrace", "-i", "no/such/deck"], dir.path(), "bad");
     assert_eq!(code, 1);
     assert!(out.is_empty() && err.starts_with("Error: "), "{err}");
-    let apart = Command::new(env!("CARGO_BIN_EXE_srtc"))
+    let apart = srtc()
         .current_dir(dir.path())
         .args(["raytrace", "-i", "no/such/deck"])
         .output()
