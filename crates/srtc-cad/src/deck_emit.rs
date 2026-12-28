@@ -1,5 +1,6 @@
 //! Assembly auto-placement: emit an MCNP-subset geometry deck that places
-//! every instance of an imported artifact via `MESH … instance=<k>` cards,
+//! every instance of an imported artifact via `MESH … instance=<k>` cards
+//! (`part=<id>` for a flat artifact, which has no instances to select),
 //! wrapped in a fitted world sphere. The result loads directly in the viewer
 //! GUI (`examples/step/as1_scene.mcnp` is a committed example) and in
 //! `srtc raytrace` / mc3d decks.
@@ -128,12 +129,19 @@ pub fn emit_deck(exp: &Exportable, opts: &DeckOptions, mesh_file: &str, out: &Pa
     writeln!(s, "{} 0 {} imp=0.0 $ outside world", n + 2, world_sid)?;
     writeln!(s, "c")?;
     for (k, inst) in exp.instances.iter().enumerate() {
+        // A flat artifact has no `/instances` to index, so its parts are
+        // selected by id; the engine refuses `instance=` on one (#111).
+        let select = if exp.placed {
+            format!("instance={k}")
+        } else {
+            format!("part={}", exp.parts[inst.prototype as usize].0)
+        };
         writeln!(
             s,
-            "{} MESH file={} instance={} $ {}",
+            "{} MESH file={} {} $ {}",
             k + 1,
             mesh_file,
-            k,
+            select,
             inst.path
         )?;
     }
@@ -187,6 +195,7 @@ mod tests {
                     chain: Vec::new(),
                 },
             ],
+            placed: true,
         }
     }
 
