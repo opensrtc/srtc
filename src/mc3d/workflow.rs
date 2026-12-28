@@ -1848,25 +1848,38 @@ impl WorkflowRunner {
         );
         let done = std::sync::atomic::AtomicUsize::new(0);
         let step = (planned / 10).max(1);
-        starts
-            .par_iter()
-            .zip(seeds.par_iter())
-            .map(|(&start, &seed)| {
-                let mut wr = ChaCha8Rng::seed_from_u64(seed);
-                let mut w = self.new_forward_worker();
-                for i in start..(start + chunk).min(planned) {
-                    if let Some(p) = sample(i, &mut wr) {
-                        w.diag.record_weight(p.weight);
-                        self.run_history_worker(p, &mut wr, &mut w);
+        let run = || -> Vec<AdjointWorker> {
+            starts
+                .par_iter()
+                .zip(seeds.par_iter())
+                .map(|(&start, &seed)| {
+                    let mut wr = ChaCha8Rng::seed_from_u64(seed);
+                    let mut w = self.new_forward_worker();
+                    for i in start..(start + chunk).min(planned) {
+                        if let Some(p) = sample(i, &mut wr) {
+                            w.diag.record_weight(p.weight);
+                            self.run_history_worker(p, &mut wr, &mut w);
+                        }
+                        let d = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if d.is_multiple_of(step) {
+                            println!("[forward] {}/{} ({}%)", d, planned, d * 100 / planned);
+                        }
                     }
-                    let d = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    if d.is_multiple_of(step) {
-                        println!("[forward] {}/{} ({}%)", d, planned, d * 100 / planned);
-                    }
-                }
-                w
-            })
-            .collect()
+                    w
+                })
+                .collect()
+        };
+        // There are more chunks than jobs, so they run on a pool of exactly
+        // `n_jobs` threads: on the machine-wide pool every core would take one
+        // and `--jobs N` ran up to 4N threads (#113). The chunks keep their own
+        // random streams, so which thread runs one does not change the result.
+        match rayon::ThreadPoolBuilder::new()
+            .num_threads(self.n_jobs.max(1))
+            .build()
+        {
+            Ok(pool) => pool.install(run),
+            Err(_) => run(),
+        }
     }
 
     /// Fold finished forward chunks back into the runner, in chunk order.
