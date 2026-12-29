@@ -381,18 +381,19 @@ raw_data_test() {
 #
 # A target not named here lands in the LAST shard, so a new test runs without
 # anyone remembering this table. Name one here only to rebalance. Measured on
-# ubuntu-24.04 (4 cores), seconds:
+# ubuntu-24.04 (4 cores), 2026-12-29, seconds; the job adds ~2 min of setup:
 #
-#   1  reference_thin_cell_ddd 1041                                   ~17 min
-#   2  reference_fe_w_dose_depth 707, adjoint_csd_toy 142,
-#      reference_mono_spectra 118                                     ~16 min
-#   3  dose_depth_materials 495, helium_3d 93, adjoint_escape_fold 89,
-#      reference_fe_w_forward_3d 83, species_production 82,
-#      reference_adjoint_dose 73, photon_electron_production_3d 73,
-#      thin_slab_point_detector ~3 min                                ~20 min
-#   4  the other 55 targets: dose_depth_thin_shield ~5 min (its plasma
-#      rows), none of the rest over 50 s; and the backscatter guard    ~18 min
-PHYSICS_SHARDS=4
+#   1  reference_thin_cell_ddd 1686                                   ~29 min
+#   2  reference_fe_w_dose_depth 973, reference_mono_spectra 448,
+#      adjoint_csd_toy 100                                            ~26 min
+#   3  dose_depth_materials 648, and seven targets of 60-140 s        ~22 min
+#   4  adjoint_electron_deep_dose 756, dose_depth_thin_shield 367,
+#      photon_wall_electrons_3d 274, heavy_ion_oltaris 152            ~27 min
+#   5  every other target, none over 170 s, and the backscatter guard ~20 min
+#
+# Shard 4 was split off the last one on 2026-12-29, when that one reached its
+# 45-minute limit with every test it had run passing.
+PHYSICS_SHARDS=5
 shard_of() {
   case "$1" in
     reference_thin_cell_ddd) echo 1 ;;
@@ -400,6 +401,8 @@ shard_of() {
     dose_depth_materials | helium_3d | adjoint_escape_fold | reference_fe_w_forward_3d \
       | species_production | reference_adjoint_dose | thin_slab_point_detector \
       | photon_electron_production_3d) echo 3 ;;
+    adjoint_electron_deep_dose | dose_depth_thin_shield | photon_wall_electrons_3d \
+      | heavy_ion_oltaris) echo 4 ;;
     *) echo "$PHYSICS_SHARDS" ;;
   esac
 }

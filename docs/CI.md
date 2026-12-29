@@ -23,14 +23,15 @@ Branch protection on `main` requires **lint**, **unit**, **web** and **physics**
 
 Run end to end on one 4-core runner the tier took 87 of its 90 minutes
 (2026-12-12): 20 in the Python engine tests, 37 in three Rust targets, 26 in the
-other 63. It now runs as six jobs side by side, and takes as long as the slowest:
+other 63. It now runs as seven jobs side by side, and takes as long as the slowest:
 
 | Job | Runs | Measured |
 |---|---|---|
-| Physics (shard 1 of 4) | `reference_thin_cell_ddd` | ~17 min |
-| Physics (shard 2 of 4) | `reference_fe_w_dose_depth`, `adjoint_csd_toy`, `reference_mono_spectra` | ~16 min |
-| Physics (shard 3 of 4) | `dose_depth_materials`, `thin_slab_point_detector` and six more targets of 70–95 s | ~20 min |
-| Physics (shard 4 of 4) | every other target, and the backscatter guard | ~18 min |
+| Physics (shard 1 of 5) | `reference_thin_cell_ddd` | ~29 min |
+| Physics (shard 2 of 5) | `reference_fe_w_dose_depth`, `adjoint_csd_toy`, `reference_mono_spectra` | ~26 min |
+| Physics (shard 3 of 5) | `dose_depth_materials`, `thin_slab_point_detector` and six more targets | ~22 min |
+| Physics (shard 4 of 5) | `adjoint_electron_deep_dose`, `dose_depth_thin_shield`, `photon_wall_electrons_3d`, `heavy_ion_oltaris` | ~27 min |
+| Physics (shard 5 of 5) | every other target, and the backscatter guard | ~20 min |
 | Physics (Python, docs examples) | `python/tests/test_docs.py` | ~10 min |
 | Physics (Python, engine) | the rest of `python/tests` | ~10 min |
 
@@ -41,9 +42,9 @@ Nothing was dropped and no statistics were lowered. The split is `shard_of` in
 `scripts/ci_run_tests.sh`; a target it does not name runs in the last shard, and
 a Python test file nobody names runs in the engine job, so a new test is never
 left out. `./scripts/ci_run_tests.sh print-shard K` lists a shard's targets, and
-`SRTC_CI_SHARD=K/4 ./scripts/ci_run_tests.sh physics` runs one locally. Without
+`SRTC_CI_SHARD=K/5 ./scripts/ci_run_tests.sh physics` runs one locally. Without
 that variable the tier runs whole, as before. Rebalance when a shard passes
-about 25 minutes; its job fails at 45.
+about 30 minutes; its job fails at 45.
 
 **Physics validation** is the one job branch protection requires for all of
 them. It is green when every physics job passed, or when the tier was not needed

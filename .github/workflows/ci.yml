@@ -16,7 +16,7 @@ name: CI
 #   web       the viewer frontend, which carries the geometry transform math
 #   physics   the reference-curve regressions, against a real evaluated library
 #
-# `physics` runs as six parallel jobs (four shards of the Rust targets, two of
+# `physics` runs as seven parallel jobs (five shards of the Rust targets, two of
 # the Python engine tests) behind one required check, `Physics validation`.
 # It is skipped on a pull request that changes only files it neither
 # compiles nor reads (the web app, Dockerfiles, workflows, documentation); the
@@ -257,8 +257,8 @@ jobs:
   #
   # The physics tier, as parallel jobs. One 4-core runner took 87 of its 90
   # minutes to run it end to end (2026-12-12): 20 in the Python engine tests, 37
-  # in three Rust targets, 26 in the other 63. Split across six runners it takes
-  # as long as its slowest part, about 20 minutes, with every test still run at
+  # in three Rust targets, 26 in the other 63. Split across seven runners it takes
+  # as long as its slowest part, about 30 minutes, with every test still run at
   # the same statistics. The split of the Rust targets is `shard_of` in
   # scripts/ci_run_tests.sh; a target nobody placed runs in the last shard.
   #
@@ -270,7 +270,7 @@ jobs:
   # cannot be cancelled, so a superseded run kept its physics job for the full
   # 90 minutes and the next push to the same pull request queued behind it.
   physics-rust:
-    name: Physics (shard ${{ matrix.shard }} of 4)
+    name: Physics (shard ${{ matrix.shard }} of 5)
     runs-on: ubuntu-24.04
     needs: [changes, unit]
     if: ${{ !cancelled() && needs.unit.result == 'success' && needs.changes.outputs.physics != 'false' }}
@@ -281,7 +281,7 @@ jobs:
       matrix:
         # Must match PHYSICS_SHARDS in scripts/ci_run_tests.sh, which refuses a
         # shard count that is not its own.
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     env:
       # Scoped to the physics jobs, the only ones that have a library. A
       # physics test that cannot find its data must fail here rather than print
@@ -296,11 +296,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/physics-setup
         with:
-          save-cache: ${{ matrix.shard == 4 }}
+          save-cache: ${{ matrix.shard == 5 }}
 
       - name: Reference-curve regressions
         env:
-          SRTC_CI_SHARD: ${{ matrix.shard }}/4
+          SRTC_CI_SHARD: ${{ matrix.shard }}/5
         run: ./scripts/ci_run_tests.sh physics
 
       # The measured ratios, not just pass/fail, so a run's actual agreement with
