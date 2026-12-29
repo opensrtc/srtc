@@ -371,13 +371,14 @@ const GATED_UM: [f64; 4] = [1.0, 10.0, 100.0, 1000.0];
 /// | | 1D | 3D adjoint |
 /// |---|---|---|
 /// | AP9 protons | 0.98, 0.99, 0.94–0.98, 0.93–0.95 | 0.98–1.01, 0.99–1.01, 0.96–1.00, 0.96–0.99 |
-/// | AE9 electrons | 1.04–1.05, 1.28–1.30, 1.12–1.17, 1.24–1.25 | 1.04–1.12, 1.12–1.28, 0.90–1.02, 0.85–0.92 |
+/// | AE9 electrons | 1.04–1.05, 1.28–1.30, 1.12–1.17, 1.24–1.25 | 0.97, 0.98, 0.98, 0.97 (seed 1, 2026-12-29) |
 ///
-/// Protons are gated as agreement. The electron bands PIN a known over-read:
-/// under tens of micrometres of aluminium the dose in a µm-scale silicon
-/// volume comes from electrons below about 100 keV, where both legs read
-/// high (the same gap `reference_thin_cell_ddd.rs` leaves ungated). A band
-/// that moves here is a change in that physics, in either direction.
+/// Protons are gated as agreement, and so are the adjoint's electrons since
+/// 2026-12-29: condensed-history scattering runs down to 10 keV instead of
+/// 100 keV, which took them from 1.04–1.28 to 0.97–0.98 at 1–10 µm. The 1D
+/// electron bands PIN a known over-read: under tens of micrometres of
+/// aluminium the dose in a µm-scale silicon volume comes from electrons below
+/// about 100 keV, which the 1D engine carries through too easily.
 fn band(particle: &str, leg: &str, shell_um: f64) -> (f64, f64) {
     let depth = GATED_UM
         .iter()
@@ -387,13 +388,7 @@ fn band(particle: &str, leg: &str, shell_um: f64) -> (f64, f64) {
         ("proton", "1d") => (0.88, 1.04),
         ("proton", _) => (0.92, 1.06),
         ("electron", "1d") => [(0.99, 1.10), (1.20, 1.38), (1.05, 1.25), (1.15, 1.33)][depth],
-        // 100 µm and 1 mm moved 2026-12-19 (issue #25). The four-seed ranges
-        // above (0.90–1.02, 0.85–0.92) were 2 000-history values of a
-        // heavy-tailed estimator, which reads low when short: at 64 000
-        // histories the same code reads 1.05 / 1.00. Births that cannot reach
-        // the source are no longer born, and 2 000 histories now read
-        // 1.06 / 1.03 (64 000: 1.06 / 1.01).
-        ("electron", _) => [(0.97, 1.19), (1.03, 1.37), (0.92, 1.18), (0.88, 1.12)][depth],
+        ("electron", _) => (0.87, 1.10),
         other => panic!("no band for {other:?}"),
     }
 }
@@ -707,20 +702,22 @@ fn plasma_legs(
 /// 0.99-1.02 / 1.00-1.05 / 0.96-1.00 / 0.92-1.04 / 1.11-1.16 (the 2 um row is
 /// +-4.7% in the reference).
 ///
-/// Electrons, 1 / 2 / 5 / 10 / 20 / 50 / 100 / 200 um, are PINNED at a known
-/// over-read that grows with depth:
+/// Electrons, 1 / 2 / 5 / 10 / 20 / 50 / 100 / 200 um. The raytrace and the 1D
+/// are PINNED at a known over-read that grows with depth; the adjoint is close
+/// since 2026-12-29 (condensed-history scattering down to 10 keV; it read
+/// 1.11-1.82 before) and now sits a little low, the more the deeper:
 ///
 /// | leg | SRTC / Geant4 |
 /// |---|---|
 /// | raytrace | 1.11 / 1.14 / 1.21 / 1.29 / 1.43 / 1.82 / 2.44 / 4.35 |
 /// | 1D (1, 10, 100 um) | 1.19 / 1.39 / 2.71 |
-/// | 3D adjoint | 1.11-1.24 / 1.16-1.27 / 1.19-1.34 / 1.26-1.48 / 1.38-1.56 / 1.66-1.82 / 1.34-1.63 / 1.12-1.48 |
+/// | 3D adjoint, four seeds | 0.93-0.97 / 0.87-0.94 / 0.86-0.98 / 0.84-0.99 / 0.83-0.93 / 0.82-0.94 / 0.78-0.87 / 0.66-0.94 |
 ///
 /// The hot population is a 27.5 keV Maxwellian, so what crosses 100 um of
 /// aluminium is its far tail and the dose falls 50-fold from 1 to 100 um: a few
 /// percent of electron range is tens of percent of dose. The 1D engine and the
 /// raytrace share the continuous-slowing-down transmission model and read
-/// alike; the adjoint, which scatters electrons, reads closer. The 200 um
+/// alike; the adjoint scatters electrons. The 200 um
 /// reference row is +-13%. A band that moves here is a change in soft-electron
 /// transport, in either direction.
 fn plasma_band(particle: &str, leg: &str, shell_um: f64) -> (f64, f64) {
@@ -756,14 +753,14 @@ fn plasma_band(particle: &str, leg: &str, shell_um: f64) -> (f64, f64) {
         ("electron", _) => at(
             &E_UM,
             &[
-                (1.00, 1.35),
-                (1.04, 1.39),
-                (1.07, 1.47),
-                (1.13, 1.62),
-                (1.24, 1.72),
-                (1.49, 2.00),
-                (1.15, 1.85),
-                (0.90, 1.75),
+                (0.87, 1.10),
+                (0.82, 1.10),
+                (0.80, 1.10),
+                (0.78, 1.10),
+                (0.77, 1.10),
+                (0.76, 1.10),
+                (0.70, 1.05),
+                (0.50, 1.25),
             ],
         ),
         other => panic!("no band for {other:?}"),

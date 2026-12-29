@@ -19,8 +19,8 @@
 //! electrons (bremsstrahlung photons and transmitted electrons), each on Al and
 //! W. The 100 MeV proton decks put too little secondary flux on the arc to
 //! gate; `measure_angular_cases` prints them. Known gaps are pinned: #44
-//! (secondary protons straight ahead), #45 (W bremsstrahlung too wide), #46
-//! (Al: slow electrons and the bremsstrahlung tip low).
+//! (reaction products of 1 GeV protons too far forward) and #46 (Al: slow
+//! electrons, the bremsstrahlung tip and wide-angle photons low).
 #![cfg(feature = "geometry_3d")]
 
 use std::path::{Path, PathBuf};
@@ -258,13 +258,20 @@ type Gate = (
 /// Collisions keeping their stored mean angle and backward scatter (#38, #44)
 /// moved most of what was pinned here into agreement: W bremsstrahlung (#45)
 /// from 0.2–0.8 to 0.9–1.2, protons off a 1 GeV beam at 15° from nothing to 1.6.
+///
+/// 2026-12-29: electrons take a sideways shift within a step and a soft/hard
+/// scattering boundary set by the step. 50 MeV on Al at 1.6M histories: photons
+/// at 0° 1.15 / 1.07 / 0.84 (0.1–1, 1–10, 10–100 MeV; 1.08 / 1.00 / 0.78
+/// before). Geant4 on the same target reads 1.05 / 1.05 / 0.95 of PHITS there,
+/// so SRTC's tip is 0.89 of it at 10–30 MeV and 0.84 above. W at 400k: 0.75–1.19
+/// at every angle, which closed #45.
 const GATES: &[Gate] = &[
     // ── Agreement ──────────────────────────────────────────────────────────
     // 50 MeV electrons: forward bremsstrahlung and transmitted electrons.
-    ("al_e50", "photon", 0.1, 0, (0.95, 1.18), ""),
+    ("al_e50", "photon", 0.1, 0, (1.03, 1.25), ""),
     ("al_e50", "photon", 0.1, 15, (0.98, 1.30), ""),
     ("al_e50", "photon", 0.1, 30, (0.85, 1.20), ""),
-    ("al_e50", "photon", 1.0, 0, (0.93, 1.07), ""),
+    ("al_e50", "photon", 1.0, 0, (0.98, 1.15), ""),
     ("al_e50", "photon", 1.0, 15, (0.93, 1.15), ""),
     ("al_e50", "photon", 1.0, 30, (0.75, 1.10), ""),
     // 1.16 ± 0.02 at 1.6M histories. Geant4 sides with SRTC: electrons above
@@ -275,7 +282,8 @@ const GATES: &[Gate] = &[
     ("w_e50", "photon", 0.1, 0, (0.43, 1.10), ""),
     ("w_e50", "photon", 0.1, 15, (0.60, 1.55), ""),
     ("w_e50", "photon", 0.1, 135, (0.76, 1.21), ""),
-    ("w_e50", "photon", 1.0, 0, (0.78, 1.06), ""),
+    ("w_e50", "photon", 0.1, 60, (0.28, 1.35), ""),
+    ("w_e50", "photon", 1.0, 0, (0.85, 1.24), ""),
     ("w_e50", "photon", 1.0, 15, (0.74, 1.27), ""),
     ("w_e50", "photon", 1.0, 135, (0.65, 1.48), ""),
     // 1 GeV protons on W: evaporation neutrons, near-isotropic; 1 GeV on Al:
@@ -286,26 +294,25 @@ const GATES: &[Gate] = &[
     ("w_p1000", "neutron", 1.0, 60, (0.40, 2.10), ""),
     ("w_p1000", "neutron", 1.0, 90, (0.35, 1.80), ""),
     ("w_p1000", "neutron", 1.0, 135, (0.50, 2.10), ""),
-    ("al_p1000", "neutron", 100.0, 0, (0.30, 1.90), ""),
     ("al_p1000", "proton", 100.0, 0, (0.96, 1.11), ""),
     // ── A difference in PHITS's settings, not a gap: multiple scattering in
     // 5 cm of W widens the beam past this cube (#117). Geant4 puts 0.427 of the
     // beam in it, SRTC 0.423, and 0.685 before protons scattered; the PHITS
     // decks leave Coulomb scattering at its default. ───────────────────────
     ("w_p1000", "proton", 100.0, 0, (0.73, 0.85), "#117"),
-    // ── KNOWN GAP #44: nonelastic protons still too forward. ──────────────
+    // ── KNOWN GAP #44: nonelastic protons and neutrons too far forward (the
+    // evaluations stop at 200 MeV and their top angles are carried on). ─────
+    ("al_p1000", "neutron", 100.0, 0, (1.20, 2.50), "#44"),
     ("al_p1000", "proton", 10.0, 0, (0.5, 4.5), "#44"),
     ("w_p1000", "proton", 10.0, 0, (1.4, 5.1), "#44"),
     ("al_p1000", "proton", 100.0, 15, (0.9, 2.35), "#44"),
     ("w_p1000", "proton", 100.0, 15, (1.0, 2.25), "#44"),
-    // ── KNOWN GAP #45: soft bremsstrahlung in W low at wide angles. ───────
-    ("w_e50", "photon", 0.1, 60, (0.28, 0.98), "#45"),
     // ── KNOWN GAP #46: Al, 50 MeV electrons — slow electrons and the
     // bremsstrahlung tip / wide-angle photons low. ─────────────────────────
     ("al_e50", "electron", 0.1, 0, (0.10, 0.88), "#46"),
     ("al_e50", "electron", 0.1, 15, (0.05, 0.69), "#46"),
     ("al_e50", "electron", 0.1, 30, (0.0, 0.39), "#46"),
-    ("al_e50", "photon", 10.0, 0, (0.73, 0.85), "#46"),
+    ("al_e50", "photon", 10.0, 0, (0.77, 0.91), "#46"),
     ("al_e50", "photon", 0.1, 60, (0.45, 0.80), "#46"),
     ("al_e50", "photon", 0.1, 90, (0.54, 1.02), "#46"),
 ];

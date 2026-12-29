@@ -23,10 +23,14 @@
 //! That excess is what made the AE9 electron dose behind tungsten read high
 //! (issue #101): the bremsstrahlung reaching the detector there is soft.
 //!
-//! Gated: 300 keV and up, and copper at 150 keV. **Pinned, known high:**
-//! tungsten at 150 keV (1.70) — what is left below ~200 keV is open (no
-//! fluorescence or Auger emission, issue #28; the photo-electron's direction is
-//! one fixed cosine; electron transport at tens of keV in a high-Z wall). The
+//! The rest of the 150 keV tungsten excess was electron transport: an 80 keV
+//! photo-electron's scattering was coarse below 100 keV, so it left the wall too
+//! easily. With condensed-history scattering down to 10 keV (2026-12-29) the row
+//! reads 1.19 (1.95 without it, K X-rays included, issue #28), and the others
+//! 0.92–1.00.
+//!
+//! Gated: every row. Tungsten at 150 keV still sits high; what is left may be
+//! the photo-electron's direction, one fixed cosine. The
 //! 100 keV rows are in the reference file and not run here (the tungsten one
 //! costs twice the others for a number that is not gated).
 //!
@@ -56,15 +60,14 @@ struct Band {
     hi: f64,
 }
 
-// Bands: the 20M-history value ± max(3σ at the default histories, 10%), except
-// the pinned tungsten 150 keV row (± 20% about 1.70).
+// Bands: the measured value ± max(3σ at the default histories, 10%).
 const BANDS: &[Band] = &[
     Band {
         material: "W",
         registry: "W",
         energy_mev: 0.15,
-        lo: 1.36,
-        hi: 2.04,
+        lo: 1.00,
+        hi: 1.38,
     },
     Band {
         material: "W",
@@ -91,8 +94,8 @@ const BANDS: &[Band] = &[
         material: "Cu",
         registry: "Copper",
         energy_mev: 0.15,
-        lo: 0.95,
-        hi: 1.21,
+        lo: 0.82,
+        hi: 1.09,
     },
     Band {
         material: "Cu",

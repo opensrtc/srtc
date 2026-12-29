@@ -445,6 +445,8 @@ const PROTON_E_MIN_MEV: f64 = 0.1;
 
 /// Per-track collision safety cap for neutrons (see `track_particle`).
 const NEUTRON_MAX_COLLISIONS: usize = 100_000;
+/// Safety cap on an electron's steps (condensed scattering steps included).
+const ELECTRON_MAX_STEPS: usize = 100_000;
 /// Proton continuous-CSD step cap: max fractional energy loss per step, so ∫dE/S is
 /// resolved (S rises steeply toward the Bragg peak). The proton MS is weak, so the
 /// CH-MS angular cap alone can be ≫ the range — this energy cap is what limits the step.
@@ -869,7 +871,13 @@ pub fn track_particle_3d(
         opts.max_collisions
     };
     // Hard safety cap on geometric steps independent of collisions.
-    let max_steps = max_collisions.saturating_mul(8).max(128);
+    // An electron's condensed steps are short in a heavy metal: thousands from
+    // tens of MeV down to 10 keV.
+    let max_steps = if particle.particle_type == ParticleType::Electron {
+        max_collisions.saturating_mul(8).max(ELECTRON_MAX_STEPS)
+    } else {
+        max_collisions.saturating_mul(8).max(128)
+    };
 
     // Top trackable energy of this particle's own block (highest proton group for
     // a proton, highest alpha group for an alpha, ...) — the adjoint continuous-CSD
@@ -1728,10 +1736,15 @@ pub fn track_particle_3d(
                     // Capped step: continuous scatter only, no discrete interaction.
                     continue;
                 }
-                collisions += 1;
                 let matrix_rate = split.sigma_hard_cm1 + chms_cross + chms_adj_brems;
                 let denom = (matrix_rate + sigma_knock).max(super::EPSILON);
                 let pick = rng.gen::<f64>() * denom;
+                // A hard scatter only turns the electron. There is about one per
+                // condensed step, hundreds in a history, so it does not count
+                // towards the collision cap; `max_steps` still bounds them.
+                if pick >= split.sigma_hard_cm1 {
+                    collisions += 1;
+                }
                 if sigma_knock > 0.0 && pick >= matrix_rate {
                     knock_on(
                         particle,
@@ -3816,10 +3829,10 @@ fn apply_proton_mg_csd(
 
 /// Apply the CH-MS continuous soft (small-angle) elastic deflection over a path
 /// `step` [cm] by rotating the direction by the sampled net polar cosine and a
-/// uniform azimuth, and shift it sideways as [`apply_highland_msc`] does, per
-/// plane `y = s (θ/2 + σ b/(2√3))`, `σ² = G₁ s`. At 20–50 MeV one step is about
-/// a centimetre of aluminium: flown straight, with the deflection at its end,
-/// a 20 MeV beam spread 0.6 of Geant4's width by half energy.
+/// uniform azimuth, and move the particle to where the step ends if the turn
+/// came somewhere along it. At 20–50 MeV one step is about a centimetre of
+/// aluminium: flown straight, with the deflection at its end, a 20 MeV beam
+/// spread 0.6 of Geant4's width by half energy (2026-12-29).
 fn apply_soft_msc(
     particle: &mut Particle,
     geometry: &Geometry,
@@ -3845,19 +3858,11 @@ fn apply_soft_msc(
         let phi = rng.gen::<f64>() * std::f64::consts::TAU;
         let flight = particle.direction;
         particle.direction = rotate_direction(flight, mu, phi);
-        // The deflection's own sideways part, `sin θ` long, and an independent
-        // Gaussian in the plane across the flight.
-        let across = particle.direction - flight * mu;
-        let sigma = (split.g1_soft_cm1 * step).sqrt();
-        let helper = if flight.x.abs() < 0.9 {
-            DVec3::X
-        } else {
-            DVec3::Y
-        };
-        let u = flight.cross(helper).normalize();
-        let v = flight.cross(u);
-        let free = u * sample_standard_normal(rng) + v * sample_standard_normal(rng);
-        let offset = (across * 0.5 + free * (sigma / (2.0 * 3f64.sqrt()))) * step;
+        // Turned at a uniformly random point of the step instead of at its end
+        // (PENELOPE's random hinge): sideways that is `⟨y²⟩ = s²σ²/3` and
+        // `⟨yθ⟩ = sσ²/2`, forwards it is short by `s (1 − cos θ) / 2`.
+        let turned = rng.gen::<f64>() * step;
+        let offset = (particle.direction - flight) * turned;
         shift_sideways(particle, geometry, end, flight, offset);
     }
 }

@@ -414,7 +414,11 @@ fn pointwise_photon_cross_sections_are_weight_additive() {
         let mut worst = (0.0f64, 0.0f64);
         for &(e, actual) in compound.iter().filter(|(e, _)| *e >= 1.0e-3) {
             let mixed: f64 = refs.iter().map(|(w, c)| w * loglog(c, e)).sum();
-            let err = (actual / mixed - 1.0).abs();
+            // Energies are stored in whole eV. Photoabsorption falls as about
+            // E⁻³, so at 1–2 keV one eV is 0.15–0.3% of it on either side:
+            // twice the tolerance there.
+            let rounding = if e < 2.0e-3 { 0.5 } else { 1.0 };
+            let err = rounding * (actual / mixed - 1.0).abs();
             if err > worst.0 {
                 worst = (err, e);
             }
