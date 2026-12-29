@@ -333,6 +333,7 @@ NEUTRON_TESTS=(
   neutron_adjoint:neutron_source_adjoint_folds_dose
   neutron_adjoint:proton_source_adjoint_has_nonzero_neutron_dose
   neutron_thermal_absorption:thermal_absorption_matches_the_2200_m_per_s_values_across_z
+  neutron_light_ion_measurements:light_ion_production_by_96_mev_neutrons_against_measurement
   neutron_transport_consistency:iron_infinite_medium_14_mev_photons_match_the_operator
   reference_oltaris_spectra:srtc_1d_fast_neutron_production_matches_oltaris_fe
   reference_oltaris_spectra:srtc_1d_fast_neutron_production_matches_oltaris_tungsten
@@ -624,6 +625,7 @@ run_physics() {
     # Bragg peak against ASTAR CSDA and the 1D MC, nuclear removal at 400 MeV,
     # alpha forward/adjoint reciprocity, merged-environment routing. ~1 min.
     helium_3d
+    neutron_light_ion_measurements
     # Light ions in the 3D ADJOINT go by the 1D dose-depth curve (the adjoint no
     # longer transports them): the adjoint source carries no light-ion groups,
     # the curve dose sits in the adjoint normalization, and `srtc mc3d` reports

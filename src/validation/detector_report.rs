@@ -275,11 +275,9 @@ pub fn run_batch(
     crate::mc3d::adjoint_species::require_neutron_data(neutrons, &base_config.xs_path)?;
     base_config.weight.adjoint_neutrons = Some(neutrons);
     let base_config = base_config;
-    let geometry = geometry::parse_geometry_file(&base_config.geometry_path)
+    let mut geometry = geometry::parse_geometry_file(&base_config.geometry_path)
         .map_err(|e| anyhow::anyhow!("parsing geometry: {e:?}"))?;
     crate::cell_materials::require_cell_materials(&geometry, |_| false)
-        .with_context(|| format!("geometry {}", base_config.geometry_path.display()))?;
-    crate::cell_density::require_material_densities(&geometry)
         .with_context(|| format!("geometry {}", base_config.geometry_path.display()))?;
     let geometry_material_ids = crate::cell_materials::material_ids(&geometry);
     crate::library_coverage::require_built(
@@ -294,6 +292,8 @@ pub fn run_batch(
     let mut wanted = geometry_material_ids;
     wanted.push(MaterialKind::Al.id());
     let mg = MultigroupData::load_only(&base_config.xs_path, &wanted)?;
+    crate::cell_density::apply_cell_densities(&mut geometry)
+        .with_context(|| format!("geometry {}", base_config.geometry_path.display()))?;
     let tables = PhysicsTables::load(&base_config.xs_path)
         .context("stopping tables required for dose response")?;
     let al_m = mg

@@ -437,7 +437,6 @@ history behind each figure is in [docs/VALIDATION.md](docs/VALIDATION.md).
 - **The built-in NIEL curves** have not been validated against SR-NIEL or OMERE.
 - **Bone-equivalent plastic (B-110) cannot be used in a 3D run:** its material number is 0, which a geometry deck reads as void.
 - **A run's answer can depend on the job count:** the same seed gives the same 3D adjoint answer for any `--jobs` above 1, but `--jobs 1`, and 3D forward runs on a different number of cores, sample differently. No answer is biased.
-- **The 3D Monte Carlo runs every material at its own density.** A deck whose cell-card density differs from the material's by more than 0.5% is refused; the raytrace does use the cell's density (#39).
 
 For a flight-hardware decision, use SRTC alongside an established code.
 

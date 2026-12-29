@@ -241,7 +241,19 @@ pub struct MultigroupMatrices {
     /// deposits the whole binding energy on the spot.
     #[serde(default)]
     pub fluorescence_gamma: Vec<f64>,
+    /// σ_t inside each neutron group relative to the group's own value:
+    /// `n_n × NEUTRON_FINE_BINS`, equal lethargy bins from the group's lower
+    /// edge up. The mean of `1/r` over a group is 1, so an infinite medium keeps
+    /// its self-shielded flux; what the ratios add is streaming through the
+    /// windows between resonances (issue #31). Empty for a library built before
+    /// 2026-12-29 or without neutrons: flights then use the group value.
+    #[serde(default)]
+    pub neutron_fine_total: Vec<f64>,
 }
+
+/// Lethargy bins per neutron group in `neutron_fine_total`. At 50 groups a
+/// decade one bin is 0.07% of the energy (17 eV in iron's 24 keV window).
+pub const NEUTRON_FINE_BINS: usize = 64;
 
 /// Current `multigroup_coupled.h5` format: 2 adds the per-material
 /// `annihilation_gamma` dataset (positron annihilation photon production); 3

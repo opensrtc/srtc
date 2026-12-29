@@ -199,6 +199,13 @@ impl MultigroupWriter {
                 .with_data(&Array1::from(m.fluorescence_gamma.clone()))
                 .create("fluorescence_gamma")?;
         }
+        if !m.neutron_fine_total.is_empty() {
+            mat.new_dataset_builder()
+                .chunk((m.neutron_fine_total.len(),))
+                .deflate(DEFLATE_LEVEL)
+                .with_data(&Array1::from(m.neutron_fine_total.clone()))
+                .create("neutron_fine_total")?;
+        }
 
         let shape = (m.l_max + 1, m.n_total, m.n_total);
         let fwd =
@@ -317,6 +324,8 @@ fn read_selected(
         let photoelectric_binding = optional("photoelectric_binding")?;
         // Absent before 2026-12-29: no fluorescence photons.
         let fluorescence_gamma = optional("fluorescence_gamma")?;
+        // Absent before 2026-12-29: neutron flights use the group value.
+        let neutron_fine_total = optional("neutron_fine_total")?;
         let sigma_total: Vec<f64> = mat.dataset("sigma_total")?.read_raw()?;
         let sigma_transport: Vec<f64> = mat.dataset("sigma_transport")?.read_raw()?;
         // Format 2: absent in a format-1 library → empty (no annihilation term).
@@ -368,6 +377,7 @@ fn read_selected(
             nuclear_local_mev,
             photoelectric_binding,
             fluorescence_gamma,
+            neutron_fine_total,
         });
     }
     out.sort_by_key(|m| m.material_id);

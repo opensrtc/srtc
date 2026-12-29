@@ -65,6 +65,11 @@ pub struct Particle {
     /// block for visualization, without affecting transport or scoring. `None` ⇒ use
     /// `particle_type`.
     pub track_species: Option<ParticleType>,
+    /// Neutrons: where inside its energy group the particle sits, as a lethargy
+    /// fraction from the lower edge in [0, 1). It picks σ_t out of the group's
+    /// resonance structure (`MultigroupXs::neutron_fine_ratio`) and holds from
+    /// one collision to the next. `None` = not drawn yet.
+    pub group_position: Option<f64>,
 }
 
 impl Particle {
@@ -96,6 +101,7 @@ impl Particle {
             hi_lineage: false,
             crossed_species: false,
             track_species: None,
+            group_position: None,
         }
     }
 

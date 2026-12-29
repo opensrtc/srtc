@@ -998,6 +998,51 @@ impl MultigroupXs {
         self.build_fluorescence_tables();
     }
 
+    /// σ_t of neutron coupled `group` at lethargy fraction `position` inside
+    /// it, relative to the group value (`MultigroupMatrices::neutron_fine_total`).
+    /// 1 outside the neutron block, in void, and for a library without the data.
+    pub fn neutron_fine_ratio(&self, group: usize, material_id: usize, position: f64) -> f64 {
+        self.neutron_fine_row(group, material_id).map_or(1.0, |r| {
+            r[((position * r.len() as f64) as usize).min(r.len() - 1)]
+        })
+    }
+
+    /// An adjoint neutron arriving in `group` at a collision in `material_id`:
+    /// `(weight factor, position)`. Forward, a neutron at position m of the group
+    /// scatters out at r(m) times the group rate, so the transpose arrives at m
+    /// in proportion to r(m) and carries the mean of r.
+    pub fn sample_adjoint_neutron_arrival(
+        &self,
+        group: usize,
+        material_id: usize,
+        rng: &mut dyn RngCore,
+    ) -> (f64, f64) {
+        let Some(r) = self.neutron_fine_row(group, material_id) else {
+            return (1.0, rng.gen::<f64>());
+        };
+        let sum: f64 = r.iter().sum();
+        let mut left = rng.gen::<f64>() * sum;
+        let mut bin = 0;
+        while bin + 1 < r.len() && left >= r[bin] {
+            left -= r[bin];
+            bin += 1;
+        }
+        let n = r.len() as f64;
+        (sum / n, (bin as f64 + rng.gen::<f64>()) / n)
+    }
+
+    fn neutron_fine_row(&self, group: usize, material_id: usize) -> Option<&[f64]> {
+        if material_id == VOID_MATERIAL {
+            return None;
+        }
+        let m = self.matrices(material_id)?;
+        let (n_n, bins) = (m.n_n(), srtc_data::types::NEUTRON_FINE_BINS);
+        let g = group.checked_sub(m.neutron_base())?;
+        (g < n_n)
+            .then(|| m.neutron_fine_total.get(g * bins..(g + 1) * bins))
+            .flatten()
+    }
+
     /// Index the per-material fluorescence production both ways.
     fn build_fluorescence_tables(&mut self) {
         let mut out = HashMap::default();
@@ -1331,6 +1376,13 @@ impl MultigroupXs {
                 .map(|k| k.density_g_cm3())
                 .unwrap_or(1.0);
             densities_g_cm3.insert(id, rho);
+        }
+        // Cells at a density of their own: the same per-gram data.
+        for (variant, material) in crate::physics::materials::density_variants() {
+            if let Some(m) = materials.get(&usize::from(material.id())).cloned() {
+                materials.insert(usize::from(variant.id()), m);
+                densities_g_cm3.insert(usize::from(variant.id()), variant.density_g_cm3());
+            }
         }
         let blocks_monotone = {
             let (n_e, n_g, nb) = (reference.n_e(), reference.n_g(), reference.neutron_base());

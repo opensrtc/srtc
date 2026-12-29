@@ -6,15 +6,9 @@
 //! part and as a foam in the same deck.
 
 use anyhow::{bail, Result};
-use geometry::{CellDensity, Geometry, Region};
+use geometry::{CellDensity, Geometry};
 
 use crate::physics::MaterialKind;
-
-/// Largest relative difference between a cell's density and its material's
-/// that the 3D Monte Carlo accepts. It transports every material at the
-/// material's own density, so a cell outside this band would be run at the
-/// wrong density.
-pub const MC3D_DENSITY_TOLERANCE: f64 = 5.0e-3;
 
 /// Mass density [g/cm³] of a cell of `material`: the cell card's when it has
 /// one, otherwise `material_g_cm3`.
@@ -38,51 +32,25 @@ pub fn cell_density_g_cm3(
     }
 }
 
-/// Refuse a geometry the 3D Monte Carlo would transport at the wrong density:
-/// a cell whose own density differs from its material's by more than
-/// [`MC3D_DENSITY_TOLERANCE`].
-pub fn require_material_densities(geometry: &Geometry) -> Result<()> {
-    let mut wrong = Vec::new();
-    for region in &geometry.regions {
-        if let Some(line) = mismatch(region)? {
-            wrong.push(line);
+/// Give every cell whose card has its own density a material of that density
+/// ([`MaterialKind::at_density`]), so the 3D Monte Carlo transports it, and
+/// scores in it, at the density of the deck. Call it once the library has been
+/// checked and loaded: that goes by the materials' own ids.
+pub fn apply_cell_densities(geometry: &mut Geometry) -> Result<()> {
+    for region in &mut geometry.regions {
+        if region.is_void || region.is_world || region.material_id == 0 {
+            continue;
         }
+        let Some(material) = u16::try_from(region.material_id)
+            .ok()
+            .and_then(|id| MaterialKind::from_id(id).ok())
+        else {
+            continue;
+        };
+        let rho = cell_density_g_cm3(region.density, material, material.density_g_cm3())?;
+        region.material_id = usize::from(material.at_density(rho)?.id());
     }
-    if wrong.is_empty() {
-        return Ok(());
-    }
-    bail!(
-        "the 3D Monte Carlo transports every material at the material's own density, and \
-         these cells ask for a different one:\n  {}\nGive each cell its material's density, \
-         or define a material with the density you need. (`srtc raytrace` does use the \
-         cell's density.)",
-        wrong.join("\n  ")
-    )
-}
-
-fn mismatch(region: &Region) -> Result<Option<String>> {
-    if region.is_void || region.is_world || region.material_id == 0 {
-        return Ok(None);
-    }
-    let (Some(cell), Ok(id)) = (region.density, u16::try_from(region.material_id)) else {
-        return Ok(None);
-    };
-    let Ok(material) = MaterialKind::from_id(id) else {
-        return Ok(None);
-    };
-    let material_rho = material.density_g_cm3();
-    let cell_rho = cell_density_g_cm3(Some(cell), material, material_rho)?;
-    if (cell_rho / material_rho - 1.0).abs() <= MC3D_DENSITY_TOLERANCE {
-        return Ok(None);
-    }
-    let written = match cell {
-        CellDensity::Mass(_) => String::new(),
-        CellDensity::Atoms(n) => format!(" (written as {n} atoms/b-cm)"),
-    };
-    Ok(Some(format!(
-        "{}: {cell_rho:.6} g/cm³{written}, but {material} is {material_rho:.6} g/cm³",
-        region.name.replace('_', " ")
-    )))
+    Ok(())
 }
 
 #[cfg(test)]
@@ -127,25 +95,26 @@ mod tests {
     }
 
     #[test]
-    fn the_3d_engine_accepts_a_cell_at_its_materials_density() {
-        require_material_densities(&deck("-2.6989")).unwrap();
-        require_material_densities(&deck("-2.70")).unwrap();
-        require_material_densities(&deck("0.060238")).unwrap();
-    }
+    fn a_cell_gets_a_material_of_its_own_density() {
+        let id = MaterialKind::Al.id() as usize;
+        let mut solid = deck("-2.6989");
+        apply_cell_densities(&mut solid).unwrap();
+        assert_eq!(solid.regions[0].material_id, id);
 
-    #[test]
-    fn the_3d_engine_refuses_a_cell_at_another_density() {
-        let err = require_material_densities(&deck("-1.0"))
-            .unwrap_err()
-            .to_string();
-        assert!(
-            err.contains("cell 10") && err.contains("1.000000 g/cm³"),
-            "{err}"
+        let mut foam = deck("-1.0");
+        apply_cell_densities(&mut foam).unwrap();
+        let kind = MaterialKind::from_id(foam.regions[0].material_id as u16).unwrap();
+        assert_eq!(
+            (kind.density_g_cm3(), kind.library()),
+            (1.0, MaterialKind::Al)
         );
-        // A positive entry is an atom density: 0.12 atoms/b-cm is twice solid.
-        let err = require_material_densities(&deck("0.12"))
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("atoms/b-cm"), "{err}");
+        assert_eq!(kind.to_string(), "Al");
+        let atoms = kind.atom_density_atoms_b_cm() / MaterialKind::Al.atom_density_atoms_b_cm();
+        assert!((atoms * 2.6989 - 1.0).abs() < 1e-9, "{atoms}");
+        // Void stays void, and a second deck reuses the variant.
+        assert_eq!(foam.regions[1].material_id, 0);
+        let mut again = deck("-1.0");
+        apply_cell_densities(&mut again).unwrap();
+        assert_eq!(again.regions[0].material_id, foam.regions[0].material_id);
     }
 }

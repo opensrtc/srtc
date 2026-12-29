@@ -146,6 +146,9 @@ struct HotEnvFlags {
     e_msc_wentzel: bool,
     e_msc_hard_scale: f64,
     e_msc_soft_scale: f64,
+    /// Scales the soft depth that sets the soft/hard boundary angle
+    /// (diagnostic; `SRTC_E_MSC_CUT_SCALE`; large = the fixed 26°).
+    e_msc_cut_scale: f64,
     no_safety: bool,
     /// Phase 5 (docs/ADJOINT_FIX_STRATEGY.md "Proposed next phases"): discrete
     /// stochastic brems energy loss. Subtracts the matrix-implied radiative
@@ -200,7 +203,7 @@ struct HotEnvFlags {
     /// Score a forward multigroup electron's step dose as the energy its CSD
     /// step actually removed (and its whole residual where the step stops it),
     /// instead of `S(E_after)·ρ·step`. The CSD step loses `S(E_before)·ρ·step`,
-    /// so on a long step (no CH-MS cap below 0.1 MeV) the stopping-power tally
+    /// so on a long step (no CH-MS cap below 0.01 MeV) the stopping-power tally
     /// read the steeply higher post-step S and over-counted: a 0.1 MeV electron
     /// stopping in Al deposited 1.72× its energy, a 1 MeV one 1.08×; the step
     /// that stopped an electron scored nothing. With it every forward e/γ
@@ -278,6 +281,7 @@ fn hot_env() -> &'static HotEnvFlags {
             e_msc_wentzel: on_if_one("SRTC_E_MSC_WENTZEL"),
             e_msc_hard_scale: scale("SRTC_E_MSC_HARD_SCALE"),
             e_msc_soft_scale: scale("SRTC_E_MSC_SOFT_SCALE"),
+            e_msc_cut_scale: scale("SRTC_E_MSC_CUT_SCALE"),
             no_safety: std::env::var_os("SRTC_MC3D_NO_SAFETY").is_some(),
             e_discrete_brems: on_unless_zero("SRTC_E_DISCRETE_BREMS"),
             adj_fork_clamp: on_unless_zero("SRTC_ADJ_FORK_CLAMP"),
@@ -341,11 +345,13 @@ const CHMS_ANG_STEP: f64 = 0.05;
 /// GS step target `G₁·s` — the smooth, resolvable regime for `sample_gs_mu` (unlike the
 /// tiny `CHMS_ANG_STEP` which puts GS in the unresolved near-δ regime).
 const GS_ANG_STEP: f64 = 0.5;
-/// CH-MS: below this energy [MeV] the Highland transport XS explodes (∝1/(βpc)²)
-/// and the sub-stepping would generate thousands of micron steps, while the
-/// electron's residual range (<~0.15 mm) makes its scattering irrelevant to the
-/// trajectory. Fall back to the coarse path there — it deposits locally.
-const CHMS_E_MIN_MEV: f64 = 0.1;
+/// CH-MS runs down to this energy [MeV]; below it electrons take the coarse
+/// matrix scattering. 0.1 until 2026-12-29, on the reasoning that such an
+/// electron stops where it is. It does not at the face of a high-Z wall: the
+/// 80 keV K photo-electrons a 150 keV photon frees in tungsten left it far too
+/// easily, and the dose behind 0.2 mm read 1.95 of Geant4 (1.17 now). The low
+/// steps cost nothing: the runs got faster.
+const CHMS_E_MIN_MEV: f64 = 0.01;
 
 /// Forward electron CSD step cap below the CH-MS range ([`CHMS_E_MIN_MEV`]):
 /// the most a step may lose, as a fraction of the electron's energy (issue
@@ -787,7 +793,6 @@ pub fn track_particle_3d(
             detectors,
             region,
             None,
-            opts,
             weight_config,
             rng,
         ) {
@@ -1038,12 +1043,13 @@ pub fn track_particle_3d(
                 } else {
                     // Molière-screened Wentzel law with the first-order Mott
                     // correction, summed over the material's elements.
-                    super::electron_msc::moliere_msc_split(
+                    super::electron_msc::moliere_msc_split_per_step(
                         mat.elements()
                             .iter()
                             .map(|e| (e.z as f64, e.atom_density_atoms_b_cm)),
                         particle.energy,
                         CHMS_MU_CUT,
+                        CHMS_ANG_STEP * hot_env().e_msc_cut_scale,
                         !hot_env().e_msc_no_mott,
                     )?
                 };
@@ -1105,6 +1111,25 @@ pub fn track_particle_3d(
         };
 
         // Sample a collision distance from σ_sample (infinite when pure CSD or void).
+        // Neutrons fly on σ_t at their place inside the group, so they stream
+        // through the windows between resonances (issue #31). Only the flight
+        // changes: every ratio a collision uses is the group's, because the
+        // partial cross sections share the same shape.
+        let fine_ratio = match xs.as_multigroup() {
+            Some(mg) if particle.particle_type == ParticleType::Neutron => {
+                let position = *particle.group_position.get_or_insert_with(|| rng.gen());
+                mg.neutron_fine_ratio(group, material_id, position)
+            }
+            _ => 1.0,
+        };
+        let sigma_sample = sigma_sample * fine_ratio;
+        // Adjoint: collisions come at `fine_ratio` times the group rate, but the
+        // transposed kernel's gains depend on where the neutron ARRIVES
+        // (`sample_adjoint_neutron_arrival`), not on where it was.
+        let adjoint_fine = match particle.mode {
+            TransportMode::Adjoint => fine_ratio.max(1.0e-12),
+            TransportMode::Forward => 1.0,
+        };
         let mut collision_distance = if sigma_sample > 0.0 {
             let xi: f64 = rng.gen::<f64>().max(super::EPSILON);
             -xi.ln() / sigma_sample
@@ -1239,7 +1264,6 @@ pub fn track_particle_3d(
                     detectors,
                     region,
                     Some(s),
-                    opts,
                     weight_config,
                     rng,
                 ) {
@@ -1371,7 +1395,18 @@ pub fn track_particle_3d(
             // CH-MS: continuous soft (small-angle) elastic deflection over the step,
             // applied after the crossing so it tilts the direction into the next region.
             if let Some(split) = msc {
-                apply_soft_msc(particle, &split, step, electron_gs, rng);
+                apply_soft_msc(
+                    particle,
+                    geometry,
+                    StepEnd::Crossed {
+                        surface: hit.surface_id,
+                        normal: hit.surface_normal,
+                    },
+                    &split,
+                    step,
+                    electron_gs,
+                    rng,
+                );
             }
             if ion_msc.is_some() {
                 // Past the boundary: the lateral offset may not leave the
@@ -1677,15 +1712,41 @@ pub fn track_particle_3d(
             // CH-MS forward electron: soft continuous deflection every step; discrete
             // interactions are only the rare hard-elastic tail or bremsstrahlung.
             if let Some(split) = msc {
-                apply_soft_msc(particle, &split, step, electron_gs, rng);
+                apply_soft_msc(
+                    particle,
+                    geometry,
+                    StepEnd::Inside {
+                        region,
+                        clear: (safety_center, safety_radius),
+                    },
+                    &split,
+                    step,
+                    electron_gs,
+                    rng,
+                );
                 if chms_soft_only {
                     // Capped step: continuous scatter only, no discrete interaction.
                     continue;
                 }
                 collisions += 1;
-                let denom =
-                    (split.sigma_hard_cm1 + chms_cross + chms_adj_brems).max(super::EPSILON);
+                let matrix_rate = split.sigma_hard_cm1 + chms_cross + chms_adj_brems;
+                let denom = (matrix_rate + sigma_knock).max(super::EPSILON);
                 let pick = rng.gen::<f64>() * denom;
+                if sigma_knock > 0.0 && pick >= matrix_rate {
+                    knock_on(
+                        particle,
+                        &mut secondaries,
+                        opts.max_secondaries_emitted,
+                        rng,
+                    );
+                    record!(region, TrackEvent::Collision);
+                    if particle.energy <= cuts_electron_min() {
+                        particle.weight = 0.0;
+                        record!(region, TrackEvent::Death);
+                        break;
+                    }
+                    continue;
+                }
                 if particle.mode == TransportMode::Adjoint
                     && hot_env().adj_chms_transpose
                     && pick >= split.sigma_hard_cm1
@@ -1870,22 +1931,12 @@ pub fn track_particle_3d(
             // degrade the primary by T. Skip the matrix interaction; the primary
             // survives, so no implicit-capture absorption applies.
             if sigma_knock > 0.0 && rng.gen::<f64>() * sigma_sample < sigma_knock {
-                let e_mev = particle.energy;
-                let t = sample_delta_ray_energy(e_mev, rng).min(0.5 * e_mev);
-                let mu_d = srtc_data::multigroup::moller::delta_ray_cosine(e_mev, t);
-                let phi = rng.gen::<f64>() * std::f64::consts::TAU;
-                let dir = rotate_direction(particle.direction, mu_d, phi);
-                enqueue_cross_species_secondary(
-                    &mut secondaries,
+                knock_on(
                     particle,
-                    particle.position,
-                    dir,
-                    t,
-                    ParticleType::Electron,
-                    particle.weight,
+                    &mut secondaries,
                     opts.max_secondaries_emitted,
+                    rng,
                 );
-                particle.energy = (particle.energy - t).max(0.0);
                 record!(region, TrackEvent::Collision);
                 if particle.energy <= cuts_electron_min() {
                     particle.weight = 0.0;
@@ -1894,6 +1945,9 @@ pub fn track_particle_3d(
                 }
                 continue;
             }
+
+            // A neutron leaves this collision somewhere else in its group.
+            particle.group_position = None;
 
             // Positron annihilation (pair production's two 0.511 MeV photons):
             // a separate production channel, banked here at the PRE-capture
@@ -2091,8 +2145,15 @@ pub fn track_particle_3d(
                         } else {
                             1.0
                         };
-                        let w_x =
-                            particle.weight * capture * conv_measure * cross / sigma_collision;
+                        let arrival = match (particle.mode, sec_kind, xs.as_multigroup()) {
+                            (TransportMode::Adjoint, ParticleType::Neutron, Some(mg)) => {
+                                Some(mg.sample_adjoint_neutron_arrival(out, material_id, rng))
+                            }
+                            _ => None,
+                        };
+                        let w_x = particle.weight * capture * conv_measure * cross
+                            / (sigma_collision * adjoint_fine)
+                            * arrival.map_or(1.0, |a| a.0);
                         let e_x = xs.energy_of_group(out);
                         if particle.mode == TransportMode::Forward
                             && !super::limits::secondary_energy_is_trackable(e_x)
@@ -2129,6 +2190,11 @@ pub fn track_particle_3d(
                                 w_x,
                                 opts.max_secondaries_emitted,
                             );
+                            if let (Some(a), Some(sec)) = (arrival, secondaries.last_mut()) {
+                                if sec.particle_type == ParticleType::Neutron {
+                                    sec.group_position = Some(a.1);
+                                }
+                            }
                         } else {
                             n_vr_roulette_kills += 1;
                         }
@@ -2204,7 +2270,8 @@ pub fn track_particle_3d(
             {
                 // Adjoint neutrons: the cross channel was banked above; the same-block numerator is exact
                 // and not clamped at 1 ((n,xn) multiplicity can exceed it).
-                Ok(particle.weight * (sigma_s / sigma_collision.max(1.0e-30)).max(0.0))
+                Ok(particle.weight
+                    * (sigma_s / (sigma_collision * adjoint_fine).max(1.0e-30)).max(0.0))
             } else if fwd_neutron {
                 // Forward neutrons: the same-block row carries the (n,xn)
                 // MULTIPLICITY — ν ≈ 1.2 per collision at 14 MeV in iron, ≈ 2.5
@@ -2644,6 +2711,17 @@ pub fn track_particle_3d(
                             split_did_convert = true;
                         }
                     }
+                }
+            }
+            if particle.mode == TransportMode::Adjoint
+                && particle.particle_type == ParticleType::Neutron
+                && matches!(sample.kind, CollisionKind::SameBlockScatter)
+            {
+                if let Some(mg) = xs.as_multigroup() {
+                    let (factor, position) =
+                        mg.sample_adjoint_neutron_arrival(sample.out_group, material_id, rng);
+                    particle.weight *= factor;
+                    particle.group_position = Some(position);
                 }
             }
             // With the branch handled deterministically, a sampled cross-species
@@ -3095,19 +3173,11 @@ fn electron_range_roulette(
     detectors: &DetectorBank,
     region: usize,
     safety: Option<f64>,
-    opts: &TrackOptions,
     weight_config: &super::config::WeightConfig,
     rng: &mut impl Rng,
 ) -> Option<bool> {
     let p = super::importance::confined_electron_survival(
-        particle,
-        geometry,
-        xs,
-        stopping,
-        detectors,
-        region,
-        opts.electron_delta_rays,
-        safety,
+        particle, geometry, xs, stopping, detectors, region, safety,
     )?;
     if rng.gen::<f64>() < p {
         particle.weight /= p;
@@ -3502,7 +3572,23 @@ fn apply_electron_mg_csd(
                     material,
                     material.density_g_cm3() * step,
                 );
-                (de + landau_fluctuation_mev(rng, xi, particle.energy)).clamp(0.0, particle.energy)
+                // The tail stops where the discrete knock-ons take over.
+                let e_top = if restricted {
+                    particle
+                        .energy
+                        .min(2.0 * srtc_data::multigroup::moller::DELTA_RAY_CUT_MEV)
+                } else {
+                    particle.energy
+                };
+                let t_max = 0.5 * e_top;
+                let fluctuation = if restricted && xi >= t_max {
+                    // Many collisions below the cut in this step: Gaussian,
+                    // with the variance ξ·T_max of the 1/T² spectrum.
+                    (xi * t_max).sqrt() * sample_standard_normal(rng)
+                } else {
+                    landau_fluctuation_mev(rng, xi, e_top)
+                };
+                (de + fluctuation).clamp(0.0, particle.energy)
             } else {
                 de
             };
@@ -3730,9 +3816,14 @@ fn apply_proton_mg_csd(
 
 /// Apply the CH-MS continuous soft (small-angle) elastic deflection over a path
 /// `step` [cm] by rotating the direction by the sampled net polar cosine and a
-/// uniform azimuth.
+/// uniform azimuth, and shift it sideways as [`apply_highland_msc`] does, per
+/// plane `y = s (θ/2 + σ b/(2√3))`, `σ² = G₁ s`. At 20–50 MeV one step is about
+/// a centimetre of aluminium: flown straight, with the deflection at its end,
+/// a 20 MeV beam spread 0.6 of Geant4's width by half energy.
 fn apply_soft_msc(
     particle: &mut Particle,
+    geometry: &Geometry,
+    end: StepEnd,
     split: &super::electron_msc::MscSplit,
     step: f64,
     gs: bool,
@@ -3752,7 +3843,22 @@ fn apply_soft_msc(
     };
     if mu < 1.0 {
         let phi = rng.gen::<f64>() * std::f64::consts::TAU;
-        particle.direction = rotate_direction(particle.direction, mu, phi);
+        let flight = particle.direction;
+        particle.direction = rotate_direction(flight, mu, phi);
+        // The deflection's own sideways part, `sin θ` long, and an independent
+        // Gaussian in the plane across the flight.
+        let across = particle.direction - flight * mu;
+        let sigma = (split.g1_soft_cm1 * step).sqrt();
+        let helper = if flight.x.abs() < 0.9 {
+            DVec3::X
+        } else {
+            DVec3::Y
+        };
+        let u = flight.cross(helper).normalize();
+        let v = flight.cross(u);
+        let free = u * sample_standard_normal(rng) + v * sample_standard_normal(rng);
+        let offset = (across * 0.5 + free * (sigma / (2.0 * 3f64.sqrt()))) * step;
+        shift_sideways(particle, geometry, end, flight, offset);
     }
 }
 
@@ -3782,6 +3888,43 @@ fn restricted_collision_stopping(material: MaterialKind, e_mev: f64, s_total: f6
         * m::moller_hard_energy_loss_per_electron(e_mev, m::DELTA_RAY_CUT_MEV, 16)
         * BARN_TO_CM2;
     (s_total - s_hard).max(0.0)
+}
+
+/// One hard Møller collision: bank the knocked-on electron at its kinematic
+/// angle and take its energy and momentum from the primary.
+fn knock_on(
+    particle: &mut Particle,
+    secondaries: &mut Vec<Particle>,
+    max_emitted: usize,
+    rng: &mut impl Rng,
+) {
+    use srtc_data::multigroup::moller::delta_ray_cosine;
+    let e_mev = particle.energy;
+    let t = sample_delta_ray_energy(e_mev, rng).min(0.5 * e_mev);
+    let azimuth = rng.gen::<f64>() * std::f64::consts::TAU;
+    let incident = particle.direction;
+    enqueue_cross_species_secondary(
+        secondaries,
+        particle,
+        particle.position,
+        rotate_direction(incident, delta_ray_cosine(e_mev, t), azimuth),
+        t,
+        ParticleType::Electron,
+        particle.weight,
+        max_emitted,
+    );
+    // A secondary electron for the range roulette (`importance`), as a recoil
+    // from a photon is.
+    if let Some(delta) = secondaries.last_mut() {
+        delta.crossed_species = true;
+    }
+    particle.energy = (e_mev - t).max(0.0);
+    // The same formula gives the angle of either outgoing electron.
+    particle.direction = rotate_direction(
+        incident,
+        delta_ray_cosine(e_mev, particle.energy),
+        azimuth + std::f64::consts::PI,
+    );
 }
 
 /// Sample a δ-ray kinetic energy `T ∈ [T_cut, E/2]` [MeV] from the Møller
@@ -4354,20 +4497,32 @@ fn apply_highland_msc(
     let (a2, b2) = (sample_standard_normal(rng), sample_standard_normal(rng));
     let (tu, tv) = (sigma * a1, sigma * a2);
     let c = 1.0 / (2.0 * 3f64.sqrt());
-    let mut offset = (u * (0.5 * a1 + c * b1) + v * (0.5 * a2 + c * b2)) * (step * sigma);
+    let offset = (u * (0.5 * a1 + c * b1) + v * (0.5 * a2 + c * b2)) * (step * sigma);
+    let new_dir = (d + u * tu.tan() + v * tv.tan()).normalize();
+    if new_dir.is_finite() {
+        particle.direction = new_dir;
+    }
+    shift_sideways(particle, geometry, end, d, offset);
+}
+
+/// Move a particle by the sideways `offset` its scattering gave it within a
+/// step flown along `flight`, unless that would carry it into another cell.
+fn shift_sideways(
+    particle: &mut Particle,
+    geometry: &Geometry,
+    end: StepEnd,
+    flight: DVec3,
+    mut offset: DVec3,
+) {
     if let StepEnd::Crossed { normal, .. } = end {
         // Slide along the flight direction back onto the surface: the walk that
         // drifted sideways met the surface there. Left as it is, half of all
         // offsets behind a tilted flight point back into the cell just left and
         // would be dropped.
-        let along = d.dot(normal);
+        let along = flight.dot(normal);
         if along.abs() > 1.0e-3 {
-            offset -= d * (offset.dot(normal) / along);
+            offset -= flight * (offset.dot(normal) / along);
         }
-    }
-    let new_dir = (d + u * tu.tan() + v * tv.tan()).normalize();
-    if new_dir.is_finite() {
-        particle.direction = new_dir;
     }
     let moved = particle.position + offset;
     // Never let the offset carry the particle into another cell. Asking which
@@ -5143,6 +5298,7 @@ mod tests {
             hi_lineage: true,
             crossed_species: false,
             track_species: None,
+            group_position: None,
         };
         let mut secondaries = Vec::new();
         enqueue_cross_species_secondary(

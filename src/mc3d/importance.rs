@@ -24,7 +24,8 @@
 //! where the game is played, i.e. where it can improve the figure of merit
 //! instead of spending variance on electrons that do reach a detector.
 //!
-//! Only electrons with a photon in their ancestry (`Particle::crossed_species`)
+//! Only secondary electrons (`Particle::crossed_species`: a photon in their
+//! ancestry, or a δ-ray)
 //! are played: a photon's recoil carries a small brems yield next to the photon
 //! that made it, which carries on. An electron SOURCE's own electrons are not —
 //! deep behind a shield their bremsstrahlung is the signal, and rouletting it
@@ -54,8 +55,10 @@
 //! the forward step's loss is never below ~0.55 of its mean
 //! (`landau_fluctuation_mev` subtracts at most `ξ·ln(T_max/ξ)`). Forward
 //! electrons never gain energy, so the birth-energy bound holds for the whole
-//! track. Runs with forward δ-rays (restricted continuous stopping) are
-//! excluded.
+//! track.
+//!
+//! δ-rays (`SRTC_ELECTRON_DELTA`) are played too: a knocked-on electron
+//! radiates little next to the electron that made it, which carries on.
 //!
 //! The rouletted survivor restarts its weight window at its new weight, so the
 //! roulette is not undone by the first window check (see the hook in
@@ -166,8 +169,7 @@ fn distance_to_box(p: DVec3, lo: DVec3, hi: DVec3) -> f64 {
 
 /// Survival probability for a forward electron that provably cannot reach any
 /// tally present from where it is now (see the module docs), or `None` when
-/// the roulette does not apply. `delta_rays` is the run's forward δ-ray
-/// switch; `safety` a safety distance the caller has just computed at the
+/// the roulette does not apply. `safety` a safety distance the caller has just computed at the
 /// particle's position (queried here when `None`).
 #[allow(clippy::too_many_arguments)]
 pub fn confined_electron_survival(
@@ -177,7 +179,6 @@ pub fn confined_electron_survival(
     stopping: Option<&XsDatabase>,
     detectors: &DetectorBank,
     region: usize,
-    delta_rays: bool,
     safety: Option<f64>,
 ) -> Option<f64> {
     let e = env();
@@ -185,7 +186,6 @@ pub fn confined_electron_survival(
     if particle.mode != TransportMode::Forward
         || particle.particle_type != ParticleType::Electron
         || !particle.crossed_species
-        || delta_rays
         || !detectors.point_detectors.is_empty()
         || detectors.electron_moment_mesh.is_some()
         || particle.weight <= 0.0

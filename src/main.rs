@@ -4955,12 +4955,10 @@ fn load_mc3d_inputs(
 ) -> Result<Mc3dInputs> {
     use srtc_rs::adjoint::MultigroupData;
     let (deck, deck_dir) = read_mc3d_deck(&config.geometry_path)?;
-    let geometry = geometry::parse_geometry_file(&config.geometry_path).map_err(|e| {
+    let mut geometry = geometry::parse_geometry_file(&config.geometry_path).map_err(|e| {
         anyhow::anyhow!("parsing geometry {}: {e:?}", config.geometry_path.display())
     })?;
     srtc_rs::cell_materials::require_cell_materials(&geometry, |_| false)
-        .with_context(|| format!("geometry {}", config.geometry_path.display()))?;
-    srtc_rs::cell_density::require_material_densities(&geometry)
         .with_context(|| format!("geometry {}", config.geometry_path.display()))?;
 
     // A library that is not there is refused before anything can build one.
@@ -5084,6 +5082,8 @@ fn load_mc3d_inputs(
             config.xs_path.display()
         )
     })?;
+    srtc_rs::cell_density::apply_cell_densities(&mut geometry)
+        .with_context(|| format!("geometry {}", config.geometry_path.display()))?;
     Ok(Mc3dInputs {
         deck,
         deck_dir,

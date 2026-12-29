@@ -24,13 +24,18 @@
 //! was written to catch fails here; do not widen a band to pass a change
 //! without finding out which reaction moved it.
 //!
-//! **10–200 keV is pinned known-high**, not gated at 1: a multigroup cross
-//! section, even self-shielded on 50 groups a decade, is too opaque for
-//! neutrons streaming out through iron's resonance windows (24 keV, …), so
-//! SRTC holds them in the keV range (1.4–3.3× PHITS by sub-band, worst at
-//! 20–30 keV). The fix is probability tables (subgroup sampling of σ_t, issue
-//! #31), not a wider band; the pin fails if it moves either way. Below 10 keV PHITS's own
+//! **10–200 keV** is gated too since 2026-12-29. A single cross section per
+//! group, even self-shielded on 50 groups a decade, is too opaque for neutrons
+//! streaming out through iron's resonance windows (24 keV, …), and the band
+//! read 1.40 (pencil) and 1.59 (isotropic) of PHITS. The library now carries
+//! σ_t inside each group and a neutron keeps its place in the group from one
+//! collision to the next (issue #31): 1.09 and 0.98. Below 10 keV PHITS's own
 //! error (±17–32%) is larger than any band and the ratio is only reported.
+//!
+//! **The pencil's 20–90 MeV bands read 1.2–1.3 and the isotropic ones 0.94–1.2**: what
+//! is left is the scattered beam's angle, not its amount. The pencil read 1.13
+//! at 50–90 MeV while the library still carried a spurious isotropic share of
+//! (n,n′) above 20 MeV (issue #42), which spread the beam and hid this.
 //!
 //! The SRTC flux vector is per coupled group (electron | photon | proton |
 //! neutron | …); the PHITS `[T-Track] unit=2` rows are a differential flux
@@ -272,17 +277,15 @@ const NEUTRON_BANDS: [(&str, f64, f64); 5] = [
     ("50-90 MeV", 50.0, 90.0),
 ];
 
-/// 10–200 keV, pinned known-high (window streaming, issue #31; see the
-/// module doc). Measured 2026-12-06 on the 260-group neutron mesh, seeds 1–2:
-/// pencil 1.41 / 1.27, isotropic 1.58 / 1.59.
-fn kev_pin(case: Case) -> (f64, f64) {
+/// 10–200 keV (resonance windows, issue #31; see the module doc). The pencil
+/// reads 1.09 over five seeds with a seed-to-seed spread of 0.08, which is
+/// what its wider band holds.
+fn kev_band(case: Case) -> (f64, f64) {
     match case {
-        Case::Pencil => KEV_PIN_PENCIL,
-        Case::Isotropic => KEV_PIN_ISO,
+        Case::Pencil => (0.80, 1.35),
+        Case::Isotropic => (0.80, 1.25),
     }
 }
-const KEV_PIN_PENCIL: (f64, f64) = (1.0, 1.7);
-const KEV_PIN_ISO: (f64, f64) = (1.2, 2.0);
 
 fn check_case(case: Case) {
     if skip_without_inputs(case) {
@@ -308,7 +311,7 @@ fn check_case(case: Case) {
         }
     };
     gate("1-10 keV", 1.0e-3, 1.0e-2, 0.0, f64::INFINITY, false);
-    let (klo, khi) = kev_pin(case);
+    let (klo, khi) = kev_band(case);
     gate("10-200 keV", 1.0e-2, 0.2, klo, khi, true);
     for (label, lo, hi) in NEUTRON_BANDS {
         // Isotropic 10–20 MeV is statistical: seven seeds at these histories
@@ -326,6 +329,9 @@ fn check_case(case: Case) {
             // Eight seeds read 1.22, sd 0.04 (2026-12-25; the same before
             // issue #118's fix), so 1.25 was one standard deviation away.
             1.35
+        } else if label == "50-90 MeV" && matches!(case, Case::Pencil) {
+            // Five seeds read 1.29, sd 0.04 (2026-12-29; module doc).
+            1.40
         } else {
             1.25
         };

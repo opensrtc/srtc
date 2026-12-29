@@ -263,13 +263,16 @@ impl HadronicTables {
         target: MaterialKind,
         energy_mev: f64,
     ) -> (ParticleKind, f64) {
-        if self.reaction_curves.contains_key(&(projectile, target)) {
+        if self
+            .reaction_curves
+            .contains_key(&(projectile, target.library()))
+        {
             return (projectile, energy_mev);
         }
         if let ParticleKind::HeavyIon { z, a } = projectile {
             if let Some(&a_tab) = self.ion_isotope_by_z.get(&z) {
                 let tab = ParticleKind::HeavyIon { z, a: a_tab };
-                if self.reaction_curves.contains_key(&(tab, target)) {
+                if self.reaction_curves.contains_key(&(tab, target.library())) {
                     return (tab, energy_mev * f64::from(a_tab) / f64::from(a));
                 }
             }
@@ -285,7 +288,7 @@ impl HadronicTables {
         energy_mev: f64,
     ) -> Vec<(String, f64)> {
         let (projectile, energy_mev) = self.resolve(projectile, target, energy_mev);
-        let Some(curves) = self.reaction_curves.get(&(projectile, target)) else {
+        let Some(curves) = self.reaction_curves.get(&(projectile, target.library())) else {
             return Vec::new();
         };
         reaction_channels_at_energy(curves, energy_mev)
@@ -296,7 +299,7 @@ impl HadronicTables {
     pub fn has_target(&self, projectile: ParticleKind, target: MaterialKind) -> bool {
         let (projectile, _) = self.resolve(projectile, target, 1.0);
         self.reaction_curves
-            .get(&(projectile, target))
+            .get(&(projectile, target.library()))
             .is_some_and(|c| !c.is_empty())
     }
 
@@ -309,7 +312,7 @@ impl HadronicTables {
         energy_mev: f64,
     ) -> f64 {
         let (projectile, energy_mev) = self.resolve(projectile, target, energy_mev);
-        let Some(curves) = self.reaction_curves.get(&(projectile, target)) else {
+        let Some(curves) = self.reaction_curves.get(&(projectile, target.library())) else {
             return 0.0;
         };
         total_sigma_barn(curves, energy_mev)
@@ -323,7 +326,7 @@ impl HadronicTables {
         rng: &mut R,
     ) -> Option<&[ProductRow]> {
         let (projectile, energy_mev) = self.resolve(projectile, target, energy_mev);
-        let curves = self.reaction_curves.get(&(projectile, target))?;
+        let curves = self.reaction_curves.get(&(projectile, target.library()))?;
         let channel = sample_channel(curves, energy_mev, rng)?;
         self.products.get(channel).map(Vec::as_slice)
     }
@@ -347,7 +350,7 @@ impl HadronicTables {
         &[(ParticleKind, YieldCurve)],
         &[(ParticleKind, EmissionSpectra)],
     )> {
-        let curves = self.reaction_curves.get(&(projectile, target))?;
+        let curves = self.reaction_curves.get(&(projectile, target.library()))?;
         let channel = sample_channel(curves, energy_mev, rng)?;
         let products = self.products.get(channel).map(Vec::as_slice).unwrap_or(&[]);
         let yields = self.yields.get(channel).map(Vec::as_slice).unwrap_or(&[]);
@@ -397,7 +400,7 @@ impl HadronicTables {
         target: MaterialKind,
     ) -> Option<&[ReactionChannelCurve]> {
         self.reaction_curves
-            .get(&(projectile, target))
+            .get(&(projectile, target.library()))
             .map(Vec::as_slice)
     }
 }

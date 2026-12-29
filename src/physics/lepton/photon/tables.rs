@@ -80,7 +80,7 @@ impl PhotonTables {
 
     pub fn total_cm2_g(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
         self.curves
-            .get(&material)
+            .get(&material.library())
             .and_then(|curve| interpolate_logx_linear_y_sorted(&curve.total, energy_mev))
     }
 
@@ -89,7 +89,7 @@ impl PhotonTables {
         material: MaterialKind,
         energy_mev: f64,
     ) -> Option<(f64, f64, f64)> {
-        let curve = self.curves.get(&material)?;
+        let curve = self.curves.get(&material.library())?;
         let photoelectric =
             interpolate_logx_linear_y_sorted(&curve.photoelectric, energy_mev).unwrap_or(0.0);
         let compton = interpolate_logx_linear_y_sorted(&curve.compton, energy_mev).unwrap_or(0.0);

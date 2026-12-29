@@ -112,7 +112,10 @@ impl MultigroupData {
         ids
     }
 
+    ///
+    /// A density variant (`MaterialKind::at_density`) reads its material's.
     pub fn material(&self, id: u16) -> Option<&MultigroupMatrices> {
+        let id = crate::physics::MaterialKind::from_id(id).map_or(id, |m| m.library().id());
         self.materials
             .iter()
             .find(|m| m.material_id == id)

@@ -240,6 +240,161 @@ pub fn oltaris_particle_spectrum(
 }
 
 /// Supported boundary source spectra for SRTC transport.
+/// One silicon quantity behind a shield, OLTARIS's transmitted flux and SRTC's
+/// folded with the same (SRTC) silicon stopping powers.
+#[derive(Debug, Clone)]
+pub struct OltarisHiSiliconResult {
+    pub depth_g_cm2: f64,
+    pub quantity: String,
+    pub oltaris: f64,
+    pub srtc: f64,
+}
+
+/// Ions below this [MeV/n] are left out of both sides: SRTC cuts them there.
+pub const SILICON_FOLD_MIN_MEV_PER_NUCLEON: f64 = 10.0;
+/// LET thresholds of the integral-flux rows [MeV·cm²/mg].
+pub const SILICON_FOLD_LET_THRESHOLDS: [f64; 5] = [0.1, 1.0, 5.0, 10.0, 20.0];
+
+/// Flux elements `(energy [MeV], flux [1/(cm²·day)])` of one species.
+type FluxElements = Vec<(f64, f64)>;
+
+/// Points per tabulated energy interval, so a threshold falls inside one.
+const FOLD_SUBDIVISION: usize = 16;
+
+fn oltaris_flux_elements(points: &[SpectrumPoint]) -> FluxElements {
+    let mut out = Vec::new();
+    for pair in points.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        let width = (b.energy_mev - a.energy_mev) / FOLD_SUBDIVISION as f64;
+        for i in 0..FOLD_SUBDIVISION {
+            let f = (i as f64 + 0.5) / FOLD_SUBDIVISION as f64;
+            out.push((
+                a.energy_mev + f * (b.energy_mev - a.energy_mev),
+                (a.value + f * (b.value - a.value)) * width,
+            ));
+        }
+    }
+    out
+}
+
+fn srtc_flux_elements(bins: &[(f64, f64, f64)]) -> FluxElements {
+    let mut out = Vec::new();
+    for &(lo, hi, counts) in bins.iter().filter(|b| b.2 > 0.0) {
+        for i in 0..FOLD_SUBDIVISION {
+            let f = (i as f64 + 0.5) / FOLD_SUBDIVISION as f64;
+            out.push((lo + f * (hi - lo), counts / FOLD_SUBDIVISION as f64));
+        }
+    }
+    out
+}
+
+/// Silicon dose rate [rad/day] of protons, of light ions (A ≤ 4) and of
+/// heavier ions, then the integral LET flux [1/(cm²·day)] above each of
+/// [`SILICON_FOLD_LET_THRESHOLDS`]. Thin-detector dose: flux × stopping power.
+fn silicon_fold(
+    tables: &crate::physics::PhysicsTables,
+    species: &[(ParticleKind, FluxElements)],
+) -> Vec<(String, f64)> {
+    const RAD_PER_MEV_G: f64 = 1.602_176_634e-8;
+    let mut dose = [0.0f64; 3];
+    let mut above = [0.0f64; SILICON_FOLD_LET_THRESHOLDS.len()];
+    for (particle, elements) in species {
+        if !particle.is_charged() || matches!(particle, ParticleKind::Electron) {
+            continue;
+        }
+        let a = particle.mass_number();
+        let class = match a {
+            a if a < 1.5 => 0,
+            a if a < 4.5 => 1,
+            _ => 2,
+        };
+        for &(e, flux) in elements {
+            if e / a < SILICON_FOLD_MIN_MEV_PER_NUCLEON {
+                continue;
+            }
+            let Some(s) = tables.stopping_power(*particle, MaterialKind::Si, e) else {
+                continue;
+            };
+            dose[class] += flux * s * RAD_PER_MEV_G;
+            for (total, threshold) in above.iter_mut().zip(SILICON_FOLD_LET_THRESHOLDS) {
+                if s * 1.0e-3 >= threshold {
+                    *total += flux;
+                }
+            }
+        }
+    }
+    let mut out = vec![
+        ("dose, protons [rad/day]".to_string(), dose[0]),
+        ("dose, H-2 to He-4 [rad/day]".to_string(), dose[1]),
+        ("dose, heavier ions [rad/day]".to_string(), dose[2]),
+        ("dose, all ions [rad/day]".to_string(), dose.iter().sum()),
+    ];
+    for (total, threshold) in above.iter().zip(SILICON_FOLD_LET_THRESHOLDS) {
+        out.push((
+            format!("flux with LET > {threshold} MeV cm2/mg [1/cm2/day]"),
+            *total,
+        ));
+    }
+    out
+}
+
+/// Both codes' silicon dose and LET flux behind one shield.
+fn silicon_results(
+    tables: &crate::physics::PhysicsTables,
+    depth_g_cm2: f64,
+    reference: &OltarisHiFlux,
+    srtc_rows: &[(ParticleKind, Vec<(f64, f64, f64)>)],
+) -> Vec<OltarisHiSiliconResult> {
+    let theirs: Vec<_> = boundary_source_spectra(reference)
+        .into_iter()
+        .map(|s| (s.particle, oltaris_flux_elements(&s.points)))
+        .collect();
+    let ours: Vec<_> = srtc_rows
+        .iter()
+        .map(|(p, bins)| (*p, srtc_flux_elements(bins)))
+        .collect();
+    silicon_fold(tables, &theirs)
+        .into_iter()
+        .zip(silicon_fold(tables, &ours))
+        .map(|((quantity, oltaris), (_, srtc))| OltarisHiSiliconResult {
+            depth_g_cm2,
+            quantity,
+            oltaris,
+            srtc,
+        })
+        .collect()
+}
+
+fn write_silicon_results(output: &Path, results: &[OltarisHiSiliconResult]) -> Result<()> {
+    let path = output.join("oltaris_hi_silicon_dose_let.csv");
+    let mut writer = crate::provenance::csv_writer(&path)?;
+    writer.write_record([
+        "depth_g_cm2",
+        "quantity",
+        "oltaris",
+        "srtc",
+        "ratio_srtc_to_oltaris",
+    ])?;
+    println!("\nSilicon dose and LET, both fluxes folded with the same stopping powers");
+    for r in results {
+        let ratio = r.srtc / r.oltaris;
+        println!(
+            "{:6.1} g/cm²  {:<46} {:11.4e} {:11.4e} {:7.3}",
+            r.depth_g_cm2, r.quantity, r.oltaris, r.srtc, ratio
+        );
+        writer.write_record([
+            r.depth_g_cm2.to_string(),
+            r.quantity.clone(),
+            r.oltaris.to_string(),
+            r.srtc.to_string(),
+            ratio.to_string(),
+        ])?;
+    }
+    writer.flush()?;
+    eprintln!("Wrote {}", path.display());
+    Ok(())
+}
+
 pub fn boundary_source_spectra(boundary: &OltarisHiFlux) -> Vec<OltarisHiParticleSpectrum> {
     (0..boundary.particles.len())
         .filter_map(|index| oltaris_particle_spectrum(boundary, index))
@@ -420,6 +575,7 @@ pub fn compare_oltaris_hi(
     let engine = TransportEngine::new(config)?;
 
     let mut all_results = Vec::new();
+    let mut silicon = Vec::new();
     let summary_path = output.join("oltaris_hi_flux_comparison.csv");
     let mut writer = crate::provenance::csv_writer(&summary_path)?;
     writer.write_record([
@@ -455,6 +611,12 @@ pub fn compare_oltaris_hi(
             .with_context(|| format!("transport at {:.1} g/cm² Al", depth_g_cm2))?;
         let srtc_rows = spectrum_rows_by_particle(&run);
         write_depth_spectra(output, depth_g_cm2, &srtc_rows)?;
+        silicon.extend(silicon_results(
+            engine.tables(),
+            depth_g_cm2,
+            &reference,
+            &srtc_rows,
+        ));
 
         for particle_index in 0..reference.particles.len() {
             let Some(spec) = oltaris_particle_spectrum(&reference, particle_index) else {
@@ -499,6 +661,7 @@ pub fn compare_oltaris_hi(
 
     writer.flush()?;
     write_markdown(output, &all_results)?;
+    write_silicon_results(output, &silicon)?;
     eprintln!("Wrote {}", summary_path.display());
     Ok(all_results)
 }
