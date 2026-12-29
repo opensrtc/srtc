@@ -4960,6 +4960,8 @@ fn load_mc3d_inputs(
     })?;
     srtc_rs::cell_materials::require_cell_materials(&geometry, |_| false)
         .with_context(|| format!("geometry {}", config.geometry_path.display()))?;
+    srtc_rs::cell_materials::require_own_written_densities(&deck, &geometry)
+        .with_context(|| format!("geometry {}", config.geometry_path.display()))?;
 
     // A library that is not there is refused before anything can build one.
     require_physics_library(&config.xs_path, &opts.config)?;

@@ -279,6 +279,10 @@ pub fn run_batch(
         .map_err(|e| anyhow::anyhow!("parsing geometry: {e:?}"))?;
     crate::cell_materials::require_cell_materials(&geometry, |_| false)
         .with_context(|| format!("geometry {}", base_config.geometry_path.display()))?;
+    let deck_text = std::fs::read_to_string(&base_config.geometry_path)
+        .with_context(|| format!("reading {}", base_config.geometry_path.display()))?;
+    crate::cell_materials::require_own_written_densities(&deck_text, &geometry)
+        .with_context(|| format!("geometry {}", base_config.geometry_path.display()))?;
     let geometry_material_ids = crate::cell_materials::material_ids(&geometry);
     crate::library_coverage::require_built(
         &base_config.xs_path,

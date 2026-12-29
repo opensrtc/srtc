@@ -196,6 +196,14 @@ pub fn require_written_densities(
     )
 }
 
+/// [`require_written_densities`] for a deck that numbers materials as SRTC does,
+/// which is every deck of the 3D Monte Carlo.
+pub fn require_own_written_densities(deck_text: &str, geometry: &Geometry) -> Result<()> {
+    require_written_densities(deck_text, geometry, |id| {
+        MaterialKind::from_id(u16::try_from(id).ok()?).ok()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
