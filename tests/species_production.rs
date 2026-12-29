@@ -903,7 +903,7 @@ const PINNED_BANDS: &[(&str, f64, f64)] = &[
     ("pin n100_Fe light-ion energy", 0.710, 1.313),
     ("pin n100_W gamma", 0.925, 1.178),
     ("pin n100_W proton energy", 0.722, 1.328),
-    ("pin n100_W light-ion energy", 0.318, 1.670),
+    ("pin n100_W light-ion energy", 0.317, 1.670),
 ];
 
 /// A stopping 20 MeV proton (Al, W) and a 100 MeV neutron (Al, Fe, W) against

@@ -2,40 +2,40 @@
  "schema": 1,
  "suites": {
   "adjoint_csd_toy": {
-   "key": "9b7a53a094f456c0",
+   "key": "ff9e959c50f1e44a",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "8eb7e20a5fb99cad"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/adjoint_csd_toy.rs"
    ],
-   "recorded_at": "2026-12-29T02:33:16Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:51:56Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 165.5,
+   "duration_s": 164.1,
    "passed": 3,
    "ignored": 0,
    "results": []
   },
   "adjoint_electron_deep_dose": {
-   "key": "3e59b9b761ff9803",
+   "key": "57270d9ce26d6820",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "1149b51d1902642a"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -47,11 +47,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt",
     "tests/adjoint_electron_deep_dose.rs"
    ],
-   "recorded_at": "2026-12-29T02:35:35Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:54:16Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 138.2,
+   "duration_s": 139.8,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -154,15 +154,15 @@
    ]
   },
   "adjoint_escape_fold": {
-   "key": "eae536b384fcf2db",
+   "key": "300e32723675c388",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "0327780d48c96db3"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -170,25 +170,25 @@
     "test_spectrums/350x350x53_export/350x350x53.AP9.output_mean_fluenceIntv.txt",
     "tests/adjoint_escape_fold.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:06Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:05Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 12.9,
+   "duration_s": 12.5,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "adjoint_neutron_polyethylene": {
-   "key": "35edbcc0b3b10515",
+   "key": "f1310ff7f741af90",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "205e5545e13e0649"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -198,11 +198,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AP9.output_mean_fluenceIntv.txt",
     "tests/adjoint_neutron_polyethylene.rs"
    ],
-   "recorded_at": "2026-12-29T02:42:20Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:01:31Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 22.3,
+   "duration_s": 22.8,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -241,90 +241,90 @@
    ]
   },
   "adjoint_point_reconciliation": {
-   "key": "36d993f7cd3257dd",
+   "key": "1c79699e5121bafa",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "bc08b106553b03a1"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/adjoint_point_reconciliation.rs"
    ],
-   "recorded_at": "2026-12-29T02:41:11Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:00:46Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 26.2,
+   "duration_s": 26.8,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "adjoint_regression": {
-   "key": "a9526917b04e1815",
+   "key": "bb77befe5169ae79",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "0432e2f03c382b7a"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/adjoint_regression.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:00Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:01:52Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 18.5,
+   "duration_s": 17.7,
    "passed": 3,
    "ignored": 1,
    "results": []
   },
   "adjoint_rustino_conservation": {
-   "key": "12f4b2a56523dbe1",
+   "key": "90c4c1ea9011ea16",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "b56f5b3646474b2a"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/adjoint_rustino_conservation.rs"
    ],
-   "recorded_at": "2026-12-29T02:41:51Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:01:08Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 24.1,
+   "duration_s": 23.7,
    "passed": 11,
    "ignored": 0,
    "results": []
   },
   "adjoint_secondary_hadrons": {
-   "key": "6ce8404b6ada4a1f",
+   "key": "bd91c36e8119e16a",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "c2c613ec091af0b2"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -334,11 +334,11 @@
     "geant4/sphere_dose/spectra/hard_protons.txt",
     "tests/adjoint_secondary_hadrons.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:54Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:58:11Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 40.3,
+   "duration_s": 44.4,
    "passed": 2,
    "ignored": 0,
    "results": [
@@ -378,7 +378,7 @@
      "case": "neutron fluence 0.1-1 MeV behind 10 cm Al: adjoint / forward",
      "srtc": null,
      "reference": null,
-     "ratio": 0.9565087462849674,
+     "ratio": 0.960424650241914,
      "lo": 0.85,
      "hi": 1.15
     },
@@ -386,7 +386,7 @@
      "case": "neutron fluence 1-5 MeV behind 10 cm Al: adjoint / forward",
      "srtc": null,
      "reference": null,
-     "ratio": 0.9268395797338945,
+     "ratio": 0.9178479615921218,
      "lo": 0.82,
      "hi": 1.15
     },
@@ -394,7 +394,7 @@
      "case": "neutron fluence 20-100 MeV behind 10 cm Al: adjoint / forward",
      "srtc": null,
      "reference": null,
-     "ratio": 0.9958503767463703,
+     "ratio": 1.0019246426079909,
      "lo": 0.78,
      "hi": 1.25
     },
@@ -402,7 +402,7 @@
      "case": "neutron fluence 5-20 MeV behind 10 cm Al: adjoint / forward",
      "srtc": null,
      "reference": null,
-     "ratio": 1.0025897775470776,
+     "ratio": 0.9968059285106426,
      "lo": 0.8,
      "hi": 1.25
     },
@@ -410,7 +410,7 @@
      "case": "proton fluence 20-100 MeV behind 10 cm Al: adjoint / forward",
      "srtc": null,
      "reference": null,
-     "ratio": 1.0342487527338593,
+     "ratio": 1.0056414021198334,
      "lo": 0.82,
      "hi": 1.18
     },
@@ -418,22 +418,22 @@
      "case": "proton fluence 5-20 MeV behind 10 cm Al: adjoint / forward",
      "srtc": null,
      "reference": null,
-     "ratio": 1.0633224382263864,
+     "ratio": 0.8405638695582381,
      "lo": 0.65,
      "hi": 1.35
     }
    ]
   },
   "adjoint_surface_coupling": {
-   "key": "c241faddc80e3bba",
+   "key": "db9f5f4186571e1a",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "700f3e4991e5024a"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -441,61 +441,61 @@
     "tests/adjoint_surface_coupling.rs",
     "tests/comparisons/adjoint_convergence/convergence.csv"
    ],
-   "recorded_at": "2026-12-29T02:42:58Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:11Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 17.5,
+   "duration_s": 19.2,
    "passed": 17,
    "ignored": 1,
    "results": []
   },
   "adjoint_verification": {
-   "key": "b1bfd1c957a041c6",
+   "key": "6f4103f911498709",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "947cb4e429c7d6f8"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/adjoint_verification.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:24Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:30Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 4.3,
+   "duration_s": 5.2,
    "passed": 7,
    "ignored": 4,
    "results": []
   },
   "annihilation_photons_3d": {
-   "key": "cf3e644aa0938944",
+   "key": "6e0af9259fd5daaa",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "191878ac5fb9ba52"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/annihilation_photons_3d.rs"
    ],
-   "recorded_at": "2026-12-29T02:41:58Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:01:13Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 22.5,
+   "duration_s": 23.0,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -510,15 +510,15 @@
    ]
   },
   "deterministic_raytrace": {
-   "key": "f6ef4b4f0b279357",
+   "key": "9ac9ce753d7c37e1",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "61726668422a102d"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -527,11 +527,11 @@
     "geant4/sphere_dose/spectra/ae9_electron.txt",
     "tests/deterministic_raytrace.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:14Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:18Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 7.3,
+   "duration_s": 6.6,
    "passed": 8,
    "ignored": 1,
    "results": [
@@ -890,40 +890,40 @@
    ]
   },
   "discrete_brems_toy": {
-   "key": "bef654df418abc55",
+   "key": "9ff9db19c2d4ee3b",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "e574e572bc8f8e71"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/discrete_brems_toy.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:25Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:36Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 3.9,
+   "duration_s": 4.6,
    "passed": 2,
    "ignored": 0,
    "results": []
   },
   "dose_depth_materials": {
-   "key": "bfc4e00b738a2dbc",
+   "key": "ebd39d539ed32de4",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "688fabb2b99cde5c"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -936,11 +936,11 @@
     "tests/comparisons/site_plots/materials_dose_depth.csv",
     "tests/dose_depth_materials.rs"
    ],
-   "recorded_at": "2026-12-29T02:21:06Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:45:18Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 261.4,
+   "duration_s": 318.4,
    "passed": 13,
    "ignored": 3,
    "results": [
@@ -1507,15 +1507,15 @@
    ]
   },
   "dose_depth_thin_shield": {
-   "key": "13a739efbab95924",
+   "key": "fac73d0cff118cd2",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "a7e137218f95c565"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -1528,11 +1528,11 @@
     "tests/comparisons/site_plots/thin_al_dose.csv",
     "tests/dose_depth_thin_shield.rs"
    ],
-   "recorded_at": "2026-12-29T02:35:31Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:54:15Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 131.0,
+   "duration_s": 125.4,
    "passed": 6,
    "ignored": 2,
    "results": [
@@ -2547,65 +2547,65 @@
    ]
   },
   "electron_backscatter": {
-   "key": "49f46c4003153db0",
+   "key": "aff2c589e62d9360",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "1dd78d7cfce1ac79"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/electron_backscatter.rs"
    ],
-   "recorded_at": "2026-12-29T02:41:35Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:00:27Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 26.3,
+   "duration_s": 25.1,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "electron_coupling": {
-   "key": "5e607585bf06e823",
+   "key": "05a655ee736c07e5",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "59d19a5d5c836880"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/electron_coupling.rs"
    ],
-   "recorded_at": "2026-12-29T02:42:35Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:01:34Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 21.3,
+   "duration_s": 20.7,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "electron_radiative_split": {
-   "key": "a936aa09cea80295",
+   "key": "870a457fb33bfc09",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "bec469c37498e1ff"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -2613,8 +2613,8 @@
     "data/fixtures/estar_electron_stopping.csv",
     "tests/electron_radiative_split.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:25Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:35Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 3.1,
@@ -2680,40 +2680,40 @@
    ]
   },
   "electron_secondary_deep_shield": {
-   "key": "7d98f5040e897541",
+   "key": "7b4f1651e1f64888",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "33fea21436f1d3eb"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/electron_secondary_deep_shield.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:21Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:28Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 5.4,
+   "duration_s": 5.0,
    "passed": 2,
    "ignored": 0,
    "results": []
   },
   "estar_stopping_check": {
-   "key": "1a04d2a94bc15817",
+   "key": "091ada08217b0f9e",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "ab091d391ad32299"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -2722,8 +2722,8 @@
     "data/xs_sample/stopping_power.csv",
     "tests/estar_stopping_check.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:01Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:56:54Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -2732,15 +2732,15 @@
    "results": []
   },
   "examples_smoke": {
-   "key": "ac9d5807b5e3d625",
+   "key": "5bcaea797b3a939c",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "b397c76dc17889da"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -2749,58 +2749,58 @@
     "examples/fwd_transport/oltaris_al_si.toml",
     "tests/examples_smoke.rs"
    ],
-   "recorded_at": "2026-12-29T02:41:27Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:00:19Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 27.3,
+   "duration_s": 27.0,
    "passed": 7,
    "ignored": 0,
    "results": []
   },
   "forward_3d_angular_distributions": {
-   "key": "27e4a2b22415cfcf",
+   "key": "4059bed95f629f2f",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "d604dd9d0ab31c1c"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/forward_3d_angular_distributions.rs"
    ],
-   "recorded_at": "2026-12-29T02:36:36Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:58:22Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 61.0,
+   "duration_s": 92.7,
    "passed": 7,
    "ignored": 0,
    "results": []
   },
   "forward_3d_normalization": {
-   "key": "2ce4577ff45ba9b5",
+   "key": "581d32fe7153f2ad",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "3ba7fdcfa8317c3d"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/forward_3d_normalization.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:32Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:38Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.1,
@@ -2809,15 +2809,15 @@
    "results": []
   },
   "forward_electron_csd_step": {
-   "key": "b44972a9d9c8799d",
+   "key": "89edb51c2e4f338f",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "167d5dbaf2e73b72"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -2829,11 +2829,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt",
     "tests/forward_electron_csd_step.rs"
    ],
-   "recorded_at": "2026-12-29T02:40:03Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:59:32Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 33.9,
+   "duration_s": 36.5,
    "passed": 2,
    "ignored": 1,
    "results": [
@@ -2864,51 +2864,51 @@
    ]
   },
   "forward_environment_source": {
-   "key": "5c168dda529025be",
+   "key": "8f4faab8a1508fc3",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "6ddce7c149e89988"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/forward_environment_source.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:08Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:15Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 8.3,
+   "duration_s": 7.9,
    "passed": 2,
    "ignored": 0,
    "results": []
   },
   "hadron_xs_collapse": {
-   "key": "2fba9b71d646f921",
+   "key": "698fbc53a8a23660",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "35ad76ca4fc1a5e8"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/hadron_xs_collapse.rs"
    ],
-   "recorded_at": "2026-12-29T02:42:40Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:01:52Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 20.1,
+   "duration_s": 21.1,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -2979,15 +2979,15 @@
    ]
   },
   "heavy_ion_oltaris": {
-   "key": "de69165e6f8dfa87",
+   "key": "74d9adc46af66e27",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "07fade52aa0824e7"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -2995,36 +2995,36 @@
     "test_spectrums/oltaris_bon2020_hi/spectrums",
     "tests/heavy_ion_oltaris.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:20Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:28Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 6.3,
+   "duration_s": 5.8,
    "passed": 4,
    "ignored": 1,
    "results": []
   },
   "helium_3d": {
-   "key": "6480971d0be52e94",
+   "key": "726a278ffce6de5d",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "27555fc9c5961823"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/helium_3d.rs"
    ],
-   "recorded_at": "2026-12-29T02:34:59Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:54:17Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 120.8,
+   "duration_s": 118.4,
    "passed": 11,
    "ignored": 0,
    "results": [
@@ -3070,17 +3070,17 @@
     },
     {
      "case": "alpha 400 MeV Al R80 3D vs 1D",
-     "srtc": 10.117896926716222,
+     "srtc": 10.117933737367707,
      "reference": 10.157527188467922,
-     "ratio": 0.9960984340955845,
+     "ratio": 0.996102058073232,
      "lo": 0.97,
      "hi": 1.03
     },
     {
      "case": "alpha 400 MeV Al R80 3D vs ASTAR CSDA",
-     "srtc": 10.117896926716222,
+     "srtc": 10.117933737367707,
      "reference": 10.071334097385433,
-     "ratio": 1.0046233030183038,
+     "ratio": 1.0046269580108926,
      "lo": 0.97,
      "hi": 1.03
     },
@@ -3088,7 +3088,7 @@
      "case": "alpha 400 MeV Al distal tail 3D/1D (1.05-1.32 R)",
      "srtc": null,
      "reference": null,
-     "ratio": 0.8957004403932132,
+     "ratio": 0.8800374046658008,
      "lo": 0.5,
      "hi": 1.2
     },
@@ -3096,7 +3096,7 @@
      "case": "alpha 400 MeV Al shape 3D/1D @0.5R",
      "srtc": null,
      "reference": null,
-     "ratio": 1.0129290720980213,
+     "ratio": 1.0122721694935464,
      "lo": 0.94,
      "hi": 1.06
     },
@@ -3104,7 +3104,7 @@
      "case": "alpha 400 MeV Al shape 3D/1D @0.8R",
      "srtc": null,
      "reference": null,
-     "ratio": 0.9846877019648076,
+     "ratio": 0.9880133569518115,
      "lo": 0.92,
      "hi": 1.08
     },
@@ -3127,32 +3127,32 @@
     {
      "case": "alpha 80-600 MeV 1 mm Al curve-sector vs forward 3D",
      "srtc": 0.00028030443255050447,
-     "reference": 0.0002912396377583006,
-     "ratio": 0.9624528951760638,
+     "reference": 0.0002912150586638891,
+     "ratio": 0.9625341279965287,
      "lo": 0.91,
      "hi": 1.0
     },
     {
      "case": "alpha 80-600 MeV 5 mm Al curve-sector vs forward 3D",
      "srtc": 0.0002937772106697591,
-     "reference": 0.000276891827395517,
-     "ratio": 1.0609818766883385,
+     "reference": 0.00027660400208591094,
+     "ratio": 1.0620859006172814,
      "lo": 1.03,
      "hi": 1.25
     },
     {
      "case": "deuteron 100 MeV Al R80 3D vs 1D",
-     "srtc": 5.902339745699284,
+     "srtc": 5.9023329923158965,
      "reference": 5.939367986188378,
-     "ratio": 0.9937656261448692,
+     "ratio": 0.9937644890906568,
      "lo": 0.97,
      "hi": 1.03
     },
     {
      "case": "deuteron 100 MeV Al R80 3D vs ASTAR CSDA",
-     "srtc": 5.902339745699284,
+     "srtc": 5.9023329923158965,
      "reference": 5.8698173251251715,
-     "ratio": 1.0055406188596199,
+     "ratio": 1.005539468332608,
      "lo": 0.97,
      "hi": 1.03
     },
@@ -3160,7 +3160,7 @@
      "case": "deuteron 100 MeV Al shape 3D/1D @0.5R",
      "srtc": null,
      "reference": null,
-     "ratio": 1.018077523555418,
+     "ratio": 1.0180671079158297,
      "lo": 0.94,
      "hi": 1.06
     },
@@ -3168,7 +3168,7 @@
      "case": "deuteron 100 MeV Al shape 3D/1D @0.8R",
      "srtc": null,
      "reference": null,
-     "ratio": 1.0530586341801578,
+     "ratio": 1.053058247767323,
      "lo": 0.92,
      "hi": 1.08
     },
@@ -3190,9 +3190,9 @@
     },
     {
      "case": "p 150 MeV Al alpha dose vs library p\u2192\u03b1 production",
-     "srtc": 0.00971154015025065,
+     "srtc": 0.009741701881296605,
      "reference": 0.009952363636519194,
-     "ratio": 0.9758023827239525,
+     "ratio": 0.9788329925516802,
      "lo": 0.8,
      "hi": 1.15
     },
@@ -3230,17 +3230,17 @@
     },
     {
      "case": "triton 150 MeV Al R80 3D vs 1D",
-     "srtc": 8.873392809033268,
+     "srtc": 8.873529503686832,
      "reference": 8.90875282632733,
-     "ratio": 0.9960308678461068,
+     "ratio": 0.9960462117058175,
      "lo": 0.97,
      "hi": 1.03
     },
     {
      "case": "triton 150 MeV Al R80 3D vs ASTAR CSDA",
-     "srtc": 8.873392809033268,
+     "srtc": 8.873529503686832,
      "reference": 8.80423227260501,
-     "ratio": 1.0078553739027827,
+     "ratio": 1.0078708999190589,
      "lo": 0.97,
      "hi": 1.03
     },
@@ -3248,7 +3248,7 @@
      "case": "triton 150 MeV Al shape 3D/1D @0.5R",
      "srtc": null,
      "reference": null,
-     "ratio": 0.9983378751346572,
+     "ratio": 0.9995563189673611,
      "lo": 0.94,
      "hi": 1.06
     },
@@ -3256,33 +3256,33 @@
      "case": "triton 150 MeV Al shape 3D/1D @0.8R",
      "srtc": null,
      "reference": null,
-     "ratio": 1.0580535486682594,
+     "ratio": 1.0612986746795867,
      "lo": 0.92,
      "hi": 1.08
     }
    ]
   },
   "layered_shields": {
-   "key": "5ed321ddb2257bd8",
+   "key": "48d74b00d5b1d53d",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "ca34ad3256488e61"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/layered_shields.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:15Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:22Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 7.0,
+   "duration_s": 6.7,
    "passed": 2,
    "ignored": 0,
    "results": [
@@ -3369,73 +3369,73 @@
    ]
   },
   "light_ion_curve_adjoint": {
-   "key": "0f26bab0cbd272a0",
+   "key": "f4f749589ab9cbe4",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "11eb245ac5ea50cb"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/light_ion_curve_adjoint.rs"
    ],
-   "recorded_at": "2026-12-29T02:41:35Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:00:45Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 24.2,
+   "duration_s": 24.6,
    "passed": 3,
    "ignored": 0,
    "results": []
   },
   "mono_forward_1d_3d": {
-   "key": "bd920c6b5cc57cde",
+   "key": "879b580b29e58147",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "63a838e7e8c8ab25"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/mono_forward_1d_3d.rs"
    ],
-   "recorded_at": "2026-12-29T02:39:29Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:59:21Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 35.0,
+   "duration_s": 36.4,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "multigroup_on_demand": {
-   "key": "28b8ea34c7eddb16",
+   "key": "dbc2c94ad3b06723",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "d4477267769bb1d9"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/multigroup_on_demand.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:33Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:38Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.4,
@@ -3444,15 +3444,15 @@
    "results": []
   },
   "neutron_adjoint": {
-   "key": "25b6364d86758bc1",
+   "key": "7d86cf2c6705351b",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "77096cf813e38e33"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -3460,36 +3460,36 @@
     "test_spectrums/350x350x53_export",
     "tests/neutron_adjoint.rs"
    ],
-   "recorded_at": "2026-12-29T02:40:39Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:58:56Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 35.8,
+   "duration_s": 34.1,
    "passed": 5,
    "ignored": 1,
    "results": []
   },
   "neutron_thermal_absorption": {
-   "key": "a05e0582a4a38850",
+   "key": "050f77b3a1dd0251",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "b24c56634f75c812"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/neutron_thermal_absorption.rs"
    ],
-   "recorded_at": "2026-12-29T02:42:53Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:07Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 18.2,
+   "duration_s": 18.0,
    "passed": 1,
    "ignored": 1,
    "results": [
@@ -3544,40 +3544,40 @@
    ]
   },
   "neutron_transport_consistency": {
-   "key": "408caccd8a3730aa",
+   "key": "677a618b01ffa817",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "c32a7e041180bb28"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/neutron_transport_consistency.rs"
    ],
-   "recorded_at": "2026-12-29T02:27:05Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:45:40Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 620.7,
+   "duration_s": 629.2,
    "passed": 5,
    "ignored": 1,
    "results": []
   },
   "nist_photon_attenuation": {
-   "key": "b6208e7060e1519f",
+   "key": "546e28ef036ab94a",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "3190f64a0565559f"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -3585,8 +3585,8 @@
     "data/compendium",
     "tests/nist_photon_attenuation.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:33Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:39Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 1.8,
@@ -3644,26 +3644,26 @@
    ]
   },
   "photon_electron_production_3d": {
-   "key": "89b982e00727fbb2",
+   "key": "daa6fa2da9006006",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "bae125ca2fcd6bb3"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/photon_electron_production_3d.rs"
    ],
-   "recorded_at": "2026-12-29T02:36:52Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:56:49Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 80.7,
+   "duration_s": 83.7,
    "passed": 7,
    "ignored": 0,
    "results": [
@@ -3894,26 +3894,26 @@
    ]
   },
   "photon_reciprocity_3d": {
-   "key": "bde38e7bdd6d55db",
+   "key": "d25ad27206b9d5f1",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "8504ff2e08d5d639"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/photon_reciprocity_3d.rs"
    ],
-   "recorded_at": "2026-12-29T02:33:20Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:52:18Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 187.6,
+   "duration_s": 206.3,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -3960,26 +3960,26 @@
    ]
   },
   "photon_transport_consistency": {
-   "key": "bcfac6cdefe61e77",
+   "key": "25db02d3a5827f31",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "4ad064bae425284a"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/photon_transport_consistency.rs"
    ],
-   "recorded_at": "2026-12-29T02:41:59Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:00:50Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 24.2,
+   "duration_s": 23.2,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -4066,15 +4066,15 @@
    ]
   },
   "photon_wall_electrons_3d": {
-   "key": "2da0e4542cc60d11",
+   "key": "08f49e05ad9702a7",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "ce1e846e2894bb07"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -4082,11 +4082,11 @@
     "geant4/sphere_dose/reference/photon_wall/photon_wall.csv",
     "tests/photon_wall_electrons_3d.rs"
    ],
-   "recorded_at": "2026-12-29T02:39:07Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:58:04Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 50.8,
+   "duration_s": 70.9,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -4141,40 +4141,40 @@
    ]
   },
   "production_transport_entrypoints": {
-   "key": "4112eec79320c966",
+   "key": "c32547ae0add74f9",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "6dd35132a35fcbf8"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/production_transport_entrypoints.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:31Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:37Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 2.8,
+   "duration_s": 2.7,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "raytrace_cube_3d_parity": {
-   "key": "6ae3bb36dae44ec6",
+   "key": "460550e7d1bcf564",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "968a7d1f7e659f25"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -4183,33 +4183,33 @@
     "tests/comparisons/raytrace_validation",
     "tests/raytrace_cube_3d_parity.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:02Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:38Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 0.1,
+   "duration_s": 0.0,
    "passed": 1,
    "ignored": 1,
    "results": []
   },
   "raytrace_cube_analytic": {
-   "key": "1f87f57842bd8bcb",
+   "key": "e20a1fa98f45d9d7",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "372e08c885d5ebfb"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/raytrace_cube_analytic.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:01Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:56:54Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -4218,15 +4218,15 @@
    "results": []
   },
   "raytrace_curve_deck": {
-   "key": "50e904f319004829",
+   "key": "ea9f1c60d18e34a3",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "fe6186415aa931cc"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -4234,8 +4234,8 @@
     "examples/raytrace/spherical_al.deck",
     "tests/raytrace_curve_deck.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:04Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:56:55Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -4244,48 +4244,48 @@
    "results": []
   },
   "raytrace_mcnp_geometry": {
-   "key": "d16904554c00f900",
+   "key": "7e9824a45f1bb539",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "406fc197917cc5db"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/raytrace_mcnp_geometry.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:02Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:39Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 0.1,
+   "duration_s": 0.0,
    "passed": 5,
    "ignored": 0,
    "results": []
   },
   "raytrace_multi_material": {
-   "key": "3e35d1146e1f376e",
+   "key": "f4507cd8de0ed44f",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "b36494fb683ff4c0"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/raytrace_multi_material.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:03Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:56:54Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -4294,23 +4294,23 @@
    "results": []
   },
   "raytrace_spectrum_parity": {
-   "key": "fa319391e0ca2e16",
+   "key": "a982d263b43f4a18",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "1a9f9c17db9dfe43"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/raytrace_spectrum_parity.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:32Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:39Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.1,
@@ -4319,40 +4319,40 @@
    "results": []
   },
   "raytrace_spectrum_per_material": {
-   "key": "b50bd5e25c9c4a66",
+   "key": "762b3a16cd63d526",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "fb6e717f9d1a9866"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/raytrace_spectrum_per_material.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:22Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:24Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 6.4,
+   "duration_s": 6.7,
    "passed": 2,
    "ignored": 0,
    "results": []
   },
   "raytrace_sphere_1d_parity": {
-   "key": "26aeec6e8f6cbd3f",
+   "key": "b0f80f359a20e0b9",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "f4db7239ace740bd"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -4360,8 +4360,8 @@
     "examples/raytrace/curves/al_si_1d_dose_depth.csv",
     "tests/raytrace_sphere_1d_parity.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:03Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:39Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.1,
@@ -4370,23 +4370,23 @@
    "results": []
   },
   "raytrace_sphere_parity": {
-   "key": "58ffd9de06c2c8df",
+   "key": "2f8c909d02f0b574",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "42f682c5d9e8e109"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/raytrace_sphere_parity.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:32Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:37Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 2.8,
@@ -4395,15 +4395,15 @@
    "results": []
   },
   "raytrace_vs_adjoint_shapes": {
-   "key": "c1af5022f80b4330",
+   "key": "5ea2b8d538d9bc9e",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "74dd279709260c4e"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -4411,11 +4411,11 @@
     "test_spectrums/350x350x53_export",
     "tests/raytrace_vs_adjoint_shapes.rs"
    ],
-   "recorded_at": "2026-12-29T02:30:31Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:49:12Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 205.5,
+   "duration_s": 212.0,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -4462,15 +4462,15 @@
    ]
   },
   "reciprocity_absolute_3d": {
-   "key": "013452d30a080136",
+   "key": "569a8850e15f11b7",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "119485727ade7d7d"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -4482,11 +4482,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt",
     "tests/reciprocity_absolute_3d.rs"
    ],
-   "recorded_at": "2026-12-29T02:22:28Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:40:00Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 342.8,
+   "duration_s": 288.7,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -4541,15 +4541,15 @@
    ]
   },
   "reference_adjoint_dose": {
-   "key": "de79ef76ffab0677",
+   "key": "54c3d3e1916d7646",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "c6ea454936688afc"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -4558,11 +4558,11 @@
     "test_spectrums/350x350x53_export",
     "tests/reference_adjoint_dose.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:00Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:57:27Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 68.9,
+   "duration_s": 53.0,
    "passed": 5,
    "ignored": 1,
    "results": [
@@ -4633,15 +4633,15 @@
    ]
   },
   "reference_damage_curve": {
-   "key": "4f35f50e319f6ded",
+   "key": "5623660982c99b2a",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "e43c3b7786fd48aa"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -4654,11 +4654,11 @@
     "test_spectrums/350x350x53_export",
     "tests/reference_damage_curve.rs"
    ],
-   "recorded_at": "2026-12-29T02:40:14Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:58:44Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 36.3,
+   "duration_s": 33.1,
    "passed": 2,
    "ignored": 0,
    "results": [
@@ -4969,15 +4969,15 @@
    ]
   },
   "reference_deep_proton": {
-   "key": "85166b39c366648b",
+   "key": "f564f50c6ec1a101",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "daafaad6a14b199c"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -4987,11 +4987,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AP9.output_mean_fluenceIntv.txt",
     "tests/reference_deep_proton.rs"
    ],
-   "recorded_at": "2026-12-29T02:41:09Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:00:02Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 29.3,
+   "duration_s": 29.7,
    "passed": 2,
    "ignored": 0,
    "results": [
@@ -5022,15 +5022,15 @@
    ]
   },
   "reference_dose_depth": {
-   "key": "9217005c9fe33b2c",
+   "key": "1173c474be4cb382",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "3fd40bb54d48ed17"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -5038,11 +5038,11 @@
     "test_spectrums/350x350x53_export",
     "tests/reference_dose_depth.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:15Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:23Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 6.5,
+   "duration_s": 6.6,
    "passed": 4,
    "ignored": 2,
    "results": [
@@ -5121,15 +5121,15 @@
    ]
   },
   "reference_fe_w_dose_depth": {
-   "key": "7c253f2d00dddc47",
+   "key": "7725eb723403822d",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "8ed0812b8b868f6e"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -5139,11 +5139,11 @@
     "test_spectrums/350x350x53_export",
     "tests/reference_fe_w_dose_depth.rs"
    ],
-   "recorded_at": "2026-12-29T02:30:18Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:49:23Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 231.5,
+   "duration_s": 244.5,
    "passed": 4,
    "ignored": 1,
    "results": [
@@ -5254,15 +5254,15 @@
    ]
   },
   "reference_fe_w_forward_3d": {
-   "key": "6d974011a00a9ea7",
+   "key": "670496d3b5c9c895",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "800676c56fdfa3ef"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -5272,11 +5272,11 @@
     "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt",
     "tests/reference_fe_w_forward_3d.rs"
    ],
-   "recorded_at": "2026-12-29T02:40:31Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:59:14Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 35.4,
+   "duration_s": 33.6,
    "passed": 1,
    "ignored": 0,
    "results": [
@@ -5299,15 +5299,15 @@
    ]
   },
   "reference_forward_3d": {
-   "key": "1c4c64e722f679f6",
+   "key": "3072d0ae130652ad",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "b3a1add9ac281b9a"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -5315,25 +5315,25 @@
     "tests/phits_fwd/forward3d/reference",
     "tests/reference_forward_3d.rs"
    ],
-   "recorded_at": "2026-12-29T02:39:18Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:56:53Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 78.1,
+   "duration_s": 61.8,
    "passed": 3,
    "ignored": 0,
    "results": []
   },
   "reference_mono_spectra": {
-   "key": "62d9c031e5c6335a",
+   "key": "ede18ffbbb4b2d52",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "a9007d1f71804955"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -5347,11 +5347,11 @@
     "geant4/sphere_dose/reference/mono_p30",
     "tests/reference_mono_spectra.rs"
    ],
-   "recorded_at": "2026-12-29T02:36:51Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:56:34Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 111.6,
+   "duration_s": 139.2,
    "passed": 6,
    "ignored": 0,
    "results": [
@@ -6526,15 +6526,15 @@
    ]
   },
   "reference_oltaris_spectra": {
-   "key": "0275ef8e5c267542",
+   "key": "b33ed92a15073c7d",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "a7a68cc817d80393"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -6544,11 +6544,11 @@
     "test_spectrums/OLTARIS/W_solid_spheres",
     "tests/reference_oltaris_spectra.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:28Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:34Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 4.0,
+   "duration_s": 4.5,
    "passed": 2,
    "ignored": 2,
    "results": [
@@ -6595,15 +6595,15 @@
    ]
   },
   "reference_phits_angular": {
-   "key": "272f6c4957935396",
+   "key": "6ba7cf52ed7e180d",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "6eae4d9a160d0ae7"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -6611,11 +6611,11 @@
     "tests/comparisons/angular_phits",
     "tests/reference_phits_angular.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:14Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:55:25Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 82.1,
+   "duration_s": 68.6,
    "passed": 1,
    "ignored": 1,
    "results": [
@@ -6743,7 +6743,7 @@
      "case": "al_p1000 neutron band from 100 MeV at 0\u00b0: SRTC / PHITS",
      "srtc": null,
      "reference": null,
-     "ratio": 1.767668103719804,
+     "ratio": 1.6944947218902382,
      "lo": 0.3,
      "hi": 1.9
     },
@@ -6751,7 +6751,7 @@
      "case": "al_p1000 proton band from 10 MeV at 0\u00b0: SRTC / PHITS [PINNED #44]",
      "srtc": null,
      "reference": null,
-     "ratio": 2.273437468595198,
+     "ratio": 2.223523940876294,
      "lo": 0.5,
      "hi": 4.5
     },
@@ -6759,7 +6759,7 @@
      "case": "al_p1000 proton band from 100 MeV at 0\u00b0: SRTC / PHITS",
      "srtc": null,
      "reference": null,
-     "ratio": 1.0383587540153656,
+     "ratio": 1.0394926903370112,
      "lo": 0.96,
      "hi": 1.11
     },
@@ -6767,7 +6767,7 @@
      "case": "al_p1000 proton band from 100 MeV at 15\u00b0: SRTC / PHITS [PINNED #44]",
      "srtc": null,
      "reference": null,
-     "ratio": 1.2856516700964211,
+     "ratio": 1.309284442553921,
      "lo": 0.9,
      "hi": 2.35
     },
@@ -6831,7 +6831,7 @@
      "case": "w_p1000 neutron band from 1 MeV at 0\u00b0: SRTC / PHITS",
      "srtc": null,
      "reference": null,
-     "ratio": 1.1443602609503931,
+     "ratio": 1.2126562144124355,
      "lo": 0.45,
      "hi": 1.7
     },
@@ -6839,7 +6839,7 @@
      "case": "w_p1000 neutron band from 1 MeV at 135\u00b0: SRTC / PHITS",
      "srtc": null,
      "reference": null,
-     "ratio": 1.3756363014375248,
+     "ratio": 1.3260160140136101,
      "lo": 0.5,
      "hi": 2.1
     },
@@ -6847,7 +6847,7 @@
      "case": "w_p1000 neutron band from 1 MeV at 15\u00b0: SRTC / PHITS",
      "srtc": null,
      "reference": null,
-     "ratio": 1.1231733933738846,
+     "ratio": 1.1691125906672224,
      "lo": 0.55,
      "hi": 2.4
     },
@@ -6855,7 +6855,7 @@
      "case": "w_p1000 neutron band from 1 MeV at 30\u00b0: SRTC / PHITS",
      "srtc": null,
      "reference": null,
-     "ratio": 1.2253152126086284,
+     "ratio": 1.1885497162052638,
      "lo": 0.6,
      "hi": 2.3
     },
@@ -6863,7 +6863,7 @@
      "case": "w_p1000 neutron band from 1 MeV at 60\u00b0: SRTC / PHITS",
      "srtc": null,
      "reference": null,
-     "ratio": 1.2442684715498706,
+     "ratio": 1.282321520172609,
      "lo": 0.4,
      "hi": 2.1
     },
@@ -6871,7 +6871,7 @@
      "case": "w_p1000 neutron band from 1 MeV at 90\u00b0: SRTC / PHITS",
      "srtc": null,
      "reference": null,
-     "ratio": 1.301395970232435,
+     "ratio": 1.2877928165799388,
      "lo": 0.35,
      "hi": 1.8
     },
@@ -6879,7 +6879,7 @@
      "case": "w_p1000 proton band from 10 MeV at 0\u00b0: SRTC / PHITS [PINNED #44]",
      "srtc": null,
      "reference": null,
-     "ratio": 2.9935223107922364,
+     "ratio": 3.082887322047154,
      "lo": 1.4,
      "hi": 5.1
     },
@@ -6887,7 +6887,7 @@
      "case": "w_p1000 proton band from 100 MeV at 0\u00b0: SRTC / PHITS [PINNED #117]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.7919301037733237,
+     "ratio": 0.7930035879528761,
      "lo": 0.73,
      "hi": 0.85
     },
@@ -6895,22 +6895,22 @@
      "case": "w_p1000 proton band from 100 MeV at 15\u00b0: SRTC / PHITS [PINNED #44]",
      "srtc": null,
      "reference": null,
-     "ratio": 1.3484374692321994,
+     "ratio": 1.3248650748751531,
      "lo": 1.0,
      "hi": 2.25
     }
    ]
   },
   "reference_phits_neutron_iron": {
-   "key": "b8fc105b8c02af24",
+   "key": "eb8bda985c8ffa20",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "027db7eccd796c60"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -6919,25 +6919,25 @@
     "tests/comparisons/forward3d_phits_neutron_iso",
     "tests/reference_phits_neutron_iron.rs"
    ],
-   "recorded_at": "2026-12-29T02:26:27Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:40:19Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 320.4,
+   "duration_s": 308.1,
    "passed": 2,
    "ignored": 0,
    "results": []
   },
   "reference_slab_species_shape": {
-   "key": "efe438749d9539ce",
+   "key": "f31748998e34e10c",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "fad8f7ff7be4d211"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -6949,11 +6949,11 @@
     "geant4/sphere_dose/reference/slab_p100",
     "tests/reference_slab_species_shape.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:16Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:55:51Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 100.1,
+   "duration_s": 95.3,
    "passed": 4,
    "ignored": 0,
    "results": [
@@ -7153,7 +7153,7 @@
      "case": "Geant4 slab slab_p100 1 mm: neutron ks [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.04116047531400166,
+     "ratio": 0.040177285850235556,
      "lo": 0.0,
      "hi": 0.25
     },
@@ -7161,7 +7161,7 @@
      "case": "Geant4 slab slab_p100 1 mm: proton flux [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.9995940801466959,
+     "ratio": 0.9995963371102771,
      "lo": 0.95,
      "hi": 1.03
     },
@@ -7169,7 +7169,7 @@
      "case": "Geant4 slab slab_p100 10 mm: gamma flux [PINNED]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.7884813168092516,
+     "ratio": 0.7888282662621189,
      "lo": 0.5,
      "hi": 0.9
     },
@@ -7177,7 +7177,7 @@
      "case": "Geant4 slab slab_p100 10 mm: gamma ks [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.14033396803267295,
+     "ratio": 0.14202456558116622,
      "lo": 0.0,
      "hi": 0.25
     },
@@ -7185,7 +7185,7 @@
      "case": "Geant4 slab slab_p100 10 mm: neutron flux [PINNED]",
      "srtc": null,
      "reference": null,
-     "ratio": 1.6953617569611918,
+     "ratio": 1.6930874279424473,
      "lo": 1.3,
      "hi": 2.4
     },
@@ -7193,7 +7193,7 @@
      "case": "Geant4 slab slab_p100 10 mm: neutron ks [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.11544997627406861,
+     "ratio": 0.11790833731718653,
      "lo": 0.0,
      "hi": 0.25
     },
@@ -7201,7 +7201,7 @@
      "case": "Geant4 slab slab_p100 10 mm: proton flux [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.992536800450515,
+     "ratio": 0.9926115033708314,
      "lo": 0.95,
      "hi": 1.03
     },
@@ -7209,7 +7209,7 @@
      "case": "Geant4 slab slab_p100 20 mm: gamma flux [PINNED]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.7401844932064495,
+     "ratio": 0.7298334358025715,
      "lo": 0.5,
      "hi": 0.9
     },
@@ -7217,7 +7217,7 @@
      "case": "Geant4 slab slab_p100 20 mm: gamma ks [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.10116762640481264,
+     "ratio": 0.10436052050403283,
      "lo": 0.0,
      "hi": 0.25
     },
@@ -7225,7 +7225,7 @@
      "case": "Geant4 slab slab_p100 20 mm: neutron flux [PINNED]",
      "srtc": null,
      "reference": null,
-     "ratio": 1.618985308121045,
+     "ratio": 1.61301506544215,
      "lo": 1.3,
      "hi": 2.4
     },
@@ -7233,7 +7233,7 @@
      "case": "Geant4 slab slab_p100 20 mm: neutron ks [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.12841220866084135,
+     "ratio": 0.12821257478172499,
      "lo": 0.0,
      "hi": 0.25
     },
@@ -7241,7 +7241,7 @@
      "case": "Geant4 slab slab_p100 20 mm: proton flux [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.9879750725792754,
+     "ratio": 0.9880598826774025,
      "lo": 0.95,
      "hi": 1.03
     },
@@ -7249,7 +7249,7 @@
      "case": "Geant4 slab slab_p100 30 mm: gamma flux [PINNED]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.7516639088792758,
+     "ratio": 0.7540741681994049,
      "lo": 0.5,
      "hi": 0.9
     },
@@ -7257,7 +7257,7 @@
      "case": "Geant4 slab slab_p100 30 mm: gamma ks [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.11272808611390295,
+     "ratio": 0.10952388321010192,
      "lo": 0.0,
      "hi": 0.25
     },
@@ -7265,7 +7265,7 @@
      "case": "Geant4 slab slab_p100 30 mm: neutron flux [PINNED]",
      "srtc": null,
      "reference": null,
-     "ratio": 1.6195190004393392,
+     "ratio": 1.610693355593916,
      "lo": 1.3,
      "hi": 2.4
     },
@@ -7273,7 +7273,7 @@
      "case": "Geant4 slab slab_p100 30 mm: neutron ks [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.13343051333974587,
+     "ratio": 0.13519403023930993,
      "lo": 0.0,
      "hi": 0.25
     },
@@ -7281,7 +7281,7 @@
      "case": "Geant4 slab slab_p100 30 mm: proton flux [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.9902134481860221,
+     "ratio": 0.9901215385743574,
      "lo": 0.95,
      "hi": 1.03
     },
@@ -7289,7 +7289,7 @@
      "case": "Geant4 slab slab_p100 5 mm: gamma flux [PINNED]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.8537743225451636,
+     "ratio": 0.8521192621080825,
      "lo": 0.5,
      "hi": 1.25
     },
@@ -7297,7 +7297,7 @@
      "case": "Geant4 slab slab_p100 5 mm: gamma ks [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.13271549843006847,
+     "ratio": 0.1304548581709281,
      "lo": 0.0,
      "hi": 0.25
     },
@@ -7305,7 +7305,7 @@
      "case": "Geant4 slab slab_p100 5 mm: neutron flux [PINNED]",
      "srtc": null,
      "reference": null,
-     "ratio": 1.5507143002390893,
+     "ratio": 1.5525734402034252,
      "lo": 1.3,
      "hi": 2.4
     },
@@ -7313,7 +7313,7 @@
      "case": "Geant4 slab slab_p100 5 mm: neutron ks [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.12649778544834173,
+     "ratio": 0.1265361698315905,
      "lo": 0.0,
      "hi": 0.25
     },
@@ -7321,22 +7321,22 @@
      "case": "Geant4 slab slab_p100 5 mm: proton flux [gate]",
      "srtc": null,
      "reference": null,
-     "ratio": 0.9957139993578001,
+     "ratio": 0.9957394960967669,
      "lo": 0.95,
      "hi": 1.03
     }
    ]
   },
   "reference_slab_spectra": {
-   "key": "28c9e62fa3c52452",
+   "key": "aa435aded31f2935",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "4e1fd483f30428fc"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -7344,11 +7344,11 @@
     "geant4/sphere_dose/reference",
     "tests/reference_slab_spectra.rs"
    ],
-   "recorded_at": "2026-12-29T02:39:56Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:58:40Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 37.0,
+   "duration_s": 35.6,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -7434,33 +7434,33 @@
     },
     {
      "case": "3D forward slab slab_p100, Si energy deposit behind 30 mm Al, vs Geant4",
-     "srtc": 0.5177155657596964,
+     "srtc": 0.5177740602847859,
      "reference": 0.541975,
-     "ratio": 0.9552388316060637,
+     "ratio": 0.9553467600623385,
      "lo": 0.92,
      "hi": 1.02
     },
     {
      "case": "3D forward slab slab_p100, Si energy deposit behind 5 mm Al, vs Geant4",
-     "srtc": 0.30114319261709,
+     "srtc": 0.3011339586728965,
      "reference": 0.2982995,
-     "ratio": 1.0095330116781625,
+     "ratio": 1.0095020563993453,
      "lo": 0.9,
      "hi": 1.12
     },
     {
      "case": "3D forward slab slab_p100, mean energy behind 30 mm Al, vs Geant4",
-     "srtc": 36.89084496627256,
+     "srtc": 36.88740173383106,
      "reference": 37.64733998770221,
-     "ratio": 0.9799057510656326,
+     "ratio": 0.9798142908869687,
      "lo": 0.95,
      "hi": 1.01
     },
     {
      "case": "3D forward slab slab_p100, mean energy behind 5 mm Al, vs Geant4",
-     "srtc": 87.8595721377682,
+     "srtc": 87.85884535914549,
      "reference": 90.78569518001635,
-     "ratio": 0.9677688975510291,
+     "ratio": 0.9677608921199833,
      "lo": 0.94,
      "hi": 1.0
     },
@@ -7468,22 +7468,22 @@
      "case": "3D forward slab slab_p100, neutron intensity behind 30 mm Al, vs Geant4",
      "srtc": null,
      "reference": null,
-     "ratio": 1.6267122042065527,
+     "ratio": 1.599109485315905,
      "lo": 0.9,
      "hi": 2.25
     }
    ]
   },
   "reference_thin_cell_ddd": {
-   "key": "c99866b6a6f0db7a",
+   "key": "0fa4ff0e61ee9b3a",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "b7851ca7334f9320"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -7496,11 +7496,11 @@
     "geant4/sphere_dose/spectra/ap9_proton.txt",
     "tests/reference_thin_cell_ddd.rs"
    ],
-   "recorded_at": "2026-12-29T02:58:11Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:16:07Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 2486.3,
+   "duration_s": 2455.8,
    "passed": 1,
    "ignored": 4,
    "results": [
@@ -8371,40 +8371,40 @@
    ]
   },
   "reproducibility": {
-   "key": "5483482485bfb730",
+   "key": "1f85e224b9e87fc5",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "e6af714b826ec388"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/reproducibility.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:29Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:32Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 4.2,
+   "duration_s": 3.6,
    "passed": 1,
    "ignored": 1,
    "results": []
   },
   "response_kernel": {
-   "key": "f0890026dcad4467",
+   "key": "a7621dd959d70cb1",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "0908930ad9d6c350"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -8412,33 +8412,33 @@
     "test_spectrums/350kmx350kmx53deg_proton_0gcm2.csv",
     "tests/response_kernel.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:29Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:31Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 4.2,
+   "duration_s": 3.6,
    "passed": 8,
    "ignored": 0,
    "results": []
   },
   "rustino_forward_1d_3d": {
-   "key": "4a14029966748690",
+   "key": "b97ed849032854a8",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "95f8afdf822d674f"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/rustino_forward_1d_3d.rs"
    ],
-   "recorded_at": "2026-12-29T02:40:59Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:00:20Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 28.6,
@@ -8447,65 +8447,65 @@
    "results": []
   },
   "rustino_gate": {
-   "key": "608d235bd7fd8997",
+   "key": "ba3fb794f7354d21",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "659fedcd26c93384"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/rustino_gate.rs"
    ],
-   "recorded_at": "2026-12-29T02:39:38Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:59:51Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 31.3,
+   "duration_s": 37.8,
    "passed": 3,
    "ignored": 0,
    "results": []
   },
   "rustino_power_law_spectrum": {
-   "key": "bc63f539687ea5f4",
+   "key": "10c0ce76a191c1e8",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "88dcad538bab2cfb"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/rustino_power_law_spectrum.rs"
    ],
-   "recorded_at": "2026-12-29T02:42:21Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:01:29Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 21.6,
+   "duration_s": 21.0,
    "passed": 4,
    "ignored": 0,
    "results": []
   },
   "scania_truck_all_parts": {
-   "key": "0a7f07e2f26cbf31",
+   "key": "aaa969a39da8ed1a",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "d7fb36569e821fb9"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -8514,11 +8514,11 @@
     "tests/comparisons/scania_truck_all_parts",
     "tests/scania_truck_all_parts.rs"
    ],
-   "recorded_at": "2026-12-29T02:26:44Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:45:20Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 256.6,
+   "duration_s": 301.0,
    "passed": 2,
    "ignored": 0,
    "results": [
@@ -8629,40 +8629,40 @@
    ]
   },
   "scatter_angular_validation": {
-   "key": "a9d532b8ba30c48a",
+   "key": "9c45bb4e8e43d84c",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "d73c30709bf1960e"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/scatter_angular_validation.rs"
    ],
-   "recorded_at": "2026-12-29T02:42:14Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:01:08Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 23.0,
+   "duration_s": 22.6,
    "passed": 3,
    "ignored": 2,
    "results": []
   },
   "species_production": {
-   "key": "f4d2a405b2b68ca0",
+   "key": "2ce4c6a4e5c5279c",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
-    "suite": "a0d23003e408dcdf"
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
+    "suite": "ad5fd8a81c79194e"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -8677,19 +8677,19 @@
     "src/validation/sphere_spectrum_dump.rs",
     "tests/species_production.rs"
    ],
-   "recorded_at": "2026-12-29T02:32:59Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:18:54Z",
+   "commit": "826ebd9",
    "cores": 96,
-   "threads": 24,
-   "duration_s": 160.7,
+   "threads": 96,
+   "duration_s": 122.8,
    "passed": 3,
    "ignored": 1,
    "results": [
     {
      "case": "1D straight-ahead p100_Al: neutrons per proton vs 3D multigroup leakage",
      "srtc": 0.01599122394205799,
-     "reference": 0.016616050411177394,
-     "ratio": 0.9623962100705296,
+     "reference": 0.016639110891690997,
+     "ratio": 0.9610624056868002,
      "lo": 0.882,
      "hi": 1.048
     },
@@ -8704,8 +8704,8 @@
     {
      "case": "1D straight-ahead p100_Fe: neutrons per proton vs 3D multigroup leakage",
      "srtc": 0.013416998715007315,
-     "reference": 0.013993939221832365,
-     "ratio": 0.9587721157224302,
+     "reference": 0.014000977697145837,
+     "ratio": 0.9582901283917074,
      "lo": 0.91,
      "hi": 1.047
     },
@@ -8736,8 +8736,8 @@
     {
      "case": "1D straight-ahead p400_Al: neutrons per proton vs 3D multigroup leakage",
      "srtc": 0.015327986755597253,
-     "reference": 0.014870882229862995,
-     "ratio": 1.0307382251213262,
+     "reference": 0.014902396085104767,
+     "ratio": 1.028558539718178,
      "lo": 0.926,
      "hi": 1.14
     },
@@ -8751,35 +8751,35 @@
     },
     {
      "case": "3D thin slab n100_Al: He3 track length in Si vs Geant4",
-     "srtc": 0.0,
+     "srtc": 7.334772469571463e-06,
      "reference": 5.822836e-07,
-     "ratio": 0.0,
+     "ratio": 12.596563718386475,
      "lo": 0.0,
-     "hi": 0.0
+     "hi": 38.864
     },
     {
      "case": "3D thin slab n100_Al: Si energy deposit vs Geant4",
-     "srtc": 0.01229475522547182,
+     "srtc": 0.011373096588901168,
      "reference": 0.006224661,
-     "ratio": 1.9751686437979223,
-     "lo": 1.43,
-     "hi": 2.231
+     "ratio": 1.8271029681618274,
+     "lo": 1.59,
+     "hi": 2.177
     },
     {
      "case": "3D thin slab n100_Al: alpha track length in Si vs Geant4",
-     "srtc": 4.34124731700502e-08,
+     "srtc": 1.7414086811061977e-05,
      "reference": 3.144823e-06,
-     "ratio": 0.013804424977192739,
-     "lo": 0.0,
-     "hi": 1.0
+     "ratio": 5.537382170971777,
+     "lo": 3.094,
+     "hi": 7.99
     },
     {
      "case": "3D thin slab n100_Al: deuteron track length in Si vs Geant4",
-     "srtc": 0.0,
+     "srtc": 0.00023090303044734527,
      "reference": 5.000909e-05,
-     "ratio": 0.0,
-     "lo": 0.0,
-     "hi": 0.0
+     "ratio": 4.617221198133085,
+     "lo": 2.399,
+     "hi": 7.929
     },
     {
      "case": "3D thin slab n100_Al: e- track length in Si vs Geant4",
@@ -8791,83 +8791,91 @@
     },
     {
      "case": "3D thin slab n100_Al: gamma leakage per source vs the multigroup library",
-     "srtc": 0.019612997304913234,
+     "srtc": 0.019855997404950518,
      "reference": 0.019596606755072944,
-     "ratio": 1.0008363973439456,
+     "ratio": 1.013236508397579,
      "lo": 0.984,
      "hi": 1.055
     },
     {
      "case": "3D thin slab n100_Al: gamma track length in Si vs Geant4",
-     "srtc": 0.00763222601859596,
+     "srtc": 0.0073422357624953905,
      "reference": 0.009304306,
-     "ratio": 0.8202896614315952,
+     "ratio": 0.7891223442667719,
      "lo": 0.462,
      "hi": 1.095
     },
     {
      "case": "3D thin slab n100_Al: neutron track length in Si vs Geant4",
-     "srtc": 0.20835105734224837,
+     "srtc": 0.20906511166295336,
      "reference": 0.2061729,
-     "ratio": 1.0105647121529957,
+     "ratio": 1.0140280883809334,
      "lo": 0.934,
      "hi": 1.054
     },
     {
      "case": "3D thin slab n100_Al: proton energy (deposit + leakage) vs the multigroup library",
-     "srtc": 0.2857760667653647,
+     "srtc": 0.2883455826755925,
      "reference": 0.28482053246895084,
-     "ratio": 1.0033548645111041,
+     "ratio": 1.0123763907611751,
      "lo": 0.921,
      "hi": 1.046
     },
     {
      "case": "3D thin slab n100_Al: proton track length in Si vs Geant4",
-     "srtc": 0.0011096940205208468,
+     "srtc": 0.0008003095522733323,
      "reference": 0.0006604105,
-     "ratio": 1.680309474971774,
+     "ratio": 1.2118365051332955,
      "lo": 0.781,
      "hi": 2.062
     },
     {
      "case": "3D thin slab n100_Al: triton track length in Si vs Geant4",
-     "srtc": 3.657451276397311e-07,
+     "srtc": 5.9273924002540585e-05,
      "reference": 3.359505e-06,
-     "ratio": 0.10886875525999548,
-     "lo": 0.0,
-     "hi": 0.737
+     "ratio": 17.643648097722902,
+     "lo": 3.958,
+     "hi": 25.761
+    },
+    {
+     "case": "3D thin slab n100_Al: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.14736109478416284,
+     "reference": 0.14784713129784455,
+     "ratio": 0.9967125739308221,
+     "lo": 0.907,
+     "hi": 1.114
     },
     {
      "case": "3D thin slab n100_Fe: He3 track length in Si vs Geant4",
-     "srtc": 0.0,
+     "srtc": 3.887942351318003e-06,
      "reference": 3.89188e-07,
-     "ratio": 0.0,
+     "ratio": 9.989882399554979,
      "lo": 0.0,
-     "hi": 0.0
+     "hi": 36.493
     },
     {
      "case": "3D thin slab n100_Fe: Si energy deposit vs Geant4",
-     "srtc": 0.010748771289284729,
+     "srtc": 0.009990529335634567,
      "reference": 0.005915013,
-     "ratio": 1.817201634093573,
-     "lo": 1.348,
-     "hi": 2.129
+     "ratio": 1.6890122364286548,
+     "lo": 0.99,
+     "hi": 2.201
     },
     {
      "case": "3D thin slab n100_Fe: alpha track length in Si vs Geant4",
-     "srtc": 4.34124731700502e-08,
+     "srtc": 1.191191416785138e-05,
      "reference": 3.26353e-06,
-     "ratio": 0.01330230553114272,
+     "ratio": 3.6500090907242706,
      "lo": 0.0,
-     "hi": 1.0
+     "hi": 9.915
     },
     {
      "case": "3D thin slab n100_Fe: deuteron track length in Si vs Geant4",
-     "srtc": 0.0,
+     "srtc": 9.251025370547146e-05,
      "reference": 4.497301e-05,
-     "ratio": 0.0,
-     "lo": 0.0,
-     "hi": 0.0
+     "ratio": 2.0570171688635353,
+     "lo": 0.641,
+     "hi": 4.423
     },
     {
      "case": "3D thin slab n100_Fe: e- track length in Si vs Geant4",
@@ -8879,83 +8887,91 @@
     },
     {
      "case": "3D thin slab n100_Fe: gamma leakage per source vs the multigroup library",
-     "srtc": 0.019881659223268993,
+     "srtc": 0.02050146201995994,
      "reference": 0.019231584059507048,
-     "ratio": 1.0338024762677094,
+     "ratio": 1.0660308561439136,
      "lo": 1.015,
      "hi": 1.084
     },
     {
      "case": "3D thin slab n100_Fe: gamma track length in Si vs Geant4",
-     "srtc": 0.008700728621178223,
+     "srtc": 0.00809349157202273,
      "reference": 0.008808376,
-     "ratio": 0.9877789755090182,
+     "ratio": 0.9188403823840775,
      "lo": 0.466,
      "hi": 1.291
     },
     {
      "case": "3D thin slab n100_Fe: neutron track length in Si vs Geant4",
-     "srtc": 0.20742245103064968,
+     "srtc": 0.20752876726809416,
      "reference": 0.20802,
-     "ratio": 0.9971274446238327,
+     "ratio": 0.9976385312378336,
      "lo": 0.922,
      "hi": 1.04
     },
     {
      "case": "3D thin slab n100_Fe: proton energy (deposit + leakage) vs the multigroup library",
-     "srtc": 0.15639259207702644,
+     "srtc": 0.16213001362711388,
      "reference": 0.1596057368424224,
-     "ratio": 0.9798682376400525,
+     "ratio": 1.0158157020833385,
      "lo": 0.81,
      "hi": 1.191
     },
     {
      "case": "3D thin slab n100_Fe: proton track length in Si vs Geant4",
-     "srtc": 0.0006510643045404078,
+     "srtc": 0.0005414269581868837,
      "reference": 0.0005412548,
-     "ratio": 1.2028795024827639,
+     "ratio": 1.0003180723512914,
      "lo": 0.349,
      "hi": 2.004
     },
     {
      "case": "3D thin slab n100_Fe: triton track length in Si vs Geant4",
-     "srtc": 0.0,
+     "srtc": 4.579764618296181e-05,
      "reference": 1.940472e-06,
-     "ratio": 0.0,
+     "ratio": 23.601291944929795,
      "lo": 0.0,
-     "hi": 0.0
+     "hi": 42.774
+    },
+    {
+     "case": "3D thin slab n100_Fe: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.06587233744372743,
+     "reference": 0.06386703657510144,
+     "ratio": 1.031398057216385,
+     "lo": 0.71,
+     "hi": 1.313
     },
     {
      "case": "3D thin slab n100_W: He3 track length in Si vs Geant4",
-     "srtc": 0.0,
+     "srtc": 3.483220564609139e-07,
      "reference": 4.454576e-07,
-     "ratio": 0.0,
+     "ratio": 0.7819421117989993,
      "lo": 0.0,
-     "hi": 0.0
+     "hi": 19.64
     },
     {
      "case": "3D thin slab n100_W: Si energy deposit vs Geant4",
-     "srtc": 0.00909192019025062,
+     "srtc": 0.007885422225596038,
      "reference": 0.004651119,
-     "ratio": 1.9547812451693065,
-     "lo": 1.682,
-     "hi": 2.362
+     "ratio": 1.6953817405222351,
+     "lo": 1.126,
+     "hi": 2.444
     },
     {
      "case": "3D thin slab n100_W: alpha track length in Si vs Geant4",
-     "srtc": 4.34124731700502e-08,
+     "srtc": 1.2609109160717003e-05,
      "reference": 3.359108e-06,
-     "ratio": 0.0129238098834721,
-     "lo": 0.0,
-     "hi": 1.0
+     "ratio": 3.7537075797256305,
+     "lo": 0.709,
+     "hi": 6.63
     },
     {
      "case": "3D thin slab n100_W: deuteron track length in Si vs Geant4",
-     "srtc": 0.0,
+     "srtc": 4.1596646659475966e-05,
      "reference": 3.372389e-05,
-     "ratio": 0.0,
+     "ratio": 1.2334474658610253,
      "lo": 0.0,
-     "hi": 0.0
+     "hi": 5.504
     },
     {
      "case": "3D thin slab n100_W: e- track length in Si vs Geant4",
@@ -8967,81 +8983,89 @@
     },
     {
      "case": "3D thin slab n100_W: gamma leakage per source vs the multigroup library",
-     "srtc": 0.02453937323834301,
+     "srtc": 0.024314077285228435,
      "reference": 0.023678061199892467,
-     "ratio": 1.036375952878036,
+     "ratio": 1.026860986630901,
      "lo": 0.925,
      "hi": 1.178
     },
     {
      "case": "3D thin slab n100_W: gamma track length in Si vs Geant4",
-     "srtc": 0.009820375269461508,
+     "srtc": 0.009018353023734162,
      "reference": 0.005873899,
-     "ratio": 1.6718665522613698,
+     "ratio": 1.5353265392772606,
      "lo": 1.18,
      "hi": 2.156
     },
     {
      "case": "3D thin slab n100_W: neutron track length in Si vs Geant4",
-     "srtc": 0.21206823259832197,
+     "srtc": 0.21200096589805678,
      "reference": 0.2139488,
-     "ratio": 0.9912101988808629,
+     "ratio": 0.9908957932835183,
      "lo": 0.891,
      "hi": 1.005
     },
     {
      "case": "3D thin slab n100_W: proton energy (deposit + leakage) vs the multigroup library",
-     "srtc": 0.08231693156566845,
+     "srtc": 0.10051026053134778,
      "reference": 0.08618238867041603,
-     "ratio": 0.9551479465308151,
+     "ratio": 1.166250577200004,
      "lo": 0.722,
      "hi": 1.328
     },
     {
      "case": "3D thin slab n100_W: proton track length in Si vs Geant4",
-     "srtc": 0.0005284667543055862,
+     "srtc": 0.0004693561455919067,
      "reference": 0.0003404525,
-     "ratio": 1.5522481236166168,
+     "ratio": 1.3786244647694075,
      "lo": 0.948,
      "hi": 2.155
     },
     {
      "case": "3D thin slab n100_W: triton track length in Si vs Geant4",
-     "srtc": 0.0,
+     "srtc": 3.6055709542690105e-05,
      "reference": 1.900054e-06,
-     "ratio": 0.0,
+     "ratio": 18.976149910839432,
      "lo": 0.0,
-     "hi": 0.0
+     "hi": 34.296
+    },
+    {
+     "case": "3D thin slab n100_W: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
+     "srtc": 0.02101352292469468,
+     "reference": 0.019484345451708858,
+     "ratio": 1.078482363021936,
+     "lo": 0.317,
+     "hi": 1.67
     },
     {
      "case": "3D thin slab p100_Al: He3 track length in Si vs Geant4",
-     "srtc": 7.0561486710269265e-06,
+     "srtc": 7.275074747392361e-06,
      "reference": 7.020648e-07,
-     "ratio": 10.050566088809646,
+     "ratio": 10.36239781198596,
      "lo": 0.0,
      "hi": 36.457
     },
     {
      "case": "3D thin slab p100_Al: Si energy deposit vs Geant4",
-     "srtc": 0.29632400092422145,
+     "srtc": 0.2963806814896703,
      "reference": 0.2946424,
-     "ratio": 1.0057072604765012,
+     "ratio": 1.0058996311789148,
      "lo": 0.95,
      "hi": 1.071
     },
     {
      "case": "3D thin slab p100_Al: alpha track length in Si vs Geant4",
-     "srtc": 2.1042629421755936e-05,
+     "srtc": 2.110847568799718e-05,
      "reference": 2.792552e-06,
-     "ratio": 7.535268607981493,
+     "ratio": 7.558847852429311,
      "lo": 1.145,
      "hi": 28.455
     },
     {
      "case": "3D thin slab p100_Al: deuteron track length in Si vs Geant4",
-     "srtc": 0.00014508221105146975,
+     "srtc": 0.00014742026773170984,
      "reference": 4.746933e-05,
-     "ratio": 3.05633576567164,
+     "ratio": 3.1055898141328275,
      "lo": 1.586,
      "hi": 4.398
     },
@@ -9055,41 +9079,41 @@
     },
     {
      "case": "3D thin slab p100_Al: gamma leakage per source vs the multigroup library",
-     "srtc": 0.016218285442453108,
+     "srtc": 0.01619949874534105,
      "reference": 0.0159133007279746,
-     "ratio": 1.0191653962739713,
+     "ratio": 1.017984830567761,
      "lo": 0.882,
      "hi": 1.144
     },
     {
      "case": "3D thin slab p100_Al: gamma track length in Si vs Geant4",
-     "srtc": 0.0063099670924837625,
+     "srtc": 0.006308356735488133,
      "reference": 0.00859917,
-     "ratio": 0.7337879228441538,
+     "ratio": 0.7336006539570835,
      "lo": 0.58,
      "hi": 0.862
     },
     {
      "case": "3D thin slab p100_Al: neutron leakage per source vs the multigroup library",
-     "srtc": 0.016616050411177394,
+     "srtc": 0.016639110891690997,
      "reference": 0.01654041697972651,
-     "ratio": 1.0045726435762525,
+     "ratio": 1.0059668333685574,
      "lo": 0.925,
      "hi": 1.099
     },
     {
      "case": "3D thin slab p100_Al: neutron track length in Si vs Geant4",
-     "srtc": 0.006446243025174768,
+     "srtc": 0.006433170241797362,
      "reference": 0.003996966,
-     "ratio": 1.6127840529978907,
+     "ratio": 1.6095133763452982,
      "lo": 1.389,
      "hi": 1.871
     },
     {
      "case": "3D thin slab p100_Al: proton track length in Si vs Geant4",
-     "srtc": 0.19975953824308143,
+     "srtc": 0.19976275157229073,
      "reference": 0.2004403,
-     "ratio": 0.9966036682397773,
+     "ratio": 0.9966196995928002,
      "lo": 0.936,
      "hi": 1.055
     },
@@ -9103,9 +9127,9 @@
     },
     {
      "case": "3D thin slab p100_Al: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
-     "srtc": 0.09857968326569296,
+     "srtc": 0.09890386486892593,
      "reference": 0.09463554996222773,
-     "ratio": 1.0416770791213181,
+     "ratio": 1.0451026586563066,
      "lo": 0.622,
      "hi": 1.36
     },
@@ -9119,25 +9143,25 @@
     },
     {
      "case": "3D thin slab p100_Fe: Si energy deposit vs Geant4",
-     "srtc": 0.29427894457927467,
+     "srtc": 0.2942516771766684,
      "reference": 0.2911689,
-     "ratio": 1.0106812388935587,
+     "ratio": 1.0105875908335966,
      "lo": 0.95,
      "hi": 1.071
     },
     {
      "case": "3D thin slab p100_Fe: alpha track length in Si vs Geant4",
-     "srtc": 2.568811780262074e-05,
+     "srtc": 2.5658739661797788e-05,
      "reference": 2.776371e-06,
-     "ratio": 9.25240819855154,
+     "ratio": 9.241826708965691,
      "lo": 2.537,
      "hi": 17.622
     },
     {
      "case": "3D thin slab p100_Fe: deuteron track length in Si vs Geant4",
-     "srtc": 0.00012961937482621893,
+     "srtc": 0.0001296980670684997,
      "reference": 4.282707e-05,
-     "ratio": 3.026575827536624,
+     "ratio": 3.0284132691893166,
      "lo": 0.829,
      "hi": 5.533
     },
@@ -9151,41 +9175,41 @@
     },
     {
      "case": "3D thin slab p100_Fe: gamma leakage per source vs the multigroup library",
-     "srtc": 0.02003190091794633,
+     "srtc": 0.020053375271474008,
      "reference": 0.019335324782576515,
-     "ratio": 1.0360260892021589,
+     "ratio": 1.0371367172246595,
      "lo": 0.939,
      "hi": 1.112
     },
     {
      "case": "3D thin slab p100_Fe: gamma track length in Si vs Geant4",
-     "srtc": 0.008346102337492629,
+     "srtc": 0.008346515092921265,
      "reference": 0.008118042,
-     "ratio": 1.0280930226146439,
+     "ratio": 1.0281438668242002,
      "lo": 0.597,
      "hi": 1.244
     },
     {
      "case": "3D thin slab p100_Fe: neutron leakage per source vs the multigroup library",
-     "srtc": 0.013993939221832365,
+     "srtc": 0.014000977697145837,
      "reference": 0.013709557292561255,
-     "ratio": 1.020743334245039,
+     "ratio": 1.0212567334134637,
      "lo": 0.912,
      "hi": 1.097
     },
     {
      "case": "3D thin slab p100_Fe: neutron track length in Si vs Geant4",
-     "srtc": 0.006012455423042298,
+     "srtc": 0.006013328714208082,
      "reference": 0.00585724,
-     "ratio": 1.0264997546698271,
+     "ratio": 1.0266488506887343,
      "lo": 0.565,
      "hi": 1.568
     },
     {
      "case": "3D thin slab p100_Fe: proton track length in Si vs Geant4",
-     "srtc": 0.19991621402381646,
+     "srtc": 0.1999168746658033,
      "reference": 0.2002922,
-     "ratio": 0.9981228126897426,
+     "ratio": 0.9981261110807275,
      "lo": 0.937,
      "hi": 1.056
     },
@@ -9199,9 +9223,9 @@
     },
     {
      "case": "3D thin slab p100_Fe: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
-     "srtc": 0.06502753019694704,
+     "srtc": 0.06515608612749899,
      "reference": 0.06434536345261384,
-     "ratio": 1.0106016456777895,
+     "ratio": 1.0125995507894239,
      "lo": 0.841,
      "hi": 1.109
     },
@@ -9215,9 +9239,9 @@
     },
     {
      "case": "3D thin slab p100_W: Si energy deposit vs Geant4",
-     "srtc": 0.28853857903358465,
+     "srtc": 0.28854184694318086,
      "reference": 0.2855642,
-     "ratio": 1.0104157980362547,
+     "ratio": 1.0104272417312143,
      "lo": 0.947,
      "hi": 1.068
     },
@@ -9231,9 +9255,9 @@
     },
     {
      "case": "3D thin slab p100_W: deuteron track length in Si vs Geant4",
-     "srtc": 0.00010867675424954947,
+     "srtc": 0.00010867700123518912,
      "reference": 3.5397e-05,
-     "ratio": 3.0702249978684484,
+     "ratio": 3.07023197545524,
      "lo": 0.551,
      "hi": 4.271
     },
@@ -9247,17 +9271,17 @@
     },
     {
      "case": "3D thin slab p100_W: gamma leakage per source vs the multigroup library",
-     "srtc": 0.023680486395422775,
+     "srtc": 0.023680757832904943,
      "reference": 0.0224940270538954,
-     "ratio": 1.0527455283433524,
+     "ratio": 1.0527575954348305,
      "lo": 0.906,
      "hi": 1.136
     },
     {
      "case": "3D thin slab p100_W: gamma track length in Si vs Geant4",
-     "srtc": 0.009411528758148062,
+     "srtc": 0.009409723176391577,
      "reference": 0.005564956,
-     "ratio": 1.6912135079141797,
+     "ratio": 1.690889052203032,
      "lo": 0.848,
      "hi": 2.34
     },
@@ -9279,9 +9303,9 @@
     },
     {
      "case": "3D thin slab p100_W: proton track length in Si vs Geant4",
-     "srtc": 0.200034293019069,
+     "srtc": 0.20003727767438598,
      "reference": 0.200218,
-     "ratio": 0.9990824652082679,
+     "ratio": 0.9990973722361924,
      "lo": 0.938,
      "hi": 1.057
     },
@@ -9351,25 +9375,25 @@
     },
     {
      "case": "3D thin slab p400_Al: Si energy deposit vs Geant4",
-     "srtc": 0.12390247731771506,
+     "srtc": 0.123857169487446,
      "reference": 0.1258718,
-     "ratio": 0.9843545362640008,
+     "ratio": 0.9839945840724134,
      "lo": 0.927,
      "hi": 1.045
     },
     {
      "case": "3D thin slab p400_Al: alpha track length in Si vs Geant4",
-     "srtc": 4.803772221869053e-06,
+     "srtc": 4.727797937192829e-06,
      "reference": 4.23893e-06,
-     "ratio": 1.1332511322123868,
+     "ratio": 1.1153281458275626,
      "lo": 0.0,
      "hi": 3.2
     },
     {
      "case": "3D thin slab p400_Al: deuteron track length in Si vs Geant4",
-     "srtc": 7.411160291434133e-05,
+     "srtc": 7.643278961907671e-05,
      "reference": 7.793461e-05,
-     "ratio": 0.9509459650127373,
+     "ratio": 0.9807297376489945,
      "lo": 0.24,
      "hi": 2.091
     },
@@ -9383,41 +9407,41 @@
     },
     {
      "case": "3D thin slab p400_Al: gamma leakage per source vs the multigroup library",
-     "srtc": 0.02105332274340222,
+     "srtc": 0.021198515177730547,
      "reference": 0.021376151275429696,
-     "ratio": 0.9848977242035828,
+     "ratio": 0.9916899868732063,
      "lo": 0.962,
      "hi": 1.081
     },
     {
      "case": "3D thin slab p400_Al: gamma track length in Si vs Geant4",
-     "srtc": 0.007848088129919552,
+     "srtc": 0.007758939453793136,
      "reference": 0.009852773,
-     "ratio": 0.7965359731640577,
+     "ratio": 0.7874878933872866,
      "lo": 0.656,
      "hi": 0.943
     },
     {
      "case": "3D thin slab p400_Al: neutron leakage per source vs the multigroup library",
-     "srtc": 0.014870882229862995,
+     "srtc": 0.014902396085104767,
      "reference": 0.014951360791426605,
-     "ratio": 0.994617308572357,
+     "ratio": 0.9967250669016083,
      "lo": 0.901,
      "hi": 1.1
     },
     {
      "case": "3D thin slab p400_Al: neutron track length in Si vs Geant4",
-     "srtc": 0.00527452215914092,
+     "srtc": 0.005270191660714712,
      "reference": 0.006261865,
-     "ratio": 0.8423244766760255,
+     "ratio": 0.8416329097983926,
      "lo": 0.654,
      "hi": 1.091
     },
     {
      "case": "3D thin slab p400_Al: proton track length in Si vs Geant4",
-     "srtc": 0.20156229299772352,
+     "srtc": 0.20157009920469707,
      "reference": 0.2024058,
-     "ratio": 0.9958325947068885,
+     "ratio": 0.9958711618179769,
      "lo": 0.934,
      "hi": 1.053
     },
@@ -9431,41 +9455,41 @@
     },
     {
      "case": "3D thin slab p400_Al: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
-     "srtc": 0.037903386007975784,
+     "srtc": 0.039017830973235725,
      "reference": 0.04141886126854621,
-     "ratio": 0.9151238070555044,
+     "ratio": 0.9420305092469106,
      "lo": 0.639,
      "hi": 1.288
     },
     {
      "case": "3D thin slab p400_Fe: gamma leakage per source vs the multigroup library",
-     "srtc": 0.020124942651033283,
+     "srtc": 0.02013021618922749,
      "reference": 0.019040648316228627,
-     "ratio": 1.056946292836074,
+     "ratio": 1.057223254949266,
      "lo": 0.914,
      "hi": 1.216
     },
     {
      "case": "3D thin slab p400_Fe: neutron leakage per source vs the multigroup library",
-     "srtc": 0.019838945874423933,
+     "srtc": 0.019843956414029015,
      "reference": 0.01990511123816082,
-     "ratio": 0.9966759611164574,
+     "ratio": 0.9969276823726279,
      "lo": 0.943,
      "hi": 1.079
     },
     {
      "case": "3D thin slab p400_Fe: \u03b1+\u00b3He+d+t energy (deposit + leakage) vs the multigroup library",
-     "srtc": 0.03810483807239519,
+     "srtc": 0.03818990636621472,
      "reference": 0.036320737959008774,
-     "ratio": 1.0491207011102013,
+     "ratio": 1.0514628422284666,
      "lo": 0.187,
      "hi": 1.913
     },
     {
      "case": "3D thin slab p400_W: gamma leakage per source vs the multigroup library",
-     "srtc": 0.014545463201311868,
+     "srtc": 0.014546420613745333,
      "reference": 0.0131622390658689,
-     "ratio": 1.1050903367216462,
+     "ratio": 1.1051630760503177,
      "lo": 0.8,
      "hi": 1.402
     },
@@ -9488,15 +9512,15 @@
    ]
   },
   "spherical_adjoint_debug": {
-   "key": "2bfdd93f53b12045",
+   "key": "423f32fbaaca3a00",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "7c80e55686f2280a"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -9504,50 +9528,50 @@
     "test_spectrums/350x350x53_export",
     "tests/spherical_adjoint_debug.rs"
    ],
-   "recorded_at": "2026-12-29T02:40:45Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:59:52Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 30.7,
+   "duration_s": 31.0,
    "passed": 3,
    "ignored": 0,
    "results": []
   },
   "step_csg_chord_equivalence": {
-   "key": "5200450e65df9761",
+   "key": "a000695dc86b7322",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "a55372eb1dd8e993"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/step_csg_chord_equivalence.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:09Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:16Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 11.3,
+   "duration_s": 11.8,
    "passed": 2,
    "ignored": 0,
    "results": []
   },
   "thin_slab_point_detector": {
-   "key": "027e1ae9362d5600",
+   "key": "85f6ef6d78a90c53",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "16a44715f33b82d2"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -9556,11 +9580,11 @@
     "geant4/sphere_dose/spectra",
     "tests/thin_slab_point_detector.rs"
    ],
-   "recorded_at": "2026-12-29T02:30:13Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:48:52Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 208.7,
+   "duration_s": 211.8,
    "passed": 3,
    "ignored": 0,
    "results": [
@@ -9879,48 +9903,48 @@
    ]
   },
   "tracker_rates_all_species": {
-   "key": "3a04daeccaa2f074",
+   "key": "c36f19c377479734",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "3a4177d4d34859b5"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/tracker_rates_all_species.rs"
    ],
-   "recorded_at": "2026-12-29T02:42:41Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:01:49Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 20.7,
+   "duration_s": 20.1,
    "passed": 1,
    "ignored": 0,
    "results": []
   },
   "xs_provenance": {
-   "key": "52d37eb50b312b8f",
+   "key": "b2e076e9930047d5",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "eb8969035e215e6c"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
    "inputs": [
     "tests/xs_provenance.rs"
    ],
-   "recorded_at": "2026-12-29T02:38:00Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T03:56:54Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
    "duration_s": 0.0,
@@ -9932,15 +9956,15 @@
    ]
   },
   "xs_reference_nist": {
-   "key": "687cfb194d528a96",
+   "key": "511c962c22683d81",
    "components": {
-    "engine": "fe49c42174e776fc",
-    "data": "b49b8d34dd55bf1f",
+    "engine": "c253ac7a3efba262",
+    "data": "de7b194765088f07",
     "suite": "aedbedb540fe2171"
    },
    "engine_parts": {
     "transport_1d": "bd8172b1e6c2e7d5",
-    "mc3d": "deedc04d08bcbc40",
+    "mc3d": "0aef5d777c1b150e",
     "geometry": "39c237fd88e9798a",
     "physics": "cb4161fbfeadb0cb"
    },
@@ -9948,11 +9972,11 @@
     "data/fixtures/nist",
     "tests/xs_reference_nist.rs"
    ],
-   "recorded_at": "2026-12-29T02:43:32Z",
-   "commit": "02cf0a1",
+   "recorded_at": "2026-12-29T04:02:40Z",
+   "commit": "826ebd9",
    "cores": 96,
    "threads": 24,
-   "duration_s": 2.7,
+   "duration_s": 2.8,
    "passed": 1,
    "ignored": 0,
    "results": [
