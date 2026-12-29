@@ -28,18 +28,18 @@ const AVOGADRO_BARN: f64 = 0.602_214_076; // N_A × 1e-24
 /// Bands: ±6% where the element is close to 1/v at thermal energies (Al, Si,
 /// Fe, Cu, W read 0.98–1.05, 2026-12-06).
 ///
-/// KNOWN GAP (#41), hydrogen PINNED: its thermal group absorbs 8.6× the 2200 m/s
-/// value. The excess is elastic scatter lost below the mesh floor, not
-/// capture: 12% of the thermal group's collisions vanish there against
-/// 0.3–0.8% (real 1/v capture) in every group above it. It is what an elastic
-/// transfer collapsed flat in lethargy over 1e-5–0.1 eV gives when the
-/// neutrons scattered below 1e-5 eV are dropped — (1 − 1e-4)/ln 1e4 = 10.8%
-/// for hydrogen's E′ ∈ [0, E], ~1.8% for carbon (measured 1.7%) — while σ_t
-/// takes the Maxwellian. Thermal neutrons in water and polyethylene
-/// disappear ~9× too fast. Carbon (26×) and oxygen (235×) carry the same
-/// excess on absorptions too small to gate.
+/// The reference divides by √π/2, the average over a whole Maxwellian; the
+/// group stops at 0.1 eV (4 kT), which by itself reads 1.052 for a 1/v
+/// absorber.
+///
+/// Hydrogen read 8.6× until 2026-12-28 (#41), for two reasons: elastic
+/// scatters to below the 1e-5 eV mesh floor were dropped (hydrogen sends E′
+/// anywhere in [0, E], so 11% of its thermal-group collisions vanished), and
+/// total − elastic was joined by straight lines across the 1/v capture curve
+/// between 0.0253 and 0.1 eV (+9%). Carbon and oxygen carried the first on
+/// absorptions too small to gate (26× and 235×; now 1.44 and 1.57).
 const CASES: &[(&str, f64, f64, Option<(f64, f64)>)] = &[
-    ("Hydrogen", 1.008, 0.3326, Some((8.0, 9.3))),
+    ("Hydrogen", 1.008, 0.3326, Some((0.94, 1.06))),
     ("graphite", 12.011, 0.00350, None),
     ("Oxygen", 15.999, 0.00019, None),
     ("Al", 26.982, 0.231, Some((0.94, 1.06))),
