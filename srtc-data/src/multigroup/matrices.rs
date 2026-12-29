@@ -374,6 +374,11 @@ pub struct HeliumBlocks<'a> {
     pub deuteron: Option<IonBlock<'a>>,
     pub triton: Option<IonBlock<'a>>,
     pub from_proton: Option<ProtonIonProduction<'a>>,
+    /// Neutron → light-ion production, per NEUTRON group and per neutron
+    /// non-elastic reaction (`multigroup::helium::neutron_light_ion_production`).
+    /// `None` (libraries before 2026-12-28) leaves a neutron's d / t / ³He / α
+    /// out of the operator.
+    pub from_neutron: Option<ProtonIonProduction<'a>>,
 }
 
 /// Deposit one production-table row: `from` → every group of the target block
@@ -1022,6 +1027,45 @@ pub fn build_coupled(
                     let scale = production / emission.moments[0].max(1e-30);
                     add_emission_scaled(&mut t, from, to, &emission, scale);
                     sigma_scatter[from] += production;
+                }
+            }
+
+            // Neutron → α / ³He / d / t production: the light ions a neutron
+            // non-elastic reaction leaves (evaluated MF6 MT5 from 20 MeV, the
+            // Geant4 `hadron_he` tables above the evaluation). Cross-block
+            // production, like n → p: the removal is already in sigma_total.
+            // Without it those ions' energy stays where the neutron collided
+            // (issue #32).
+            if let (Some(he), true) = (helium.as_ref(), n_xs.inelastic[gn] > 0.0) {
+                if let Some(fnp) = he.from_neutron.as_ref() {
+                    let targets = [
+                        (fnp.to_alpha, Some(he.alpha.gs), layout.alpha(0)),
+                        (fnp.to_he3, Some(he.he3.gs), layout.he3(0)),
+                        (
+                            fnp.to_deuteron,
+                            he.deuteron.as_ref().map(|b| b.gs),
+                            layout.deuteron(0),
+                        ),
+                        (
+                            fnp.to_triton,
+                            he.triton.as_ref().map(|b| b.gs),
+                            layout.triton(0),
+                        ),
+                    ];
+                    for (prod, gs_out, base) in targets {
+                        if let (Some(prod), Some(gs_out)) = (prod, gs_out) {
+                            deposit_production_row(
+                                &mut t,
+                                gs_out,
+                                base,
+                                prod,
+                                gn,
+                                from,
+                                n_xs.inelastic[gn],
+                                l_max,
+                            );
+                        }
+                    }
                 }
             }
 
@@ -1825,6 +1869,7 @@ mod tests {
                     to_deuteron: Some(&p_d),
                     to_triton: None,
                 }),
+                from_neutron: None,
             }),
             3,
         );
@@ -1916,6 +1961,7 @@ mod tests {
                 deuteron: None,
                 triton: None,
                 from_proton: None,
+                from_neutron: None,
             }),
             1,
         );

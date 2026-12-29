@@ -39,6 +39,10 @@
 //!   [`IonBlockData::local_mev`] and is deposited at the reaction site
 //!   (pions, `pion_energy_mev`, are not: they are neither slow nor
 //!   transported, and leave the problem as in the 1D engine).
+//! * **Neutron → light ions** ([`neutron_light_ion_production`]): the same
+//!   build for a neutron projectile, on the neutron mesh, from the neutron
+//!   MF6 MT5 products (20 MeV up in JENDL-5) and the `hadron_he` neutron rows.
+//!   Not below 20 MeV: (n,α), (n,d), (n,t) there are their own MTs.
 //! * **Proton → light ions** ([`proton_light_ion_production`]): JENDL-5 proton
 //!   MF6 MT5 products ZAP 2004 / 2003 / 1002 / 1003 (LAW 7, with emission
 //!   cosines) up to the evaluation top (200 MeV), the Geant4 `hadron_he`
@@ -459,14 +463,97 @@ pub fn proton_light_ion_production(
     gs_h: &GroupStructure,
     species: Helium,
 ) -> anyhow::Result<PnProduction> {
+    nucleon_light_ion_production(
+        catalog,
+        he,
+        material_id,
+        fractions,
+        gs_h,
+        gs_h,
+        species,
+        Nucleon::Proton,
+    )
+}
+
+/// The projectile of a nucleon → light-ion production table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nucleon {
+    Proton,
+    Neutron,
+}
+
+impl Nucleon {
+    /// The sublibrary folder of the evaluated store.
+    fn folder(self) -> &'static str {
+        match self {
+            Nucleon::Proton => "p",
+            Nucleon::Neutron => "n",
+        }
+    }
+    /// The projectile name of the Geant4 `hadron_he` tables.
+    fn name(self) -> &'static str {
+        match self {
+            Nucleon::Proton => "proton",
+            Nucleon::Neutron => "neutron",
+        }
+    }
+}
+
+/// Neutron → light-ion production: [`proton_light_ion_production`] for a
+/// neutron projectile, per group of the NEUTRON mesh `gs_n`, per non-elastic
+/// reaction (total − elastic, capture included). The evaluated part is the
+/// neutron MF6 MT5 products, which JENDL-5 carries from 20 MeV up; below a
+/// nuclide's first MT5 incident energy it contributes nothing, so the
+/// low-energy (n,α) / (n,d) / (n,t) channels (MT107 / 104 / 105, B-10 and
+/// Li-6 at thermal energies among them) are NOT produced here. Above the
+/// evaluation top the Geant4 `hadron_he` neutron rows take over.
+pub fn neutron_light_ion_production(
+    catalog: &crate::endf_catalog::EndfCatalog,
+    he: Option<&crate::hadron_he::HadronHe>,
+    material_id: u16,
+    fractions: &[&ElementFraction],
+    gs_n: &GroupStructure,
+    gs_h: &GroupStructure,
+    species: Helium,
+) -> anyhow::Result<PnProduction> {
+    nucleon_light_ion_production(
+        catalog,
+        he,
+        material_id,
+        fractions,
+        gs_n,
+        gs_h,
+        species,
+        Nucleon::Neutron,
+    )
+}
+
+/// `gs_in` is the projectile's mesh; `gs_h` the proton mesh the ion blocks
+/// are read from.
+#[allow(clippy::too_many_arguments)]
+fn nucleon_light_ion_production(
+    catalog: &crate::endf_catalog::EndfCatalog,
+    he: Option<&crate::hadron_he::HadronHe>,
+    material_id: u16,
+    fractions: &[&ElementFraction],
+    gs_in: &GroupStructure,
+    gs_h: &GroupStructure,
+    species: Helium,
+    projectile: Nucleon,
+) -> anyhow::Result<PnProduction> {
     use crate::endf6::read_dat_from_zip;
     use crate::endf_mf6::{parse_mf6_spectra, parse_mf6_yields, IncidentSpectrum};
     let gs_out = helium_mesh(gs_h, species);
-    let n_in = gs_h.n_groups();
+    let n_in = gs_in.n_groups();
     let n_out = gs_out.n_groups();
     let zap = species.zap();
     // Per-reaction weighting; see `mixing::NonelasticShares`.
-    let rates = crate::multigroup::mixing::NonelasticShares::build(catalog, fractions, gs_h, "p")?;
+    let rates = crate::multigroup::mixing::NonelasticShares::build(
+        catalog,
+        fractions,
+        gs_in,
+        projectile.folder(),
+    )?;
     let top_ev = crate::hadron_he::EVALUATED_TOP_MEV * 1.0e6;
     let mut yield_by_group = vec![0.0; n_in];
     let mut emis = vec![vec![0.0; n_out]; n_in];
@@ -515,7 +602,7 @@ pub fn proton_light_ion_production(
         if element.atom_fraction <= 0.0 {
             continue;
         }
-        let Ok(shares) = catalog.resolve_element("p", element.z) else {
+        let Ok(shares) = catalog.resolve_element(projectile.folder(), element.z) else {
             continue;
         };
         for share in shares {
@@ -544,10 +631,17 @@ pub fn proton_light_ion_production(
                     }
                 }
             }
+            // The products are tabulated from the channel's first incident
+            // energy; a neutron's MT5 starts at 20 MeV, and nothing is made
+            // below it.
+            let e_first = ps.incident.first().map(|i| i.incident_ev).unwrap_or(0.0);
             for gp in 0..n_in {
-                let e_p = gs_h.midpoint_energy(gp);
+                let e_p = gs_in.midpoint_energy(gp);
                 if he.is_some() && e_p > top_ev {
                     continue; // the Geant4 region, below
+                }
+                if projectile == Nucleon::Neutron && e_p < e_first {
+                    continue;
                 }
                 let y = py.yield_at(e_p.min(e_cap));
                 if y <= 0.0 {
@@ -582,7 +676,7 @@ pub fn proton_light_ion_production(
 
     // Above the evaluation: the Geant4 tables.
     if let Some(he) = he {
-        let rows = he.material_rows("proton", material_id, "mg", fractions);
+        let rows = he.material_rows(projectile.name(), material_id, "mg", fractions);
         let tag = species.tag();
         let mut ys: Vec<(f64, f64)> = rows
             .yields
@@ -606,7 +700,7 @@ pub fn proton_light_ion_production(
         // (clamped to E for the bin containing E), so recover the bin from it.
         let edge = |b: i32| 0.1 * 10f64.powf(b as f64 / 10.0);
         for gp in 0..n_in {
-            let e_p_ev = gs_h.midpoint_energy(gp);
+            let e_p_ev = gs_in.midpoint_energy(gp);
             if e_p_ev <= top_ev || ys.is_empty() || spectra.is_empty() {
                 continue;
             }
@@ -875,5 +969,78 @@ mod tests {
             .map(|go| pa.emission[g][go] * gs_a.midpoint_energy(go))
             .sum();
         assert!(mean < 100.0e6, "mean α energy {mean:e}");
+    }
+    /// Neutron → light ions on iron from JENDL-5 (MF6 MT5): nothing below the
+    /// 20 MeV where the neutron MT5 starts, and at 96 MeV per-reaction yields
+    /// of the measured size. With iron's ~0.9 b non-elastic there, 0.10–0.22
+    /// α and d and 0.01–0.05 t per reaction are 90–200 mb and 10–45 mb; the
+    /// library gives α 134, d 136, t 25, ³He 22 mb (2026-12-28).
+    #[test]
+    fn neutron_to_light_ions_on_iron_follows_the_evaluation() {
+        let repo = repo();
+        if !repo.join("data/reference/endf/jendl-5/n").is_dir() {
+            return;
+        }
+        let catalog = crate::endf_catalog::EndfCatalog::from_repo(&repo);
+        let he = crate::hadron_he::HadronHe::load(&repo).ok();
+        let fe = ElementFraction {
+            material_id: 271,
+            element: "Fe".into(),
+            z: 26,
+            weight_fraction: 1.0,
+            atom_fraction: 1.0,
+            atom_density_atoms_b_cm: 0.085,
+        };
+        let gs_h = GroupStructure::make_log_structure(1.0e3, 2.0e9, 100);
+        let gs_n = GroupStructure {
+            bounds_ev: crate::multigroup::energy_spec::default_neutron_bounds_mev()
+                .iter()
+                .map(|e| e * 1.0e6)
+                .collect(),
+        };
+        let table = |sp: Helium| {
+            neutron_light_ion_production(&catalog, he.as_ref(), 271, &[&fe], &gs_n, &gs_h, sp)
+                .expect("n → light-ion table")
+        };
+        let (alpha, d, t) = (
+            table(Helium::Alpha),
+            table(Helium::Deuteron),
+            table(Helium::Triton),
+        );
+        let at =
+            |p: &PnProduction, e_mev: f64| p.yield_by_group[gs_n.group_index(e_mev * 1e6).unwrap()];
+        eprintln!(
+            "n+Fe @96 MeV per reaction: α {:.3} d {:.3} t {:.3}; α @500 MeV {:.3}",
+            at(&alpha, 96.0),
+            at(&d, 96.0),
+            at(&t, 96.0),
+            at(&alpha, 500.0)
+        );
+        for p in [&alpha, &d, &t] {
+            for e in [1.0e-8, 1.0e-3, 1.0, 14.0, 19.0] {
+                assert_eq!(at(p, e), 0.0, "production at {e} MeV, below the MT5 range");
+            }
+        }
+        assert!(
+            (0.10..0.22).contains(&at(&alpha, 96.0)),
+            "{}",
+            at(&alpha, 96.0)
+        );
+        assert!((0.10..0.22).contains(&at(&d, 96.0)), "{}", at(&d, 96.0));
+        assert!((0.01..0.05).contains(&at(&t, 96.0)), "{}", at(&t, 96.0));
+        assert!(
+            at(&alpha, 500.0) > 0.05,
+            "Geant4 region {}",
+            at(&alpha, 500.0)
+        );
+        // An emission row is a distribution, and stays below the neutron.
+        let g = gs_n.group_index(96.0e6).unwrap();
+        let norm: f64 = d.emission[g].iter().sum();
+        assert!((norm - 1.0).abs() < 1e-9, "{norm}");
+        let gs_d = helium_mesh(&gs_h, Helium::Deuteron);
+        let mean: f64 = (0..gs_d.n_groups())
+            .map(|go| d.emission[g][go] * gs_d.midpoint_energy(go))
+            .sum();
+        assert!(mean < 96.0e6, "mean d energy {mean:e}");
     }
 }
