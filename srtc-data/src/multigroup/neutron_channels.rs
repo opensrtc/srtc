@@ -524,6 +524,9 @@ pub fn collapse(
     let n_p = gs_p.n_groups();
     let edges_n: Vec<f64> = gs_n.bounds_ev.iter().map(|e| e / 1.0e6).collect();
     let edges_p: Vec<f64> = gs_p.bounds_ev.iter().map(|e| e / 1.0e6).collect();
+    // The neutron mesh with one more bin from its floor down to zero, to
+    // measure what an elastic scatter sends below the mesh.
+    let edges_n_to_zero: Vec<f64> = edges_n.iter().copied().chain([0.0]).collect();
 
     // Channels (skip the Geant4-table ones: above the evaluated top only).
     let mut names: Vec<String> = reactions
@@ -663,6 +666,21 @@ pub fn collapse(
                         (Species::Neutron, _) => (&edges_n, &mut other_n),
                     };
                     let w = s * mult;
+                    // An elastic scatter keeps its neutron. One scattered
+                    // below the mesh floor is a thermal neutron still (in a
+                    // real medium it is scattered back up), so it stays in
+                    // the lowest group. Dropping it made hydrogen's thermal
+                    // group lose 12% of its collisions, 9× its capture (#41).
+                    if let (Species::Neutron, Kind::Elastic, Some(sp), true) =
+                        (p.kind, ch.kind, &p.spectra, n_n > 0)
+                    {
+                        let f = sp.fractions(e, &edges_n_to_zero);
+                        for (d, v) in el.iter_mut().zip(&f) {
+                            *d += w * v;
+                        }
+                        el[n_n - 1] += w * f[n_n];
+                        continue;
+                    }
                     match &p.spectra {
                         Some(sp) => {
                             for (d, f) in dest.iter_mut().zip(sp.fractions(e, edges)) {
@@ -758,6 +776,18 @@ mod tests {
     }
 
     fn iron_shapes() -> Option<(GroupStructure, NeutronChannelShapes)> {
+        element_shapes(271, "Iron", "Fe", 26, 55.845, 7.874)
+    }
+
+    /// The collapsed neutron channels of one element, from the JENDL-5 store.
+    fn element_shapes(
+        id: usize,
+        name: &str,
+        symbol: &str,
+        z: usize,
+        atomic_mass: f64,
+        density: f64,
+    ) -> Option<(GroupStructure, NeutronChannelShapes)> {
         use crate::endf_catalog::{EndfCatalog, LibrarySelection};
         if !repo().join("data/reference/endf/jendl-5/n").is_dir() {
             eprintln!("no JENDL-5 neutron store on disk; skipping");
@@ -765,32 +795,33 @@ mod tests {
         }
         let catalog = EndfCatalog::for_selection(repo(), LibrarySelection::Jendl5);
         let material = crate::types::CompendiumMaterial {
-            id: 271,
-            name: "Iron".into(),
-            slug: "iron".into(),
-            density_g_cm3: 7.874,
-            atomic_mass_g_mol: 55.845,
-            effective_z: 26.0,
+            id: id as _,
+            name: name.into(),
+            slug: name.to_lowercase(),
+            density_g_cm3: density,
+            atomic_mass_g_mol: atomic_mass,
+            effective_z: z as f64,
             aliases: String::new(),
         };
         let fe = crate::types::ElementFraction {
-            material_id: 271,
-            element: "Fe".to_string(),
-            z: 26,
+            material_id: id as _,
+            element: symbol.to_string(),
+            z: z as _,
             weight_fraction: 1.0,
             atom_fraction: 1.0,
             atom_density_atoms_b_cm: 0.0,
         };
+        let label = symbol.to_lowercase();
         let he = crate::hadron_he::HadronHe::load(repo()).expect("hadron_he tables");
         let r = crate::evaluated::hadronic_projectile_rows(
             &catalog,
             &material,
             &[&fe],
-            "fe",
+            &label,
             "neutron",
             &he,
         )
-        .expect("iron neutron rows");
+        .expect("neutron rows");
         let mut reactions = r.evaluated_reactions;
         reactions.extend(r.high_energy_reactions);
         let mut products = r.products;
@@ -801,7 +832,7 @@ mod tests {
         );
         let gs = mesh();
         let gs_g = photon_mesh();
-        let photons = photon_channels(&catalog, &[&fe], "fe", &gs_g).expect("iron photons");
+        let photons = photon_channels(&catalog, &[&fe], &label, &gs_g).expect("photon channels");
         let gs_p = proton_mesh();
         let shapes = collapse(
             &reactions,
@@ -885,6 +916,34 @@ mod tests {
                 "elastic mean E'/E {ratio:.3} at {e} MeV"
             );
         }
+    }
+
+    /// An elastic scatter keeps its neutron in every group, the thermal one
+    /// included. Hydrogen sends E′ anywhere in [0, E], so a tenth of its
+    /// thermal-group scatters land below the 1e-5 eV mesh floor; they used to
+    /// be dropped, which read as 9× hydrogen's thermal capture (#41).
+    #[test]
+    fn hydrogen_elastic_keeps_its_neutron_at_thermal_energies() {
+        let Some((gs, sh)) = element_shapes(353, "Hydrogen", "H", 1, 1.007975, 8.3748e-5) else {
+            return;
+        };
+        let thermal = gs.n_groups() - 1;
+        for g in [
+            thermal,
+            thermal - 1,
+            group_at(&gs, 1.0e-6),
+            group_at(&gs, 1.0),
+        ] {
+            let row = &sh.elastic.rows[g];
+            let n: f64 = row.iter().sum();
+            assert!(
+                (n - 1.0).abs() < 1.0e-6,
+                "hydrogen elastic in group {g} keeps {n} neutrons"
+            );
+        }
+        // Every thermal-group scatter stays in the thermal group.
+        let stay = sh.elastic.rows[thermal][thermal];
+        assert!((stay - 1.0).abs() < 1.0e-6, "thermal in-group share {stay}");
     }
 
     /// 14 MeV neutrons on iron: the non-elastic channels are (n,n′) to the

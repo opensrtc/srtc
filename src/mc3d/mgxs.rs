@@ -751,8 +751,8 @@ pub struct MultigroupXs {
     neutrons_live: bool,
 }
 
-/// Whether proton → light-ion production (multigroup schema 3) takes part in
-/// `mode`.
+/// Whether proton → light-ion production (multigroup schema 3), and neutron →
+/// light-ion production where the library carries it, takes part in `mode`.
 ///
 /// FORWARD: on (`SRTC_P_TO_LIGHT_ION=0` drops it, for A/B dose measurements).
 ///
@@ -882,9 +882,10 @@ impl MultigroupXs {
         {
             return false;
         }
-        // Proton → light-ion production: forward the entry is p (from) → ion
-        // (to); its adjoint transpose is ion (from) → p (to).
-        let is_p = |g: usize| g >= m.hadron_base() && g < m.neutron_base();
+        // Proton or neutron → light-ion production: forward the entry is
+        // nucleon (from) → ion (to); its adjoint transpose is ion (from) →
+        // nucleon (to). Both nucleon blocks, hadron then neutron.
+        let is_p = |g: usize| g >= m.hadron_base() && g < m.neutron_end();
         let is_ion = |g: usize| g >= m.alpha_base() && g < m.triton_end();
         let p_to_ion = match mode {
             TransportMode::Forward => is_p(from) && is_ion(to),

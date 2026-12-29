@@ -887,6 +887,25 @@ fn build_one_material(
         p_ion(Helium::Deuteron)?,
         p_ion(Helium::Triton)?,
     );
+    // Neutron → light-ion production (the same sources, neutron projectile).
+    let n_ion = |sp: Helium| {
+        crate::multigroup::helium::neutron_light_ion_production(
+            catalog,
+            Some(hadron_he),
+            material_id,
+            &fractions,
+            gs_n,
+            gs_h,
+            sp,
+        )
+        .with_context(|| format!("n→{} production for material {material_id}", sp.tag()))
+    };
+    let (n_alpha, n_he3, n_d, n_t) = (
+        n_ion(Helium::Alpha)?,
+        n_ion(Helium::He3)?,
+        n_ion(Helium::Deuteron)?,
+        n_ion(Helium::Triton)?,
+    );
     fn ion_block(d: &crate::multigroup::helium::IonBlockData) -> IonBlock<'_> {
         IonBlock {
             gs: &d.gs,
@@ -932,6 +951,12 @@ fn build_one_material(
                 to_he3: Some(&p_he3),
                 to_deuteron: Some(&p_d),
                 to_triton: Some(&p_t),
+            }),
+            from_neutron: Some(ProtonIonProduction {
+                to_alpha: Some(&n_alpha),
+                to_he3: Some(&n_he3),
+                to_deuteron: Some(&n_d),
+                to_triton: Some(&n_t),
             }),
         }),
         l_max,

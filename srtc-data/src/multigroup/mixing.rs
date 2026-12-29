@@ -41,8 +41,8 @@ const GROUP_SUBNODES: usize = 32;
 /// is not available to us.
 const LIN_LOG: [(f64, u32); 1] = [(f64::INFINITY, 3)];
 
-/// Nonelastic cross section as `max(total - elastic, 0)`, evaluated on the
-/// **union of the two tables' own energy grids**.
+/// Nonelastic cross section, `total − elastic` (never below capture),
+/// evaluated on the **union of the tables' own energy grids**.
 ///
 /// No neutron evaluation in JENDL-5 carries MT3 (only MT1, MT2, MT4, MT102), so
 /// nonelastic has to be derived. Doing it here rather than after the group
@@ -53,18 +53,59 @@ const LIN_LOG: [(f64, u32); 1] = [(f64::INFINITY, 3)];
 ///
 /// The result is a plain lin-lin table on a grid dense enough to carry both
 /// inputs' structure, so it mixes linearly like every other channel.
-fn nonelastic_from(total: &XsTable, elastic: &XsTable) -> XsTable {
+fn nonelastic_from(total: &XsTable, elastic: &XsTable, capture: &XsTable) -> XsTable {
     if total.is_empty() {
         return XsTable::default();
     }
     let mut grid: Vec<f64> = total.points.iter().map(|(e, _)| *e).collect();
     grid.extend(elastic.points.iter().map(|(e, _)| *e));
+    grid.extend(capture.points.iter().map(|(e, _)| *e));
     grid.sort_by(f64::total_cmp);
     grid.dedup_by(|a, b| a == b);
-    let points = grid
-        .into_iter()
-        .map(|e| (e, (total.at(e) - elastic.at(e)).max(0.0)))
+    // Capture is part of nonelastic and has its own table, with its own
+    // interpolation law. What is left over, total − elastic − capture, is
+    // taken at the tabulated points and joined by straight lines; capture is
+    // added back by its own law. Joining total − elastic itself by straight
+    // lines drew chords across the 1/v capture curve wherever the total's
+    // grid is sparse: hydrogen has no point between 0.0253 and 0.1 eV, and
+    // its thermal group lost 9% more neutrons than it captured (#41).
+    let capture_at = |e: f64| -> f64 {
+        if capture.is_empty() {
+            0.0
+        } else {
+            capture.at(e).max(0.0)
+        }
+    };
+    let rest: Vec<(f64, f64)> = grid
+        .iter()
+        .map(|&e| (e, (total.at(e) - elastic.at(e) - capture_at(e)).max(0.0)))
         .collect();
+    let mut points = Vec::with_capacity(rest.len());
+    for (k, &(e, r)) in rest.iter().enumerate() {
+        points.push((e, r + capture_at(e)));
+        let Some(&(e1, r1)) = rest.get(k + 1) else {
+            break;
+        };
+        if !(e > 0.0 && e1 > e) {
+            continue;
+        }
+        // Where capture bends between two points, add points along its curve.
+        let (c0, c1) = (capture_at(e), capture_at(e1));
+        let mid = (e * e1).sqrt();
+        let f = (mid - e) / (e1 - e);
+        let chord = c0 + f * (c1 - c0);
+        let curve = capture_at(mid);
+        let scale = (r + f * (r1 - r) + curve).abs();
+        if (chord - curve).abs() <= 1.0e-3 * scale {
+            continue;
+        }
+        const EXTRA: usize = 15;
+        for i in 1..=EXTRA {
+            let x = e * (e1 / e).powf(i as f64 / (EXTRA + 1) as f64);
+            let fx = (x - e) / (e1 - e);
+            points.push((x, r + fx * (r1 - r) + capture_at(x)));
+        }
+    }
     XsTable::lin_lin(points)
 }
 
@@ -1492,7 +1533,7 @@ pub(crate) fn nuclide_hadron_tables(
     let derived_nonelastic = if total.is_empty() {
         nonelastic
     } else {
-        nonelastic_from(&total, &elastic)
+        nonelastic_from(&total, &elastic, &capture)
     };
     NuclideTables {
         total,

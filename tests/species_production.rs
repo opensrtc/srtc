@@ -71,8 +71,10 @@
 //!   weight. Now 0.98–1.05 of the library (pinned at that, below); below 20 MeV
 //!   the library itself carries n → γ from every channel's MF6 since the same
 //!   day.
-//! * **Library: no neutron → light-ion columns** (n → α / ³He / d / t are
-//!   zero), so a neutron beam makes no light ions in SRTC; Geant4 has them.
+//! * **Library: neutron → light-ion columns since 2026-12-28** (n → α / ³He /
+//!   d / t from the neutron MF6 MT5 products, 20 MeV up; issue #32). Before
+//!   that a neutron beam made no light ions in SRTC. Their energy in the
+//!   tracker is 0.99–1.01 of the library's production (six seeds, pinned).
 //! * **1D engine: no photons from 100 MeV protons** (0 transmitted, 1 keV
 //!   tally floor) while at 400 MeV it transmits 0.99 of the library's photons.
 //! * **Geant4, 100 MeV protons: SRTC light-ion fluence in the Si is 2–31×
@@ -86,16 +88,20 @@
 //! * **Geant4, electrons:** SRTC hadron runs transport no electrons
 //!   (`CoupledMask::HadronsWithPhotons`): e⁻ fluence 0 against Geant4's δ-rays
 //!   above its 0.7 mm production cut.
-//! * **Geant4, 100 MeV neutrons:** Si deposit 1.7–2.0× Geant4's. A neutron
-//!   collision deposits the material's kerma less the energy of the protons it
-//!   banks (issue #32; until 2026-12-08 it deposited the neutron's whole energy
-//!   loss, which the banked products carried away as well: 10–14×). What is
-//!   left is the recoil plus the d / t / ³He / α the neutron makes, which the
-//!   neutron row does not transport and which therefore stop where they are
-//!   born instead of leaving a 0.2 mm layer. With that local term off the
-//!   proton tracks alone read 0.68–0.92 of Geant4's total. Photons 0.78 (Al) /
-//!   0.88 (Fe) / 1.67 (W), protons 1.18–1.55 (were 0.24–0.26 and 0.32–0.44
-//!   before the neutron-beam fix above).
+//! * **Geant4, 100 MeV neutrons:** Si deposit 1.9 (Al) / 1.6 (Fe) / 1.8 (W)
+//!   × Geant4's (six-seed means; 2.0 / 1.8 / 2.0 on seed 1 before the neutron
+//!   → light-ion columns). A neutron collision deposits the material's kerma
+//!   less the energy of the protons and light ions it banks (issue #32; until
+//!   2026-12-08 it deposited the neutron's whole energy loss, which the banked
+//!   products carried away as well: 10–14×). Transporting the light ions
+//!   moved the deposit little, because most of them stop inside the 0.2 mm
+//!   layer anyway (mean 7–9 MeV α and t in Si). What is left is the same
+//!   disagreement as for protons above: the evaluation hands 3–5× more energy
+//!   to light ions and recoils than Geant4's Bertini cascade does, and the
+//!   light-ion track lengths read 2–17× Geant4's (α 4–6×, d 2–5×, t 14–17×).
+//!   In silicon at 96 MeV the library makes α 304, d 87, t 111, ³He 9 mb; in
+//!   iron α 134, d 136, t 25, ³He 22 mb. A third reference has to arbitrate.
+//!   Photons 0.78 (Al) / 0.88 (Fe) / 1.67 (W), protons 1.18–1.55.
 //!
 //! Every comparison prints `SPM <key> srtc ref ratio` (eprintln), so a branch
 //! can be compared against another (`--nocapture | grep SPM`). The p+Al 100 and
@@ -678,8 +684,8 @@ fn library_case(
             ion_lib += lib.energy[k];
         }
     }
-    // Below 5e-4 MeV per source (the library has no neutron → light-ion
-    // columns; 20 MeV protons in W) the sum is a handful of products.
+    // Below 5e-4 MeV per source (20 MeV protons in W) the sum is a handful
+    // of products.
     if ion_lib > 5.0e-4 {
         gate.check(
             &format!("{label} {case} light-ion energy"),
@@ -891,10 +897,13 @@ const PINNED_BANDS: &[(&str, f64, f64)] = &[
     ("pin p20_W neutron", 0.800, 1.250),
     ("pin n100_Al gamma", 0.984, 1.055),
     ("pin n100_Al proton energy", 0.921, 1.046),
+    ("pin n100_Al light-ion energy", 0.907, 1.114),
     ("pin n100_Fe gamma", 1.015, 1.084),
     ("pin n100_Fe proton energy", 0.810, 1.191),
+    ("pin n100_Fe light-ion energy", 0.710, 1.313),
     ("pin n100_W gamma", 0.925, 1.178),
     ("pin n100_W proton energy", 0.722, 1.328),
+    ("pin n100_W light-ion energy", 0.317, 1.670),
 ];
 
 /// A stopping 20 MeV proton (Al, W) and a 100 MeV neutron (Al, Fe, W) against
@@ -1146,34 +1155,34 @@ const G4_BANDS: &[(&str, f64, f64)] = &[
     ("g4 p100_W alpha", 2.734, 22.466), // floor raised from 0
     ("g4 p100_W He3", 0.000, 34.344),
     ("g4 p100_W deuteron", 0.551, 4.271),
-    ("g4 p100_W triton", 6.054, 67.514), // floor raised from 0
-    ("g4 n100_Al si_edep", 1.430, 2.231),
-    ("g4 n100_Al e-", 0.000, 0.000), // ABSENT: SRTC scores none
+    ("g4 p100_W triton", 6.054, 67.514),  // floor raised from 0
+    ("g4 n100_Al si_edep", 1.590, 2.177), // six seeds, 2026-12-28
+    ("g4 n100_Al e-", 0.000, 0.000),      // ABSENT: SRTC scores none
     ("g4 n100_Al gamma", 0.462, 1.095),
     ("g4 n100_Al proton", 0.781, 2.062),
     ("g4 n100_Al neutron", 0.934, 1.054),
-    ("g4 n100_Al alpha", 0.0, 1.0), // only by way of a proton: none or one per run
-    ("g4 n100_Al He3", 0.000, 0.000), // ABSENT: SRTC scores none
-    ("g4 n100_Al deuteron", 0.000, 0.000), // ABSENT: SRTC scores none
-    ("g4 n100_Al triton", 0.000, 0.737),
-    ("g4 n100_Fe si_edep", 1.348, 2.129),
-    ("g4 n100_Fe e-", 0.000, 0.000), // ABSENT: SRTC scores none
+    ("g4 n100_Al alpha", 3.094, 7.990),    // six seeds, 2026-12-28
+    ("g4 n100_Al He3", 0.000, 38.864),     // six seeds, 2026-12-28
+    ("g4 n100_Al deuteron", 2.399, 7.929), // six seeds, 2026-12-28
+    ("g4 n100_Al triton", 3.958, 25.761),  // six seeds, 2026-12-28
+    ("g4 n100_Fe si_edep", 0.990, 2.201),  // six seeds, 2026-12-28
+    ("g4 n100_Fe e-", 0.000, 0.000),       // ABSENT: SRTC scores none
     ("g4 n100_Fe gamma", 0.466, 1.291),
     ("g4 n100_Fe proton", 0.349, 2.004),
     ("g4 n100_Fe neutron", 0.922, 1.040),
-    ("g4 n100_Fe alpha", 0.0, 1.0), // only by way of a proton: none or one per run
-    ("g4 n100_Fe He3", 0.000, 0.000), // ABSENT: SRTC scores none
-    ("g4 n100_Fe deuteron", 0.000, 0.000), // ABSENT: SRTC scores none
-    ("g4 n100_Fe triton", 0.000, 0.000), // ABSENT: SRTC scores none
-    ("g4 n100_W si_edep", 1.682, 2.362),
-    ("g4 n100_W e-", 0.000, 0.000), // ABSENT: SRTC scores none
+    ("g4 n100_Fe alpha", 0.000, 9.915),    // six seeds, 2026-12-28
+    ("g4 n100_Fe He3", 0.000, 36.493),     // six seeds, 2026-12-28
+    ("g4 n100_Fe deuteron", 0.641, 4.423), // six seeds, 2026-12-28
+    ("g4 n100_Fe triton", 0.000, 42.774),  // six seeds, 2026-12-28
+    ("g4 n100_W si_edep", 1.126, 2.444),   // six seeds, 2026-12-28
+    ("g4 n100_W e-", 0.000, 0.000),        // ABSENT: SRTC scores none
     ("g4 n100_W gamma", 1.180, 2.156),
     ("g4 n100_W proton", 0.948, 2.155),
     ("g4 n100_W neutron", 0.891, 1.005),
-    ("g4 n100_W alpha", 0.0, 1.0), // only by way of a proton: none or one per run
-    ("g4 n100_W He3", 0.000, 0.000), // ABSENT: SRTC scores none
-    ("g4 n100_W deuteron", 0.000, 0.000), // ABSENT: SRTC scores none
-    ("g4 n100_W triton", 0.000, 0.000), // ABSENT: SRTC scores none
+    ("g4 n100_W alpha", 0.709, 6.630),    // six seeds, 2026-12-28
+    ("g4 n100_W He3", 0.000, 19.640),     // six seeds, 2026-12-28
+    ("g4 n100_W deuteron", 0.000, 5.504), // six seeds, 2026-12-28
+    ("g4 n100_W triton", 0.000, 34.296),  // six seeds, 2026-12-28
 ];
 
 /// Per-species Si track length and Si deposit against Geant4, PINNED at the

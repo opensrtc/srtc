@@ -521,8 +521,9 @@ Notable known gaps (not regressions):
   light-ion reaction products only as far as the 1D engine transports them, no light-ion
   flux/spectra; against forward 3D (`alpha_curve_sector_vs_forward_3d`, 80–600 MeV alpha
   band) it reads 0.953 / 1.136 at 1 / 5 mm Al (pinned; the 5 mm excess is open). Every adjoint omits the dose of light ions made by protons (+1.2% forward on a
-  100 MeV proton cell); light ions have no reactions below 10 MeV/n; no n → light-ion
-  production
+  100 MeV proton cell); light ions have no reactions below 10 MeV/n; neutrons make
+  light ions from 20 MeV up (MF6 MT5, since 2026-12-28, issue #32), not below ((n,α),
+  (n,d), (n,t) as their own MTs, B-10 and Li-6 capture among them)
 - Deep proton dose: against shell-geometry Geant4 with a mean-chord Si detector the 3D adjoint
   reads 0.96 / 0.95 / 1.04 and the 1D 0.97 / 0.96 / 1.09 at 100 / 200 / 300 mm Al
   (`reference_deep_proton`, 300 mm now gated). The former 300 mm "p→n→p excess" (1.64) and
