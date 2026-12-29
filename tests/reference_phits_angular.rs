@@ -264,7 +264,8 @@ type Gate = (
 /// at 0° 1.15 / 1.07 / 0.84 (0.1–1, 1–10, 10–100 MeV; 1.08 / 1.00 / 0.78
 /// before). Geant4 on the same target reads 1.05 / 1.05 / 0.95 of PHITS there,
 /// so SRTC's tip is 0.89 of it at 10–30 MeV and 0.84 above. W at 400k: 0.75–1.19
-/// at every angle, which closed #45.
+/// at every angle, which closed #45. (At
+/// the gate's histories the soft 0° cell is ± 0.28: 1.22 there, 0.97 at 400k.)
 const GATES: &[Gate] = &[
     // ── Agreement ──────────────────────────────────────────────────────────
     // 50 MeV electrons: forward bremsstrahlung and transmitted electrons.
@@ -279,7 +280,7 @@ const GATES: &[Gate] = &[
     ("al_e50", "electron", 1.0, 0, (0.96, 1.25), ""),
     ("al_e50", "electron", 1.0, 15, (0.97, 1.23), ""),
     ("al_e50", "electron", 1.0, 30, (0.80, 1.10), ""),
-    ("w_e50", "photon", 0.1, 0, (0.43, 1.10), ""),
+    ("w_e50", "photon", 0.1, 0, (0.43, 1.55), ""),
     ("w_e50", "photon", 0.1, 15, (0.60, 1.55), ""),
     ("w_e50", "photon", 0.1, 135, (0.76, 1.21), ""),
     ("w_e50", "photon", 0.1, 60, (0.28, 1.35), ""),

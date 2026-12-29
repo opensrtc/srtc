@@ -873,7 +873,10 @@ pub fn track_particle_3d(
     // Hard safety cap on geometric steps independent of collisions.
     // An electron's condensed steps are short in a heavy metal: thousands from
     // tens of MeV down to 10 keV.
-    let max_steps = if particle.particle_type == ParticleType::Electron {
+    // Without stopping tables an electron never slows down, and only the caps
+    // end it: those runs keep the short ones.
+    let electron_slows = stopping.is_some();
+    let max_steps = if particle.particle_type == ParticleType::Electron && electron_slows {
         max_collisions.saturating_mul(8).max(ELECTRON_MAX_STEPS)
     } else {
         max_collisions.saturating_mul(8).max(128)
@@ -1742,7 +1745,7 @@ pub fn track_particle_3d(
                 // A hard scatter only turns the electron. There is about one per
                 // condensed step, hundreds in a history, so it does not count
                 // towards the collision cap; `max_steps` still bounds them.
-                if pick >= split.sigma_hard_cm1 {
+                if pick >= split.sigma_hard_cm1 || !electron_slows {
                     collisions += 1;
                 }
                 if sigma_knock > 0.0 && pick >= matrix_rate {

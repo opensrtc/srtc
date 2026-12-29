@@ -159,6 +159,17 @@ per-group down-scatter stays below the next group's transport removal
 
   Electrons (`SRTC_E_CHMS`) and protons (`SRTC_P_CHMS`) additionally replace the
   soft within-group elastic with condensed-history multiple scattering, default on.
+  For electrons, since 2026-12-29: it runs down to 10 keV (was 100 keV); a step turns
+  the electron at a uniformly random point along it (PENELOPE's hinge), which gives the
+  step's sideways spread and its shortfall forwards; and scatters beyond an angle set so
+  that one comes about once per step are sampled singly (that angle was 26° at every
+  energy). The single scatters do not count towards the per-track collision cap.
+- **Neutrons keep their place inside a group.** `neutron_fine_total` holds σ_t on 64
+  equal-lethargy bins of each group, as ratios r with a mean 1/r of 1. A forward neutron
+  flies on r·σ_t and draws a new place after each collision; every other ratio is the
+  group's. The transpose weighs an adjoint collision by 1/r of the place it left and
+  draws the place it arrives at in proportion to r. This is what lets neutrons stream
+  through resonance windows (issue #31).
 - **CSD:** electrons and protons slow down by an **operator-split continuous step**,
   default on (`apply_electron_mg_csd` / `apply_proton_mg_csd` in
   `src/mc3d/track.rs`; `SRTC_P_CSD=0` and `SRTC_DISABLE_E_CSD=1` are diagnostics).

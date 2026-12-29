@@ -133,11 +133,12 @@ fn seeds(case: &Case, mm: f64) -> u64 {
     // The electron beams' end-of-range depths likewise: one seed moves the
     // dose ±10% there (four seeds, 2026-12-18: 2 MeV at 4 mm 0.80 ± 0.05,
     // 1 MeV at 1.8 mm 0.88 ± 0.06).
-    let end_of_range =
-        (case.dir == "mono_e1" && mm >= 1.75) || (case.dir == "mono_e2" && mm >= 3.5);
+    let end_of_range = case.dir == "mono_e1" && mm >= 1.75;
     // 30 MeV protons: 40k histories move the flux ±5% from seed to seed (3 mm
     // reads 0.873 at seed 1 and 0.965 over eight, 2026-12-25).
-    let default = if case.dir == "mono_p30" {
+    // 2 MeV electrons: the photon flux behind 1 mm reads 1.36 at seed 1 and
+    // 1.11 over eight (2026-12-29).
+    let default = if case.dir == "mono_p30" || case.dir == "mono_e2" {
         8
     } else if (case.dir == "mono_g0p1" && mm < 5.0) || end_of_range {
         4
