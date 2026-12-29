@@ -300,6 +300,13 @@ pub fn default_products_for_channels(reactions: &[ReactionRow]) -> Vec<ProductRo
                     700..=749 => "triton",
                     750..=799 => "he3",
                     800..=849 => "alpha",
+                    // Charged particles only: the projectile does not come
+                    // back out ((x,2α), (x,3α); (x,2p), (x,pα), (x,pd), (x,pt);
+                    // (x,t2α); (x,d2α), (x,dα)). Until 2026-12 it did.
+                    108 | 109 => "alpha",
+                    111 | 112 | 115 | 116 => "proton",
+                    113 => "triton",
+                    114 | 117 => "deuteron",
                     _ => proj,
                 })
                 .unwrap_or(proj);

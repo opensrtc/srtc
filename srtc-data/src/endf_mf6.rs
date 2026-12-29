@@ -118,9 +118,9 @@ fn interp(curve: &[(f64, f64)], x: f64) -> f64 {
 }
 
 /// Cursor over the MF/MT-filtered ENDF data lines (columns 1–66 only).
-struct Cursor {
-    lines: Vec<String>,
-    pos: usize,
+pub(crate) struct Cursor {
+    pub(crate) lines: Vec<String>,
+    pub(crate) pos: usize,
 }
 
 impl Cursor {
@@ -139,7 +139,7 @@ impl Cursor {
     }
 
     /// Read a CONT record: `(C1, C2, L1, L2, N1, N2)`.
-    fn cont(&mut self) -> Option<(f64, f64, i64, i64, i64, i64)> {
+    pub(crate) fn cont(&mut self) -> Option<(f64, f64, i64, i64, i64, i64)> {
         let line = self.lines.get(self.pos)?.clone();
         self.pos += 1;
         Some((
@@ -207,7 +207,7 @@ impl Cursor {
 
     /// Read a TAB1 record: CONT, then NR interpolation pairs, then NP `(x, y)`
     /// pairs. Returns `(C1, C2, L1, L2, pairs)`.
-    fn tab1(&mut self) -> Option<(f64, f64, i64, i64, Vec<(f64, f64)>)> {
+    pub(crate) fn tab1(&mut self) -> Option<(f64, f64, i64, i64, Vec<(f64, f64)>)> {
         let (c1, c2, l1, l2, nr, np) = self.cont()?;
         self.skip_values(2 * nr); // NBT/INT interpolation pairs
         let pairs = self.read_pairs(np);
@@ -217,7 +217,7 @@ impl Cursor {
     /// Read a TAB2 record header: CONT then NR interpolation pairs. Returns
     /// `(C2, NZ)` where C2 is the record's second scalar (incident energy for the
     /// outer LAW=7 TAB2, cosine for the inner) and NZ (= N2) the sub-record count.
-    fn tab2(&mut self) -> Option<(f64, i64)> {
+    pub(crate) fn tab2(&mut self) -> Option<(f64, i64)> {
         let (_, c2, _, _, nr, nz) = self.cont()?;
         self.skip_values(2 * nr);
         Some((c2, nz))
@@ -233,9 +233,15 @@ impl Cursor {
 
 /// Extract the columns-1–66 payload of each line belonging to `(MF=6, MT=mt)`.
 fn mf6_lines(text: &str, mt: u32) -> Vec<String> {
+    mf_lines(text, 6, mt)
+}
+
+/// Extract the columns-1–66 payload of each line belonging to `(MF=mf, MT=mt)`.
+pub(crate) fn mf_lines(text: &str, mf: u32, mt: u32) -> Vec<String> {
+    let (mf, mt) = (mf.to_string(), mt.to_string());
     text.lines()
         .filter(|l| l.len() >= 75)
-        .filter(|l| l[70..72].trim() == "6" && l[72..75].trim() == mt.to_string())
+        .filter(|l| l[70..72].trim() == mf && l[72..75].trim() == mt)
         .map(|l| l[..66.min(l.len())].to_string())
         .collect()
 }

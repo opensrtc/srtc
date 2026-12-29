@@ -45,6 +45,7 @@ fn material(id: u16, seed: f64) -> MultigroupMatrices {
         annihilation_gamma: vec![seed * 2.0; n_g],
         nuclear_local_mev: vec![0.25; n_h],
         photoelectric_binding: vec![seed * 3.0; n_g],
+        fluorescence_gamma: vec![0.0, 1.0, seed],
     }
 }
 

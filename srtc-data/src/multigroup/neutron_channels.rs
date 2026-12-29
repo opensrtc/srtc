@@ -701,8 +701,13 @@ pub fn collapse(
                 }
             }
         }
-        if el_rate > 0.0 {
-            out.elastic.rows[g] = el.iter().map(|v| v / el_rate).collect();
+        // One neutron in, one out: the row is normalised to its own sum, not to
+        // the rate. The thinned ratio spectra integrate to 1 within a few 1e-4,
+        // which lost as many thermal neutrons in carbon and oxygen as they
+        // capture (1.4x and 1.6x the capture rate).
+        let el_sum: f64 = el.iter().sum();
+        if el_rate > 0.0 && el_sum > 0.0 {
+            out.elastic.rows[g] = el.iter().map(|v| v / el_sum).collect();
         }
         if ne_rate > 0.0 {
             out.misc_neutron.rows[g] = misc_n.iter().map(|v| v / ne_rate).collect();

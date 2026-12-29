@@ -225,12 +225,22 @@ pub struct MultigroupMatrices {
     /// site [MeV·cm²/g], one entry per PHOTON group (local index, length
     /// `n_g`): `Σ_pe(g) · ⟨E_binding⟩`, the mean taken over the subshells that
     /// absorb in the group. The photo-electron in `t_forward` carries the
-    /// photon energy less that binding energy; no fluorescence photon or Auger
-    /// electron is transported, so the forward tracker deposits this where the
+    /// photon energy less that binding energy, and the fluorescence photons
+    /// (`fluorescence_gamma`) take their share of it away; Auger electrons are
+    /// not transported, so the forward tracker deposits this where the
     /// photon collided. Empty for a library built before 2026-12-20, whose
     /// photo-electrons carry the full photon energy.
     #[serde(default)]
     pub photoelectric_binding: Vec<f64>,
+    /// Fluorescence photons after photoelectric absorption, as flattened
+    /// triplets `(absorbing photon group, outgoing photon group, production
+    /// [cm²/g])` in local group indices, ordered by absorbing group. Isotropic,
+    /// at the absorption site; the energy they carry is already out of
+    /// `photoelectric_binding`. Separate from `t_forward` like
+    /// `annihilation_gamma`. Empty for a library built before 2026-12-29, which
+    /// deposits the whole binding energy on the spot.
+    #[serde(default)]
+    pub fluorescence_gamma: Vec<f64>,
 }
 
 /// Current `multigroup_coupled.h5` format: 2 adds the per-material

@@ -1912,10 +1912,21 @@ pub fn track_particle_3d(
                         opts.max_secondaries_emitted,
                         rng,
                     );
+                    bank_fluorescence_photon(
+                        particle,
+                        mg,
+                        group,
+                        material_id,
+                        sigma_collision,
+                        &mut secondaries,
+                        opts.max_secondaries_emitted,
+                        rng,
+                    );
                     // The binding energy of the subshell a photoelectric
-                    // absorption empties: the photo-electron banked below does
-                    // not carry it and nothing transports the fluorescence or
-                    // Auger emission, so it is deposited here, in expectation
+                    // absorption empties, less what the fluorescence photons
+                    // above take: the photo-electron banked below does not
+                    // carry it and Auger electrons are not transported, so it
+                    // is deposited here, in expectation
                     // (`w·Σ_pe⟨E_b⟩/σ_coll` per collision, pre-capture weight,
                     // like the annihilation photons above). Forward only: an
                     // adjoint photon's dose is its detector response.
@@ -4554,6 +4565,46 @@ fn bank_annihilation_photons(
             );
         }
     }
+}
+
+/// Fluorescence after photoelectric absorption (issue #28): one photon per
+/// collision, isotropic, with its expected weight `w·R/σ_coll`, where `R` is the
+/// production rate of the photon's group and `w` the weight before implicit
+/// capture, as [`bank_annihilation_photons`] does. Forward, `R` is the row of the
+/// absorbing group and the photon starts in a line's group; adjoint, `R` is the
+/// column of a line's group and the photon starts in an absorbing one. The
+/// kernel is isotropic, so its transpose is too.
+#[allow(clippy::too_many_arguments)]
+fn bank_fluorescence_photon(
+    particle: &Particle,
+    mg: &super::mgxs::MultigroupXs,
+    group: usize,
+    material_id: usize,
+    sigma_collision: f64,
+    secondaries: &mut Vec<Particle>,
+    max_emitted: usize,
+    rng: &mut impl Rng,
+) {
+    if sigma_collision <= 0.0 || particle.weight <= 0.0 {
+        return;
+    }
+    let rate = mg.fluorescence_rate_cm1(group, material_id, particle.mode);
+    if rate <= 0.0 {
+        return;
+    }
+    let Some(to) = mg.sample_fluorescence_group(group, material_id, particle.mode, rng) else {
+        return;
+    };
+    enqueue_cross_species_secondary(
+        secondaries,
+        particle,
+        particle.position,
+        isotropic_direction(rng),
+        mg.energy_of_group(to),
+        ParticleType::Photon,
+        particle.weight * rate / sigma_collision,
+        max_emitted,
+    );
 }
 
 /// Track-length γ†→e† conversion estimator for an adjoint photon flight

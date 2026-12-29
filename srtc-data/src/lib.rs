@@ -6,6 +6,7 @@ pub mod endf6;
 pub mod endf_catalog;
 pub mod endf_mf2;
 pub mod endf_mf4;
+pub mod endf_mf5;
 pub mod endf_mf6;
 pub mod evaluated;
 pub mod hadron_he;

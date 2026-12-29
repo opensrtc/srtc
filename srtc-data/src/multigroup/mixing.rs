@@ -146,6 +146,8 @@ pub fn photon_group_xs(
     let mut pair_tab: Vec<XsTable> = Vec::new();
     let mut pe_tab: Vec<XsTable> = Vec::new();
     let mut shells: Vec<(PhotoSubshell, f64, f64)> = Vec::new();
+    // The element of each entry of `shells`.
+    let mut shell_z: Vec<u32> = Vec::new();
     let mut weight_fracs: Vec<f64> = Vec::new();
     let mut masses: Vec<f64> = Vec::new();
 
@@ -163,6 +165,7 @@ pub fn photon_group_xs(
                     .into_iter()
                     .map(|s| (s, weight, share.mass)),
             );
+            shell_z.resize(shells.len(), element.z);
             weight_fracs.push(weight);
             masses.push(share.mass);
         }
@@ -178,6 +181,7 @@ pub fn photon_group_xs(
         photoelectric: mix(&pe_tab),
         photoelectric_binding_ev: photoelectric_binding_groups(gs, &shells),
         photoelectrons: photoelectron_groups(gs, &shells),
+        fluorescence: fluorescence_groups(gs, &shells, &shell_z),
     })
 }
 
@@ -219,6 +223,42 @@ fn photoelectron_groups(
                 .into_iter()
                 .map(|(energy, rate)| (energy, rate / total))
                 .collect()
+        })
+        .collect()
+}
+
+/// Fluorescence photons per photon group: `(outgoing photon group, production
+/// [cm²/g])`, i.e. `Σ_shells Σ_i(g) · photons per vacancy`
+/// ([`crate::multigroup::fluorescence`]). `shell_z` is each shell's element.
+fn fluorescence_groups(
+    gs: &GroupStructure,
+    shells: &[(PhotoSubshell, f64, f64)],
+    shell_z: &[u32],
+) -> Vec<Vec<(usize, f64)>> {
+    (0..gs.n_groups())
+        .map(|g| {
+            let mut out: std::collections::BTreeMap<usize, f64> = Default::default();
+            for ((shell, weight, mass), &z) in shells.iter().zip(shell_z) {
+                let lines = crate::multigroup::fluorescence::lines(z, shell.mt);
+                if lines.is_empty() {
+                    continue;
+                }
+                let rate = gs.group_average(
+                    g,
+                    |e_ev| weight * barn_to_cm2_g(shell.at(e_ev), *mass),
+                    GROUP_SUBNODES,
+                );
+                if rate <= 0.0 {
+                    continue;
+                }
+                for &(e_ev, photons) in lines {
+                    // Never above the absorbing group (an edge inside it).
+                    if let Some(to) = gs.group_index(e_ev).filter(|&to| to >= g) {
+                        *out.entry(to).or_default() += rate * photons;
+                    }
+                }
+            }
+            out.into_iter().collect()
         })
         .collect()
 }
@@ -1945,6 +1985,7 @@ mod tests {
         // One element, two shells: "K" at 70 keV taking 4 barn, "L" at 10 keV
         // taking 1 barn, both flat above their edges.
         let shell = |binding_ev: f64, barn: f64| PhotoSubshell {
+            mt: 534,
             binding_ev,
             barn: XsTable::lin_lin(vec![(binding_ev, barn), (1.0e8, barn)]),
         };

@@ -15,7 +15,8 @@
 //
 // A compendium material is matched to the Geant4 NIST material with the same
 // elemental composition (every weight fraction within 0.01 absolute) and density
-// (within 3%): that carries NIST's measured mean excitation energy and, where
+// (within 3%), trace elements below 10 ppm by weight left out of the comparison
+// (reactor graphite carries 1 ppm of boron): that carries NIST's measured mean excitation energy and, where
 // PSTAR/ESTAR have the compound, its measured stopping. Otherwise it is built
 // from its elements and Geant4 applies Bragg additivity with the ICRU 37 mean
 // excitation energy rule. The match is recorded per material.
@@ -200,11 +201,26 @@ int main(int argc, char** argv) {
     return true;
   };
 
+  // Elements below 10 ppm by weight do not decide which material this is. One
+  // ppm of boron kept the graphite grades from matching any NIST carbon, and as
+  // a two-element mixture their proton stopping read 0.74 of PSTAR at 10 keV and
+  // 1.037 at 2 MeV (issue #43).
+  auto without_traces = [](CompMat c) {
+    double sum = 0;
+    for (auto& e : c.elems) sum += e.second;
+    decltype(c.elems) kept;
+    for (auto& e : c.elems)
+      if (e.second > 1e-5 * sum) kept.push_back(e);
+    c.elems = kept;
+    return c;
+  };
+
   std::vector<std::tuple<int, G4Material*, std::string>> compmats;
   std::ofstream match((std::string(argv[3]) + "/material_match.csv"));
   match << "material_id,name,source,geant4_material,mean_excitation_ev\n";
-  for (auto& [id, c] : comp) {
-    if (c.elems.empty()) continue;
+  for (auto& [id, full] : comp) {
+    if (full.elems.empty()) continue;
+    const CompMat c = without_traces(full);
     G4Material* use = nullptr;
     std::string source = "composition";
     if (c.elems.size() == 1) {
@@ -235,11 +251,24 @@ int main(int argc, char** argv) {
         if (score < best) { best = score; use = m; source = "nist_compound"; }
       }
     }
+    if (!use && c.elems.size() == 1) {
+      // A solid element at a density of its own (activated carbon, 0.45 g/cm3):
+      // the NIST form of that element nearest in density. Mass stopping depends
+      // on density only through the density effect, while a material built from
+      // the bare element loses the form's measured stopping below 2 MeV.
+      double best = 1e9;
+      for (auto* m : nist_mats) {
+        if (m->GetState() != kStateSolid || m->GetNumberOfElements() != 1) continue;
+        if ((int)std::lround(m->GetElement(0)->GetZ()) != c.elems[0].first) continue;
+        double d = std::abs(m->GetDensity() / (g / cm3) - c.density);
+        if (d < best) { best = d; use = m; source = "nist_form"; }
+      }
+    }
     if (!use) {
-      use = new G4Material("SRTC_" + std::to_string(id), c.density * g / cm3, (int)c.elems.size());
+      use = new G4Material("SRTC_" + std::to_string(id), c.density * g / cm3, (int)full.elems.size());
       double s = 0;
-      for (auto& e : c.elems) s += e.second;
-      for (auto& e : c.elems) use->AddElement(nist->FindOrBuildElement(e.first), e.second / s);
+      for (auto& e : full.elems) s += e.second;
+      for (auto& e : full.elems) use->AddElement(nist->FindOrBuildElement(e.first), e.second / s);
     }
     std::string nm = c.name;
     for (auto& ch : nm) if (ch == ',') ch = ';';

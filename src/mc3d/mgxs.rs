@@ -689,6 +689,26 @@ struct AnnihilationTable {
     cdf: Vec<(u32, f64)>,
 }
 
+/// Fluorescence photon production of one material
+/// (`MultigroupMatrices::fluorescence_gamma`), indexed both ways: per
+/// absorbing group the outgoing groups (forward), and per outgoing group the
+/// absorbing ones (the transpose, adjoint). Each entry is a cumulative mass
+/// rate [cm²/g] over coupled group indices.
+#[derive(Debug, Clone, Default)]
+struct FluorescenceTable {
+    rows: HashMap<usize, Vec<(u32, f64)>>,
+    columns: HashMap<usize, Vec<(u32, f64)>>,
+}
+
+impl FluorescenceTable {
+    fn side(&self, mode: TransportMode) -> &HashMap<usize, Vec<(u32, f64)>> {
+        match mode {
+            TransportMode::Forward => &self.rows,
+            TransportMode::Adjoint => &self.columns,
+        }
+    }
+}
+
 pub struct MultigroupXs {
     /// Shared (`Arc`) with the loaded `MultigroupData` — a production library
     /// is ~tens of MB per material, so engines must never deep-copy it.
@@ -703,6 +723,9 @@ pub struct MultigroupXs {
     /// one mapping). `None` when the mesh has no photon block or the coupled
     /// mask excludes it.
     annihilation_group: Option<usize>,
+    /// Fluorescence production per material id (absent when the library
+    /// predates it).
+    fluorescence: HashMap<usize, FluorescenceTable>,
     densities_g_cm3: HashMap<usize, f64>,
     /// Precomputed at engine construction for EVERY material in the loaded
     /// library (compendium mixed materials included): `(material_id, mode)` →
@@ -972,6 +995,74 @@ impl MultigroupXs {
         self.sampling = sampling;
         self.build_discrete_brems_tables();
         self.build_annihilation_tables();
+        self.build_fluorescence_tables();
+    }
+
+    /// Index the per-material fluorescence production both ways.
+    fn build_fluorescence_tables(&mut self) {
+        let mut out = HashMap::default();
+        for (&id, m) in &self.materials {
+            let base = m.photon_base();
+            let mut t = FluorescenceTable::default();
+            for triplet in m.fluorescence_gamma.chunks_exact(3) {
+                let (from, to, rate) = (
+                    base + triplet[0] as usize,
+                    base + triplet[1] as usize,
+                    triplet[2],
+                );
+                if rate <= 0.0
+                    || !self.coupled.allows_group(m, from)
+                    || !self.coupled.allows_group(m, to)
+                {
+                    continue;
+                }
+                for (table, key, other) in [(&mut t.rows, from, to), (&mut t.columns, to, from)] {
+                    let cdf = table.entry(key).or_default();
+                    let so_far = cdf.last().map_or(0.0, |c: &(u32, f64)| c.1);
+                    cdf.push((other as u32, so_far + rate));
+                }
+            }
+            if !t.rows.is_empty() {
+                out.insert(id, t);
+            }
+        }
+        self.fluorescence = out;
+    }
+
+    /// Fluorescence rate [1/cm] for a photon in coupled `group`: forward, the
+    /// photons its photoelectric absorptions lead to; adjoint, the transposed
+    /// column of a photon in a line's group.
+    pub fn fluorescence_rate_cm1(
+        &self,
+        group: usize,
+        material_id: usize,
+        mode: TransportMode,
+    ) -> f64 {
+        if material_id == VOID_MATERIAL {
+            return 0.0;
+        }
+        self.fluorescence
+            .get(&material_id)
+            .and_then(|t| t.side(mode).get(&group))
+            .and_then(|cdf| cdf.last())
+            .map_or(0.0, |c| self.volume_macroscopic(c.1, material_id))
+    }
+
+    /// Draw the group at the other end of a fluorescence transfer, ∝ its rate.
+    pub fn sample_fluorescence_group(
+        &self,
+        group: usize,
+        material_id: usize,
+        mode: TransportMode,
+        rng: &mut dyn RngCore,
+    ) -> Option<usize> {
+        let cdf = self
+            .fluorescence
+            .get(&material_id)?
+            .side(mode)
+            .get(&group)?;
+        let target = rng.gen::<f64>() * cdf.last()?.1;
+        Some(sample_from_cdf(cdf, target, cdf[0].0 as usize))
     }
 
     /// Index the per-material annihilation production (cheap: n_g per
@@ -1267,6 +1358,7 @@ impl MultigroupXs {
             brems_discrete: HashMap::default(),
             annihilation: HashMap::default(),
             annihilation_group: None,
+            fluorescence: HashMap::default(),
             densities_g_cm3,
             sampling: HashMap::default(),
             group_energies_mev,

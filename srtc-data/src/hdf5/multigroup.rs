@@ -194,6 +194,11 @@ impl MultigroupWriter {
                 .with_data(&Array1::from(m.photoelectric_binding.clone()))
                 .create("photoelectric_binding")?;
         }
+        if !m.fluorescence_gamma.is_empty() {
+            mat.new_dataset_builder()
+                .with_data(&Array1::from(m.fluorescence_gamma.clone()))
+                .create("fluorescence_gamma")?;
+        }
 
         let shape = (m.l_max + 1, m.n_total, m.n_total);
         let fwd =
@@ -310,6 +315,8 @@ fn read_selected(
         let nuclear_local_mev = optional("nuclear_local_mev")?;
         // Absent before 2026-12-20: the photo-electron then carries it all.
         let photoelectric_binding = optional("photoelectric_binding")?;
+        // Absent before 2026-12-29: no fluorescence photons.
+        let fluorescence_gamma = optional("fluorescence_gamma")?;
         let sigma_total: Vec<f64> = mat.dataset("sigma_total")?.read_raw()?;
         let sigma_transport: Vec<f64> = mat.dataset("sigma_transport")?.read_raw()?;
         // Format 2: absent in a format-1 library → empty (no annihilation term).
@@ -360,6 +367,7 @@ fn read_selected(
             annihilation_gamma,
             nuclear_local_mev,
             photoelectric_binding,
+            fluorescence_gamma,
         });
     }
     out.sort_by_key(|m| m.material_id);
