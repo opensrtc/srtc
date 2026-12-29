@@ -367,7 +367,7 @@ impl PhysicsTables {
     /// the material, so callers can fall back to a radiation-length estimate.
     pub fn electron_transport_cm2_g(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
         self.electron_transport
-            .get(&material)
+            .get(&material.library())
             .and_then(|points| interpolate_logx_linear_y_sorted(points, energy_mev))
     }
 
@@ -382,7 +382,7 @@ impl PhysicsTables {
     ) -> Option<f64> {
         let rad = self
             .electron_radiative
-            .get(&material)
+            .get(&material.library())
             .and_then(|p| interpolate_logx_linear_y_sorted(p, energy_mev))?;
         let total = self.stopping_power(ParticleKind::Electron, material, energy_mev)?;
         (total > 0.0).then(|| (rad / total).clamp(0.0, 1.0))
@@ -397,7 +397,7 @@ impl PhysicsTables {
         if self.neutrons_omitted {
             return Some(0.0);
         }
-        let points = self.neutron_kerma.get(&material)?;
+        let points = self.neutron_kerma.get(&material.library())?;
         let (first, last) = (points.first()?.0, points.last()?.0);
         if energy_mev < first || energy_mev > last {
             return Some(0.0);
@@ -431,7 +431,7 @@ impl PhysicsTables {
         }
         let exact = self
             .stopping_curves
-            .get(&(particle, material))
+            .get(&(particle, material.library()))
             .and_then(|curve| interpolate_logx_linear_y_sorted(&curve.points, energy_mev));
         if exact.is_some() {
             return exact;
@@ -504,7 +504,9 @@ impl PhysicsTables {
         material: MaterialKind,
         energy_mev: f64,
     ) -> Option<f64> {
-        let curve = self.stopping_curves.get(&(ParticleKind::Alpha, material))?;
+        let curve = self
+            .stopping_curves
+            .get(&(ParticleKind::Alpha, material.library()))?;
         let alpha_energy = energy_mev * ALPHA_MASS_MEV / helium_mass_mev(ion.a);
         interpolate_logx_linear_y_sorted(&curve.points, alpha_energy)
     }
@@ -512,7 +514,7 @@ impl PhysicsTables {
     fn proton_stopping_power(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
         let exact = self
             .stopping_curves
-            .get(&(ParticleKind::Proton, material))
+            .get(&(ParticleKind::Proton, material.library()))
             .and_then(|curve| interpolate_logx_linear_y_sorted(&curve.points, energy_mev));
         exact
     }
@@ -533,11 +535,11 @@ impl PhysicsTables {
             // Helium (α, ³He, GCR He) reads only this curve.
             (ParticleKind::Alpha, "alpha stopping"),
         ] {
-            if !self.stopping_curves.contains_key(&(p, material)) {
+            if !self.stopping_curves.contains_key(&(p, material.library())) {
                 missing.push(label);
             }
         }
-        if !self.electron_radiative.contains_key(&material) {
+        if !self.electron_radiative.contains_key(&material.library()) {
             // The 1D electron step splits its loss into collision and
             // bremsstrahlung by this curve; a library built before 2026-12-02
             // lacks it and is rebuilt, not run with a guessed split.
@@ -552,7 +554,7 @@ impl PhysicsTables {
         {
             missing.push("evaluated hadronic data");
         }
-        if !self.neutrons_omitted && !self.neutron_kerma.contains_key(&material) {
+        if !self.neutrons_omitted && !self.neutron_kerma.contains_key(&material.library()) {
             // Every neutron dose response reads it (1D detector, 3D adjoint,
             // raytrace), detector-only use included; a library built before
             // 2026-12 lacks it. Like the photon tables it exists for every
@@ -611,7 +613,7 @@ impl PhysicsTables {
         particle: ParticleKind,
         material: MaterialKind,
     ) -> Option<&RangeTable> {
-        self.range_tables.get(&(particle, material))
+        self.range_tables.get(&(particle, material.library()))
     }
 
     /// Kinetic energy [MeV] left after crossing `thickness_g_cm2` of `material`
@@ -625,7 +627,7 @@ impl PhysicsTables {
         energy_mev: f64,
         thickness_g_cm2: f64,
     ) -> Option<f64> {
-        let table = self.range_tables.get(&(particle, material))?;
+        let table = self.range_tables.get(&(particle, material.library()))?;
         let r = table.range_at(energy_mev)?;
         let left = r - thickness_g_cm2.max(0.0);
         if left <= 0.0 {
@@ -654,7 +656,7 @@ impl PhysicsTables {
         if energy_mev > RANGE_TABLE_EMIN_MEV {
             if let Some(r) = self
                 .range_tables
-                .get(&(particle, material))
+                .get(&(particle, material.library()))
                 .and_then(|t| t.range_at(energy_mev))
             {
                 return Some(r);

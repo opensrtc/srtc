@@ -415,12 +415,50 @@ fn run_adjoint_material(
 
 /// Adjoint run through concentric multi-material spherical shells (layers
 /// listed inner → outer), Si-response point detector at the centre. Same
-/// transport/normalisation contract as [`run_adjoint_with_response`].
+/// transport/normalisation contract as [`run_adjoint_with_response`]. An
+/// electron source takes two passes, one per species that deposits: electrons,
+/// and the photons they make in the shells (as the single-material harness).
 #[allow(clippy::too_many_arguments)]
 pub fn run_adjoint_multilayer(
     layers: &[(MaterialKind, f64)],
     fluence: &[SpectrumPoint],
     particle: ParticleType,
+    mg: &MultigroupData,
+    tables: &PhysicsTables,
+    detector_areal_g_cm2: f64,
+    n_histories: usize,
+    seed: u64,
+) -> Result<SphericalAdjointDose> {
+    let pass = |response_species: ParticleType, seed: u64| {
+        run_adjoint_multilayer_pass(
+            layers,
+            fluence,
+            response_species,
+            particle,
+            mg,
+            tables,
+            detector_areal_g_cm2,
+            n_histories,
+            seed,
+        )
+    };
+    let mut dose = pass(particle, seed)?;
+    if particle == ParticleType::Electron {
+        let photons = pass(ParticleType::Photon, seed.wrapping_add(1))?;
+        dose.dose_rad_day += photons.dose_rad_day;
+        dose.dose_std_rad = dose.dose_std_rad.hypot(photons.dose_std_rad);
+    }
+    Ok(dose)
+}
+
+/// One pass of [`run_adjoint_multilayer`]: `particle` deposits in the detector,
+/// `source_species` comes from the environment.
+#[allow(clippy::too_many_arguments)]
+fn run_adjoint_multilayer_pass(
+    layers: &[(MaterialKind, f64)],
+    fluence: &[SpectrumPoint],
+    particle: ParticleType,
+    source_species: ParticleType,
     mg: &MultigroupData,
     tables: &PhysicsTables,
     detector_areal_g_cm2: f64,
@@ -463,7 +501,7 @@ pub fn run_adjoint_multilayer(
     let source = SourceSpectrum::from_irene_fluence(
         inner_m,
         fluence,
-        particle,
+        source_species,
         Some(layout.source_region),
         1.0,
     );

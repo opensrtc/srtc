@@ -225,13 +225,35 @@ pub struct MultigroupMatrices {
     /// site [MeV·cm²/g], one entry per PHOTON group (local index, length
     /// `n_g`): `Σ_pe(g) · ⟨E_binding⟩`, the mean taken over the subshells that
     /// absorb in the group. The photo-electron in `t_forward` carries the
-    /// photon energy less that binding energy; no fluorescence photon or Auger
-    /// electron is transported, so the forward tracker deposits this where the
+    /// photon energy less that binding energy, and the fluorescence photons
+    /// (`fluorescence_gamma`) take their share of it away; Auger electrons are
+    /// not transported, so the forward tracker deposits this where the
     /// photon collided. Empty for a library built before 2026-12-20, whose
     /// photo-electrons carry the full photon energy.
     #[serde(default)]
     pub photoelectric_binding: Vec<f64>,
+    /// Fluorescence photons after photoelectric absorption, as flattened
+    /// triplets `(absorbing photon group, outgoing photon group, production
+    /// [cm²/g])` in local group indices, ordered by absorbing group. Isotropic,
+    /// at the absorption site; the energy they carry is already out of
+    /// `photoelectric_binding`. Separate from `t_forward` like
+    /// `annihilation_gamma`. Empty for a library built before 2026-12-29, which
+    /// deposits the whole binding energy on the spot.
+    #[serde(default)]
+    pub fluorescence_gamma: Vec<f64>,
+    /// σ_t inside each neutron group relative to the group's own value:
+    /// `n_n × NEUTRON_FINE_BINS`, equal lethargy bins from the group's lower
+    /// edge up. The mean of `1/r` over a group is 1, so an infinite medium keeps
+    /// its self-shielded flux; what the ratios add is streaming through the
+    /// windows between resonances (issue #31). Empty for a library built before
+    /// 2026-12-29 or without neutrons: flights then use the group value.
+    #[serde(default)]
+    pub neutron_fine_total: Vec<f64>,
 }
+
+/// Lethargy bins per neutron group in `neutron_fine_total`. At 50 groups a
+/// decade one bin is 0.07% of the energy (17 eV in iron's 24 keV window).
+pub const NEUTRON_FINE_BINS: usize = 64;
 
 /// Current `multigroup_coupled.h5` format: 2 adds the per-material
 /// `annihilation_gamma` dataset (positron annihilation photon production); 3

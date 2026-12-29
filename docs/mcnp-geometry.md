@@ -136,9 +136,8 @@ less used in verification decks, and two differ from MCNP's card layout:
   card), so one material can be a solid part in one cell and a foam in another.
   - A positive value is converted with the material's composition. One above 0.5 atoms/b-cm is
     refused: nothing is that dense, so it is a g/cm³ value missing its minus sign.
-  - The raytrace and the viewer's mass and ray tools use the cell's density. The 3D Monte Carlo
-    (`srtc mc3d`) still runs every material at the material's own density, and refuses a deck with a
-    cell more than 0.5% away from it rather than run it at the wrong density (#39).
+  - Every tool uses the cell's density: the raytrace, the viewer's mass and ray tools, and the 3D
+    Monte Carlo (`srtc mc3d`, `srtc detector-report`).
   - SRTC before 0.1.7 wrote g/cm³ without the minus sign. The viewer re-signs a saved project
     when it loads one; a deck file written by an older version needs the minus signs added.
 

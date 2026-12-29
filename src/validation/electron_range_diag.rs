@@ -227,13 +227,13 @@ mod tests {
         );
         // Bug A regression: operator-split electrons must stop within ~1 CSDA range
         // of path (not ~3× it). Before the elastic-snap / down-scatter-clamp fix in
-        // track.rs this ratio was ~2-3×. Below 1 from group discretization and
-        // backscatter selection: measured 0.863 (3.91 / 4.53 mm, 474 stoppers,
-        // fixed seed, 2026-11-28; was ~0.92). Path-length spread over 474
-        // stoppers gives σ ≈ 1%, so 0.80–0.93 is ~6σ either side.
+        // track.rs this ratio was ~2-3×. Measured 0.99 (4.49 / 4.53 mm, fixed
+        // seed, 2026-12-29). It read 0.863 while hard scatters counted towards
+        // the collision cap, which ended electrons before they had stopped.
+        // Path-length spread over the ~470 stoppers gives σ ≈ 1%.
         let ratio = s.mean_stopped_path_mm / s.csda_range_mm;
         assert!(
-            (0.80..=0.93).contains(&ratio),
+            (0.93..=1.05).contains(&ratio),
             "op-split stopped path {:.2} mm vs CSDA {:.2} mm (ratio {:.2}) — electron \
              energy-loss rate regressed (Bug A)",
             s.mean_stopped_path_mm,

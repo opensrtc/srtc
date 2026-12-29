@@ -11,6 +11,7 @@
 
 pub mod bragg;
 pub mod energy_spec;
+pub mod fluorescence;
 pub mod g4_region;
 pub mod generate;
 pub mod groups;

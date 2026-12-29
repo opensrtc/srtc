@@ -145,6 +145,11 @@ Stopping powers are **not** from JENDL: they are Geant4's ICRU 49 / PSTAR / ASTA
 ESTAR tables (`data/reference/stopping`, above), as are proton/neutron reactions above
 200 MeV and ion reactions. Cite Geant4 for those.
 
+Fluorescence line energies and yields (`srtc-data/src/multigroup/fluorescence_lines.csv`)
+are computed by `scripts/make_fluorescence_table.py` from **EADL**, the Evaluated Atomic
+Data Library (S. T. Perkins et al., LLNL, UCRL-50400 vol. 30), as distributed in Geant4's
+G4EMLOW 8.8.
+
 ### Getting the evaluated data
 
 SRTC does not re-host raw evaluated files; the one processed library it publishes is

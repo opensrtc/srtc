@@ -220,6 +220,7 @@ fn probe_solid_vs_geant4() {
     const AL: &str = "geant4/sphere_dose/reference/ae9_electron/dose_depth.csv";
     const PE: &str = "geant4/sphere_dose/reference/pe_cu_curves/ae9_electron_pe.csv";
     const FE: &str = "geant4/sphere_dose/reference/fe_w_curves/ae9_electron_fe.csv";
+    const W: &str = "geant4/sphere_dose/reference/fe_w_curves/ae9_electron_w.csv";
     let rows = [
         (MaterialKind::Al, 0.5, AL),
         (MaterialKind::Al, 1.0, AL),
@@ -229,8 +230,17 @@ fn probe_solid_vs_geant4() {
         (MaterialKind::Polyethylene, 5.0, PE),
         (MaterialKind::Iron, 0.5, FE),
         (MaterialKind::Iron, 1.0, FE),
+        (MaterialKind::Tungsten, 0.5, W),
+        (MaterialKind::Tungsten, 1.0, W),
     ];
+    // `SRTC_PROBE_MATERIAL=Tungsten` runs that shield's rows only.
+    let only = std::env::var("SRTC_PROBE_MATERIAL")
+        .ok()
+        .map(|n| n.parse::<MaterialKind>().expect("SRTC_PROBE_MATERIAL"));
     for (mat, mm, file) in rows {
+        if only.is_some_and(|m| m != mat) {
+            continue;
+        }
         let g4 = geant4_row(file, mm).expect("Geant4 row");
         // Solid convention: the ball (max(0.1 mm, R/10)) sits inside R.
         let det_mm = 0.1f64.max(mm / 10.0);
@@ -259,14 +269,17 @@ fn probe_solid_vs_geant4() {
     }
 }
 
-/// 98 keV electrons stopping in a bare Si ball: their track length over the
-/// CSDA range (`∫ dE / S` from the electron cut) equals the share of their
-/// energy they deposit there — every MeV lost went through the continuous
-/// step, once. Both read 0.97 (the rest backscatters out, or is spent in the
-/// 1 µm shell the harness needs); before the CSDA element was kept out of the
-/// collision outcome the track read 0.88 for the same deposit.
-/// `SRTC_PROBE_E0` [MeV] moves the energy (below ~50 keV the shell takes a
-/// visible share of the track and the two part).
+/// 98 keV electrons in a bare Si ball: their track length folded with the
+/// stopping power equals the energy they deposit there — every MeV lost went
+/// through the continuous step, once.
+///
+/// Until 2026-12-29 this compared the share of the CSDA range with the share
+/// of the energy instead, which is the same thing only when every electron
+/// stops in the ball. Scattering was coarse below 0.1 MeV and 97% did. It is
+/// now condensed history down to 10 keV, a quarter of the energy leaves again
+/// (single histories against Geant4: `scripts/single_history_physics.py`), and
+/// an electron that leaves has used more of its range than of its energy.
+/// `SRTC_PROBE_E0` [MeV] moves the energy.
 #[test]
 fn low_energy_track_matches_deposited_energy() {
     use srtc_rs::mc3d::spherical_forward_run::solid_si_sphere_forward_mm;
@@ -284,20 +297,6 @@ fn low_energy_track_matches_deposited_energy() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(0.098);
     let (shell_mm, ball_cm) = (0.001, 0.05);
-    // CSDA range in Si [cm] from 1 keV, log-spaced midpoint rule.
-    let range_cm: f64 = {
-        let (n, lo) = (4000, 1.0e-3f64);
-        let h = (e0 / lo).ln() / n as f64;
-        (0..n)
-            .map(|i| {
-                let e = lo * ((i as f64 + 0.5) * h).exp();
-                let s = tables
-                    .stopping_power(ParticleType::Electron, MaterialKind::Si, e)
-                    .unwrap_or(f64::INFINITY);
-                e * h / (s * 2.33)
-            })
-            .sum()
-    };
     let fluence = [SpectrumPoint {
         energy_mev: e0,
         value: 1.0,
@@ -319,27 +318,37 @@ fn low_energy_track_matches_deposited_energy() {
     )
     .expect("forward run");
     let volume = 4.0 / 3.0 * std::f64::consts::PI * ball_cm.powi(3);
-    let track = r.flux_by_group[..n_e].iter().sum::<f64>() * volume;
+    let m = mg.material(MaterialKind::Si.id()).expect("Si");
+    let folded: f64 = r.flux_by_group[..n_e]
+        .iter()
+        .zip(m.group_energies())
+        .map(|(flux, e_ev)| {
+            let s = tables
+                .stopping_power(ParticleType::Electron, MaterialKind::Si, e_ev / 1.0e6)
+                .unwrap_or(0.0);
+            flux * volume * s * 2.33
+        })
+        .sum();
     // Energy deposited in the ball per source electron: the harness states the
     // dose per unit fluence (× π·R_out²).
     let r_out = shell_mm / 10.0 + ball_cm;
     let deposited = r.dose_mev_per_kg_by_group.iter().sum::<f64>() / 1000.0 * volume * 2.33
         / (std::f64::consts::PI * r_out * r_out);
-    let (track_share, energy_share) = (track / range_cm, deposited / e0);
     eprintln!(
-        "RANGE e0 {e0} MeV: track {track:.4e} cm / CSDA {range_cm:.4e} cm = {track_share:.3}; deposited / E0 = {energy_share:.3} ({:.1}s)",
+        "RANGE e0 {e0} MeV: track x S {folded:.4e} MeV, deposited {deposited:.4e} MeV = {:.3} of E0 ({:.1}s)",
+        deposited / e0,
         t0.elapsed().as_secs_f64()
     );
-    let ratio = track_share / energy_share;
+    let ratio = folded / deposited;
     let (lo, hi) = (0.97, 1.03);
     srtc_rs::testsupport::record_ratio(
-        &format!("3D forward e- {e0} MeV in Si: track / CSDA range over deposited / E0"),
+        &format!("3D forward e- {e0} MeV in Si: track x stopping power over deposit"),
         ratio,
         lo,
         hi,
     );
     assert!(
         (lo..=hi).contains(&ratio),
-        "track / CSDA {track_share:.3} against deposited / E0 {energy_share:.3}: ratio {ratio:.3} outside {lo}–{hi}"
+        "track x stopping power {folded:.4e} MeV against {deposited:.4e} deposited: ratio {ratio:.3} outside {lo}–{hi}"
     );
 }

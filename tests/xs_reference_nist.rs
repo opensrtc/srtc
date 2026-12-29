@@ -291,11 +291,11 @@ fn measure_all(t: &PhysicsTables) -> Vec<(String, usize, f64, f64)> {
 /// Measured 2026-12-06 on library 3aa187c9f73a6b3a; worst ratio per window:
 /// photon partials 0.990–1.018 (pair 0.963–1.053), multigroup photon
 /// 0.959–1.005, electron stopping 0.993–1.019 (W 1.056 at 10 keV), radiative
-/// fraction 0.984–1.029, proton and alpha stopping 0.976–1.019 — except
-/// graphite protons (below).
-fn band(what: &str, label: &str, window: usize) -> Option<(f64, f64, &'static str)> {
+/// fraction 0.984–1.029, proton and alpha stopping 0.976–1.019.
+/// Graphite protons read 0.74–1.037 until the stopping tables took Geant4's
+/// graphite instead of a carbon + 1 ppm boron mixture (issue #43).
+fn band(what: &str, window: usize) -> Option<(f64, f64, &'static str)> {
     let gate = |lo, hi| Some((lo, hi, "gate"));
-    let pin = |lo, hi| Some((lo, hi, "PINNED"));
     let low_e = window <= 1; // below 1 MeV
     match what {
         "photon incoherent" | "photon photoelectric" | "photon total" => gate(0.97, 1.03),
@@ -306,23 +306,11 @@ fn band(what: &str, label: &str, window: usize) -> Option<(f64, f64, &'static st
         "electron stopping" if window == 0 => gate(0.97, 1.07),
         "electron stopping" => gate(0.98, 1.02),
         "electron radiative frac" => gate(0.97, 1.04),
-        // Graphite: SRTC's carbon proton stopping departs from PSTAR's
-        // graphite (0.74 at 10 keV, 0.92 at 100 keV, 1.037 at 2 MeV). Every
-        // other material agrees within 2%. PINNED (#43) until the carbon table's
-        // source (Geant4 ICRU 49/90 carbon vs PSTAR graphite I = 78 eV,
-        // ρ = 1.7) is reconciled.
-        "proton stopping" if label == "C" => match window {
-            0 => pin(0.70, 0.80),
-            1 => pin(0.88, 0.96),
-            2 => pin(1.01, 1.06),
-            _ => gate(0.97, 1.03),
-        },
         "proton stopping" | "alpha stopping" => gate(0.97, 1.03),
         // Below 1 MeV the ranges differ by convention, not physics: SRTC
         // integrates from its table's 1 keV floor, NIST from zero with the
         // nuclear stopping in — microns of range. Not gated there.
         w if w.ends_with("CSDA range") && low_e => None,
-        "proton CSDA range" if label == "C" && window == 2 => pin(1.00, 1.06),
         w if w.ends_with("CSDA range") => gate(0.97, 1.03),
         _ => None,
     }
@@ -338,7 +326,7 @@ fn photon_electron_proton_and_alpha_data_match_nist_across_z() {
     let mut gated = 0;
     for (key, window, ratio, e) in &rows {
         let (what, label) = key.rsplit_once(' ').expect("key");
-        let Some((lo, hi, kind)) = band(what, label, *window) else {
+        let Some((lo, hi, kind)) = band(what, *window) else {
             continue;
         };
         gated += 1;

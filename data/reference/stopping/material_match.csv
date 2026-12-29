@@ -44,7 +44,7 @@ material_id,name,source,geant4_material,mean_excitation_ev
 42,"Steel; Stainless 321",composition,SRTC_42,280.93
 43,"Concrete; Ordinary (NIST)",composition,SRTC_43,112.56
 44,"Steel; Stainless 316L",composition,SRTC_44,284.4
-45,"Carbon; Amorphous",composition,SRTC_45,81
+45,"Carbon; Amorphous",element,G4_C,81
 46,"Plutonium Fluoride (PuF4)",composition,SRTC_46,513.24
 47,"P-5 gas",composition,SRTC_47,180.58
 48,"Concrete; Colemanite-baryte",composition,SRTC_48,194.67
@@ -66,7 +66,7 @@ material_id,name,source,geant4_material,mean_excitation_ev
 64,"Quartz",composition,SRTC_64,125.66
 65,"Titanium Hydride",composition,SRTC_65,189.24
 66,"Glass; Plate",nist_compound,G4_GLASS_PLATE,145.4
-67,"Carbon; Activated",composition,SRTC_67,81
+67,"Carbon; Activated",nist_form,G4_GRAPHITE_POROUS,81
 68,"Aluminum; alloy 4043-O",composition,SRTC_68,167.09
 69,"Tissue; Soft (ICRP)",composition,SRTC_69,68.09
 70,"Plutonium; Fuel Grade",element,G4_Pu,921
@@ -272,7 +272,7 @@ material_id,name,source,geant4_material,mean_excitation_ev
 270,"Cesium Lithium Yttrium Chloride (CLYC)",composition,SRTC_270,301.19
 271,"Iron",element,G4_Fe,286
 272,"Uranium; Depleted; Typical",element,G4_U,890
-273,"Carbon; Graphite (reactor grade)",composition,SRTC_273,81
+273,"Carbon; Graphite (reactor grade)",nist_compound,G4_GRAPHITE_POROUS,81
 274,"Silicon Dioxide (Silica)",nist_compound,G4_SILICON_DIOXIDE,139.2
 275,"ZnS(Ag):LiF 95wt% 6Li PHOSPHOR POWDER Neutron Detectors",composition,SRTC_275,257.73
 276,"Concrete; Rocky Flats",composition,SRTC_276,123.38

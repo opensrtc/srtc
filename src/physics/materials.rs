@@ -11,6 +11,27 @@ const ELEMENTS_CSV: &str = include_str!("../../data/compendium/material_elements
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MaterialKind(u16);
 
+/// First id of the density variants ([`MaterialKind::at_density`]), far above
+/// the compendium (411) and any user material.
+pub const DENSITY_VARIANT_BASE: u16 = 61_440;
+
+struct DensityVariant {
+    base: MaterialKind,
+    definition: &'static MaterialDefinition,
+}
+
+static DENSITY_VARIANTS: [OnceLock<DensityVariant>; 4096] = [const { OnceLock::new() }; 4096];
+
+/// Every density variant registered so far, as `(variant, material)`.
+pub fn density_variants() -> impl Iterator<Item = (MaterialKind, MaterialKind)> {
+    DENSITY_VARIANTS.iter().enumerate().map_while(|(i, slot)| {
+        Some((
+            MaterialKind(DENSITY_VARIANT_BASE + i as u16),
+            slot.get()?.base,
+        ))
+    })
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterialDefinition {
     pub id: u16,
@@ -147,6 +168,9 @@ impl MaterialKind {
     pub const Iron: Self = Self(271);
 
     pub fn definition(self) -> &'static MaterialDefinition {
+        if let Some(v) = self.variant() {
+            return v.definition;
+        }
         let reg = registry();
         reg.index
             .get(&self.0)
@@ -192,8 +216,65 @@ impl MaterialKind {
             .sum()
     }
 
+    /// This material at `density_g_cm3`: a cell made of foam, or of a part
+    /// drawn solid at a reduced density. The variant has its own id (from
+    /// [`DENSITY_VARIANT_BASE`]) and definition; every library lookup goes
+    /// through [`Self::library`], since per-gram data do not depend on density.
+    /// The same material and density always give the same id in one process.
+    pub fn at_density(self, density_g_cm3: f64) -> Result<Self> {
+        if !(density_g_cm3 > 0.0 && density_g_cm3.is_finite()) {
+            bail!("{self}: a density must be a positive number, not {density_g_cm3}");
+        }
+        let base = self.library();
+        if base.density_g_cm3() == density_g_cm3 {
+            return Ok(base);
+        }
+        static REGISTER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = REGISTER.lock().unwrap_or_else(|e| e.into_inner());
+        for (i, slot) in DENSITY_VARIANTS.iter().enumerate() {
+            let id = DENSITY_VARIANT_BASE + i as u16;
+            match slot.get() {
+                Some(v) if v.base == base && v.definition.density_g_cm3 == density_g_cm3 => {
+                    return Ok(Self(id));
+                }
+                Some(_) => {}
+                None => {
+                    let mut definition = base.definition().clone();
+                    let scale = density_g_cm3 / definition.density_g_cm3;
+                    definition.id = id;
+                    definition.density_g_cm3 = density_g_cm3;
+                    for e in &mut definition.elements {
+                        e.atom_density_atoms_b_cm *= scale;
+                    }
+                    // Kept for the life of the process, like the catalogue.
+                    let definition: &'static MaterialDefinition = Box::leak(Box::new(definition));
+                    let _ = slot.set(DensityVariant { base, definition });
+                    return Ok(Self(id));
+                }
+            }
+        }
+        bail!(
+            "more than {} different cell densities in one process",
+            DENSITY_VARIANTS.len()
+        )
+    }
+
+    /// The material whose library data this one uses: itself, except for a
+    /// density variant ([`Self::at_density`]).
+    #[inline]
+    pub fn library(self) -> Self {
+        self.variant().map_or(self, |v| v.base)
+    }
+
+    #[inline]
+    fn variant(self) -> Option<&'static DensityVariant> {
+        DENSITY_VARIANTS
+            .get(usize::from(self.0.checked_sub(DENSITY_VARIANT_BASE)?))?
+            .get()
+    }
+
     pub fn from_id(id: u16) -> Result<Self> {
-        if registry().index.contains_key(&id) {
+        if Self(id).variant().is_some() || registry().index.contains_key(&id) {
             Ok(Self(id))
         } else {
             bail!("unknown material id {id}")
@@ -205,6 +286,9 @@ impl MaterialKind {
     }
 
     fn display_label(self) -> &'static str {
+        if self.library() != self {
+            return self.library().display_label();
+        }
         if self == Self::Al {
             "Al"
         } else if self == Self::Si {

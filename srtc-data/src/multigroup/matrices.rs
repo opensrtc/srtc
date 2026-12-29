@@ -160,6 +160,10 @@ pub struct PhotonGroupXS {
     /// absorb in it — what a photoelectric absorption leaves behind. Empty, or
     /// zero, where there is no subshell data.
     pub photoelectric_binding_ev: Vec<f64>,
+    /// Per photon group, the fluorescence photons its photoelectric
+    /// absorptions lead to: `(outgoing photon group, production [cm²/g])`.
+    /// Empty where there is no subshell data.
+    pub fluorescence: Vec<Vec<(usize, f64)>>,
 }
 
 /// Group-collapsed coarse hadron cross sections (macroscopic, cm^2/g).
@@ -176,6 +180,10 @@ pub struct HadronGroupXS {
     /// Radiative capture (n,γ) [cm²/g] (ENDF MT102). Absorption: removes the
     /// neutron and emits the capture-γ cascade. Empty ⇒ no capture channel.
     pub capture: Vec<f64>,
+    /// Neutrons: σ_t inside each group relative to its group value
+    /// ([`crate::types::MultigroupMatrices::neutron_fine_total`]). Empty for the
+    /// charged projectiles.
+    pub fine_total: Vec<f64>,
 }
 
 /// Fully-assembled coupled forward + adjoint matrices for one material.
@@ -215,6 +223,11 @@ pub struct CoupledMatrices {
     /// one entry per photon group
     /// ([`crate::types::MultigroupMatrices::photoelectric_binding`]).
     pub photoelectric_binding: Vec<f64>,
+    /// Fluorescence production ([`crate::types::MultigroupMatrices::fluorescence_gamma`]).
+    pub fluorescence_gamma: Vec<f64>,
+    /// Resonance structure inside the neutron groups
+    /// ([`crate::types::MultigroupMatrices::neutron_fine_total`]).
+    pub neutron_fine_total: Vec<f64>,
 }
 
 impl CoupledMatrices {
@@ -252,6 +265,8 @@ impl CoupledMatrices {
             annihilation_gamma: self.annihilation_gamma.clone(),
             nuclear_local_mev: self.nuclear_local_mev.clone(),
             photoelectric_binding: self.photoelectric_binding.clone(),
+            fluorescence_gamma: self.fluorescence_gamma.clone(),
+            neutron_fine_total: self.neutron_fine_total.clone(),
         }
     }
 }
@@ -519,6 +534,11 @@ pub fn build_coupled(
     let mut sigma_scatter = vec![0.0; n];
     let mut annihilation_gamma = vec![0.0; layout.n_g];
     let mut photoelectric_binding = vec![0.0; layout.n_g];
+    let mut fluorescence_gamma: Vec<f64> = Vec::new();
+    let neutron_fine_total = neutron
+        .as_ref()
+        .map(|nb| nb.n_xs.fine_total.clone())
+        .unwrap_or_default();
 
     let k_min_ev = gs_g.bounds_ev[gs_g.n_groups()].max(1.0); // lowest photon bound
 
@@ -684,8 +704,15 @@ pub fn build_coupled(
                 .get(gg)
                 .copied()
                 .unwrap_or(0.0);
-            photoelectric_binding[gg] =
-                g_xs.photoelectric[gg] * binding_ev.clamp(0.0, e_in) * 1.0e-6;
+            let mut binding = g_xs.photoelectric[gg] * binding_ev.clamp(0.0, e_in) * 1.0e-6;
+            // ... less what the fluorescence photons take away. They are kept
+            // out of the photon → photon row for the reason the annihilation
+            // photons are (above).
+            for &(to, production) in g_xs.fluorescence.get(gg).map_or(&[][..], Vec::as_slice) {
+                fluorescence_gamma.extend([gg as f64, to as f64, production]);
+                binding -= production * gs_g.midpoint_energy(to) * 1.0e-6;
+            }
+            photoelectric_binding[gg] = binding.max(0.0);
         }
     }
 
@@ -1338,6 +1365,8 @@ pub fn build_coupled(
         sigma_scatter,
         annihilation_gamma,
         photoelectric_binding,
+        fluorescence_gamma,
+        neutron_fine_total,
     }
 }
 
@@ -1718,6 +1747,7 @@ mod tests {
             photoelectric: vec![0.03; ng],
             photoelectrons: Vec::new(),
             photoelectric_binding_ev: Vec::new(),
+            fluorescence: Vec::new(),
         };
         let h_xs = HadronGroupXS {
             elastic: vec![0.3; nh],
@@ -1725,6 +1755,7 @@ mod tests {
             inelastic: vec![0.05; nh],
             csda: vec![0.0; nh],
             capture: vec![0.0; nh],
+            fine_total: Vec::new(),
         };
         (e_xs, g_xs, h_xs)
     }
@@ -1760,6 +1791,7 @@ mod tests {
             // Part of the non-elastic is capture (absorption + capture-γ), exercising
             // the n→γ cross-block path in the verification gate.
             capture: vec![0.02; gsh.n_groups()],
+            fine_total: Vec::new(),
         };
         build_coupled(
             182,
@@ -1808,6 +1840,7 @@ mod tests {
             inelastic: vec![0.02; nh],
             csda: vec![3.0; nh],
             capture: vec![0.0; nh],
+            fine_total: Vec::new(),
         };
         let prod = |n_out: usize, y: f64| PnProduction {
             yield_by_group: vec![y; nh],
@@ -1836,6 +1869,7 @@ mod tests {
         let (p_a, p_d) = (prod(nh, 0.25), prod(nh, 0.1));
         let n_xs = HadronGroupXS {
             capture: vec![0.0; nh],
+            fine_total: Vec::new(),
             ..h_xs.clone()
         };
         let m = build_coupled(
@@ -1932,6 +1966,7 @@ mod tests {
             inelastic: vec![0.02; nh],
             csda: vec![3.0; nh],
             capture: vec![0.0; nh],
+            fine_total: Vec::new(),
         };
         let block = |gs| IonBlock {
             gs,

@@ -145,6 +145,8 @@ pub struct PhotonCrossSections {
 /// [`XsTable::at`] holds the first value below it — use [`Self::at`]).
 #[derive(Debug, Clone)]
 pub struct PhotoSubshell {
+    /// ENDF MT: 534 = K, 535–537 = L1–L3, …
+    pub mt: u32,
     pub binding_ev: f64,
     pub barn: XsTable,
 }
@@ -221,6 +223,7 @@ pub fn parse_mf23_photon_sections(text: &str) -> PhotonCrossSections {
             // section's C1 is EPE, that subshell's binding energy [eV], which
             // is also its first tabulated energy.
             534..=572 if section.qm > 0.0 => out.subshells.push(PhotoSubshell {
+                mt: section.mt,
                 binding_ev: section.qm,
                 barn: table,
             }),
@@ -442,6 +445,47 @@ pub fn subsample_tab1(points: &[(f64, f64)], max_points: usize) -> Vec<(f64, f64
     hat_averaged(&filtered, &kept)
 }
 
+/// How far below a step its lower side is stored [eV]: the storage key is
+/// whole eV, and truncation can take one of them.
+const STEP_SHIFT_EV: f64 = 2.0;
+
+/// Lowest energy [eV] at which [`thin_tab1_keeping_steps`] keeps a step; below
+/// it [`STEP_SHIFT_EV`] is no longer small against the energy.
+const STEP_MIN_EV: f64 = 1.0e3;
+
+/// [`subsample_tab1`], keeping the table's steps. ENDF writes a discontinuity
+/// as two points at one energy: at 20 MeV every JENDL-5 neutron evaluation
+/// ends its partial channels ((20, σ), (20, 0)) and starts MT5 ((20, 0),
+/// (20, σ)); photoabsorption steps at each edge. A stored table has one value
+/// per energy, and keeping either side alone turned the step into a ramp down
+/// to the previous point, up to 1 MeV below 20: the 1D library's neutron total
+/// read 8-24% low there (issue #42). Here each side is thinned on its own and
+/// the lower one ends [`STEP_SHIFT_EV`] below the step.
+pub fn thin_tab1_keeping_steps(points: &[(f64, f64)], max_points: usize) -> Vec<(f64, f64)> {
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    let mut start = 0;
+    for i in 1..points.len() {
+        let ((e0, v0), (e1, v1)) = (points[i - 1], points[i]);
+        let below = if i >= 2 {
+            points[i - 2].0
+        } else {
+            f64::NEG_INFINITY
+        };
+        let step = e0 == e1 && v0 != v1 && e0 >= STEP_MIN_EV && below < e0 - 2.0 * STEP_SHIFT_EV;
+        if !step {
+            continue;
+        }
+        let mut side = subsample_tab1(&points[start..i], max_points);
+        if let Some(last) = side.last_mut() {
+            last.0 -= STEP_SHIFT_EV;
+        }
+        out.extend(side);
+        start = i;
+    }
+    out.extend(subsample_tab1(&points[start..], max_points));
+    out
+}
+
 /// The values at the kept points `kept` (indices into `points`, ascending,
 /// first and last included) as hat-function averages of the full curve:
 /// `v_j = ∫ σ(E) φ_j(E) dE / ∫ φ_j(E) dE`, with φ_j the linear hat on the
@@ -502,6 +546,36 @@ pub fn energy_ev_to_mev(energy_ev: f64) -> f64 {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    /// A double point stays a step: the lower side keeps its value right up to
+    /// it, whether or not the table is long enough to be thinned (#42).
+    #[test]
+    fn a_step_survives_thinning() {
+        let e20 = 20.0e6;
+        let short = vec![
+            (18.0e6, 0.3),
+            (19.0e6, 0.3),
+            (e20, 0.3),
+            (e20, 0.0),
+            (22.0e6, 0.0),
+        ];
+        let long: Vec<(f64, f64)> = (0..5000)
+            .map(|i| (1.0e6 + 19.0e6 * i as f64 / 4999.0, 0.3))
+            .chain([(e20, 0.0), (200.0e6, 0.0)])
+            .collect();
+        for table in [short, long] {
+            let kept = thin_tab1_keeping_steps(&table, 400);
+            assert!(kept.windows(2).all(|w| w[0].0 < w[1].0), "ascending");
+            for (e, want) in [(19.99e6, 0.3), (20.0e6, 0.0), (21.0e6, 0.0)] {
+                let got = interp_tab1(&kept, &[], e);
+                assert!((got - want).abs() < 1e-9, "{e}: {got} for {want}");
+            }
+        }
+        // Starting from zero (MT5): nothing below the step.
+        let kept = thin_tab1_keeping_steps(&[(1e-5, 0.0), (e20, 0.0), (e20, 0.9), (2e8, 0.5)], 400);
+        assert_eq!(interp_tab1(&kept, &[], 19.99e6), 0.0);
+        assert_eq!(interp_tab1(&kept, &[], e20), 0.9);
+    }
 
     #[test]
     fn parse_jendl_al_proton_elastic_if_present() {

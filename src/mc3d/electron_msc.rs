@@ -198,6 +198,33 @@ pub fn moliere_msc_split(
     })
 }
 
+/// [`moliere_msc_split`] with the soft/hard boundary set by the step: hard
+/// scatters come about once per `soft_depth / G₁` of path (the length over
+/// which the soft deflection is condensed), and never beyond `mu_cut_min`.
+///
+/// This is the usual rule of mixed simulation (PENELOPE's `λ_hard = C₁ λ₁`).
+/// With one boundary for every energy, 26° until 2026-12-29, the rare single
+/// scatters of 1–26° at tens of MeV went into the Gaussian and widened its
+/// core: the hardest bremsstrahlung straight ahead of a 50 MeV beam in
+/// aluminium read 0.8 of Geant4 and PHITS. `G₁` itself does not depend on the
+/// boundary.
+pub fn moliere_msc_split_per_step(
+    elements: impl Iterator<Item = (f64, f64)> + Clone,
+    e_mev: f64,
+    mu_cut_min: f64,
+    soft_depth: f64,
+    mott: bool,
+) -> Option<MscSplit> {
+    let first = moliere_msc_split(elements.clone(), e_mev, mu_cut_min, mott)?;
+    // σ_hard ≈ 2πK / (1 − μ_cut) for a boundary well above the screening angle.
+    let widest = 1.0 - mu_cut_min;
+    let cut = soft_depth * first.sigma_hard_cm1 * widest / first.g1_total_cm1;
+    if !(cut > 0.0 && cut < widest) {
+        return Some(first);
+    }
+    moliere_msc_split(elements, e_mev, 1.0 - cut, mott)
+}
+
 /// Build the soft/hard split from the mean cosine and the volumetric first
 /// transport cross section `g1_total_cm1 = N·σ_el·(1 − μ̄)` (the `σ_transport`).
 pub fn msc_split(mu_bar: f64, g1_total_cm1: f64, mu_cut: f64) -> MscSplit {

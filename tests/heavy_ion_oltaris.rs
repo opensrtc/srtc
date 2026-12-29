@@ -390,3 +390,62 @@ fn srtc_deterministic_all_species_target_oltaris() {
         failures.join("\n  ")
     );
 }
+
+/// What the GCR ion field does in silicon behind 0.1–20 g/cm² of aluminium,
+/// from the 1D Monte Carlo (`srtc compare-oltaris-hi`): the dose, and the flux
+/// above 1 MeV·cm²/mg. Both codes' transmitted spectra are folded with the same
+/// stopping powers, so this weighs the per-species flux ratios by what they do:
+/// the light fragments that read 0.4–0.7 of OLTARIS carry little of either.
+///
+/// Measured 2026-12-29 (20 000 histories per bin, seed 1): dose 0.97–1.00 to
+/// 10 g/cm² and 0.90 at 20, where protons read 0.86; flux 0.96–1.01. Above
+/// 10 MeV·cm²/mg the flux is a few ions in ten thousand and too noisy to gate.
+#[test]
+fn gcr_silicon_dose_and_let_flux_match_oltaris() {
+    if load_boundary().is_none() || load_tables().is_none() {
+        return;
+    }
+    let out = tempfile::tempdir().expect("tempdir");
+    srtc_rs::validation::oltaris_hi::compare_oltaris_hi(
+        &spectrum_dir(),
+        Path::new(DATA_DIR),
+        out.path(),
+        0.01,
+        20_000,
+        1,
+        0.4,
+        srtc_rs::io::TransportGeometry::StraightAhead,
+    )
+    .expect("compare-oltaris-hi");
+    let csv = std::fs::read_to_string(out.path().join("oltaris_hi_silicon_dose_let.csv"))
+        .expect("silicon table");
+    let mut failures = Vec::new();
+    let mut checked = 0;
+    for line in csv.lines() {
+        let f: Vec<&str> = line.split(',').collect();
+        let (lo, hi) = match f.get(1..=1) {
+            Some(["flux with LET > 1 MeV cm2/mg [1/cm2/day]"]) => (0.92, 1.06),
+            // The dose label holds a comma, so its quotes split the field.
+            Some(["\"dose"]) if line.contains("all ions") => (0.85, 1.06),
+            _ => continue,
+        };
+        let n = |back: usize| f[f.len() - back].parse::<f64>().expect("number");
+        let (oltaris, srtc, ratio) = (n(3), n(2), n(1));
+        let what = format!(
+            "GCR ions behind {} g/cm2 Al: silicon {}",
+            f[0],
+            if line.contains("dose") {
+                "dose"
+            } else {
+                "flux above LET 1 MeV cm2/mg"
+            }
+        );
+        srtc_rs::testsupport::record_comparison(&what, srtc, oltaris, lo, hi);
+        if !(lo..=hi).contains(&ratio) {
+            failures.push(format!("{what}: {ratio:.3} outside {lo}-{hi}"));
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 14, "two rows at each of seven depths");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

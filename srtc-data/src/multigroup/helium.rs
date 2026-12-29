@@ -370,6 +370,7 @@ pub fn ion_block_data(
         inelastic,
         csda,
         capture: vec![0.0; n],
+        fine_total: Vec::new(),
     };
 
     let product = |name: &str, gs_out: &GroupStructure, a_out: f64| -> PnProduction {

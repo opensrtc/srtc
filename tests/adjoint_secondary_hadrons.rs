@@ -63,7 +63,7 @@ fn run(lib: &Path, name: &str, detectors: &str, head: &str, weight: &str) -> ser
             "--config",
             "c.toml",
             "--seed",
-            "1",
+            &std::env::var("SRTC_SECONDARIES_SEED").unwrap_or_else(|_| "1".into()),
             "--tally-output",
             "t.json",
         ])

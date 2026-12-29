@@ -26,7 +26,7 @@ use crate::compendium::load_compendium;
 use crate::electron_endf::parse_electron_endf;
 use crate::endf6::{
     barn_to_cm2_g, energy_ev_to_mev, parse_mf23_photon_sections, parse_mf3_sections,
-    read_dat_from_zip, subsample_tab1, XsTable, STORED_TAB1_POINTS,
+    read_dat_from_zip, thin_tab1_keeping_steps, XsTable, STORED_TAB1_POINTS,
 };
 use crate::endf_catalog::{projectile_folder, EndfCatalog, LibrarySelection};
 use crate::endf_mf6::{parse_mf6_spectra, parse_mf6_yields};
@@ -519,6 +519,17 @@ impl NonelasticNuclide {
             .map(|(_, c)| c.as_slice())
     }
 
+    /// How much of its channel's reactions this nuclide carries: its atoms
+    /// times ∫σ dE.
+    fn reaction_weight(&self) -> f64 {
+        let area: f64 = self
+            .sigma
+            .windows(2)
+            .map(|w| 0.5 * (w[0].1 + w[1].1) * (w[1].0 - w[0].0))
+            .sum();
+        self.atoms * area
+    }
+
     fn spectrum(&self, zap: i64) -> Option<&[(f64, Vec<(f64, f64)>)]> {
         self.spectra
             .iter()
@@ -572,8 +583,9 @@ fn single_mt_channel(mt: u32, present: &BTreeSet<u32>) -> bool {
 /// nuclide behind that channel: each element's full natural mixture
 /// (`EndfCatalog::resolve_element`), each nuclide's own σ_MT, MF6 yields and
 /// spectra for `zaps`. For MT5 a nuclide with σ_MT but no MF6 for it counts
-/// in the channel's σ and emits nothing (reported); any other MT is kept only
-/// when all its nuclides have MF6 for it. An element with no
+/// in the channel's σ and emits nothing (reported); any other MT is kept when
+/// nuclides with product data (MF6, or MF5 with the MT's own multiplicity)
+/// carry at least [`CHANNEL_COVERAGE_MIN`] of its reactions. An element with no
 /// evaluation for `projectile` is reported by [`build_hadronic_rows`] and
 /// skipped here. Each file is read once.
 fn load_channel_nuclides(
@@ -611,7 +623,7 @@ fn load_channel_nuclides(
                 let (yields, laws, spectra) = if mf6_mts.contains(&mt) {
                     nuclide_mf6_products(&text, mt, zaps)
                 } else {
-                    (Vec::new(), Vec::new(), Vec::new())
+                    nuclide_mf5_products(&text, mt, zaps, share.mass, section.qi, &sigma)
                 };
                 if mt == MT_NONELASTIC && !mf6_mts.contains(&mt) {
                     eprintln!(
@@ -630,32 +642,128 @@ fn load_channel_nuclides(
             }
         }
     }
-    // A channel keeps its nominal products unless its nuclides' MF6 says what
-    // they emit. MT5 (as it always has) takes over as soon as one nuclide
-    // does: a nuclide without MF6 there is reported above and emits nothing.
-    // Any other MT only when EVERY nuclide behind it has MF6 product data —
-    // one that gives its neutrons in MF4/MF5 instead (O-16's (n,nα) and
-    // (n,np)) would otherwise lose them.
+    // A channel keeps its nominal products unless the evaluations say what it
+    // emits. MT5 (as it always has) takes over as soon as one nuclide's does: a
+    // nuclide without product data there is reported above and emits nothing.
+    // Any other MT takes over when the nuclides with product data carry most
+    // of its reactions; the mixture is then over those alone, so the rest
+    // emits as they do. (Until 2026-12 one trace nuclide without data turned
+    // the whole channel nominal, and MF5 was not read, so oxygen, carbon,
+    // nitrogen, magnesium and sulphur always did; issue #33.)
     by_mt.retain(|&mt, nuclides| {
         let with = nuclides.iter().filter(|n| !n.yields.is_empty()).count();
-        if mt == MT_NONELASTIC {
+        if mt == MT_NONELASTIC || with == nuclides.len() {
             return with > 0;
         }
-        if with > 0 && with < nuclides.len() {
-            let without: Vec<&str> = nuclides
-                .iter()
-                .filter(|n| n.yields.is_empty())
-                .map(|n| n.name.as_str())
-                .collect();
-            eprintln!(
-                "srtc-data: {projectile} MT{mt}: {} carry no MF6 neutron/proton data; \
-                 the channel keeps its nominal products",
-                without.join(", ")
-            );
+        if with == 0 {
+            return false;
         }
-        with == nuclides.len()
+        let covered: f64 = nuclides
+            .iter()
+            .filter(|n| !n.yields.is_empty())
+            .map(NonelasticNuclide::reaction_weight)
+            .sum();
+        let all: f64 = nuclides.iter().map(NonelasticNuclide::reaction_weight).sum();
+        let keep = all > 0.0 && covered >= CHANNEL_COVERAGE_MIN * all;
+        let without: Vec<&str> = nuclides
+            .iter()
+            .filter(|n| n.yields.is_empty())
+            .map(|n| n.name.as_str())
+            .collect();
+        eprintln!(
+            "srtc-data: {projectile} MT{mt}: {} carry no neutron/proton product data; {}",
+            without.join(", "),
+            if keep {
+                format!(
+                    "the channel's products are those of its other nuclides ({:.1}% of its reactions)",
+                    100.0 * covered / all
+                )
+            } else {
+                "the channel keeps its nominal products".to_string()
+            }
+        );
+        if keep {
+            nuclides.retain(|n| !n.yields.is_empty());
+        }
+        keep
     });
     Ok(by_mt)
+}
+
+/// Smallest share of a channel's reactions, ∫σ dE summed over its nuclides,
+/// that must come from nuclides with product data for the channel to use it.
+const CHANNEL_COVERAGE_MIN: f64 = 0.95;
+
+/// One nuclide's products for a continuum reaction the file gives without
+/// MF6: the neutrons from MF5 (`crate::endf_mf5`), as many as the MT says, and
+/// protons sharing the available energy by phase space, since no such file says
+/// anything about them. Empty when the reaction emits neutrons and MF5 does
+/// not describe them, or emits neither species.
+#[allow(clippy::type_complexity)]
+fn nuclide_mf5_products(
+    text: &str,
+    mt: u32,
+    zaps: &[i64],
+    mass_u: f64,
+    q_ev: f64,
+    sigma: &[(f64, f64)],
+) -> (
+    Vec<(i64, Vec<(f64, f64)>)>,
+    Vec<(i64, i64)>,
+    Vec<(i64, Vec<(f64, Vec<(f64, f64)>)>)>,
+) {
+    use crate::endf_mf5::{emitted_light, parse_mf5_spectra, phase_space_spectrum};
+    const NEUTRON_MASS_U: f64 = 1.008_664_915_88;
+    /// Incident energies per decade of the phase-space tables.
+    const PER_DECADE: f64 = 40.0;
+    let none = || (Vec::new(), Vec::new(), Vec::new());
+    let Some((neutrons, protons, light)) = emitted_light(mt) else {
+        return none();
+    };
+    let open: Vec<f64> = sigma.iter().filter(|p| p.1 > 0.0).map(|p| p.0).collect();
+    let (Some(&first), Some(&top)) = (open.first(), open.last()) else {
+        return none();
+    };
+    let mut products: Vec<(i64, u32, Vec<(f64, Vec<(f64, f64)>)>)> = Vec::new();
+    if neutrons > 0 {
+        let Some(tables) = parse_mf5_spectra(text, mt) else {
+            return none();
+        };
+        let tables = tables
+            .into_iter()
+            .filter_map(|(e, t)| {
+                let t: Vec<(f64, f64)> = t.iter().map(|&(x, d)| (energy_ev_to_mev(x), d)).collect();
+                normalised_density(&t).map(|t| (energy_ev_to_mev(e), t))
+            })
+            .collect();
+        products.push((ZAP_NEUTRON, neutrons, tables));
+    }
+    if protons > 0 {
+        let a = mass_u / NEUTRON_MASS_U;
+        let available = |e_mev: f64| a / (a + 1.0) * e_mev * 1.0e6 + q_ev;
+        // From just above threshold (the open range can start at it).
+        let lo = first.max(-q_ev / 1.0e6 * (a + 1.0) / a * 1.002);
+        let n = ((top / lo).log10() * PER_DECADE).ceil().max(1.0) as usize;
+        let tables = (0..=n)
+            .filter_map(|i| {
+                let e = lo * (top / lo).powf(i as f64 / n as f64);
+                let t: Vec<(f64, f64)> = phase_space_spectrum(available(e), light)
+                    .into_iter()
+                    .map(|(x, d)| (energy_ev_to_mev(x), d))
+                    .collect();
+                normalised_density(&t).map(|t| (e, t))
+            })
+            .collect();
+        products.push((ZAP_PROTON, protons, tables));
+    }
+    products.retain(|(zap, _, t)| zaps.contains(zap) && !t.is_empty());
+    let yields = products
+        .iter()
+        .map(|&(zap, k, _)| (zap, vec![(first, k as f64), (top, k as f64)]))
+        .collect();
+    let laws = products.iter().map(|&(zap, _, _)| (zap, 1)).collect();
+    let spectra = products.into_iter().map(|(zap, _, t)| (zap, t)).collect();
+    (yields, laws, spectra)
 }
 
 /// The MTs with an MF6 section in an evaluation.
@@ -1368,15 +1476,17 @@ fn build_hadronic_rows(
                     continue;
                 }
                 let channel = mt_to_channel(projectile, label, section.mt);
-                // Within a single element's ENDF section, duplicate energies encode
-                // step functions: e.g. (20 MeV, σ) then (20 MeV, 0) means σ→0 at 20
-                // MeV. Use insert (last-value-wins) per element, then scale and sum
-                // into the cross-element channel_map.
+                // Duplicate energies encode steps ((20 MeV, σ) then (20 MeV, 0));
+                // the thinning below moves the lower side 2 eV down, so both
+                // sides keep a key of their own. What still collides is within
+                // 1 eV, and the last value wins.
                 let mut element_points: BTreeMap<i64, f64> = BTreeMap::new();
                 // Storage boundary: these points become rows in `hadronic.h5`.
                 // Parsing is faithful now, so the thinning happens here instead —
                 // same function, same budget, so the library is unchanged.
-                for (energy_ev, sigma_barn) in subsample_tab1(&section.points, STORED_TAB1_POINTS) {
+                for (energy_ev, sigma_barn) in
+                    thin_tab1_keeping_steps(&section.points, STORED_TAB1_POINTS)
+                {
                     let energy_mev = energy_ev_to_mev(energy_ev);
                     if energy_mev <= 0.0 {
                         continue;
@@ -1538,7 +1648,7 @@ fn build_photon_rows(
         let sections = parse_mf23_photon_sections(&text);
         // Storage boundary, as in `build_hadronic_rows`: these become rows in
         // `em_photon.h5`.
-        let thin = |t: &XsTable| subsample_tab1(&t.points, STORED_TAB1_POINTS);
+        let thin = |t: &XsTable| thin_tab1_keeping_steps(&t.points, STORED_TAB1_POINTS);
         let w = element.weight_fraction;
         pe_parts.push((
             w,

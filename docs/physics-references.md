@@ -143,9 +143,12 @@ production is disabled below 1.022 MeV.
 - **Photon → electron in the multigroup (3D) stack**: the γ→e row holds the Compton recoil,
   the photo-electron and both pair leptons. The photo-electron leaves with the photon
   energy less the binding energy of the subshell that absorbed it, from the evaluation's
-  own subshell photoionization sections (MF23 MT534–572, each with its edge energy); the
-  binding energy is deposited where the photon collided (`photoelectric_binding` in the
-  library), because no fluorescence photon or Auger electron is transported. Until
+  own subshell photoionization sections (MF23 MT534–572, each with its edge energy).
+  Since 2026-12-29 the K and L vacancies this leaves emit their fluorescence photons, the
+  whole cascade included, as expected-value isotropic photons at the vertex
+  (`fluorescence_gamma` in the library; line energies and yields from EADL,
+  `srtc-data/src/multigroup/fluorescence_lines.csv`). The rest of the binding energy, the
+  Auger electrons' share among it, is deposited on the spot (`photoelectric_binding`). Until
   2026-12-20 the electron carried the full photon energy, which in tungsten (K edge
   69.5 keV) over-read the dose photons deliver through a wall 3.6× at 150 keV
   (`tests/photon_wall_electrons_3d.rs`). Since

@@ -96,19 +96,19 @@ fn compare(
     ((sum_log / groups as f64).exp(), worst, worst_at, skipped)
 }
 
-/// The 20 MeV seam: the group just below 20 MeV reads 1.09–1.32 of the
-/// pointwise collapse in every element (2026-12-06) while its neighbours
-/// agree to the per mil — a discontinuity where the evaluations change
-/// tabulation, at the same group in every material. Pinned on its own (#42).
+/// The 20 MeV seam, where the evaluations change tabulation: the group just
+/// below it read 1.09–1.32 of the pointwise collapse in every element until
+/// 2026-12-29, because a reaction that stops at 20 MeV was joined by a straight
+/// line to its value far above (#42). Checked on its own, to 2%.
 const SEAM_MEV: f64 = 19.9;
 
 /// Resonance region 1 keV–2 MeV, PINNED (mean MG/pointwise, 2026-12-06).
 /// Here the multigroup total sits BELOW the log-harmonic mean of the pointwise
 /// table — which a self-shielded collapse of the same σ(E) cannot do — so the
 /// two are not built from the same resolved σ(E): the pointwise table holds
-/// 468 iron elastic points over 10 keV–1 MeV (deepest window 0.73 b). Which
-/// one transport should see is the open question of issue #31 (SRTC's iron
-/// flux 1.3–1.6× PHITS at 10–200 keV, where a too-low σ_t is what would show).
+/// 468 iron elastic points over 10 keV–1 MeV (deepest window 0.73 b), the
+/// group collapse every resonance point. 3D transport also sees σ_t inside the
+/// group (`neutron_fine_total`, #31); this test reads the group value only.
 const RESONANCE_PINS: &[(&str, f64, f64)] = &[
     ("Hydrogen", 0.98, 1.02),
     ("graphite", 0.98, 1.02),
@@ -151,9 +151,9 @@ fn neutron_group_totals_are_the_collapse_of_the_pointwise_evaluation() {
                 "{name} 2–150 MeV: group at {at:.2} MeV reads {worst:.3}"
             ));
         }
-        if !(0.99..=1.4).contains(&seam) {
+        if !(0.98..=1.02).contains(&seam) {
             failures.push(format!(
-                "{name}: 20 MeV seam group {seam:.3} left its pin [0.99, 1.4]"
+                "{name}: 20 MeV seam group {seam:.3} outside [0.98, 1.02]"
             ));
         }
         // Resonance region, 1 keV–2 MeV: pinned.

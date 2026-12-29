@@ -432,7 +432,7 @@ Notable known gaps (not regressions):
   MT534–572; binding energy deposited on the spot, `photoelectric_binding` in the library).
   Ball adjoint vs Geant4 shell rows W 0.5 / 1 / 2 / 5 mm 1.34 / 1.62 / 1.17 / 1.09 →
   1.18 / 1.28 / 1.14 / 1.06; photon lines through a 0.2 mm W wall 3.6× → 1.7× at 150 keV
-  (pinned, open) and 1.38 → 1.02 at 300 keV (`photon_wall_electrons_3d`)
+  (1.19 since 2026-12-29) and 1.38 → 1.02 at 300 keV (`photon_wall_electrons_3d`)
 - Production point adjoint, trapped electrons behind thick shields (2026-12-25, issue #114):
   the dose response is a finite detector's (`mc3d/finite_detector.rs`, size =
   `detector_areal_g_cm2`): photons score only what they deposit inside it, arriving electrons
@@ -444,6 +444,13 @@ Notable known gaps (not regressions):
 - Angles (2026-12-25, issues #38 #44 #117): collisions keep their stored mean cosine
   (`sample_mu_from_moments`), protons scatter by Highland like the light ions. Compare single
   histories with Geant4: `scripts/single_history_physics.py`. No nuclear elastic scattering in 3D
+- Open-issue round (2026-12-29, `docs/VALIDATION.md` §"The 2026-12-29 round of fixes"):
+  electron CH-MS runs to 10 keV with a random hinge and a per-step soft/hard boundary, and
+  hard scatters do not count toward the collision cap; neutrons carry a place within the group
+  (`neutron_fine_total`, 64 bins, exact transpose, #31); K/L fluorescence photons (#28); a 3D
+  cell transports at its card's density (`mc3d_cell_density`, #39). Knock-ons
+  (`SRTC_ELECTRON_DELTA=1`) work but stay off (about 3× the time, no adjoint counterpart).
+  Open: product angles above 200 MeV (#44), raytrace W 1–2 mm / PE 20–50 mm (#79)
 - Deterministic raytrace electrons (2026-12-12, issue #79): the march is straight-ahead
   (no scattering), which alone reads 1.1–11× Geant4 at 0.2–3 mm and 5–44× deeper.
   `srtc raytrace` now applies the 1D `Spherical4Pi` exit correction per ray
@@ -476,7 +483,7 @@ Notable known gaps (not regressions):
   it (`reference/thin_al_dose/thin_al_plasma.csv`), gated in `dose_depth_thin_shield`. Protons
   agree at 0.1–2 µm (raytrace 0.99–1.03, 1D 1.04–1.08, adjoint 0.92–1.16). Electrons read HIGH
   and are pinned: raytrace 1.11 at 1 µm → 1.29 at 10 → 2.44 at 100 → 4.35 at 200 µm (1D the
-  same or worse), adjoint 1.1–1.8. The 1D and raytrace legs need the ball's slant paths folded
+  same or worse), adjoint 0.8–1.0 to 100 µm (1.1–1.8 before 2026-12-29). The 1D and raytrace legs need the ball's slant paths folded
   in (`shell_paths_um`); a point behind the shell thickness reads plasma protons 1.3–3.7× high
   (`docs/PLASMA_SPECTRA.md`)
 - Flat thin sheets (2026-12-12): no geometry artefact in a 5 cm × 5 cm × 1 µm sheet

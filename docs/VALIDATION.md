@@ -17,7 +17,7 @@ Two things make these numbers more than a claim:
    that turns green when it is fixed. Nothing in the list below is a surprise to
    us, and none of it can quietly deteriorate.
 
-Every comparison was last re-run on **2026-12-25** (rows carrying a date were measured then). These reflect the specific cases listed, not a
+Every comparison was last re-run on **2026-12-29** (rows carrying a date were measured then). These reflect the specific cases listed, not a
 general accuracy guarantee. **Treat SRTC results as one input alongside an
 established code for any flight-hardware decision.**
 
@@ -60,7 +60,7 @@ spectrum is too hard. See [`DEFERRED_ADJOINT_ELECTRON.md`](DEFERRED_ADJOINT_ELEC
 | Shield2Dose | Electron dose vs aluminium depth, 1 / 2 / 4 mm (2026-11-28, after the `Spherical4Pi` shell recalibration) | **0.87 / 0.79 / 0.90** — was 1.01 / 0.92 / 1.07; Shield2Dose reads 18 / 26% above the shell Geant4 rows at 1 / 2 mm | `reference_dose_depth` |
 | Geant4 forward slab | 100 MeV proton pencil beam, silicon energy deposition, 1–30 mm Al | **0.99 – 1.05** | `reference_slab_spectra` |
 | PHITS 3.33 forward cell tallies | 100 MeV proton pencil, Si sphere behind 1 cm Al — F4 cell flux / F6 cell dose | **1.00 / 0.98** (2026-12-26) | `reference_forward_3d` |
-| PHITS 3.33 forward cell tallies (2026-12-06) | **3D forward**, 100 MeV neutrons on a 10 cm iron sphere, cell flux in a 1 cm Si sphere at its centre, pencil / isotropic incidence, by energy band | neutrons above 200 keV **0.91–1.29 / 0.88–1.13** (2026-12-26), secondary protons **0.95–1.05 / 0.75–0.89**, photons **1.01–1.02 / 0.92–0.94**; 10–200 keV **1.27–1.41 / 1.58–1.59** (pinned, issue #31). Was 0.34–0.72 / ≈0.17 for the scattered neutrons, photons 0.16 / 0.07 | `reference_phits_neutron_iron` |
+| PHITS 3.33 forward cell tallies (2026-12-06) | **3D forward**, 100 MeV neutrons on a 10 cm iron sphere, cell flux in a 1 cm Si sphere at its centre, pencil / isotropic incidence, by energy band | neutrons above 200 keV **0.91–1.29 / 0.88–1.13** (2026-12-26), secondary protons **0.95–1.05 / 0.75–0.89**, photons **1.01–1.02 / 0.92–0.94**; 10–200 keV **1.09 / 0.98** (2026-12-29; was 1.40 / 1.59, issue #31), pencil 50–90 MeV 1.29. Was 0.34–0.72 / ≈0.17 for the scattered neutrons, photons 0.16 / 0.07 | `reference_phits_neutron_iron` |
 | Its own operator (no external code) | **3D forward**, infinite iron, the tracker's group fluxes against the deterministic P0 solution of the multigroup operator it reads; 1 / 14 / 100 MeV neutron sources, and the photons a 14 MeV source makes | **0.990 / 0.989 / 0.979**; photons 0.99–1.07 (was 0.81 at 14 MeV, 1.28 at 100 MeV, photons 0.63–0.72) | `neutron_transport_consistency` |
 | Geant4 adjoint sphere | AE9 electron dose in central Si, solid Al sphere, 0.54 / 1.35 g/cm² | **1.01 / 0.69** — but see the caveat below | `reference_adjoint_dose` |
 | Geant4 adjoint sphere | Same, shield material at matched areal depth: Fe / Cu / W at 0.54 g/cm² | **0.77 / 0.56 / 0.38** | `reference_fe_w_dose_depth`, `dose_depth_materials` |
@@ -370,7 +370,7 @@ to inference.
   (69.5 keV, four fifths of the absorptions above it). The builder now reads
   each subshell's cross section and edge from the evaluation (JENDL-5 MF23
   MT534–572) and the forward tracker deposits the binding energy where the
-  photon collided (no fluorescence or Auger emission is transported). Dose from
+  photon collided (fluorescence photons are emitted since 2026-12-29). Dose from
   photon lines in a 0.1 mm Si ball behind a 0.2 mm wall, SRTC 3D forward ÷
   Geant4 (`photon_wall_electrons_3d`):
 
@@ -485,6 +485,46 @@ to inference.
   void) keeps the kerma response. `SRTC_ADJ_WALL_ELECTRONS=0` restores the
   old pass. Not yet in the production `srtc mc3d` mesh path, whose photon
   pass still scores kerma.
+- **The 2026-12-29 round of fixes** (one pull request for the open physics issues).
+  - *Resonance windows (#31)*: neutrons keep their place inside a group. 10–200 keV
+    behind 10 cm of iron 1.40 / 1.59 → 1.09 / 0.98 of PHITS (pencil / isotropic).
+  - *20 MeV seam (#42)*: a reaction that stops at 20 MeV was joined by a line to its next
+    point far above, in both libraries. The group below 20 MeV read 1.09–1.32 of the
+    pointwise total and is now gated at 2%. The error had also spread a 100 MeV beam in
+    iron; without it the pencil's 50–90 MeV band reads 1.29 (was 1.13), which is the
+    angular model's own excess.
+  - *Graphite stopping (#43)*: the table for reactor graphite had been matched to the
+    wrong Geant4 material over 1 ppm of boron. It reproduces PSTAR to about 0.1%.
+  - *Neutron products given in MF5 (#33)*: oxygen, carbon, nitrogen, magnesium and others
+    use their evaluated spectra instead of nominal ones.
+  - *Fluorescence (#28)*: K and L X-rays are emitted after photoabsorption.
+  - *Cell density (#39)*: a 3D cell is transported at the density written in its cell
+    card. A slab at a tenth of the density and ten times the thickness gives the same
+    dose to 1 in 10⁴ (`mc3d_cell_density`).
+  - *Electron scattering (#46, #45, #101)*: single histories followed against Geant4 showed
+    three faults, all fixed: coarse scattering below 100 keV, a step's deflection applied
+    at its end, and one 26° boundary between condensed and single scatters. What moved,
+    SRTC ÷ Geant4: 3D adjoint under geostationary plasma electrons behind 1–100 µm Al
+    1.1–1.8 → 0.8–1.0; trapped electrons at 1–10 µm 1.04–1.28 → 0.97–0.98; 150 keV
+    photons through 0.2 mm W 1.70 → 1.19; forward AE9 dose at W 0.5 mm 1.18 → 1.14 (the
+    1 mm row spreads 0.3–4.6 over four seeds and says nothing). **The cost:** electrons
+    in the middle of their range now read low. 1 MeV electrons behind 0.6 / 1 / 1.4 /
+    1.8 mm Al went from 0.98 / 0.99 / 0.98 / 0.95 to 0.95 / 0.95 / 0.94 / 0.85 of Geant4's
+    dose (eight seeds, ± 1–4%), and trapped electrons behind 2 mm Al from 0.97 to 0.94.
+    The step size accounts for 1.5% of it; the rest is open. W bremsstrahlung
+    reads 0.75–1.19 of PHITS at every angle (#45). CPU time: a forward
+    50 MeV electron run takes 1.6× as long, a trapped-electron adjoint behind 5 mm W 1.2×.
+  - *Knock-on electrons (#46)*: `SRTC_ELECTRON_DELTA=1` had put knock-ons into the
+    bremsstrahlung branch. It works now and brings 0.1–1 MeV electrons behind 5 cm of Al
+    from 0.3–0.45 to 0.6–0.75 of PHITS, at about three times the run time. Off by default;
+    the adjoint has no counterpart.
+  - *GCR dose and LET*: behind 0.1–10 g/cm² of Al the silicon dose of all ions reads
+    0.97–1.00 of OLTARIS and 0.90 at 20 g/cm²; the flux above 1 MeV·cm²/mg 0.96–1.01
+    (`gcr_silicon_dose_and_let_flux_match_oltaris`).
+  - *Not fixed*: angles of nucleons above 200 MeV (#44), the raytrace's W 1–2 mm and PE
+    20–50 mm electrons (#79), JENDL-5's silicon tritons (7× measurement, #32), and
+    thermal absorption in carbon and oxygen, 1.4–1.6× on a few tenths of a millibarn
+    to a few millibarns.
 - **Trapped-electron dose behind thick shields from the production adjoint (fixed
   2026-12-25, issue #114).** `srtc mc3d`, `detector-report` and the viewer added a
   photon kerma to the electrons those photons set moving, which counted them
@@ -753,14 +793,12 @@ to inference.
   - histories slowing down to thermal hit a 256-collision cap and a 1 keV
     secondary floor and were dropped;
   - a surface source lost about half its births to the point-on-surface test.
-  Open: **10–200 keV reads 1.3–1.6× PHITS** behind iron — group-averaged
-  cross sections are too opaque for streaming through resonance windows; the
-  fix is probability tables (issue #31). **Light ions made by neutrons are not
-  transported**: a neutron collision deposits the material's kerma less the
-  energy of the protons it banks, so deuterons, alphas and recoils stop where
-  they are born, and a 0.2 mm Si layer reads 1.7–2.0× Geant4 for 100 MeV
-  neutrons in `species_production` (it read 10–14× while the collision also
-  deposited what its banked products carried, issue #32). The thermal group has no upscatter or
+  10–200 keV read 1.3–1.6× PHITS behind iron until 2026-12-29, when the
+  library gained σ_t inside each group (issue #31, below). Light ions made by
+  neutrons above 20 MeV are transported since 2026-12-28; a 0.2 mm Si layer
+  still reads 1.6–1.9× Geant4 for 100 MeV neutrons in `species_production`,
+  and measurement sides with neither code (`neutron_light_ion_measurements`,
+  issue #32). The thermal group has no upscatter or
   S(α,β); capture there uses a 293 K Maxwellian.
 - **A run's answer depends on the job count.** Same seed and same job count is
   bit-identical, and the parallel path is schedule-independent — both pinned by

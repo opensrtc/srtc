@@ -146,6 +146,8 @@ pub fn photon_group_xs(
     let mut pair_tab: Vec<XsTable> = Vec::new();
     let mut pe_tab: Vec<XsTable> = Vec::new();
     let mut shells: Vec<(PhotoSubshell, f64, f64)> = Vec::new();
+    // The element of each entry of `shells`.
+    let mut shell_z: Vec<u32> = Vec::new();
     let mut weight_fracs: Vec<f64> = Vec::new();
     let mut masses: Vec<f64> = Vec::new();
 
@@ -163,6 +165,7 @@ pub fn photon_group_xs(
                     .into_iter()
                     .map(|s| (s, weight, share.mass)),
             );
+            shell_z.resize(shells.len(), element.z);
             weight_fracs.push(weight);
             masses.push(share.mass);
         }
@@ -178,6 +181,7 @@ pub fn photon_group_xs(
         photoelectric: mix(&pe_tab),
         photoelectric_binding_ev: photoelectric_binding_groups(gs, &shells),
         photoelectrons: photoelectron_groups(gs, &shells),
+        fluorescence: fluorescence_groups(gs, &shells, &shell_z),
     })
 }
 
@@ -219,6 +223,42 @@ fn photoelectron_groups(
                 .into_iter()
                 .map(|(energy, rate)| (energy, rate / total))
                 .collect()
+        })
+        .collect()
+}
+
+/// Fluorescence photons per photon group: `(outgoing photon group, production
+/// [cm²/g])`, i.e. `Σ_shells Σ_i(g) · photons per vacancy`
+/// ([`crate::multigroup::fluorescence`]). `shell_z` is each shell's element.
+fn fluorescence_groups(
+    gs: &GroupStructure,
+    shells: &[(PhotoSubshell, f64, f64)],
+    shell_z: &[u32],
+) -> Vec<Vec<(usize, f64)>> {
+    (0..gs.n_groups())
+        .map(|g| {
+            let mut out: std::collections::BTreeMap<usize, f64> = Default::default();
+            for ((shell, weight, mass), &z) in shells.iter().zip(shell_z) {
+                let lines = crate::multigroup::fluorescence::lines(z, shell.mt);
+                if lines.is_empty() {
+                    continue;
+                }
+                let rate = gs.group_average(
+                    g,
+                    |e_ev| weight * barn_to_cm2_g(shell.at(e_ev), *mass),
+                    GROUP_SUBNODES,
+                );
+                if rate <= 0.0 {
+                    continue;
+                }
+                for &(e_ev, photons) in lines {
+                    // Never above the absorbing group (an edge inside it).
+                    if let Some(to) = gs.group_index(e_ev).filter(|&to| to >= g) {
+                        *out.entry(to).or_default() += rate * photons;
+                    }
+                }
+            }
+            out.into_iter().collect()
         })
         .collect()
 }
@@ -1427,10 +1467,11 @@ fn hadron_group_xs_inner(
             inelastic: vec![0.0; n],
             csda: vec![0.0; n],
             capture: vec![0.0; n],
+            fine_total: Vec::new(),
         });
     }
 
-    let (elastic, inelastic, capture) = if projectile_folder == "n" {
+    let (elastic, inelastic, capture, fine_total) = if projectile_folder == "n" {
         let shield = match shield_by {
             Some(f) => {
                 let (e, ne, _, _, w, m) = hadron_tables(catalog, f, projectile_folder)?;
@@ -1454,6 +1495,7 @@ fn hadron_group_xs_inner(
             collapse_macroscopic_weight(gs, &elastic_tab, &weight_fracs, &masses),
             collapse_macroscopic_weight(gs, &nonelastic_tab, &weight_fracs, &masses),
             collapse_macroscopic_weight(gs, &capture_tab, &weight_fracs, &masses),
+            Vec::new(),
         )
     };
     let mu_bar = collapse_elastic_mu_lab(gs, &elastic_tab, &angular, &weight_fracs, &masses);
@@ -1464,6 +1506,7 @@ fn hadron_group_xs_inner(
         inelastic,
         csda: vec![0.0; n], // filled in from NIST PSTAR stopping by generate.rs
         capture,
+        fine_total,
     })
 }
 
@@ -1664,7 +1707,7 @@ fn collapse_neutron_self_shielded(
     weight_fracs: &[f64],
     masses: &[f64],
     shield: Option<(&[XsTable], &[XsTable], &[f64], &[f64])>,
-) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
     let mix_with = |tabs: &[XsTable], wf: &[f64], ms: &[f64], e_ev: f64| -> f64 {
         tabs.iter()
             .zip(wf)
@@ -1683,6 +1726,8 @@ fn collapse_neutron_self_shielded(
     };
     let n = gs.n_groups();
     let (mut out_el, mut out_ne, mut out_cap) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+    let bins = crate::types::NEUTRON_FINE_BINS;
+    let mut fine = vec![1.0; n * bins];
     // A group lying entirely below 0.1 eV holds the THERMALISED population,
     // whose flux is a Maxwellian at room temperature, not the slowing-down
     // 1/(E·Σ_t): weighting 1/v capture by the latter over 1e-5 – 0.1 eV would
@@ -1716,8 +1761,19 @@ fn collapse_neutron_self_shielded(
         for i in 0..=nodes {
             grid.push(lo * (hi / lo).powf(i as f64 / nodes as f64));
         }
+        // Bin edges of the fine structure are grid points too.
+        for i in 1..bins {
+            grid.push(lo * (hi / lo).powf(i as f64 / bins as f64));
+        }
         grid.sort_by(|a, b| a.total_cmp(b));
         grid.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * b.abs());
+        if !thermal {
+            fine[g * bins..(g + 1) * bins].copy_from_slice(&fine_ratios(
+                &grid,
+                |e| mix(elastic, e) + mix(nonelastic, e),
+                bins,
+            ));
+        }
         let vals: Vec<(f64, f64, f64, f64)> = grid
             .iter()
             .map(|&e| {
@@ -1744,7 +1800,31 @@ fn collapse_neutron_self_shielded(
             out_cap[g] = a_cap / a_w;
         }
     }
-    (out_el, out_ne, out_cap)
+    (out_el, out_ne, out_cap, fine)
+}
+
+/// σ_t in `bins` equal-lethargy bins of one group, each the mean over
+/// `∫dE/(E·Σ_t)`, relative to the same mean over the whole group. `grid` runs
+/// from the group's lower to its upper edge and holds the bin edges.
+fn fine_ratios(grid: &[f64], sigma_t: impl Fn(f64) -> f64, bins: usize) -> Vec<f64> {
+    let (lo, hi) = (grid[0], grid[grid.len() - 1]);
+    let width = (hi / lo).ln() / bins as f64;
+    let mut inverse = vec![0.0; bins];
+    let mut last = (grid[0], sigma_t(grid[0]));
+    for &e in &grid[1..] {
+        let s = sigma_t(e);
+        let mid = (last.0 * e).sqrt();
+        let bin = (((mid / lo).ln() / width) as usize).min(bins - 1);
+        if s > 0.0 && last.1 > 0.0 {
+            inverse[bin] += 0.5 * (e / last.0).ln() * (1.0 / s + 1.0 / last.1);
+        }
+        last = (e, s);
+    }
+    let mean = inverse.iter().sum::<f64>() / bins as f64;
+    if mean <= 0.0 || inverse.iter().any(|&i| i <= 0.0) {
+        return vec![1.0; bins];
+    }
+    inverse.iter().map(|i| mean / i).collect()
 }
 
 fn collapse_macroscopic_weight(
@@ -1886,6 +1966,34 @@ pub use crate::evaluated::element_atomic_mass;
 mod tests {
     use super::*;
 
+    /// Within-group ratios of σ_t: a neutron's mean flight over the group is
+    /// the group's own (the mean of 1/r is 1), a flat σ_t gives 1 everywhere,
+    /// and a window reads as thin as it is.
+    #[test]
+    fn fine_ratios_keep_the_group_mean_flight() {
+        let bins = 8;
+        let grid: Vec<f64> = (0..=800)
+            .map(|i| 1.0e4 * 2f64.powf(i as f64 / 800.0))
+            .collect();
+        for r in fine_ratios(&grid, |_| 3.0, bins) {
+            assert!((r - 1.0).abs() < 1e-9, "flat: {r}");
+        }
+        // The fifth of eight bins is a window, ten times thinner.
+        let edge = |i: i32| 1.0e4 * 2f64.powf(i as f64 / 8.0);
+        let window = |e: f64| {
+            if e > edge(4) && e < edge(5) {
+                0.1
+            } else {
+                1.0
+            }
+        };
+        let r = fine_ratios(&grid, window, bins);
+        let mean = r.iter().map(|x| 1.0 / x).sum::<f64>() / bins as f64;
+        assert!((mean - 1.0).abs() < 1e-9, "mean of 1/r: {mean}");
+        let depth = r[1] / r[4];
+        assert!((9.0..=10.0).contains(&depth), "window depth {depth}");
+    }
+
     /// One linear segment spread exactly over the groups it overlaps: the
     /// pieces sum to the segment's area, each piece is that group's share of
     /// the trapezoid, and the mesh edges follow the stated rules.
@@ -1945,6 +2053,7 @@ mod tests {
         // One element, two shells: "K" at 70 keV taking 4 barn, "L" at 10 keV
         // taking 1 barn, both flat above their edges.
         let shell = |binding_ev: f64, barn: f64| PhotoSubshell {
+            mt: 534,
             binding_ev,
             barn: XsTable::lin_lin(vec![(binding_ev, barn), (1.0e8, barn)]),
         };

@@ -333,6 +333,7 @@ NEUTRON_TESTS=(
   neutron_adjoint:neutron_source_adjoint_folds_dose
   neutron_adjoint:proton_source_adjoint_has_nonzero_neutron_dose
   neutron_thermal_absorption:thermal_absorption_matches_the_2200_m_per_s_values_across_z
+  neutron_light_ion_measurements:light_ion_production_by_96_mev_neutrons_against_measurement
   neutron_transport_consistency:iron_infinite_medium_14_mev_photons_match_the_operator
   reference_oltaris_spectra:srtc_1d_fast_neutron_production_matches_oltaris_fe
   reference_oltaris_spectra:srtc_1d_fast_neutron_production_matches_oltaris_tungsten
@@ -380,18 +381,19 @@ raw_data_test() {
 #
 # A target not named here lands in the LAST shard, so a new test runs without
 # anyone remembering this table. Name one here only to rebalance. Measured on
-# ubuntu-24.04 (4 cores), seconds:
+# ubuntu-24.04 (4 cores), 2026-12-29, seconds; the job adds ~2 min of setup:
 #
-#   1  reference_thin_cell_ddd 1041                                   ~17 min
-#   2  reference_fe_w_dose_depth 707, adjoint_csd_toy 142,
-#      reference_mono_spectra 118                                     ~16 min
-#   3  dose_depth_materials 495, helium_3d 93, adjoint_escape_fold 89,
-#      reference_fe_w_forward_3d 83, species_production 82,
-#      reference_adjoint_dose 73, photon_electron_production_3d 73,
-#      thin_slab_point_detector ~3 min                                ~20 min
-#   4  the other 55 targets: dose_depth_thin_shield ~5 min (its plasma
-#      rows), none of the rest over 50 s; and the backscatter guard    ~18 min
-PHYSICS_SHARDS=4
+#   1  reference_thin_cell_ddd 1686                                   ~29 min
+#   2  reference_fe_w_dose_depth 973, reference_mono_spectra 448,
+#      adjoint_csd_toy 100                                            ~26 min
+#   3  dose_depth_materials 648, and seven targets of 60-140 s        ~22 min
+#   4  adjoint_electron_deep_dose 756, dose_depth_thin_shield 367,
+#      photon_wall_electrons_3d 274, heavy_ion_oltaris 152            ~27 min
+#   5  every other target, none over 170 s, and the backscatter guard ~20 min
+#
+# Shard 4 was split off the last one on 2026-12-29, when that one reached its
+# 45-minute limit with every test it had run passing.
+PHYSICS_SHARDS=5
 shard_of() {
   case "$1" in
     reference_thin_cell_ddd) echo 1 ;;
@@ -399,6 +401,8 @@ shard_of() {
     dose_depth_materials | helium_3d | adjoint_escape_fold | reference_fe_w_forward_3d \
       | species_production | reference_adjoint_dose | thin_slab_point_detector \
       | photon_electron_production_3d) echo 3 ;;
+    adjoint_electron_deep_dose | dose_depth_thin_shield | photon_wall_electrons_3d \
+      | heavy_ion_oltaris) echo 4 ;;
     *) echo "$PHYSICS_SHARDS" ;;
   esac
 }
@@ -624,6 +628,7 @@ run_physics() {
     # Bragg peak against ASTAR CSDA and the 1D MC, nuclear removal at 400 MeV,
     # alpha forward/adjoint reciprocity, merged-environment routing. ~1 min.
     helium_3d
+    neutron_light_ion_measurements
     # Light ions in the 3D ADJOINT go by the 1D dose-depth curve (the adjoint no
     # longer transports them): the adjoint source carries no light-ion groups,
     # the curve dose sits in the adjoint normalization, and `srtc mc3d` reports
