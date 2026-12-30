@@ -10,7 +10,8 @@ from typing import Mapping
 
 import numpy as np
 
-from .errors import SrtcError
+from ._check import read_text
+from .errors import SrtcError, UnknownName
 
 _AXES = "xyz"
 _SAME_CM = 1.0e-6
@@ -42,7 +43,7 @@ class DoseMap:
         self.layers = {k: np.asarray(v, dtype=float) for k, v in layers.items()}
         for name, v in self.layers.items():
             if v.shape != shape:
-                raise SrtcError(f"layer {name!r} is {v.shape}, but the grid is {shape}")
+                raise SrtcError(f"layer {name!r} is {v.shape}, but the grid is {shape}", code="SRTC-RES-007")
         self.units = dict(units or {})
         #: Names of the column axis, the row axis, and the one the grid is flat in.
         self.axes = tuple(axes)
@@ -55,22 +56,22 @@ class DoseMap:
         coordinate (the plane of the grid); any order works."""
         p = np.asarray(positions, dtype=float).reshape(-1, 3)
         if not len(p):
-            raise SrtcError("there are no points to map")
+            raise SrtcError("there are no points to map", code="SRTC-RES-007")
         flat = [i for i in range(3) if np.ptp(p[:, i]) <= _SAME_CM]
         if not flat:
-            raise SrtcError("the points do not lie in a plane of constant x, y or z, so they do not make a flat map")
+            raise SrtcError("the points do not lie in a plane of constant x, y or z, so they do not make a flat map", code="SRTC-RES-007")
         normal = flat[-1]  # z when several fit, e.g. for a single point
         col, row = [i for i in range(3) if i != normal]
         cols, rows = _levels(p[:, col]), _levels(p[:, row])
         i = np.searchsorted(cols, p[:, col] - _SAME_CM)
         j = np.searchsorted(rows, p[:, row] - _SAME_CM)
         if len(set(zip(i.tolist(), j.tolist()))) != len(p):
-            raise SrtcError("two detectors are at the same place")
+            raise SrtcError("two detectors are at the same place", code="SRTC-RES-007")
         out = {}
         for name, values in layers.items():
             values = np.asarray(values, dtype=float)
             if values.shape != (len(p),):
-                raise SrtcError(f"layer {name!r} needs one value per point")
+                raise SrtcError(f"layer {name!r} needs one value per point", code="SRTC-RES-007")
             grid = np.full((len(rows), len(cols)), np.nan)
             grid[j, i] = values
             out[name] = grid
@@ -80,7 +81,7 @@ class DoseMap:
         try:
             return self.layers[layer]
         except KeyError:
-            raise KeyError(f"{layer!r}; layers are {list(self.layers)}") from None
+            raise UnknownName(f"no layer {layer!r}; layers are {list(self.layers)}", code="SRTC-RES-001", value=layer) from None
 
     def __repr__(self) -> str:
         c, r, n = self.axes
@@ -156,7 +157,7 @@ class DoseMap:
         units: dict = {}
         axes, plane, cols, rows = ("x", "y", "z"), 0.0, [], []
         name = None
-        for line in Path(path).read_text(encoding="utf-8").splitlines():
+        for line in read_text(path, "dose map file").splitlines():
             if line.startswith("# grid at "):
                 words = line.split()
                 axes = (line.split("columns are ")[1][0], line.split("rows are ")[1][0], words[3])
@@ -175,5 +176,5 @@ class DoseMap:
                     rows.append(float(cells[0]))
                     layers[name].append([float(v) if v else np.nan for v in cells[1:]])
         if not layers:
-            raise SrtcError(f"{path} is not a dose map written by this package")
+            raise SrtcError(f"{path} is not a dose map written by this package", code="SRTC-RES-005")
         return cls(cols, rows, layers, units, axes, plane)

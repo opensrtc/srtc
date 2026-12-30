@@ -122,15 +122,18 @@ For how the pieces fit together, read the [guide](guide.md).
 
 | Name | What it is | Methods and properties |
 |---|---|---|
-| [`SrtcError`](#srtcerror) | Base class for every error this package raises. |  |
-| [`SrtcWarning`](#srtcwarning) | A caveat the engine attached to a result, raised as a Python warning. |  |
-| [`EngineNotFound`](#enginenotfound) | No usable `srtc` binary could be located. |  |
+| [`SrtcError`](#srtcerror) | Base class for every error this package raises. | `as_dict`, `to_json` |
+| [`SrtcWarning`](#srtcwarning) | A caveat about a result, raised as a Python warning. |  |
+| [`EngineNotFound`](#enginenotfound) | No usable `srtc` program, image or physics library could be located. |  |
 | [`EngineTooOld`](#enginetooold) | The `srtc` binary lacks something this package needs. |  |
 | [`EngineError`](#engineerror) | The engine ran and exited with an error. |  |
 | [`GeometryError`](#geometryerror) | A geometry cannot be written as a deck, or was built inconsistently. |  |
 | [`UnknownMaterial`](#unknownmaterial) | A material name or id is not in the engine's catalogue. |  |
 | [`MissingLibraryMaterial`](#missinglibrarymaterial) | A material is in the catalogue but not in the physics library. |  |
 | [`CadImportError`](#cadimporterror) | `srtc-cad import` failed, or its artifact cannot be read. |  |
+| [`InputError`](#inputerror) | An argument has a value that cannot be used. |  |
+| [`MissingFile`](#missingfile) | A file the script names does not exist. |  |
+| [`UnknownName`](#unknownname) | A result has no column or layer of that name. |  |
 
 ## Engine
 
@@ -862,7 +865,8 @@ as the engine drops them when it reads the file.
 >
 > Of a wide export the last row is read. IRENE's accumulated fluence
 > grows from row to row, so that is the total over the whole run, not
-> one day: divide by the run's length for a daily flux.
+> one day: divide by the run's length for a daily flux. A file does not
+> reliably say what time its flux covers, so ask whoever made it.
 
 **`from_function(fn: Callable[[ndarray], ndarray], e_min_mev: float, e_max_mev: float, n: int = 200, particle: str | None = None, label: str | None = None)`**
 
@@ -918,7 +922,7 @@ environment outside it, by 3D adjoint Monte Carlo.
   Random seed.
 - `detector_areal_g_cm2`:
   Thickness of the silicon the dose is scored in (default: the engine's,
-  1e-3 g/cm², i.e. a thin die).
+  1e-3 g/cm², i.e. 4.3 µm). For a thickness in cm multiply by 2.33.
 - `sampling`:
   `"fixed_per_bin"` or `"population"` — how histories are spread over
   the detector's energy groups (default: the engine's).
@@ -970,6 +974,14 @@ Beam(particle: str, energy_mev: float, position: Sequence[float], direction: Seq
 ```
 
 A mono-energetic pencil beam from `position` along `direction`.
+
+`spread` widens it, with Gaussian widths under any of the keys
+`spatial_sigma_cm`, `energy_sigma_mev` and `angular_sigma_deg`.
+
+A result is per particle of the beam, averaged over the whole scoring
+volume. For the dose from a wide, even beam of a given fluence, multiply it
+by the area of the scoring volume facing the beam [cm²] and by the fluence
+[particles/cm²].
 
 ### `PointSource`
 
@@ -1050,7 +1062,12 @@ same. `result.text` is the curve file itself, which `raytrace` and
 `raytrace_detectors` take as `curve=`.
 
 Give `depths_mm` or `depths_g_cm2`. The result's columns are the
-engine's curve table. With `spectra=True` the transmitted spectra are in
+engine's curve table. `transport_geometry` is `"straight_ahead"` (the
+default: particles meet the shield head on), `"infinite_slab"` (a flat
+plate in an isotropic environment) or `"spherical_4pi"` (the centre of a
+solid sphere: use this to compare with a part inside a spacecraft). The
+table has no error column: repeat with another `seed` to see the
+statistical scatter. With `spectra=True` the transmitted spectra are in
 `result.sections["spectra"]`. `damage_material` (`"si"`, `"gaas"`,
 ... or any material in the library) adds displacement-damage columns in
 MeV/g for a part of that material, `damage_thickness_um` thick:
@@ -1479,13 +1496,28 @@ a standard error from the spread between runs.
 
 Base class for every error this package raises.
 
+`str(err)` is the whole story: the code, what is wrong, the line of your
+script, and what to do. The same as fields: `code` (`"SRTC-MAT-001"`,
+see :data:`srtc.CODES`), `message`, `hint`, `argument` and `value`
+(the argument at fault and what it was, where one is), `file` and
+`line`. `as_dict` and `to_json` give them together.
+
+**`as_dict() -> dict`**
+
+> The error as plain values.
+
+**`to_json() -> str`**
+
+> The error as one line of JSON, for a program or an agent to read.
+
 ### `SrtcWarning`
 
-A caveat the engine attached to a result, raised as a Python warning.
+A caveat about a result, raised as a Python warning. It has a `code`
+and a `hint` like an error; the run went ahead.
 
 ### `EngineNotFound`
 
-No usable `srtc` binary could be located.
+No usable `srtc` program, image or physics library could be located.
 
 ### `EngineTooOld`
 
@@ -1495,7 +1527,8 @@ The `srtc` binary lacks something this package needs.
 
 The engine ran and exited with an error.
 
-`stderr` and `stdout` hold what it printed; `args` the command line.
+`stderr` and `stdout` hold what it printed; `args_run` the command
+line and `returncode` the exit status.
 
 ### `GeometryError`
 
@@ -1512,3 +1545,15 @@ A material is in the catalogue but not in the physics library.
 ### `CadImportError`
 
 `srtc-cad import` failed, or its artifact cannot be read.
+
+### `InputError`
+
+An argument has a value that cannot be used.
+
+### `MissingFile`
+
+A file the script names does not exist.
+
+### `UnknownName`
+
+A result has no column or layer of that name.

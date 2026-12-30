@@ -91,7 +91,7 @@ class Part:
     def local_center(self) -> np.ndarray:
         """Centre of the part's bounding box, in the part's own frame."""
         if self.bbox_min is None:
-            raise GeometryError(f"part {self.name!r} has no geometry")
+            raise GeometryError(f"part {self.name!r} has no geometry", code="SRTC-CAD-006")
         return 0.5 * (self.bbox_min + self.bbox_max)
 
     def __repr__(self) -> str:
@@ -176,7 +176,7 @@ class TreeNode:
 def _find_cad_binary(binary: "str | os.PathLike | None") -> Path:
     if binary is not None:
         if not Path(binary).is_file():
-            raise EngineNotFound(f"srtc-cad binary {binary} is not a file")
+            raise EngineNotFound(f"srtc-cad binary {binary} is not a file", code="SRTC-ENG-010")
         return Path(binary)
     tried = []
     env = os.environ.get("SRTC_CAD_BIN")
@@ -197,8 +197,8 @@ def _find_cad_binary(binary: "str | os.PathLike | None") -> Path:
             return built
         tried.append(f"{built} (build it with `cargo build --release -p srtc-cad`)")
     raise EngineNotFound(
-        "could not find the srtc-cad binary. Looked for: " + "; ".join(tried) + ". "
-        "Pass cad_binary=... or set SRTC_CAD_BIN."
+        "could not find the srtc-cad binary. Looked for: " + "; ".join(tried),
+        code="SRTC-ENG-010",
     )
 
 
@@ -229,13 +229,13 @@ class Assembly:
         report_path = self.artifact / "import_report.json"
         if not report_path.is_file():
             raise CadImportError(
-                f"{self.artifact} is not an srtc-cad artifact (no import_report.json). "
-                "Convert a CAD file with Assembly.import_cad(path)."
+                f"{self.artifact} is not an srtc-cad artifact (no import_report.json)",
+                code="SRTC-CAD-002",
             )
         try:
             report = json.loads(report_path.read_text())
         except json.JSONDecodeError as err:
-            raise CadImportError(f"{report_path}: {err}") from err
+            raise CadImportError(f"{report_path}: {err}", code="SRTC-CAD-002") from err
         #: Path of the CAD file the artifact was converted from.
         self.source_file: str = report.get("source_file", "")
         self.title = Path(self.source_file).stem or self.artifact.stem
@@ -335,7 +335,7 @@ class Assembly:
         """
         cad_file = Path(cad_file)
         if not cad_file.is_file():
-            raise CadImportError(f"no such CAD file: {cad_file}")
+            raise CadImportError(f"no such CAD file: {cad_file}", code="SRTC-CAD-001")
         out = Path(out) if out is not None else cad_file.with_suffix(".geo")
         report = out / "import_report.json"
         if reuse and report.is_file() and report.stat().st_mtime >= cad_file.stat().st_mtime:
@@ -351,7 +351,7 @@ class Assembly:
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         if done.returncode != 0 or not report.is_file():
             tail = "\n".join((done.stderr or done.stdout).strip().splitlines()[-12:])
-            raise CadImportError(f"srtc-cad import failed (status {done.returncode})\n{tail}")
+            raise CadImportError(f"srtc-cad import failed (status {done.returncode})\n{tail}", code="SRTC-CAD-003")
         return cls(out)
 
     # -- reading the design ---------------------------------------------------
@@ -361,7 +361,7 @@ class Assembly:
         found = self.find_parts(key)
         if len(found) != 1:
             names = ", ".join(repr(p.name) for p in found[:8])
-            raise GeometryError(f"{key!r} matches {len(found)} parts ({names}); expected one")
+            raise GeometryError(f"{key!r} matches {len(found)} parts ({names}); expected one", code="SRTC-CAD-004")
         return found[0]
 
     def find_parts(self, parts="*", *, missing_ok: bool = False) -> list[Part]:
@@ -371,7 +371,7 @@ class Assembly:
         for sel in selectors:
             if isinstance(sel, Part):
                 if sel not in self.parts:
-                    raise GeometryError("that part does not belong to this assembly")
+                    raise GeometryError("that part does not belong to this assembly", code="SRTC-CAD-004")
                 hits = [sel]
             else:
                 hits = [p for p in self.parts if p.id == sel] or [
@@ -380,7 +380,8 @@ class Assembly:
                 if not hits and not missing_ok:
                     raise GeometryError(
                         f"no part matches {sel!r}. Part names look like: "
-                        + ", ".join(repr(p.name) for p in self.parts[:10])
+                        + ", ".join(repr(p.name) for p in self.parts[:10]),
+                        code="SRTC-CAD-004",
                     )
             out.extend(p for p in hits if p not in out)
         return out
@@ -574,7 +575,7 @@ class Assembly:
     def _detector_name(self, name: str) -> str:
         name = _safe_name(name)
         if name in self._detector_names:
-            raise GeometryError(f"this assembly already has a detector named {name!r}")
+            raise GeometryError(f"this assembly already has a detector named {name!r}", code="SRTC-GEO-004")
         self._detector_names.add(name)
         return name
 
@@ -615,7 +616,7 @@ class Assembly:
                     name = f"{name}_{part.id}"
                 out[inst] = self.add_detector(inst.to_world(local), name)
         if not out:
-            raise GeometryError(f"{parts!r} selects no transported instance")
+            raise GeometryError(f"{parts!r} selects no transported instance", code="SRTC-CAD-004")
         return out
 
     def add_volume_detectors(self, parts, prefix: str | None = None) -> dict:
@@ -634,7 +635,7 @@ class Assembly:
                 self.volume_detectors.append(det)
                 out[inst] = det
         if not out:
-            raise GeometryError(f"{parts!r} selects no transported instance")
+            raise GeometryError(f"{parts!r} selects no transported instance", code="SRTC-CAD-004")
         return out
 
     def detector_positions(self) -> np.ndarray:
@@ -652,7 +653,7 @@ class Assembly:
     def bounds(self) -> tuple[np.ndarray, np.ndarray]:
         """Bounding box of every placed instance."""
         if not self.instances:
-            raise GeometryError("the assembly has no geometry to transport")
+            raise GeometryError("the assembly has no geometry to transport", code="SRTC-CAD-006")
         los, his = zip(*(i.bounds() for i in self.instances))
         return np.min(los, axis=0), np.max(his, axis=0)
 
@@ -672,23 +673,23 @@ class Assembly:
     def build(self, materials: Materials) -> _Deck:
         """Write the deck text, resolving material names through ``materials``."""
         if not self.instances:
-            raise GeometryError("the assembly has no geometry to transport")
+            raise GeometryError("the assembly has no geometry to transport", code="SRTC-CAD-006")
         unset = self.unassigned()
         if unset:
             names = ", ".join(repr(p.name) for p in unset[:12])
             more = f" and {len(unset) - 12} more" if len(unset) > 12 else ""
             raise GeometryError(
-                f"{len(unset)} part(s) have no material: {names}{more}. "
-                'Use set_material("*", ...) for a default, or None for void.'
+                f"{len(unset)} part(s) have no material: {names}{more}",
+                code="SRTC-CAD-005",
             )
         mesh = str(self.mesh_file)
         if any(ch.isspace() for ch in mesh) or "$" in mesh:
-            raise GeometryError(f"the artifact path {mesh!r} contains spaces or '$'; move it")
+            raise GeometryError(f"the artifact path {mesh!r} contains spaces or '$'", code="SRTC-CAD-007")
         n = len(self.instances)
         centre, radius = self.world_sphere()
         lo, hi = self.bounds()
         if np.linalg.norm(np.maximum(hi - centre, centre - lo)) >= radius:
-            raise GeometryError("the world sphere does not enclose every part; enlarge Assembly.world")
+            raise GeometryError("the world sphere does not enclose every part", code="SRTC-GEO-009")
 
         lines = [f"c {_safe_name(self.title)} -- CAD assembly written by the srtc Python package", "c surfaces"]
         for i in self.instances:

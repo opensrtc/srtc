@@ -12,7 +12,8 @@ from typing import Iterable, Sequence
 
 import numpy as np
 
-from .errors import SrtcError
+from ._check import closest, read_text
+from .errors import SrtcError, UnknownName
 from .response import Response
 
 SPECIES = ("proton", "electron", "neutron", "photon")
@@ -37,7 +38,7 @@ class Groups:
 
     def block(self, species: str) -> slice:
         if species not in self.blocks:
-            raise SrtcError(f"no {species!r} groups; have {sorted(self.blocks)}")
+            raise SrtcError(f"no {species!r} groups; have {sorted(self.blocks)}", code="SRTC-RES-001")
         a, b = self.blocks[species]
         return slice(a, b)
 
@@ -70,7 +71,7 @@ class _Tabular:
         try:
             import pandas as pd
         except ImportError as err:  # pragma: no cover - depends on the environment
-            raise SrtcError("to_dataframe() needs pandas: pip install pandas") from err
+            raise SrtcError("to_dataframe() needs pandas", code="SRTC-RES-006", hint="pip install pandas") from err
         return pd.DataFrame(self.rows())
 
 
@@ -106,7 +107,7 @@ class AdjointResult(_Tabular):
     ):
         self.score = np.asarray(score, dtype=float)
         if self.score.ndim != 3:
-            raise SrtcError("score must be [detector, source, group]")
+            raise SrtcError("score must be [detector, source, group]", code="SRTC-RES-005")
         self.score_var = None if score_var is None else np.asarray(score_var, dtype=float)
         self.groups = groups
         self.born_response = np.asarray(born_response, dtype=float)
@@ -138,10 +139,11 @@ class AdjointResult(_Tabular):
         """Read the JSON written by ``srtc detector-report --json``."""
         from .engine import DETECTOR_REPORT_SCHEMA
 
-        data = json.loads(Path(path).read_text())
+        data = json.loads(read_text(path, "result file"))
         if data.get("schema") != DETECTOR_REPORT_SCHEMA:
             raise SrtcError(
-                f"{path}: schema {data.get('schema')!r}, expected {DETECTOR_REPORT_SCHEMA!r}"
+                f"{path}: schema {data.get('schema')!r}, expected {DETECTOR_REPORT_SCHEMA!r}",
+                code="SRTC-RES-005",
             )
         g = data["groups"]
         groups = Groups(
@@ -204,12 +206,13 @@ class AdjointResult(_Tabular):
         try:
             return self.detector_names.index(name)
         except ValueError:
-            raise SrtcError(f"no detector named {name!r}") from None
+            raise SrtcError(f"no detector named {name!r}{closest(name, self.detector_names)}", code="SRTC-RES-001") from None
 
     def _species_block(self, species: str):
         if species == "neutron" and not self.neutrons:
             raise SrtcError(
-                "this run did not transport neutrons; run srtc.adjoint(..., neutrons=True)"
+                "this run did not transport neutrons; run srtc.adjoint(..., neutrons=True)",
+                code="SRTC-RES-004",
             )
         return self.groups.block(species)
 
@@ -224,7 +227,7 @@ class AdjointResult(_Tabular):
                 continue
             hit = [i for i, (lab, par) in enumerate(zip(self.source_labels, self.source_particles)) if w in (lab, par)]
             if not hit:
-                raise SrtcError(f"no source labelled or of particle {w!r}; have {self.source_labels}")
+                raise SrtcError(f"no source labelled or of particle {w!r}; have {self.source_labels}", code="SRTC-RES-001")
             mask[hit] = True
         return mask
 
@@ -277,7 +280,7 @@ class AdjointResult(_Tabular):
         try:
             return table[unit.lower()]
         except KeyError:
-            raise SrtcError(f"unknown dose unit {unit!r}; use rad, krad, Gy or MeV/g") from None
+            raise SrtcError(f"unknown dose unit {unit!r}; use rad, krad, Gy or MeV/g", code="SRTC-RES-002") from None
 
     # -- spectra -----------------------------------------------------------
 
@@ -385,9 +388,9 @@ class AdjointResult(_Tabular):
             or self.source_labels != other.source_labels
             or self.groups.n != other.groups.n
         ):
-            raise SrtcError("results differ in detectors, sources or energy groups")
+            raise SrtcError("results differ in detectors, sources or energy groups", code="SRTC-RES-003")
         if self.neutrons != other.neutrons:
-            raise SrtcError("one result includes neutrons and the other does not")
+            raise SrtcError("one result includes neutrons and the other does not", code="SRTC-RES-003")
 
     def __add__(self, other: "AdjointResult") -> "AdjointResult":
         if not isinstance(other, AdjointResult):
@@ -416,7 +419,7 @@ class AdjointResult(_Tabular):
         """
         results = list(results)
         if len(results) < 2:
-            raise SrtcError("combine() needs at least two runs")
+            raise SrtcError("combine() needs at least two runs", code="SRTC-RES-003")
         for r in results[1:]:
             results[0]._check_same_layout(r)
         stack = np.stack([r.score for r in results])
@@ -520,7 +523,7 @@ class ForwardResult(_Tabular):
     @classmethod
     def from_json(cls, path: "str | os.PathLike") -> "ForwardResult":
         """Read a ``tally.json`` written by ``srtc mc3d``."""
-        data = json.loads(Path(path).read_text())
+        data = json.loads(read_text(path, "result file"))
         g = data["groups"]
         energy = np.array(g["energy_mev"])
         width = np.array(g["width_mev"])
@@ -570,7 +573,7 @@ class ForwardResult(_Tabular):
         of the spectrum. :func:`srtc.forward` calls this for you.
         """
         if self.environment_area_cm2 is None:
-            raise SrtcError("not an environment run: the tallies are per source particle")
+            raise SrtcError("not an environment run: the tallies are per source particle", code="SRTC-RES-004")
         a = self.environment_area_cm2
         dets = [
             ForwardDetector(
@@ -592,7 +595,7 @@ class ForwardResult(_Tabular):
         for d in self.detectors:
             if d.name == name or d.id == name:
                 return d
-        raise SrtcError(f"no detector {name!r}; have {[d.name for d in self.detectors]}")
+        raise SrtcError(f"no detector {name!r}; have {[d.name for d in self.detectors]}", code="SRTC-RES-001")
 
     def flux(self, detector, species: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """``(energy_mev, flux, flux_se)`` of one species in one detector, per
@@ -672,7 +675,7 @@ class TableResult(_Tabular):
         try:
             return self.columns[key]
         except KeyError:
-            raise KeyError(f"{key!r}; columns are {list(self.columns)}") from None
+            raise UnknownName(f"no column {key!r}; columns are {list(self.columns)}", code="SRTC-RES-001", value=key) from None
 
     def __contains__(self, key) -> bool:
         return key in self.columns
@@ -715,15 +718,15 @@ class RaytraceResult(TableResult):
         the same rays."""
         factors = {"rad": 1.0, "krad": 1e-3, "gy": 1e-2}
         if unit.lower() not in factors:
-            raise SrtcError(f"unknown dose unit {unit!r}; use rad, krad or Gy")
+            raise SrtcError(f"unknown dose unit {unit!r}; use rad, krad or Gy", code="SRTC-RES-002")
         if method == "curve":
             if not self.has_curve:
-                raise SrtcError("this run had no dose-depth curve; pass curve= to raytrace_detectors()")
+                raise SrtcError("this run had no dose-depth curve; pass curve= to raytrace_detectors()", code="SRTC-RES-004")
             column = "curve_dose_rad_day"
         elif method == "transport":
             column = "dose_rad_day"
         else:
-            raise SrtcError(f"unknown method {method!r}; use 'transport' or 'curve'")
+            raise SrtcError(f"unknown method {method!r}; use 'transport' or 'curve'", code="SRTC-RES-002")
         return self.columns[column] * factors[unit.lower()]
 
     def dose_map(self, unit: str = "rad") -> "DoseMap":

@@ -113,6 +113,31 @@ def test_a_material_set_on_a_part_reaches_every_instance(artifact, catalogue):
         asm.set_material("*gasket*", "iron")
 
 
+def test_parts_are_found_and_placed(artifact):
+    asm = srtc.Assembly.load(artifact)
+    fpga, = asm.find_parts("fpga*")
+    assert isinstance(fpga, srtc.Part) and fpga.usable and not asm.part("Sketch").usable
+    assert asm.find_parts("*nothing*", missing_ok=True) == []
+    second = fpga.instances[1]
+    assert isinstance(second, srtc.Instance) and isinstance(asm.tree(), srtc.TreeNode)
+    np.testing.assert_allclose(second.to_world([fpga.local_center])[0], [7.5, 3, 0.4])
+
+
+def test_parts_describe_themselves(artifact, catalogue, tmp_path):
+    asm = srtc.Assembly.load(artifact)
+    table = asm.parts_table()
+    assert "p0001" in table and "FPGA-U7" in table and "degraded" in table
+    np.testing.assert_allclose(asm.part("fpga*").size_cm, 2 * asm.part("fpga*").local_center)
+    lo, hi = asm.instances[1].bounds()
+    np.testing.assert_allclose(asm.instances[1].center, 0.5 * (lo + hi))
+    assert "FPGA-U7" in repr(asm.part("fpga*")) and "Assembly" in repr(asm) and repr(asm.instances[0])
+    asm.set_material("*", "iron")
+    asm.add_detector((0, 0, 0), name="a")
+    assert asm.write(tmp_path / "unit.mcnp", catalogue).read_text() == asm.to_deck(catalogue)
+    asm.clear_detectors()
+    assert len(asm.detector_positions()) == 0
+
+
 def test_detectors_follow_each_instance_transform(artifact):
     asm = srtc.Assembly.load(artifact)
     dets = asm.add_detectors("FPGA*")

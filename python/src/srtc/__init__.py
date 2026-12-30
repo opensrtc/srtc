@@ -7,7 +7,9 @@
 >>> result = srtc.adjoint(geo, {"proton": "ap9.csv", "electron": "ae9.csv"})
 >>> result.dose("rad")
 
-See ``docs/python/`` in the SRTC repository for the guide and cookbook.
+``python -m srtc guide`` prints a short guide to the whole package, written for
+people and AI agents alike; ``python -m srtc check`` tests the installation;
+``python -m srtc errors SRTC-MAT-001`` explains an error code.
 """
 
 from . import points
@@ -15,14 +17,18 @@ from .cad import UNSET, Assembly, CadImportError, Instance, Part, TreeNode
 from .dosemap import DoseMap
 from .engine import CompletedRun, Engine, default_engine, set_default_engine
 from .errors import (
+    CODES,
     EngineError,
     EngineNotFound,
     EngineTooOld,
     GeometryError,
+    InputError,
+    MissingFile,
     MissingLibraryMaterial,
     SrtcError,
     SrtcWarning,
     UnknownMaterial,
+    UnknownName,
 )
 from .geometry import (
     Body,
@@ -59,12 +65,12 @@ from .sweep import replicate, sweep
 __version__ = "0.1.0"
 
 __all__ = [
-    "AdjointResult", "Assembly", "Beam", "Body", "Box", "CadImportError", "CompletedRun", "CustomMaterial", "Cylinder", "DeckGeometry", "DoseMap",
+    "AdjointResult", "Assembly", "Beam", "Body", "Box", "CODES", "CadImportError", "CompletedRun", "CustomMaterial", "Cylinder", "DeckGeometry", "DoseMap",
     "Engine", "EngineError", "EngineNotFound", "EngineTooOld", "Environment",
-    "ForwardDetector", "ForwardResult", "Geometry", "GeometryError", "Groups", "Instance", "Material",
-    "Materials", "MeshTally", "MissingLibraryMaterial", "OrientedBox", "Part", "PointDetector",
+    "ForwardDetector", "ForwardResult", "Geometry", "GeometryError", "Groups", "InputError", "Instance", "Material",
+    "Materials", "MeshTally", "MissingFile", "MissingLibraryMaterial", "OrientedBox", "Part", "PointDetector",
     "PointSource", "RaytraceResult", "Response", "Shape", "Sphere", "Spectrum", "SrtcError", "SrtcWarning", "Study", "TableResult", "TreeNode",
-    "UnknownMaterial", "VolumeDetector", "adjoint", "cli", "default_engine",
+    "UnknownMaterial", "UnknownName", "VolumeDetector", "adjoint", "cli", "default_engine",
     "dose_depth_curve", "forward", "points", "raytrace", "raytrace_detectors", "replicate", "run_deck",
     "set_default_engine", "spectrum_weighted", "sweep",
 ]

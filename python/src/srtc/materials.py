@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import difflib
 import io
 import math
 import os
@@ -92,15 +93,21 @@ class Materials:
         if isinstance(key, (int,)) and not isinstance(key, bool):
             if key in self._by_id:
                 return self._by_id[key]
-            raise UnknownMaterial(f"unknown material id {key}")
+            raise UnknownMaterial(f"unknown material id {key}", code="SRTC-MAT-001", argument="material", value=key)
         text = str(key)
         for candidate in (normalize_key(text), text.strip().lower()):
             if candidate in self._aliases:
                 return self._by_id[self._aliases[candidate]]
-        hint = self.search(text, limit=5)
+        near = [m.slug for m in self.search(text, limit=5)] if normalize_key(text) else []
+        for alias in difflib.get_close_matches(normalize_key(text), self._aliases, n=5, cutoff=0.75):
+            slug = self._by_id[self._aliases[alias]].slug
+            if slug not in near:
+                near.append(slug)
         raise UnknownMaterial(
-            f"unknown material {key!r}"
-            + (f"; did you mean: {', '.join(m.slug for m in hint)}?" if hint else "")
+            f"unknown material {key!r}" + (f"; did you mean: {', '.join(near[:5])}?" if near else ""),
+            code="SRTC-MAT-001",
+            argument="material",
+            value=key,
         )
 
     __getitem__ = resolve
@@ -129,8 +136,8 @@ class Materials:
             raise MissingLibraryMaterial(
                 "not in the physics library: "
                 + ", ".join(missing)
-                + ". Add them once with engine.build_materials([...]) "
-                "(needs the raw nuclear-data store)."
+                ,
+                code="SRTC-MAT-002",
             )
 
 
@@ -170,19 +177,19 @@ class CustomMaterial:
 
     def __post_init__(self):
         if not self.slug or '"' in self.name or "\n" in self.name or ";" in self.name:
-            raise SrtcError(f"{self.name!r} cannot be a material name (use letters and digits)")
+            raise SrtcError(f"{self.name!r} cannot be a material name (use letters and digits)", code="SRTC-MAT-003")
         if not (math.isfinite(self.density_g_cm3) and self.density_g_cm3 > 0):
-            raise SrtcError("density must be a positive number [g/cm3]")
+            raise SrtcError("density must be a positive number [g/cm3]", code="SRTC-MAT-003")
         if (self.weight is None) == (self.atoms is None):
-            raise SrtcError("give the composition as exactly one of weight= or atoms=")
+            raise SrtcError("give the composition as exactly one of weight= or atoms=", code="SRTC-MAT-003")
         given = self.weight if self.weight is not None else self.atoms
         if not given:
-            raise SrtcError("a material needs at least one element")
+            raise SrtcError("a material needs at least one element", code="SRTC-MAT-003")
         for symbol, part in given.items():
             if symbol not in ELEMENTS:
-                raise SrtcError(f"unknown element {symbol!r}; use chemical symbols such as 'Si'")
+                raise SrtcError(f"unknown element {symbol!r}; use chemical symbols such as 'Si'", code="SRTC-MAT-003")
             if not (math.isfinite(part) and part > 0):
-                raise SrtcError(f"the amount of {symbol} must be positive")
+                raise SrtcError(f"the amount of {symbol} must be positive", code="SRTC-MAT-003")
 
     @property
     def slug(self) -> str:
@@ -222,7 +229,7 @@ def _read_table(path: Path, header: list[str]) -> list[dict]:
     with path.open(newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     if rows and set(header) - set(rows[0]):
-        raise SrtcError(f"{path} does not have the columns {', '.join(header)}")
+        raise SrtcError(f"{path} does not have the columns {', '.join(header)}", code="SRTC-MAT-005")
     return rows
 
 

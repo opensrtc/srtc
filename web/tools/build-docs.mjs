@@ -88,6 +88,20 @@ const DOCS = [
     blurb: "Every class and function, with its arguments and what it returns.",
     python: true,
   },
+  {
+    slug: "python-errors",
+    src: "docs/python/errors.md",
+    title: "Python error codes",
+    blurb: "What every error and warning code means, and what to do about it.",
+    python: true,
+  },
+  {
+    slug: "python-agents",
+    src: "python/src/srtc/GUIDE.md",
+    title: "For AI agents",
+    blurb: "One page to give to Claude, Codex or another agent that writes SRTC scripts for you.",
+    python: true,
+  },
 ];
 
 const REPO_URL = "https://github.com/opensrtc/srtc";
@@ -512,6 +526,17 @@ for (const doc of DOCS) {
   built.push(doc);
   console.log(`  ${doc.slug}.html  (${toc.length} sections, ${(html.length / 1024).toFixed(0)} KB)`);
 }
+
+// Agents read plain text better than a page: the guide as Markdown, and the
+// index file (llmstxt.org) that points them to it.
+const guide = readFileSync(join(ROOT, "python/src/srtc/GUIDE.md"), "utf8");
+writeFileSync(join(OUT, "python-agents.md"), guide.replace(/srtc-backend:v\d[\w.-]*/g, `srtc-backend:${SITE_VERSION || "<version>"}`));
+writeFileSync(join(OUT, "..", "llms.txt"), [
+  "# SRTC", "",
+  "> Space Radiation Transport Code: dose inside spacecraft, scripted from Python.", "",
+  "- [Guide for AI agents](https://srtc.space/docs/python-agents.md): start here to write a script",
+  ...built.map((d) => `- [${d.title}](https://srtc.space/docs/${d.slug}.html): ${d.blurb}`), "",
+].join("\n"));
 
 writeFileSync(join(OUT, "index.html"), indexPage(built));
 console.log(`  index.html  (${built.length} docs)`);

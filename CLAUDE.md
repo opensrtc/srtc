@@ -4,6 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 > **Start here for AI-assisted development:** `docs/CLAUDE_GETTING_STARTED.md` — detailed XS architecture, regression commands, open issues index, and suggested reading order. Read it before touching physics or multigroup code.
 
+> **Using SRTC to compute something, not changing its code?** Read `python/src/srtc/GUIDE.md`
+> (or run `python -m srtc guide`); this file is for development.
+
 ## Public repository (opensrtc/srtc) — change rules
 
 `github.com/opensrtc/srtc` is the public home of SRTC. For any change bound for it:

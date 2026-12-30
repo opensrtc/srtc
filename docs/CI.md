@@ -114,6 +114,12 @@ tested in two places:
 - **Python package (unit)** — no engine. Deck writing, spectrum and result
   parsing, response folding, and a check that `docs/python/reference.md`
   matches the docstrings (`python/tools/make_reference.py --check`).
+  `test_api.py` calls every run function with a stand-in engine and checks the
+  input files and command it makes, and fails when a public function or method
+  is used by no test. `test_errors.py` checks that every error the package
+  raises has a code from `srtc.CODES`, and that the accepted `config=` settings
+  are those of `src/mc3d/config.rs`: a new setting must be added to
+  `python/src/srtc/_check.py`.
 - The two **Physics (Python, …)** jobs — with the release binary and the CI
   library: every run function, each script under `examples/python/`, and
   checks that a scripted run reproduces the engine's own report.

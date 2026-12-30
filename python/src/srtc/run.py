@@ -13,7 +13,6 @@ import os
 import re
 import shutil
 import tempfile
-import warnings
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,11 +22,12 @@ import numpy as np
 
 from . import _toml
 from .engine import DETECTOR_REPORT_SCHEMA, CompletedRun, Engine, default_engine
-from .errors import GeometryError, SrtcError, SrtcWarning
+from . import _check
+from .errors import GeometryError, SrtcError, warn
 from .cad import Assembly
-from .geometry import DeckGeometry, Geometry
+from .geometry import DeckGeometry, Geometry, _vec
 from .results import AdjointResult, ForwardResult, RaytraceResult, TableResult, _columns
-from .spectrum import Spectrum, particle_name
+from .spectrum import PARTICLES, Spectrum, particle_name
 
 
 class _Workdir:
@@ -48,7 +48,7 @@ class _Workdir:
         if self.relay_void_warning:
             for line in done.log.splitlines():
                 if line.startswith("srtc: warning:") and " void " in line:
-                    warnings.warn(line.removeprefix("srtc: warning:").strip(), SrtcWarning, stacklevel=3)
+                    warn(line.removeprefix("srtc: warning:").strip(), "SRTC-GEO-102")
         (self.path / "command.txt").write_text(done.command_line + "\n")
         (self.path / "engine.log").write_text(done.log)
 
@@ -70,7 +70,7 @@ def _as_spectrum(value, particle: str | None) -> Spectrum:
         return value if particle is None or value.particle == particle else value.with_particle(particle)
     if isinstance(value, (str, os.PathLike)):
         return Spectrum.from_file(value, particle)
-    raise SrtcError(f"expected a Spectrum or a path to a spectrum file, got {type(value).__name__}")
+    raise SrtcError(f"expected a Spectrum or a path to a spectrum file, got {type(value).__name__}", code="SRTC-SRC-006")
 
 
 def _normalise_sources(sources) -> list[tuple[str, Spectrum]]:
@@ -95,13 +95,14 @@ def _normalise_sources(sources) -> list[tuple[str, Spectrum]]:
             else:
                 items.append((None, _as_spectrum(value, None)))
     if not items:
-        raise SrtcError("at least one source spectrum is needed")
+        raise SrtcError("at least one source spectrum is needed", code="SRTC-SRC-006")
     out, seen = [], set()
     for label, spec in items:
         if spec.particle is None:
             raise SrtcError(
-                "every source needs a particle: use {'proton': spectrum} or "
-                "Spectrum(..., particle='proton')"
+                f"source {label or spec.label!r} does not say which particle it is"
+                f"{_check.closest(label, PARTICLES) if label else ''}",
+                code="SRTC-SRC-005",
             )
         label = label or spec.label or spec.particle
         # `label:particle:file` is split on ':' by the engine.
@@ -119,7 +120,8 @@ def _write_geometry(geometry, engine: Engine, path: Path):
         geometry = DeckGeometry.from_file(geometry)
     if not isinstance(geometry, (Geometry, Assembly, DeckGeometry)):
         raise GeometryError(
-            "geometry must be a Geometry, an Assembly, a DeckGeometry or a path to a deck file"
+            "geometry must be a Geometry, an Assembly, a DeckGeometry or a path to a deck file",
+            code="SRTC-GEO-003",
         )
     deck = geometry.build(None if isinstance(geometry, DeckGeometry) else engine.materials)
     if deck.material_ids:
@@ -131,12 +133,27 @@ def _write_geometry(geometry, engine: Engine, path: Path):
     ]
     if void:
         more = f" and {len(void) - 12} more" if len(void) > 12 else ""
-        warnings.warn(
+        warn(
             f"{len(void)} part(s) are void and will be crossed as empty space: {', '.join(void[:12])}{more}",
-            SrtcWarning,
-            stacklevel=3,
+            "SRTC-GEO-102",
         )
     return geometry, deck
+
+
+def _warn_outside(geometry, positions, names) -> None:
+    """Say so when a detector is outside the box around the whole model: most
+    often a position in the wrong unit."""
+    if not isinstance(geometry, (Geometry, Assembly)):
+        return
+    lo, hi = geometry.bounds()
+    p = np.asarray(positions, dtype=float).reshape(-1, 3)
+    slack = 1e-6 * float(np.max(hi - lo))
+    out = [n for n, q in zip(names, p) if np.any(q < lo - slack) or np.any(q > hi + slack)]
+    if out:
+        more = f" and {len(out) - 12} more" if len(out) > 12 else ""
+        warn(f"{len(out)} detector(s) lie outside the model, which spans "
+             f"({', '.join(f'{v:.4g}' for v in lo)}) to ({', '.join(f'{v:.4g}' for v in hi)}) cm: "
+             f"{', '.join(out[:12])}{more}", "SRTC-GEO-101")
 
 
 def _base_config(engine: Engine, deck, mode: str, workflow: str, n_histories: int, seed) -> dict:
@@ -200,7 +217,7 @@ def adjoint(
         Random seed.
     detector_areal_g_cm2:
         Thickness of the silicon the dose is scored in (default: the engine's,
-        1e-3 g/cm², i.e. a thin die).
+        1e-3 g/cm², i.e. 4.3 µm). For a thickness in cm multiply by 2.33.
     sampling:
         ``"fixed_per_bin"`` or ``"population"`` — how histories are spread over
         the detector's energy groups (default: the engine's).
@@ -228,6 +245,12 @@ def adjoint(
         with its statistical error, and the per-group fluence needed to fold
         other responses.
     """
+    histories, seed = _check.count(histories, "histories"), _check.count(seed, "seed", at_least=0)
+    if detector_areal_g_cm2 is not None:
+        _check.number(detector_areal_g_cm2, "detector_areal_g_cm2", above=0)
+    if sampling is not None:
+        _check.choice(sampling, "sampling", ("fixed_per_bin", "population"))
+    _check.config(config)
     engine = engine or default_engine()
     engine.require_schema("detector_report", DETECTOR_REPORT_SCHEMA)
     named = _normalise_sources(sources)
@@ -239,7 +262,9 @@ def adjoint(
             getattr(geometry, "existing_point_detectors", [])
         )
         if n_points == 0:
-            raise GeometryError("the geometry has no point detectors; add some with add_detector()")
+            raise GeometryError("the geometry has no point detectors", code="SRTC-GEO-007")
+        _warn_outside(geometry, [d.position for d in geometry.point_detectors],
+                      [d.name for d in geometry.point_detectors])
         cfg = _base_config(engine, deck, "adjoint", "pure_adjoint", histories, seed)
         cfg["weight"]["detector_response_material"] = "silicon"
         if detector_areal_g_cm2 is not None:
@@ -265,7 +290,7 @@ def adjoint(
         work.record(done)
         result = AdjointResult.from_json(work.path / "report.json")
         for text in result.warnings:
-            warnings.warn(text, SrtcWarning, stacklevel=2)
+            warn(text, "SRTC-RUN-101")
     except BaseException:
         work.abandon()
         raise
@@ -279,26 +304,34 @@ def adjoint(
 
 @dataclass
 class Beam:
-    """A mono-energetic pencil beam from ``position`` along ``direction``."""
+    """A mono-energetic pencil beam from ``position`` along ``direction``.
+
+    ``spread`` widens it, with Gaussian widths under any of the keys
+    ``spatial_sigma_cm``, ``energy_sigma_mev`` and ``angular_sigma_deg``.
+
+    A result is per particle of the beam, averaged over the whole scoring
+    volume. For the dose from a wide, even beam of a given fluence, multiply it
+    by the area of the scoring volume facing the beam [cm²] and by the fluence
+    [particles/cm²].
+    """
 
     particle: str
     energy_mev: float
     position: Sequence[float]
     direction: Sequence[float]
-    #: Optional Gaussian spreads: ``spatial_sigma_cm``, ``energy_sigma_mev``,
-    #: ``angular_sigma_deg``.
     spread: dict = field(default_factory=dict)
 
     def _config(self) -> dict:
         cfg = {
             "kind": "pencil",
             "particle": particle_name(self.particle),
-            "energy_mev": float(self.energy_mev),
-            "position": [float(v) for v in self.position],
-            "direction": [float(v) for v in self.direction],
+            "energy_mev": _check.number(self.energy_mev, "energy_mev", above=0),
+            "position": _vec(self.position, "source position").tolist(),
+            "direction": _vec(self.direction, "beam direction").tolist(),
         }
         if self.spread:
-            cfg["spread"] = dict(self.spread)
+            cfg["spread"] = {_check.choice(k, "spread", ("spatial_sigma_cm", "energy_sigma_mev", "angular_sigma_deg")):
+                             _check.number(v, f"spread[{k!r}]", at_least=0) for k, v in self.spread.items()}
         return cfg
 
 
@@ -314,8 +347,8 @@ class PointSource:
         return {
             "kind": "point",
             "particle": particle_name(self.particle),
-            "energy_mev": float(self.energy_mev),
-            "position": [float(v) for v in self.position],
+            "energy_mev": _check.number(self.energy_mev, "energy_mev", above=0),
+            "position": _vec(self.position, "source position").tolist(),
         }
 
 
@@ -344,9 +377,9 @@ class MeshTally:
     def _config(self) -> dict:
         cfg = {
             "name": self.name,
-            "origin": [float(v) for v in self.origin],
-            "size": [float(v) for v in self.size],
-            "bins": [int(v) for v in self.bins],
+            "origin": _vec(self.origin, "mesh origin").tolist(),
+            "size": _vec(self.size, "mesh size").tolist(),
+            "bins": [_check.count(v, "mesh bins") for v in self.bins],
             "score": list(self.score),
         }
         if self.particles:
@@ -377,6 +410,11 @@ def forward(
     :class:`Environment` (so they compare directly with :func:`adjoint`).
     Mesh tally files are always per source particle.
     """
+    histories, seed = _check.count(histories, "histories"), _check.count(seed, "seed", at_least=0)
+    _check.config(config)
+    if not isinstance(source, (Beam, PointSource, Environment)):
+        raise SrtcError(f"source must be a Beam, a PointSource or an Environment, got {type(source).__name__}",
+                        code="SRTC-SRC-006", argument="source")
     engine = engine or default_engine()
     work = _Workdir(workdir)
     try:
@@ -400,16 +438,17 @@ def forward(
         has_volume = bool(getattr(geometry, "volume_detectors", [])) or "VOLUME" in deck.text.upper()
         if not has_volume and not mesh_tallies:
             raise GeometryError(
-                "a forward run scores in volumes: add_volume_detector(body) or pass mesh_tallies"
+                "a forward run scores in volumes, and this geometry has no volume detector",
+                code="SRTC-GEO-008",
             )
         cfg = _base_config(engine, deck, "forward", "pure_forward", histories, seed)
         if isinstance(source, Environment):
             spec = _as_spectrum(source.spectrum, source.particle and particle_name(source.particle))
             if spec.particle is None:
-                raise SrtcError("Environment needs a particle (on the spectrum or as particle=)")
+                raise SrtcError("Environment needs a particle (on the spectrum or as particle=)", code="SRTC-SRC-005")
             region = source.region_id if source.region_id is not None else deck.space_region_id
             if region is None:
-                raise SrtcError("give Environment(region_id=...) when the geometry is a deck file")
+                raise SrtcError("give Environment(region_id=...) when the geometry is a deck file", code="SRTC-SRC-007")
             spec.write(work.path / "source.csv")
             cfg["forward_source"] = {
                 "kind": "region",
@@ -417,10 +456,8 @@ def forward(
                 "region_id": int(region),
                 "fluence_file": "source.csv",
             }
-        elif isinstance(source, (Beam, PointSource)):
-            cfg["forward_source"] = source._config()
         else:
-            raise SrtcError("source must be a Beam, a PointSource or an Environment")
+            cfg["forward_source"] = source._config()
         if mesh_tallies:
             cfg["mesh_tally"] = [m._config() for m in mesh_tallies]
         cfg = _toml.merge(cfg, config)
@@ -455,12 +492,19 @@ def _raytrace_inputs(geometry, sources, curve, engine: Engine, folder: Path):
         spec.write_csv(folder / name)
         lines += [f"SPECTRUM PARTICLE={spec.particle.upper()} FILE={name}", ""]
     if curve is not None:
-        text = curve.text if isinstance(curve, TableResult) else Path(curve).read_text()
+        text = curve.text if isinstance(curve, TableResult) else _check.read_text(curve, "curve file")
         if not text:
-            raise SrtcError("curve= takes the result of dose_depth_curve() or a path to a curve file")
+            raise SrtcError("curve= takes the result of dose_depth_curve() or a path to a curve file", code="SRTC-RUN-005")
         (folder / "curve.csv").write_text(text)
         lines.append("RAYTRACE_CURVE NAME=C FILE=curve.csv")
     return geometry, deck, lines
+
+
+def _raytrace_options(engine: Engine, n_azimuth, n_polar, detector_material, detector_thickness_cm) -> dict:
+    engine.materials.resolve(detector_material)
+    return dict(n_azimuth=_check.count(n_azimuth, "n_azimuth"), n_polar=_check.count(n_polar, "n_polar"),
+                detector_material=detector_material,
+                detector_thickness_cm=_check.number(detector_thickness_cm, "detector_thickness_cm", above=0))
 
 
 def _raytrace_point(position, lines, stem: str, options: dict, curve: bool, engine: Engine, folder: Path, echo: bool,
@@ -514,11 +558,10 @@ def _check_curve_covers(curve, engine: Engine, shallowest: float, deepest: float
         return
     lo, hi = covered
     if shallowest < lo * 0.999 or deepest > hi * 1.001:
-        warnings.warn(
+        warn(
             f"the paths run from {shallowest:.3g} to {deepest:.3g} g/cm2 but the curve only covers "
             f"{lo:.3g} to {hi:.3g}; beyond its ends the curve's end value was used",
-            SrtcWarning,
-            stacklevel=3,
+            "SRTC-RUN-102",
         )
 
 
@@ -551,12 +594,13 @@ def raytrace(
     of a geometry at once.
     """
     engine = engine or default_engine()
-    options = dict(n_azimuth=n_azimuth, n_polar=n_polar, detector_material=detector_material,
-                   detector_thickness_cm=detector_thickness_cm)
+    options = _raytrace_options(engine, n_azimuth, n_polar, detector_material, detector_thickness_cm)
+    detector = _vec(detector, "detector position")
     work = _Workdir(workdir)
     try:
         _geometry, _deck, lines = _raytrace_inputs(geometry, sources, curve, engine, work.path)
         work.relay_void_warning = isinstance(_geometry, DeckGeometry)
+        _warn_outside(_geometry, [detector], ["detector"])
         done, result = _raytrace_point(detector, lines, "raytrace", options, curve is not None, engine,
                                        work.path, echo)
         work.record(done)
@@ -597,17 +641,17 @@ def raytrace_detectors(
     ``parallel`` points are traced at once, sharing the cores between them.
     """
     engine = engine or default_engine()
-    options = dict(n_azimuth=n_azimuth, n_polar=n_polar, detector_material=detector_material,
-                   detector_thickness_cm=detector_thickness_cm)
+    options = _raytrace_options(engine, n_azimuth, n_polar, detector_material, detector_thickness_cm)
     work = _Workdir(workdir)
     try:
         geometry, _deck, lines = _raytrace_inputs(geometry, sources, curve, engine, work.path)
         work.relay_void_warning = isinstance(geometry, DeckGeometry)
         points = [*getattr(geometry, "existing_point_detectors", []), *geometry.point_detectors]
         if not points:
-            raise GeometryError("the geometry has no point detectors; add some with add_detector()")
+            raise GeometryError("the geometry has no point detectors", code="SRTC-GEO-007")
 
-        workers = min(max(1, int(parallel)), len(points))
+        _warn_outside(geometry, [d.position for d in points], [d.name for d in points])
+        workers = min(_check.count(parallel, "parallel"), len(points))
         # Left alone, every trace starts a thread per core and they fight over
         # them, which is slower than taking turns.
         threads = max(1, (engine.jobs or os.cpu_count() or 1) // workers)
@@ -636,6 +680,14 @@ def raytrace_detectors(
 # ---------------------------------------------------------------------------
 # 1D: dose against depth
 # ---------------------------------------------------------------------------
+
+
+#: The first three are the names to use; the engine takes the others as well.
+TRANSPORT_GEOMETRIES = (
+    "straight_ahead", "infinite_slab", "spherical_4pi", "straight", "straightahead", "one_d", "1d", "infinite",
+    "infinite_plane", "plane", "isotropic_slab", "isotropic", "spherical", "spherical4pi", "4pi", "solid_sphere",
+    "sphere_centre", "sphere_center",
+)
 
 
 def dose_depth_curve(
@@ -670,7 +722,12 @@ def dose_depth_curve(
     :func:`raytrace_detectors` take as ``curve=``.
 
     Give ``depths_mm`` or ``depths_g_cm2``. The result's columns are the
-    engine's curve table. With ``spectra=True`` the transmitted spectra are in
+    engine's curve table. ``transport_geometry`` is ``"straight_ahead"`` (the
+    default: particles meet the shield head on), ``"infinite_slab"`` (a flat
+    plate in an isotropic environment) or ``"spherical_4pi"`` (the centre of a
+    solid sphere: use this to compare with a part inside a spacecraft). The
+    table has no error column: repeat with another ``seed`` to see the
+    statistical scatter. With ``spectra=True`` the transmitted spectra are in
     ``result.sections["spectra"]``. ``damage_material`` (``"si"``, ``"gaas"``,
     ... or any material in the library) adds displacement-damage columns in
     MeV/g for a part of that material, ``damage_thickness_um`` thick:
@@ -682,14 +739,21 @@ def dose_depth_curve(
     if isinstance(spectrum, (Spectrum, str, os.PathLike)):
         spec = _as_spectrum(spectrum, particle and particle_name(particle))
         if spec.particle is None:
-            raise SrtcError("dose_depth_curve needs a particle (on the spectrum or as particle=)")
+            raise SrtcError("dose_depth_curve needs a particle (on the spectrum or as particle=)", code="SRTC-SRC-005")
         spectra_in = [spec]
     else:
         if particle is not None:
-            raise SrtcError("particle= goes with a single spectrum; give each of several its own")
+            raise SrtcError("particle= goes with a single spectrum; give each of several its own", code="SRTC-RUN-003")
         spectra_in = [spec for _label, spec in _normalise_sources(spectrum)]
     if (depths_mm is None) == (depths_g_cm2 is None):
-        raise SrtcError("give exactly one of depths_mm= or depths_g_cm2=")
+        raise SrtcError("give exactly one of depths_mm= or depths_g_cm2=", code="SRTC-RUN-003")
+    depths = (_check.numbers(depths_mm, "depths_mm", at_least=0) if depths_mm is not None
+              else _check.numbers(depths_g_cm2, "depths_g_cm2", at_least=0))
+    histories_per_bin, seed = _check.count(histories_per_bin, "histories_per_bin"), _check.count(seed, "seed", at_least=0)
+    engine.materials.resolve(material)
+    if transport_geometry is not None:
+        transport_geometry = _check.choice(str(transport_geometry).strip().lower().replace("-", "_"),
+                                           "transport_geometry", TRANSPORT_GEOMETRIES)
     work = _Workdir(workdir)
     try:
         args = ["dose-depth-curve"]
@@ -704,10 +768,7 @@ def dose_depth_curve(
             "--seed", str(int(seed)),
             "--out", "curve.csv",
         ]
-        if depths_mm is not None:
-            args += ["--depths-mm", ",".join(f"{float(d):g}" for d in depths_mm)]
-        else:
-            args += ["--depths-g-cm2", ",".join(f"{float(d):g}" for d in depths_g_cm2)]
+        args += ["--depths-mm" if depths_mm is not None else "--depths-g-cm2", ",".join(f"{d:g}" for d in depths)]
         if fluence:
             args += ["--rate", "false"]
         if transport_geometry:

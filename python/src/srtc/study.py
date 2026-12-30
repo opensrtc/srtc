@@ -5,7 +5,6 @@ from __future__ import annotations
 import gzip
 import json
 import os
-import warnings
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,7 +13,7 @@ import numpy as np
 
 from .cad import Assembly
 from .engine import Engine, default_engine
-from .errors import SrtcError, SrtcWarning
+from .errors import SrtcError, warn
 from .geometry import Box, Cylinder, DeckGeometry, Geometry, OrientedBox, PointDetector, Sphere
 from .materials import CustomMaterial, Material, normalize_key
 from .results import AdjointResult, Groups, RaytraceResult, TableResult
@@ -61,16 +60,16 @@ class Study:
 
     def __post_init__(self):
         if isinstance(self.geometry, Assembly) or not isinstance(self.geometry, (Geometry, DeckGeometry)):
-            raise SrtcError("a study holds a Geometry or a DeckGeometry")
+            raise SrtcError("a study holds a Geometry or a DeckGeometry", code="SRTC-STU-001")
         if self.spectra not in ("per_day", "total"):
-            raise SrtcError("spectra must be 'per_day' or 'total'")
+            raise SrtcError("spectra must be 'per_day' or 'total'", code="SRTC-STU-001")
         if self.duration is not None:
             value, unit = self.duration
             if unit not in _UNITS or not float(value) > 0:
-                raise SrtcError(f"duration is (number, unit) with a unit from {', '.join(_UNITS)}")
+                raise SrtcError(f"duration is (number, unit) with a unit from {', '.join(_UNITS)}", code="SRTC-STU-001")
             self.duration = (float(value), unit)
         elif self.spectra == "total":
-            raise SrtcError("spectra='total' needs the duration they are a total over")
+            raise SrtcError("spectra='total' needs the duration they are a total over", code="SRTC-STU-001")
         self.sources = [Spectrum(s.energy_mev, s.flux, s.particle, label)
                         for label, s in _normalise_sources(self.sources)]
 
@@ -136,10 +135,10 @@ class Study:
         try:
             data = json.loads(raw)
         except ValueError as err:
-            raise SrtcError(f"{path} is not a study file: {err}") from None
+            raise SrtcError(f"{path} is not a study file: {err}", code="SRTC-STU-002") from None
         if not isinstance(data, dict) or data.get("schema") != SCHEMA:
             found = data.get("schema") if isinstance(data, dict) else None
-            raise SrtcError(f"{path}: schema {found!r}, expected {SCHEMA!r}")
+            raise SrtcError(f"{path}: schema {found!r}, expected {SCHEMA!r}", code="SRTC-STU-002")
         env, res = data["environment"], data["results"]
         duration = env["duration"]
         study = cls(
@@ -169,7 +168,7 @@ class Study:
             moved = [(m.name, old, m.id) for m, old in zip(out, getattr(self, "_saved_ids", [])) if m.id != old]
             if moved:
                 raise SrtcError("this library numbers the deck's custom materials differently: " + ", ".join(
-                    f"{name} was {old}, is {new}" for name, old, new in moved) + "; edit the deck's cells to match")
+                    f"{name} was {old}, is {new}" for name, old, new in moved), code="SRTC-STU-003")
         return out
 
     # -- the viewer ----------------------------------------------------------
@@ -186,20 +185,17 @@ class Study:
         engine = engine or default_engine()
         custom = self._used_custom_materials(engine)
         if custom:
-            warnings.warn(
+            warn(
                 "the model uses custom materials the viewer does not know: "
-                + ", ".join(f"{m.name} (id {i}, {m.density_g_cm3:g} g/cm3)" for i, m in custom.items())
-                + ". Create them there first, and check the ids match",
-                SrtcWarning,
-                stacklevel=2,
+                + ", ".join(f"{m.name} (id {i}, {m.density_g_cm3:g} g/cm3)" for i, m in custom.items()),
+                "SRTC-STU-101",
             )
         geo = self.geometry
         detectors = [*getattr(geo, "existing_point_detectors", []), *geo.point_detectors]
         sources = {"proton": [], "electron": []}
         for s in self.sources:
             if s.particle not in sources:
-                warnings.warn(f"the viewer has no {s.particle} spectrum; {s.label!r} is left out of its files",
-                              SrtcWarning, stacklevel=2)
+                warn(f"the viewer has no {s.particle} spectrum; {s.label!r} is left out of its files", "SRTC-STU-102")
                 continue
             sources[s.particle].append({"meta": {
                 "quantity": "fluence" if self.spectra == "total" else "flux",
@@ -274,7 +270,7 @@ def _plain(value):
         return value.item()
     if isinstance(value, Path):
         return str(value)
-    raise SrtcError(f"cannot save a {type(value).__name__} in a study")
+    raise SrtcError(f"cannot save a {type(value).__name__} in a study", code="SRTC-STU-001")
 
 
 def _deck_material_ids(text: str) -> "list[int]":
@@ -317,7 +313,7 @@ def _geometry_from_dict(data: dict):
     geo = Geometry(data["title"])
     for b in data["bodies"]:
         if b["shape"] not in _SHAPES:
-            raise SrtcError(f"unknown shape {b['shape']!r} in the study file")
+            raise SrtcError(f"unknown shape {b['shape']!r} in the study file", code="SRTC-STU-002")
         geo.add(_SHAPES[b["shape"]](**b["parameters"]), b["material"], b["name"])
     # Ids are the deck's own numbering, shared by both kinds of detector.
     for d in data["point_detectors"]:

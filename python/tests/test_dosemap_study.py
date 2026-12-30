@@ -131,6 +131,30 @@ def test_a_study_comes_back_whole(tmp_path, fake_engine, catalogue, name):
     assert len(set(ids)) == len(ids)
 
 
+def test_a_study_installs_its_materials(tmp_path, fake_engine, catalogue):
+    laminate = srtc.CustomMaterial("Laminate", 2.0, weight={"Si": 0.5, "O": 0.5})
+    added = []
+
+    class Library:
+        def __init__(self, number):
+            self.number = number
+
+        def add_custom_material(self, material, echo=False):
+            added.append(material)
+            return Material(self.number, material.name, material.slug, material.density_g_cm3)
+
+    s = srtc.Study("x", board(), [srtc.Spectrum([1, 10], [2, 1], "proton")], custom_materials=[laminate])
+    assert [m.id for m in s.install_materials(Library(60001))] == [60001] and added == [laminate]
+
+    # A deck refers to a material by number, so it cannot follow a renumbering.
+    s.geometry = srtc.DeckGeometry(board().to_deck(catalogue))
+    s._saved_ids = [60001]
+    s.install_materials(Library(60001))
+    with pytest.raises(srtc.SrtcError, match="was 60001, is 60002") as caught:
+        s.install_materials(Library(60002))
+    assert caught.value.code == "SRTC-STU-003"
+
+
 def test_a_study_of_a_deck(tmp_path, fake_engine, catalogue):
     deck = srtc.DeckGeometry(board().to_deck(catalogue))
     deck.add_detector((1, 1, -1), "extra")

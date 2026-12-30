@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from pathlib import PurePath
 
+from .errors import InputError
+
 
 def _value(v) -> str:
     if isinstance(v, bool):
@@ -20,7 +22,7 @@ def _value(v) -> str:
         return "[" + ", ".join(_value(x) for x in v) + "]"
     if hasattr(v, "tolist"):
         return _value(v.tolist())
-    raise TypeError(f"cannot write {type(v).__name__} to TOML")
+    raise InputError(f"cannot write a {type(v).__name__} to the engine's input file", code="SRTC-RUN-006")
 
 
 def dumps(data: dict) -> str:

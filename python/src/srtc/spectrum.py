@@ -9,6 +9,7 @@ from typing import Callable
 
 import numpy as np
 
+from ._check import closest, read_text
 from .errors import SrtcError
 
 PARTICLES = ("proton", "electron", "neutron", "photon")
@@ -22,10 +23,10 @@ _ALIASES = {
 
 def particle_name(name: str) -> str:
     """Canonical particle name (``"p"`` → ``"proton"``)."""
-    key = name.strip().lower()
+    key = str(name).strip().lower()
     key = _ALIASES.get(key, key)
     if key not in PARTICLES:
-        raise SrtcError(f"unknown particle {name!r}; use one of {', '.join(PARTICLES)}")
+        raise SrtcError(f"unknown particle {name!r}{closest(key, PARTICLES)}", code="SRTC-SRC-004")
     return key
 
 
@@ -38,19 +39,22 @@ class Spectrum:
     """
 
     def __init__(self, energy_mev, flux, particle: str | None = None, label: str | None = None):
-        e = np.asarray(energy_mev, dtype=float).ravel()
-        f = np.asarray(flux, dtype=float).ravel()
+        try:
+            e = np.asarray(energy_mev, dtype=float).ravel()
+            f = np.asarray(flux, dtype=float).ravel()
+        except (TypeError, ValueError) as err:
+            raise SrtcError(f"energy and flux must be numbers: {err}", code="SRTC-SRC-003") from None
         if e.shape != f.shape:
-            raise SrtcError("energy and flux must have the same length")
+            raise SrtcError("energy and flux must have the same length", code="SRTC-SRC-003")
         keep = (e > 0) & (f > 0) & np.isfinite(e) & np.isfinite(f)
         e, f = e[keep], f[keep]
         order = np.argsort(e)
         self.energy_mev = e[order]
         self.flux = f[order]
         if self.energy_mev.size < 2:
-            raise SrtcError("a spectrum needs at least two points with positive energy and flux")
+            raise SrtcError("a spectrum needs at least two points with positive energy and flux", code="SRTC-SRC-003")
         if np.any(np.diff(self.energy_mev) == 0):
-            raise SrtcError("a spectrum cannot repeat an energy")
+            raise SrtcError("a spectrum cannot repeat an energy", code="SRTC-SRC-003")
         self.particle = particle_name(particle) if particle else None
         self.label = label
 
@@ -73,9 +77,10 @@ class Spectrum:
 
         Of a wide export the last row is read. IRENE's accumulated fluence
         grows from row to row, so that is the total over the whole run, not
-        one day: divide by the run's length for a daily flux.
+        one day: divide by the run's length for a daily flux. A file does not
+        reliably say what time its flux covers, so ask whoever made it.
         """
-        text = Path(path).read_text(encoding="utf-8-sig")
+        text = read_text(path, "spectrum file")
         label = label or Path(path).stem
         header = re.search(r"Energy levels \(MeV\):\s*(.*)", text)
         if header:
@@ -85,7 +90,7 @@ class Spectrum:
                 if ln.strip() and not ln.lstrip().startswith(("#", "!"))
             ]
             if not rows:
-                raise SrtcError(f"{path}: no data row under the energy header")
+                raise SrtcError(f"{path}: no data row under the energy header", code="SRTC-SRC-002")
             values = [float(t) for t in rows[-1].split(",")][4 : 4 + len(energies)]
             return cls(energies[: len(values)], values, particle, label)
         e, f = [], []
@@ -101,7 +106,7 @@ class Spectrum:
             e.append(a)
             f.append(b)
         if len(e) < 2:
-            raise SrtcError(f"{path}: found no energy/flux rows")
+            raise SrtcError(f"{path}: found no energy/flux rows", code="SRTC-SRC-002")
         return cls(e, f, particle, label)
 
     @classmethod
@@ -131,6 +136,9 @@ class Spectrum:
         return self.scaled(float(factor))
 
     __rmul__ = __mul__
+
+    def __truediv__(self, factor: float) -> "Spectrum":
+        return self * (1.0 / float(factor))
 
     def clipped(self, e_min_mev: float | None = None, e_max_mev: float | None = None) -> "Spectrum":
         """Only the points inside ``[e_min_mev, e_max_mev]``."""
