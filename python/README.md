@@ -23,3 +23,5 @@ pip install ./python
 
 Documentation: [`docs/python/`](../docs/python/README.md). Runnable examples:
 [`examples/python/`](../examples/python/).
+
+Using an AI agent (Claude, Codex)? Have it run `python -m srtc guide`.

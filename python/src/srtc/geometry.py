@@ -19,6 +19,7 @@ from typing import Iterable, Sequence
 
 import numpy as np
 
+from ._check import closest, number, read_text
 from .errors import GeometryError
 from .materials import Materials
 
@@ -26,9 +27,12 @@ Vec = Sequence[float]
 
 
 def _vec(v: Vec, what: str) -> np.ndarray:
-    a = np.asarray(v, dtype=float).ravel()
+    try:
+        a = np.asarray(v, dtype=float).ravel()
+    except (TypeError, ValueError):
+        a = np.empty(0)
     if a.shape != (3,) or not np.all(np.isfinite(a)):
-        raise GeometryError(f"{what} must be three finite numbers, got {v!r}")
+        raise GeometryError(f"{what} must be three finite numbers, got {v!r}", code="SRTC-GEO-001", argument=what, value=v)
     return a
 
 
@@ -37,11 +41,14 @@ def _fmt(x: float) -> str:
 
 
 def _points(points) -> np.ndarray:
-    p = np.asarray(points, dtype=float)
-    if p.ndim == 1:
+    try:
+        p = np.asarray(points, dtype=float)
+    except (TypeError, ValueError):
+        p = np.empty(0)
+    if p.ndim == 1 and p.size == 3:
         p = p.reshape(1, -1)
     if p.ndim != 2 or p.shape[1] != 3:
-        raise GeometryError("points must be an (N, 3) array of x, y, z in cm")
+        raise GeometryError("points must be an (N, 3) array of x, y, z in cm", code="SRTC-GEO-001")
     return p
 
 
@@ -85,8 +92,8 @@ class Sphere(Shape):
 
     def __post_init__(self):
         object.__setattr__(self, "center", tuple(_vec(self.center, "Sphere center")))
-        if not self.radius > 0:
-            raise GeometryError("Sphere radius must be positive")
+        if not number(self.radius, "Sphere radius") > 0:
+            raise GeometryError(f"Sphere radius must be positive, got {self.radius!r}", code="SRTC-GEO-002")
 
     def card(self) -> str:
         c = self.center
@@ -110,7 +117,7 @@ class Box(Shape):
     def __post_init__(self):
         lo, hi = _vec(self.lower, "Box lower"), _vec(self.upper, "Box upper")
         if not np.all(hi > lo):
-            raise GeometryError("Box needs lower < upper on every axis")
+            raise GeometryError("Box needs lower < upper on every axis", code="SRTC-GEO-002")
         object.__setattr__(self, "lower", tuple(lo))
         object.__setattr__(self, "upper", tuple(hi))
 
@@ -148,8 +155,8 @@ class Cylinder(Shape):
 
     def __post_init__(self):
         b, a = _vec(self.base, "Cylinder base"), _vec(self.axis, "Cylinder axis")
-        if not np.linalg.norm(a) > 0 or not self.radius > 0:
-            raise GeometryError("Cylinder needs a non-zero axis and a positive radius")
+        if not np.linalg.norm(a) > 0 or not number(self.radius, "Cylinder radius") > 0:
+            raise GeometryError("Cylinder needs a non-zero axis and a positive radius", code="SRTC-GEO-002")
         object.__setattr__(self, "base", tuple(b))
         object.__setattr__(self, "axis", tuple(a))
 
@@ -190,10 +197,10 @@ class OrientedBox(Shape):
         e = [_vec(v, "OrientedBox edge") for v in (self.edge1, self.edge2, self.edge3)]
         for i in range(3):
             if not np.linalg.norm(e[i]) > 0:
-                raise GeometryError("OrientedBox edges must be non-zero")
+                raise GeometryError("OrientedBox edges must be non-zero", code="SRTC-GEO-002")
             for j in range(i + 1, 3):
                 if abs(e[i] @ e[j]) > 1e-9 * np.linalg.norm(e[i]) * np.linalg.norm(e[j]):
-                    raise GeometryError("OrientedBox edges must be mutually perpendicular")
+                    raise GeometryError("OrientedBox edges must be mutually perpendicular", code="SRTC-GEO-002")
         object.__setattr__(self, "corner", tuple(c))
         for name, v in zip(("edge1", "edge2", "edge3"), e):
             object.__setattr__(self, name, tuple(v))
@@ -269,7 +276,7 @@ class VolumeDetector:
 def _safe_name(name: str) -> str:
     cleaned = "".join(ch if (ch.isalnum() or ch in "_-.") else "_" for ch in name.strip())
     if not cleaned:
-        raise GeometryError(f"name {name!r} has no usable characters")
+        raise GeometryError(f"name {name!r} has no usable characters", code="SRTC-GEO-004")
     return cleaned
 
 
@@ -318,7 +325,7 @@ class Geometry:
         name = _safe_name(name)
         if name in taken:
             kind = "detector" if detector else "body"
-            raise GeometryError(f"this geometry already has a {kind} named {name!r}")
+            raise GeometryError(f"this geometry already has a {kind} named {name!r}", code="SRTC-GEO-004")
         taken.add(name)
         return name
 
@@ -328,7 +335,7 @@ class Geometry:
         Where it overlaps bodies added before it, the new body wins.
         """
         if not isinstance(shape, Shape):
-            raise GeometryError("add() takes a Sphere, Box, Cylinder or OrientedBox")
+            raise GeometryError("add() takes a Sphere, Box, Cylinder or OrientedBox", code="SRTC-GEO-003")
         body = Body(shape, material, self._unique(name, "body"), len(self.bodies))
         self.bodies.append(body)
         return body
@@ -346,8 +353,9 @@ class Geometry:
 
         ``inside`` is the material filling the interior (default void).
         """
-        if not thickness > 0:
-            raise GeometryError("shell thickness must be positive")
+        inner_radius = number(inner_radius, "inner_radius", above=0)
+        if not number(thickness, "thickness") > 0:
+            raise GeometryError(f"shell thickness must be positive, got {thickness!r}", code="SRTC-GEO-002")
         shell = self.add(Sphere(inner_radius + thickness, center), material, name)
         interior = self.add(Sphere(inner_radius, center), inside, f"{shell.name}_interior")
         return shell, interior
@@ -356,14 +364,14 @@ class Geometry:
         for b in self.bodies:
             if b.name == name:
                 return b
-        raise GeometryError(f"no body named {name!r}")
+        raise GeometryError(f"no body named {name!r}{closest(name, [b.name for b in self.bodies])}", code="SRTC-GEO-005")
 
     # -- queries -----------------------------------------------------------
 
     def bounds(self) -> tuple[np.ndarray, np.ndarray]:
         """Bounding box of every body."""
         if not self.bodies:
-            raise GeometryError("the geometry has no bodies")
+            raise GeometryError("the geometry has no bodies", code="SRTC-GEO-006")
         los, his = zip(*(b.shape.bounds() for b in self.bodies))
         return np.min(los, axis=0), np.max(his, axis=0)
 
@@ -419,7 +427,7 @@ class Geometry:
     def add_volume_detector(self, body: Body, name: str | None = None) -> VolumeDetector:
         """Score the volume-averaged flux and dose of ``body`` in a forward run."""
         if body not in self.bodies:
-            raise GeometryError("that body does not belong to this geometry")
+            raise GeometryError("that body does not belong to this geometry", code="SRTC-GEO-005")
         det = VolumeDetector(self._next_fc, self._unique(name or body.name, "", True), body)
         self._next_fc += 1
         self.volume_detectors.append(det)
@@ -461,14 +469,14 @@ class Geometry:
     def build(self, materials: Materials) -> _Deck:
         """Write the deck text, resolving material names through ``materials``."""
         if not self.bodies:
-            raise GeometryError("the geometry has no bodies")
+            raise GeometryError("the geometry has no bodies", code="SRTC-GEO-006")
         n = len(self.bodies)
         boxes = [b.shape.bounds() for b in self.bodies]
         centre, radius = self.world_sphere()
         lo, hi = self.bounds()
         corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
         if np.linalg.norm(corners - centre, axis=1).max() >= radius:
-            raise GeometryError("the world sphere does not enclose every body; enlarge Geometry.world")
+            raise GeometryError("the world sphere does not enclose every body", code="SRTC-GEO-009")
 
         lines = [f"c {self.title or 'geometry'} -- written by the srtc Python package", "c surfaces"]
         for b in self.bodies:
@@ -563,13 +571,13 @@ class DeckGeometry:
 
     @classmethod
     def from_file(cls, path: str | os.PathLike) -> "DeckGeometry":
-        return cls(Path(path).read_text(), str(path))
+        return cls(read_text(path, "deck file", None), str(path))
 
     def add_detector(self, position: Vec, name: str | None = None) -> PointDetector:
         pos = _vec(position, "detector position")
         name = _safe_name(name) if name else f"det{self._next_fc}"
         if name in self._names:
-            raise GeometryError(f"the name {name!r} is already used in this deck")
+            raise GeometryError(f"the name {name!r} is already used in this deck", code="SRTC-GEO-004")
         self._names.add(name)
         det = PointDetector(self._next_fc, name, tuple(float(v) for v in pos))
         self._next_fc += 1

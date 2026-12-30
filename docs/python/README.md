@@ -15,6 +15,8 @@ wrote can be kept and rerun by hand.
 | [Guide](guide.md) | Geometry, spectra, the run functions, results, responses |
 | [Cookbook](cookbook.md) | Worked recipes: detector grids, result transforms, custom responses, geometry sweeps, CAD assemblies |
 | [Reference](reference.md) | Every class and function, with a [one-line list](reference.md#at-a-glance) of them all |
+| [Error codes](errors.md) | What each code means and what to do |
+| [For AI agents](../../python/src/srtc/GUIDE.md) | A one-page guide for Claude, Codex and other agents |
 | [`examples/python/`](../../examples/python/) | The recipes as runnable scripts |
 
 ## Install
@@ -147,37 +149,17 @@ Next: the [guide](guide.md) explains each piece, and the
 
 ## For AI agents driving this package
 
-The package is meant to be scripted by an agent as well as by a person. What
-an agent should know that is not obvious from the signatures:
+If Claude, Codex or another agent writes your scripts, point it at the
+[guide for AI agents](../../python/src/srtc/GUIDE.md): setup check, units, a complete
+script, which function to use, and the rules that keep results honest. The package
+carries it, so an agent can also read it with
 
-1. **Look before acting.** `engine.info()`, `engine.materials.search(text)`,
-   and for CAD models `asm.tree_text()`, `asm.parts_table()` and
-   `asm.problems()` are cheap and describe the real state. Do not guess a
-   material name or a part name; search for it.
-2. **Errors are instructions.** Every refusal says what is wrong and what to
-   call instead (`UnknownMaterial`, `MissingLibraryMaterial`, `GeometryError`,
-   `CadImportError`). Read the message; do not retry unchanged.
-3. **Work on parts, not instances.** In a CAD assembly a material or a detector
-   request names a part and reaches every placement of it
-   ([guide](guide.md#cad-assemblies)). Check `assign_materials(...)["(unmatched)"]`
-   and `asm.unassigned()` rather than assuming a rule covered the model.
-4. **A material choice is an engineering claim.** Part names suggest materials
-   ("DIN 933 - M24" is a steel bolt); they do not prove them. Report the rules
-   you applied and `asm.mass_table()` so a person can check them against the
-   mass budget.
-5. **Nothing is substituted silently.** A material missing from the physics
-   library stops the run; building it (`engine.build_materials`) changes the
-   library on disk and is a decision for the user.
-6. **Keep the files.** Pass `workdir=` to any run function to keep the deck,
-   config and log; they rerun by hand with the command in `command.txt`.
-7. **Statistics.** A Monte Carlo dose from few histories is noisy.
-   `srtc.replicate` gives an error bar; quote one with any number that matters.
-8. **Many short runs.** Each run reads the physics libraries (about 4 s).
-   For a sweep or repeated seeds use `srtc.Engine(keep_loaded=True)` in a
-   `with` block ([guide](guide.md#many-short-runs-keep-the-engine-loaded)):
-   same numbers, libraries read once.
-9. **Units.** Lengths cm, energies MeV; a dose is per the time unit of the
-   spectrum you passed.
+```bash
+python -m srtc guide
+```
+
+`python -m srtc check` tests the installation, and `python -m srtc errors CODE`
+explains an [error code](errors.md).
 
 ## What it does not do
 

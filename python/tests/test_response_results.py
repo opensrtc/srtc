@@ -1,4 +1,5 @@
 import json
+import sys
 
 import numpy as np
 import pytest
@@ -91,6 +92,10 @@ def test_dose_breakdowns(tmp_path):
     np.testing.assert_allclose(by["photon"], [1.5, 0.0])       # bremsstrahlung arriving
     np.testing.assert_allclose(by["proton"], [80.0, 8.0])
     np.testing.assert_allclose(sum(by.values()), r.dose("MeV/g"))
+    sources = r.dose_by_source("MeV/g")
+    np.testing.assert_allclose(sources["trapped_p"], [81.0, 8.0])
+    np.testing.assert_allclose(sources["trapped_e"], [13.5, 6.0])
+    assert (r.n_detectors, r.n_sources) == (2, 2)
     assert r.dose_se() is None
     with pytest.raises(srtc.SrtcError):
         r.dose("sievert")
@@ -240,7 +245,7 @@ def test_docker_without_the_image_says_so(monkeypatch):
         raise srtc.EngineError(["docker", "run"], 125, "", "Unable to find image 'srtc-backend:latest'")
 
     monkeypatch.setattr(eng, "run", no_image)
-    with pytest.raises(srtc.EngineNotFound, match="version tag.*Unable to find image"):
+    with pytest.raises(srtc.EngineNotFound, match=r"(?s)Unable to find image.*version tag"):
         eng.info()
 
 
@@ -268,7 +273,7 @@ def test_curve_file_sections():
 
 
 def test_toml_writer_round_trips():
-    tomllib = pytest.importorskip("tomllib")
+    tomllib = pytest.importorskip("tomllib" if sys.version_info >= (3, 11) else "tomli")
     data = {"mode": "adjoint", "n": 5, "x": 1.0, "flag": False, "pos": [0.0, 1.5, -2.0],
             "weight": {"region_importances": [1.0, 0.0], "name": 'a "b"'},
             "mesh_tally": [{"name": "m", "bins": [2, 2, 2]}]}

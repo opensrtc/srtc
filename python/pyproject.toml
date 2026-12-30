@@ -14,10 +14,13 @@ dependencies = ["numpy>=1.23"]
 [project.optional-dependencies]
 pandas = ["pandas>=1.5"]
 plot = ["matplotlib>=3.6"]
-test = ["pytest>=7"]
+test = ["pytest>=7", "tomli>=2; python_version < '3.11'"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+srtc = ["*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

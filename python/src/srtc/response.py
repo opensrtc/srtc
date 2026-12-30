@@ -14,6 +14,7 @@ from typing import Callable, Mapping
 
 import numpy as np
 
+from ._check import read_text
 from .errors import SrtcError
 from .spectrum import Spectrum, particle_name
 
@@ -38,7 +39,7 @@ class Response:
         unit: str = "",
     ):
         if not functions:
-            raise SrtcError("a Response needs at least one particle")
+            raise SrtcError("a Response needs at least one particle", code="SRTC-RES-008")
         self._fns = {particle_name(k): v for k, v in functions.items()}
         self.name = name
         self.unit = unit
@@ -98,12 +99,12 @@ class Response:
             rows = np.array(
                 [
                     [float(t) for t in ln.replace(",", " ").split()[:2]]
-                    for ln in open(path, encoding="utf-8-sig")
+                    for ln in read_text(path, "response file").splitlines()
                     if ln.strip() and ln.lstrip()[0] in "0123456789.+-"
                 ]
             )
             if rows.size == 0:
-                raise SrtcError(f"{path}: no numeric rows")
+                raise SrtcError(f"{path}: no numeric rows", code="SRTC-SRC-002")
             tables[particle] = (rows[:, 0], rows[:, 1])
         return cls.from_table(tables, **kwargs)
 
@@ -137,17 +138,17 @@ def _table_function(energy, value, interpolation, below, above):
     e = np.asarray(energy, dtype=float).ravel()
     v = np.asarray(value, dtype=float).ravel()
     if e.shape != v.shape or e.size < 2:
-        raise SrtcError("a response table needs matching energy and value columns (2+ rows)")
+        raise SrtcError("a response table needs matching energy and value columns (2+ rows)", code="SRTC-RES-008")
     order = np.argsort(e)
     e, v = e[order], v[order]
     for side in (below, above):
         if side not in ("zero", "hold"):
-            raise SrtcError("below/above must be 'zero' or 'hold'")
+            raise SrtcError("below/above must be 'zero' or 'hold'", code="SRTC-RES-008")
     if interpolation == "loglog":
         keep = (e > 0) & (v > 0)
         le, lv = np.log(e[keep]), np.log(v[keep])
         if le.size < 2:
-            raise SrtcError("log-log interpolation needs two or more positive rows")
+            raise SrtcError("log-log interpolation needs two or more positive rows", code="SRTC-RES-008")
 
         def inner(x):
             return np.exp(np.interp(np.log(np.maximum(x, 1e-300)), le, lv))
@@ -159,7 +160,7 @@ def _table_function(energy, value, interpolation, below, above):
 
         e_lo, e_hi = e[0], e[-1]
     else:
-        raise SrtcError("interpolation must be 'loglog' or 'linear'")
+        raise SrtcError("interpolation must be 'loglog' or 'linear'", code="SRTC-RES-008")
 
     def fn(x):
         x = np.asarray(x, dtype=float)
@@ -180,7 +181,7 @@ def spectrum_weighted(response: Response, spectrum: Spectrum) -> float:
     limit of a run.
     """
     if spectrum.particle is None:
-        raise SrtcError("the spectrum needs a particle")
+        raise SrtcError("the spectrum needs a particle", code="SRTC-SRC-005")
     e = np.geomspace(spectrum.energy_mev[0], spectrum.energy_mev[-1], 4000)
     y = response(e, spectrum.particle) * spectrum(e) * e
     return float(np.sum(0.5 * (y[1:] + y[:-1]) * np.diff(np.log(e))))

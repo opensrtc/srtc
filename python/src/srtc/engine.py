@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
 
+from ._check import count
 from .errors import EngineError, EngineNotFound, EngineTooOld, SrtcError
 from .materials import (
     CUSTOM_ID_BASE,
@@ -90,8 +91,8 @@ def _find_binary() -> Path:
             return built
         tried.append(f"{built} (build it with `cargo build --release --features geometry_3d`)")
     raise EngineNotFound(
-        "could not find the srtc binary. Looked for: " + "; ".join(tried) + ". "
-        "Pass Engine(binary=...) or set SRTC_BIN."
+        "could not find the srtc binary. Looked for: " + "; ".join(tried),
+        code="SRTC-ENG-001",
     )
 
 
@@ -226,10 +227,10 @@ class Engine:
         self._docker: list[str] | None = None
         self.binary = Path(binary) if binary is not None else _find_binary()
         if not self.binary.is_file():
-            raise EngineNotFound(f"{self.binary} is not a file")
+            raise EngineNotFound(f"{self.binary} is not a file", code="SRTC-ENG-001")
         found = Path(data_dir) if data_dir is not None else _find_data_dir(self.binary)
         self.data_dir = found.resolve() if found is not None else None
-        self.jobs = jobs
+        self.jobs = None if jobs is None else count(jobs, "jobs")
         self.allow_stale_data = allow_stale_data
         self._info: dict | None = None
         self._materials: Materials | None = None
@@ -260,7 +261,7 @@ class Engine:
         """
         exe = shutil.which(docker)
         if exe is None:
-            raise EngineNotFound(f"`{docker}` is not on PATH")
+            raise EngineNotFound(f"`{docker}` is not on PATH", code="SRTC-ENG-002")
         self = cls.__new__(cls)
         self.keep_loaded = False
         self._idle_workers = []
@@ -268,7 +269,7 @@ class Engine:
         self._docker = [exe, image, data_volume]
         self.binary = Path("srtc")
         self.data_dir = Path(data_dir)
-        self.jobs = jobs
+        self.jobs = None if jobs is None else count(jobs, "jobs")
         self.allow_stale_data = allow_stale_data
         self._info = None
         self._materials = None
@@ -435,19 +436,20 @@ class Engine:
                 # 125 is docker's own failure: srtc never started.
                 if self._docker is not None and err.returncode == 125:
                     raise EngineNotFound(
-                        f"docker could not start {self._docker[1]!r}. Give the image with its "
-                        "version tag, as `docker image ls srtc-backend` lists it, e.g. "
-                        f"srtc-backend:v1.2.3. docker said: {err.stderr.strip()[-300:]}"
+                        f"docker could not start {self._docker[1]!r}. docker said: {err.stderr.strip()[-300:]}",
+                        code="SRTC-ENG-003",
                     ) from err
                 raise EngineTooOld(
                     f"{self.binary} has no `info` command: it predates the Python "
-                    "package. Rebuild or update SRTC."
+                    "package",
+                    code="SRTC-ENG-004",
                 ) from err
             info = json.loads(out.stdout)
             if info.get("schema") != INFO_SCHEMA:
                 raise EngineTooOld(
                     f"{self.binary} speaks {info.get('schema')!r}; this package reads "
-                    f"{INFO_SCHEMA!r}. Update whichever is older."
+                    f"{INFO_SCHEMA!r}",
+                    code="SRTC-ENG-004",
                 )
             self._info = info
         return self._info
@@ -471,14 +473,15 @@ class Engine:
         have = self.info().get("schemas", {}).get(name)
         if have != wanted:
             raise EngineTooOld(
-                f"{self.binary} writes {name} as {have!r}; this package reads {wanted!r}"
+                f"{self.binary} writes {name} as {have!r}; this package reads {wanted!r}",
+                code="SRTC-ENG-004",
             )
 
     def require_data_dir(self) -> Path:
         if self.data_dir is None:
             raise EngineNotFound(
-                "no physics library found. Pass Engine(data_dir=...) or set SRTC_DATA_DIR "
-                "to the directory holding multigroup_coupled.h5 (data/processed/jendl-5)."
+                "no physics library found",
+                code="SRTC-ENG-005",
             )
         return self.data_dir
 
@@ -525,11 +528,11 @@ class Engine:
         so a script can be run again.
         """
         if self._docker is not None:
-            raise SrtcError("a library inside a Docker volume cannot be copied from here")
+            raise SrtcError("a library inside a Docker volume cannot be copied from here", code="SRTC-ENG-009")
         target = Path(directory).resolve()
         if not (target / "multigroup_coupled.h5").is_file():
             if target.exists() and any(target.iterdir()):
-                raise SrtcError(f"{target} exists and is not a physics library")
+                raise SrtcError(f"{target} exists and is not a physics library", code="SRTC-ENG-011")
             partial = target.with_name(target.name + ".partial")
             shutil.copytree(self.require_data_dir(), partial, dirs_exist_ok=True)
             if target.exists():
@@ -557,8 +560,8 @@ class Engine:
         """
         if self._docker is not None:
             raise SrtcError(
-                "the Docker image has no raw nuclear data to build a material from; "
-                "add it with an engine from a source checkout"
+                "the Docker image has no raw nuclear data to build a material from",
+                code="SRTC-ENG-009",
             )
         where = self.custom_materials_dir
         if where is None:
@@ -568,12 +571,12 @@ class Engine:
         if same:
             if not _same_recipe(defined[same[0]], material):
                 raise SrtcError(
-                    f"this library already has a different material called {material.name!r}; "
-                    "give the new one another name"
+                    f"this library already has a different material called {material.name!r}",
+                    code="SRTC-MAT-004",
                 )
         else:
             if material.slug in self.materials:
-                raise SrtcError(f"{material.name!r} is a built-in material; choose another name")
+                raise SrtcError(f"{material.name!r} is a built-in material", code="SRTC-MAT-004")
             # Skip ids the library holds data for even if their definition is gone.
             taken = [*defined, *(self.materials.library_ids or ())]
             new_id = max([CUSTOM_ID_BASE - 1, *taken]) + 1
@@ -584,7 +587,7 @@ class Engine:
         if build and not self.materials.in_library(entry):
             self.build_materials([entry.id], echo=echo)
             if not self.materials.in_library(entry):
-                raise SrtcError(f"the engine did not add {material.name!r} to {self.data_dir}")
+                raise SrtcError(f"the engine did not add {material.name!r} to {self.data_dir}", code="SRTC-MAT-005")
         return self.materials.resolve(material.slug)
 
 

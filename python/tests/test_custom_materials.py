@@ -126,7 +126,7 @@ def test_an_engine_error_shows_the_whole_reason_and_no_stack_trace():
     text = str(srtc.EngineError(["srtc", "raytrace"], 1, "", output))
     assert "cell 1: material" in text and "cell 20: material" in text
     assert "frame" not in text and "loading" not in text
-    assert str(srtc.EngineError(["srtc"], 101, "", "a\nthread panicked")).endswith("a\nthread panicked")
+    assert str(srtc.EngineError(["srtc"], 101, "", "a\nthread panicked")).split("\n  Fix:")[0].endswith("a\nthread panicked")
 
 
 @pytest.mark.engine

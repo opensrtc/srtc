@@ -122,15 +122,18 @@ For how the pieces fit together, read the [guide](guide.md).
 
 | Name | What it is | Methods and properties |
 |---|---|---|
-| [`SrtcError`](#srtcerror) | Base class for every error this package raises. |  |
-| [`SrtcWarning`](#srtcwarning) | A caveat the engine attached to a result, raised as a Python warning. |  |
-| [`EngineNotFound`](#enginenotfound) | No usable `srtc` binary could be located. |  |
+| [`SrtcError`](#srtcerror) | Base class for every error this package raises. | `as_dict`, `to_json` |
+| [`SrtcWarning`](#srtcwarning) | A caveat about a result, raised as a Python warning. |  |
+| [`EngineNotFound`](#enginenotfound) | No usable `srtc` program, image or physics library could be located. |  |
 | [`EngineTooOld`](#enginetooold) | The `srtc` binary lacks something this package needs. |  |
 | [`EngineError`](#engineerror) | The engine ran and exited with an error. |  |
 | [`GeometryError`](#geometryerror) | A geometry cannot be written as a deck, or was built inconsistently. |  |
 | [`UnknownMaterial`](#unknownmaterial) | A material name or id is not in the engine's catalogue. |  |
 | [`MissingLibraryMaterial`](#missinglibrarymaterial) | A material is in the catalogue but not in the physics library. |  |
 | [`CadImportError`](#cadimporterror) | `srtc-cad import` failed, or its artifact cannot be read. |  |
+| [`InputError`](#inputerror) | An argument has a value that cannot be used. |  |
+| [`MissingFile`](#missingfile) | A file the script names does not exist. |  |
+| [`UnknownName`](#unknownname) | A result has no column or layer of that name. |  |
 
 ## Engine
 
@@ -1479,13 +1482,28 @@ a standard error from the spread between runs.
 
 Base class for every error this package raises.
 
+`str(err)` is the whole story: the code, what is wrong, the line of your
+script, and what to do. The same as fields: `code` (`"SRTC-MAT-001"`,
+see :data:`srtc.CODES`), `message`, `hint`, `argument` and `value`
+(the argument at fault and what it was, where one is), `file` and
+`line`. `as_dict` and `to_json` give them together.
+
+**`as_dict() -> dict`**
+
+> The error as plain values.
+
+**`to_json() -> str`**
+
+> The error as one line of JSON, for a program or an agent to read.
+
 ### `SrtcWarning`
 
-A caveat the engine attached to a result, raised as a Python warning.
+A caveat about a result, raised as a Python warning. It has a `code`
+and a `hint` like an error; the run went ahead.
 
 ### `EngineNotFound`
 
-No usable `srtc` binary could be located.
+No usable `srtc` program, image or physics library could be located.
 
 ### `EngineTooOld`
 
@@ -1495,7 +1513,8 @@ The `srtc` binary lacks something this package needs.
 
 The engine ran and exited with an error.
 
-`stderr` and `stdout` hold what it printed; `args` the command line.
+`stderr` and `stdout` hold what it printed; `args_run` the command
+line and `returncode` the exit status.
 
 ### `GeometryError`
 
@@ -1512,3 +1531,15 @@ A material is in the catalogue but not in the physics library.
 ### `CadImportError`
 
 `srtc-cad import` failed, or its artifact cannot be read.
+
+### `InputError`
+
+An argument has a value that cannot be used.
+
+### `MissingFile`
+
+A file the script names does not exist.
+
+### `UnknownName`
+
+A result has no column or layer of that name.

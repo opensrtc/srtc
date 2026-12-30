@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generate docs/python/reference.md from the package's docstrings.
+"""Generate docs/python/reference.md from the package's docstrings, and
+docs/python/errors.md from its table of error codes.
 
     python python/tools/make_reference.py           # rewrite the file
     python python/tools/make_reference.py --check   # exit 1 if it is out of date
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT / "python" / "src"))
 import srtc  # noqa: E402
 
 TARGET = ROOT / "docs" / "python" / "reference.md"
+ERRORS = ROOT / "docs" / "python" / "errors.md"
 
 SECTIONS = [
     ("Engine", ["Engine", "default_engine", "set_default_engine", "CompletedRun", "Materials", "Material", "CustomMaterial"]),
@@ -38,7 +40,7 @@ SECTIONS = [
     ("Saving a study", ["Study"]),
     ("Sweeps", ["sweep", "replicate"]),
     ("Errors", ["SrtcError", "SrtcWarning", "EngineNotFound", "EngineTooOld", "EngineError", "GeometryError",
-                "UnknownMaterial", "MissingLibraryMaterial", "CadImportError"]),
+                "UnknownMaterial", "MissingLibraryMaterial", "CadImportError", "InputError", "MissingFile", "UnknownName"]),
 ]
 
 
@@ -199,9 +201,57 @@ def build() -> str:
                 lines += render_class(name, obj)
             else:
                 lines += render_callable(f"srtc.{name}" if not name.startswith("points.") else f"srtc.{name}", obj, "###")
-    missing = [n for n in srtc.__all__ if n not in documented and n not in ("points", "Shape")]
+    missing = [n for n in srtc.__all__ if n not in documented and n not in ("points", "Shape", "CODES")]
     if missing:
         raise SystemExit(f"public names missing from the reference: {missing}")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+AREAS = {"ENG": "The engine, the physics library and Docker", "GEO": "Geometry and detectors", "MAT": "Materials",
+         "SRC": "Spectra and sources", "RUN": "Run arguments", "CAD": "CAD models", "RES": "Results",
+         "STU": "Saved studies"}
+
+
+def build_errors() -> str:
+    lines = [
+        "# Error codes",
+        "",
+        "Generated from `python/src/srtc/errors.py` by `python/tools/make_reference.py`; edit that file, not this one.",
+        "",
+        "Every error and warning of the `srtc` package has a code that keeps its meaning. The text",
+        "gives the code, what is wrong, the line of your script, and what to do:",
+        "",
+        "```text",
+        "SRTC-MAT-001: unknown material 'alumnium'; did you mean: aluminum? (study.py, line 12)",
+        "  Fix: Search the catalogue with engine.materials.search(\"text\"); do not guess a name.",
+        "```",
+        "",
+        "Numbers from 101 up are warnings: the run went ahead, and the message says what to check.",
+        "`python -m srtc errors SRTC-MAT-001` prints an entry of this page.",
+        "",
+        "In a script:",
+        "",
+        "```python",
+        "try:",
+        "    run = srtc.adjoint(geo, sources)",
+        "except srtc.SrtcError as err:",
+        "    print(err.code, err.argument, err.value, err.line, err.hint)",
+        "    print(err.to_json())        # the same as one line of JSON",
+        "```",
+        "",
+        "An argument name that does not exist (`history=` for `histories=`) is reported by Python",
+        "itself, as a `TypeError` without a code.",
+        "",
+    ]
+    for area, title in AREAS.items():
+        lines += [f"## {title}", "", "| Code | Meaning | What to do |", "|---|---|---|"]
+        for code, entry in srtc.CODES.items():
+            if code.split("-")[1] == area:
+                lines.append(f"| `{code}` | {entry.title} | {entry.fix.replace('|', chr(92) + '|')} |")
+        lines.append("")
+    left = [c for c in srtc.CODES if c.split("-")[1] not in AREAS]
+    if left:
+        raise SystemExit(f"codes of an area missing from AREAS: {left}")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -211,14 +261,13 @@ def anchor(title: str) -> str:
 
 
 def main() -> int:
-    text = build()
-    if "--check" in sys.argv:
-        if not TARGET.is_file() or TARGET.read_text() != text:
-            print(f"{TARGET} is out of date; run python/tools/make_reference.py", file=sys.stderr)
+    for target, text in ((TARGET, build()), (ERRORS, build_errors())):
+        if "--check" not in sys.argv:
+            target.write_text(text)
+            print("wrote", target)
+        elif not target.is_file() or target.read_text() != text:
+            print(f"{target} is out of date; run python/tools/make_reference.py", file=sys.stderr)
             return 1
-        return 0
-    TARGET.write_text(text)
-    print("wrote", TARGET)
     return 0
 
 

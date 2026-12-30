@@ -199,17 +199,17 @@ def draw(columns: np.ndarray, rows: np.ndarray, grid: np.ndarray, *, title: str,
          percent: bool = False, width: int = 640) -> str:
     """The SVG text of one layer. See :meth:`srtc.DoseMap.color_map`."""
     if len(columns) < 2 or len(rows) < 2:
-        raise SrtcError("a colour map needs at least two rows and two columns of points")
+        raise SrtcError("a colour map needs at least two rows and two columns of points", code="SRTC-RES-007")
     known = grid[~np.isnan(grid)]
     if not len(known):
-        raise SrtcError("there are no values to draw")
+        raise SrtcError("there are no values to draw", code="SRTC-RES-007")
     if log is None:
         log = bool(known.min() > 0 and known.max() / known.min() >= 5)
     if log and known.min() <= 0:
-        raise SrtcError("a logarithmic scale needs every value above zero")
+        raise SrtcError("a logarithmic scale needs every value above zero", code="SRTC-RES-007")
     lo, hi = (float(known.min()), float(known.max())) if limits is None else map(float, limits)
     if not hi >= lo or (log and lo <= 0):
-        raise SrtcError("limits is (low, high)" + (", above zero on a logarithmic scale" if log else ""))
+        raise SrtcError("limits is (low, high)" + (", above zero on a logarithmic scale" if log else ""), code="SRTC-RES-007")
 
     def scale(v):
         if hi == lo:
@@ -221,7 +221,7 @@ def draw(columns: np.ndarray, rows: np.ndarray, grid: np.ndarray, *, title: str,
     left, top, plot_w = 62, 74, width
     plot_h = int(round(plot_w * (y1 - y0) / (x1 - x0)))
     if not 60 <= plot_h <= 4000:
-        raise SrtcError("the grid is too long and thin to draw; map a part of it")
+        raise SrtcError("the grid is too long and thin to draw; map a part of it", code="SRTC-RES-007")
     bar_x, total_w, total_h = left + plot_w + 24, left + plot_w + 128, top + plot_h + 54
 
     def px(x):
