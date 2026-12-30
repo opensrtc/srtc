@@ -83,7 +83,8 @@ fn run(lib: &Path, case: &Case) -> (Output, Option<serde_json::Value>) {
             mode = if forward { "forward" } else { "adjoint" },
             n = match (coupled, forward) {
                 (true, _) => 20_000,
-                (_, true) => 2_000,
+                // Off / on is 0.93 here; at 2 000 its spread between seeds was 0.08.
+                (_, true) => 12_000,
                 _ => 200,
             },
             lib = lib.display(),

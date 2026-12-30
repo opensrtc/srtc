@@ -123,9 +123,6 @@ struct HotEnvFlags {
     /// CH-MS magnitude from the Highland width instead of the Molière first
     /// transport cross section (diagnostic; `SRTC_E_MSC_HIGHLAND=1`).
     e_msc_highland: bool,
-    /// Drop the McKinley–Feshbach Mott factors from the Molière CH-MS split
-    /// (diagnostic; `SRTC_E_MSC_NO_MOTT=1`).
-    e_msc_no_mott: bool,
     /// The channel-by-channel transpose of the forward CH-MS discrete
     /// processes for adjoint electrons: bremsstrahlung removes the adjoint
     /// electron at the forward ROW rate and re-creates it, up-jumped, at the
@@ -275,7 +272,6 @@ fn hot_env() -> &'static HotEnvFlags {
                 .unwrap_or(2),
             e_msc_gs: on_if_one("SRTC_E_MSC_GS"),
             e_msc_highland: on_if_one("SRTC_E_MSC_HIGHLAND"),
-            e_msc_no_mott: on_if_one("SRTC_E_MSC_NO_MOTT"),
             adj_chms_transpose: on_unless_zero("SRTC_ADJ_CHMS_TRANSPOSE"),
             adj_conv_matrix_mu: on_if_one("SRTC_ADJ_CONV_MATRIX_MU"),
             e_msc_wentzel: on_if_one("SRTC_E_MSC_WENTZEL"),
@@ -1052,8 +1048,8 @@ pub fn track_particle_3d(
                     let g1_highland = (13.6 / (beta * pc)).powi(2) / x0_cm;
                     super::electron_msc::msc_split(mub, g1_highland, CHMS_MU_CUT)
                 } else {
-                    // Molière-screened Wentzel law with the first-order Mott
-                    // correction, summed over the material's elements.
+                    // Partial-wave cross sections, summed over the material's
+                    // elements.
                     super::electron_msc::moliere_msc_split_per_step(
                         mat.elements()
                             .iter()
@@ -1061,7 +1057,6 @@ pub fn track_particle_3d(
                         particle.energy,
                         CHMS_MU_CUT,
                         CHMS_ANG_STEP * hot_env().e_msc_cut_scale,
-                        !hot_env().e_msc_no_mott,
                     )?
                 };
                 // Diagnostic knobs: scale the hard-tail rate and the soft-angle
@@ -1072,6 +1067,25 @@ pub fn track_particle_3d(
             })
         } else {
             None
+        };
+        // The electron slows down along the step (forward) or climbs (adjoint),
+        // and its scattering strength follows: `exp(msc_growth · s)`.
+        let msc_growth = match (stopping, MaterialKind::from_id(material_id as u16)) {
+            (Some(tables), Ok(mat)) if msc.is_some() && !opts.disable_electron_csd => {
+                let s = tables
+                    .stopping_power(ParticleType::Electron, mat, particle.energy)
+                    .unwrap_or(0.0);
+                let radiated = electron_discrete_brems_rad(xs, particle, material_id, group);
+                let loss = (s - radiated.max(0.0)).max(0.05 * s) * mat.density_g_cm3();
+                super::electron_msc::strength_growth(
+                    particle.energy,
+                    match particle.mode {
+                        TransportMode::Forward => -loss,
+                        TransportMode::Adjoint => loss,
+                    },
+                )
+            }
+            _ => 0.0,
         };
         let chms_cross = if msc.is_some() {
             xs.as_multigroup()
@@ -1141,7 +1155,16 @@ pub fn track_particle_3d(
             TransportMode::Adjoint => fine_ratio.max(1.0e-12),
             TransportMode::Forward => 1.0,
         };
-        let mut collision_distance = if sigma_sample > 0.0 {
+        let mut collision_distance = if let Some(split) = msc {
+            // Hard scatters at a rate that changes along the path, against the
+            // other channels at theirs: the first to come.
+            let mut flight = |rate: f64, growth: f64| {
+                let xi: f64 = rng.gen::<f64>().max(super::EPSILON);
+                super::electron_msc::path_for_depth(-xi.ln(), rate, growth)
+            };
+            flight(split.sigma_hard_cm1, msc_growth)
+                .min(flight(sigma_sample - split.sigma_hard_cm1, 0.0))
+        } else if sigma_sample > 0.0 {
             let xi: f64 = rng.gen::<f64>().max(super::EPSILON);
             -xi.ln() / sigma_sample
         } else {
@@ -1155,7 +1178,11 @@ pub fn track_particle_3d(
             let s_ang = if electron_gs {
                 GS_ANG_STEP / split.g1_total_cm1.max(super::EPSILON)
             } else {
-                CHMS_ANG_STEP / split.g1_soft_cm1.max(super::EPSILON)
+                super::electron_msc::path_for_depth(
+                    CHMS_ANG_STEP,
+                    split.g1_soft_cm1.max(super::EPSILON),
+                    msc_growth,
+                )
             };
             // Electron CSD energy-fraction cap inside the CH-MS range: only when
             // set explicitly (`SRTC_E_CSD_E_FRAC=<f>`, the diagnostic). The
@@ -1405,7 +1432,8 @@ pub fn track_particle_3d(
 
             // CH-MS: continuous soft (small-angle) elastic deflection over the step,
             // applied after the crossing so it tilts the direction into the next region.
-            if let Some(split) = msc {
+            if let Some(mut split) = msc {
+                split.g1_soft_cm1 *= super::electron_msc::mean_strength(msc_growth, step);
                 apply_soft_msc(
                     particle,
                     geometry,
@@ -1722,7 +1750,8 @@ pub fn track_particle_3d(
 
             // CH-MS forward electron: soft continuous deflection every step; discrete
             // interactions are only the rare hard-elastic tail or bremsstrahlung.
-            if let Some(split) = msc {
+            if let Some(mut split) = msc {
+                split.g1_soft_cm1 *= super::electron_msc::mean_strength(msc_growth, step);
                 apply_soft_msc(
                     particle,
                     geometry,
@@ -1739,6 +1768,8 @@ pub fn track_particle_3d(
                     // Capped step: continuous scatter only, no discrete interaction.
                     continue;
                 }
+                // The channels' rates where the electron is now.
+                split.sigma_hard_cm1 *= (msc_growth * step).min(30.0).exp();
                 let matrix_rate = split.sigma_hard_cm1 + chms_cross + chms_adj_brems;
                 let denom = (matrix_rate + sigma_knock).max(super::EPSILON);
                 let pick = rng.gen::<f64>() * denom;
@@ -2266,7 +2297,9 @@ pub fn track_particle_3d(
                 // surviving 24 g/cm² Al vs ~0.79). The unclamped row/σ_t on
                 // every collision was unbiased but drifted the weight on every
                 // CSDA collision and blew up the run time.
-                let self_el = xs.same_block_element_cm1(group, group, material_id, particle.mode);
+                let near = mg.proton_near_reactions(group, material_id, particle.mode);
+                let self_el =
+                    xs.same_block_element_cm1(group, group, material_id, particle.mode) - near[0].1;
                 let nb = xs.csda_neighbor_element(group, material_id, particle.mode);
                 let sig_nuc = (sigma_collision - self_el - nb).max(0.0);
                 let (same, cross) = mg.reactive_macroscopic_cm1(group, material_id, particle.mode);
@@ -2396,6 +2429,25 @@ pub fn track_particle_3d(
             // Forced conversion (above): the converted secondary is already
             // banked with its expected weight, so the primary's collision is
             // same-block by construction.
+            // A reaction that leaves a proton in this group or the neighbour
+            // slowing down leads to (`proton_near_reactions`).
+            let mut near_reaction = false;
+            let near = match xs.as_multigroup() {
+                Some(mg) if proton_csd_split || forward_proton_nuclear => {
+                    mg.proton_near_reactions(group, material_id, particle.mode)
+                }
+                _ => [(group, 0.0, 0.0); 2],
+            };
+            let near_rate = near[0].1 + near[1].1;
+            // One of the two, for `at` uniform in [0, near_rate).
+            let near_sample = |at: f64, rng: &mut dyn rand::RngCore| {
+                let (out_group, _, mean) = near[usize::from(at >= near[0].1)];
+                super::mgxs::CollisionSample {
+                    kind: CollisionKind::SameBlockScatter,
+                    out_group,
+                    mu: super::mgxs::sample_mu_with_mean(mean, rng),
+                }
+            };
             let sample = if forced_adj_conv || forced_fwd_conv {
                 let mg = xs.as_multigroup().expect("checked above");
                 let mut out_group =
@@ -2417,11 +2469,45 @@ pub fn track_particle_3d(
                         // Nothing but CSDA in this group: a no-op.
                         .unwrap_or(group);
                 }
-                let mu = mg.sample_transfer_mu(group, out_group, material_id, particle.mode, rng);
-                super::mgxs::CollisionSample {
-                    kind: CollisionKind::SameBlockScatter,
-                    out_group,
-                    mu,
+                // The block's column is the near reactions, the elastic part of
+                // this group's own element, and the rest.
+                let at = if near_rate > 0.0 {
+                    let left = sigma_s
+                        - xs.csda_neighbor_element(group, material_id, particle.mode)
+                            .max(0.0);
+                    rng.gen::<f64>() * left
+                } else {
+                    f64::INFINITY
+                };
+                if at < near_rate {
+                    near_reaction = true;
+                    near_sample(at, rng)
+                } else {
+                    if near_rate > 0.0 {
+                        let own =
+                            xs.same_block_element_cm1(group, group, material_id, particle.mode);
+                        let mut skip = vec![group];
+                        skip.extend(csda_neighbor_group(group, particle.mode));
+                        out_group = if at < near_rate + (own - near[0].1).max(0.0) {
+                            group
+                        } else {
+                            mg.sample_same_block_out_group_except(
+                                group,
+                                &skip,
+                                material_id,
+                                particle.mode,
+                                rng,
+                            )
+                            .unwrap_or(group)
+                        };
+                    }
+                    let mu =
+                        mg.sample_transfer_mu(group, out_group, material_id, particle.mode, rng);
+                    super::mgxs::CollisionSample {
+                        kind: CollisionKind::SameBlockScatter,
+                        out_group,
+                        mu,
+                    }
                 }
             } else {
                 // Electrons: on by default. Other species (the adjoint proton
@@ -2463,7 +2549,11 @@ pub fn track_particle_3d(
                         .sum();
                     let same = (same - carried).max(0.0);
                     let draw = |rng: &mut dyn rand::RngCore| {
-                        let (kind, out_group) = if rng.gen::<f64>() * (same + cross) < same {
+                        let at = rng.gen::<f64>() * (near_rate + same + cross);
+                        if at < near_rate {
+                            return Some((near_sample(at, rng), true));
+                        }
+                        let (kind, out_group) = if at < near_rate + same {
                             mg.sample_same_block_out_group_except(
                                 group,
                                 &skip,
@@ -2476,11 +2566,13 @@ pub fn track_particle_3d(
                             mg.sample_cross_out_group(group, material_id, mode, rng)
                                 .map(|to| (CollisionKind::CrossSpeciesProduction, to))
                         }?;
-                        Some(super::mgxs::CollisionSample {
+                        let mu = mg.sample_transfer_mu(group, out_group, material_id, mode, rng);
+                        let out = super::mgxs::CollisionSample {
                             kind,
                             out_group,
-                            mu: mg.sample_transfer_mu(group, out_group, material_id, mode, rng),
-                        })
+                            mu,
+                        };
+                        Some((out, false))
                     };
                     // As many products as the reaction makes on average, each
                     // drawn on its own at the primary's weight. One product
@@ -2490,7 +2582,9 @@ pub fn track_particle_3d(
                     // goes on as the first; the rest are banked.
                     let n_products = (nuclear_products + rng.gen::<f64>()) as usize;
                     for _ in 1..n_products {
-                        let Some(extra) = draw(rng) else { break };
+                        let Some((extra, _)) = draw(rng) else {
+                            break;
+                        };
                         let species = species_of_group(mg.matrices_ref(), extra.out_group);
                         // Neutrons switched off: they leave with their energy.
                         if species == ParticleType::Neutron && !mg.neutrons_live() {
@@ -2512,8 +2606,9 @@ pub fn track_particle_3d(
                             opts.max_secondaries_emitted,
                         );
                     }
-                    if let Some(first) = draw(rng) {
+                    if let Some((first, near)) = draw(rng) {
                         sample = first;
+                        near_reaction = near;
                     }
                     // Light ions: the reaction's z ≥ 3 slow remnants have no
                     // block; their kinetic energy is deposited here, at the
@@ -2834,8 +2929,10 @@ pub fn track_particle_3d(
                         // is not slowing down: the proton leaves at the angle the
                         // library stores for that transfer (issue #44).
                         let nuclear_transfer = is_csd_hadron(particle.particle_type)
-                            && sample.out_group != group
-                            && Some(sample.out_group) != csda_neighbor_group(group, particle.mode);
+                            && (near_reaction
+                                || sample.out_group != group
+                                    && Some(sample.out_group)
+                                        != csda_neighbor_group(group, particle.mode));
                         if !forward_peaking || nuclear_transfer {
                             particle.direction = out_dir;
                         }
@@ -2869,6 +2966,7 @@ pub fn track_particle_3d(
                         // protons with no nuclear removal at all.
                         let proton_continuous_csd = opts.proton_csd
                             && is_csd_hadron(particle.particle_type)
+                            && !near_reaction
                             && Some(sample.out_group) == csda_neighbor_group(group, particle.mode);
                         if sample.out_group != group && !proton_continuous_csd {
                             let g_e = xs.energy_of_group(sample.out_group);
@@ -4408,6 +4506,7 @@ fn highland_split(
     let f = (1.0 + 0.038 * (travelled * z * z / (beta * beta)).ln()).max(0.0);
     let g1 = (13.6 * z / (beta * pc)).powi(2) / x0_cm * (f * f + 0.076 * f);
     (g1.is_finite() && g1 > 0.0).then_some(super::electron_msc::MscSplit {
+        hard_law: None,
         eta: 1.0e-6,
         sigma_hard_cm1: 0.0,
         g1_soft_cm1: g1,

@@ -450,7 +450,17 @@ Notable known gaps (not regressions):
   (`neutron_fine_total`, 64 bins, exact transpose, #31); K/L fluorescence photons (#28); a 3D
   cell transports at its card's density (`mc3d_cell_density`, #39). Knock-ons
   (`SRTC_ELECTRON_DELTA=1`) work but stay off (about 3× the time, no adjoint counterpart).
-  Open: product angles above 200 MeV (#44), raytrace W 1–2 mm / PE 20–50 mm (#79)
+  Open: raytrace W 1–2 mm / PE 20–50 mm (#79)
+- Electron scattering and proton angles (2026-12-30, #142 #44): CH-MS takes strength and
+  angles from partial-wave cross sections (`src/mc3d/elastic_partial_wave.csv`), with recoil
+  off atomic electrons, and the strength grows along the step as the electron slows
+  (`strength_growth`). For 0.3–2 MeV electrons compare with Geant4 single scattering
+  (`mono_e1_ss`, `mono_e2_ss`: 0.97–1.06): `FTFP_BERT_EMZ` reads up to 11% high there. Reaction
+  products above 200 MeV leave at Geant4's mean angle per energy (`hadron_he/cosines.csv`), and
+  protons a reaction leaves in the same or the next group are collisions (`proton_near` in the
+  library), not slowing down. Open: neutrons above 100 MeV straight ahead of 1 GeV protons
+  1.41 (Al) / 1.24 (W) of Geant4 — a mean angle cannot hold their shape; AE9 electrons
+  behind 1 mm Fe 1.09 in the adjoint (0.99 before, probably cancelling errors; log M19)
 - Deterministic raytrace electrons (2026-12-12, issue #79): the march is straight-ahead
   (no scattering), which alone reads 1.1–11× Geant4 at 0.2–3 mm and 5–44× deeper.
   `srtc raytrace` now applies the 1D `Spherical4Pi` exit correction per ray

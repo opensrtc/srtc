@@ -448,10 +448,8 @@ pub fn ion_block_data(
 ///   no such product contributes nothing.
 /// * Above it: the Geant4 `hadron_he` rows of the material (per-reaction
 ///   multiplicity and dN/dE' on 10 bins/decade, `hadron_he::material_rows`,
-///   the pointwise library's `_g4he` channel), the cosine carried from the
-///   evaluation's top incident row per emitted group (the same directed
-///   extrapolation the (p,xn) extension makes; zero, i.e. isotropic, where
-///   the evaluation has none). `he = None` clamps at the evaluation top
+///   the pointwise library's `_g4he` channel), each at the mean cosine Geant4
+///   gives it. `he = None` clamps at the evaluation top
 ///   instead (unit tests only).
 ///
 /// Products below the ion mesh floor are dropped (under the transport floor);
@@ -560,10 +558,6 @@ fn nucleon_light_ion_production(
     let mut emis = vec![vec![0.0; n_out]; n_in];
     let mut mu_num = vec![vec![0.0; n_out]; n_in];
     let mut mu_den = vec![vec![0.0; n_out]; n_in];
-    // Per emitted group, the evaluation's top-row cosine (atom-fraction
-    // weighted over nuclides) for the region above it.
-    let mut mu_top_num = vec![0.0; n_out];
-    let mut mu_top_den = vec![0.0; n_out];
     let bin_of = |e_ev: f64| -> Option<usize> {
         match gs_out.group_index(e_ev) {
             Some(g) => Some(g),
@@ -607,7 +601,6 @@ fn nucleon_light_ion_production(
             continue;
         };
         for share in shares {
-            let f = element.atom_fraction * share.atom_share;
             let text = read_dat_from_zip(&share.path)?;
             let yields = parse_mf6_yields(&text, 5);
             let Some(py) = yields.iter().find(|p| p.zap == zap) else {
@@ -623,15 +616,6 @@ fn nucleon_light_ion_production(
                 .map(|i| i.incident_ev)
                 .unwrap_or(top_ev)
                 .min(top_ev);
-            if let Some(top_inc) = ps.incident.last() {
-                let (_, _, mu) = row_of(top_inc);
-                for g in 0..n_out {
-                    if mu[g].1 > 0.0 {
-                        mu_top_num[g] += f * mu[g].0 / mu[g].1;
-                        mu_top_den[g] += f;
-                    }
-                }
-            }
             // The products are tabulated from the channel's first incident
             // energy; a neutron's MT5 starts at 20 MeV, and nothing is made
             // below it.
@@ -678,80 +662,14 @@ fn nucleon_light_ion_production(
     // Above the evaluation: the Geant4 tables.
     if let Some(he) = he {
         let rows = he.material_rows(projectile.name(), material_id, "mg", fractions);
-        let tag = species.tag();
-        let mut ys: Vec<(f64, f64)> = rows
-            .yields
-            .iter()
-            .filter(|y| y.product == tag)
-            .map(|y| (y.energy_mev, y.value))
-            .collect();
-        ys.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut spectra: Vec<(f64, Vec<(f64, f64)>)> = Vec::new();
-        for s in rows.spectra.iter().filter(|s| s.product == tag) {
-            match spectra
-                .iter_mut()
-                .find(|(e, _)| (*e / s.incident_mev - 1.0).abs() < 1e-9)
-            {
-                Some((_, v)) => v.push((s.secondary_mev, s.density)),
-                None => spectra.push((s.incident_mev, vec![(s.secondary_mev, s.density)])),
-            }
-        }
-        // 10 bins per decade from 0.1 MeV: bin b spans 0.1·10^(b/10) ×
-        // [1, 10^0.1]; a row's `secondary_mev` is that bin's geometric midpoint
-        // (clamped to E for the bin containing E), so recover the bin from it.
-        let edge = |b: i32| 0.1 * 10f64.powf(b as f64 / 10.0);
-        for gp in 0..n_in {
-            let e_p_ev = gs_in.midpoint_energy(gp);
-            if e_p_ev <= top_ev || ys.is_empty() || spectra.is_empty() {
-                continue;
-            }
-            let e_p = e_p_ev / 1.0e6;
-            let y = interp_int3(&ys, e_p);
-            if y <= 0.0 {
-                continue;
-            }
-            let (_, bins) = spectra
-                .iter()
-                .min_by(|a, b| (a.0 / e_p).ln().abs().total_cmp(&(b.0 / e_p).ln().abs()))
-                .expect("non-empty");
-            let mut row = vec![0.0; n_out];
-            let mut total = 0.0;
-            for &(mid, dens) in bins {
-                if dens <= 0.0 || mid <= 0.0 {
-                    continue;
-                }
-                let b = (10.0 * (mid / 0.1).log10()).floor() as i32;
-                let (lo_mev, hi_mev) = (edge(b), edge(b + 1));
-                // Energy conservation: nothing above the incident proton.
-                let hi_mev = hi_mev.min(e_p).max(lo_mev);
-                let p = dens * (edge(b + 1) - lo_mev);
-                total += p;
-                let (lo, hi) = (lo_mev * 1.0e6, hi_mev * 1.0e6);
-                if hi <= lo {
-                    if let Some(g) = bin_of(lo) {
-                        row[g] += p;
-                    }
-                    continue;
-                }
-                for (g, slot) in row.iter_mut().enumerate() {
-                    let (glo, ghi) = gs_out.group_bounds(g);
-                    let ov = hi.min(ghi) - lo.max(glo);
-                    if ov > 0.0 {
-                        *slot += p * ov / (hi - lo);
-                    }
-                }
-            }
-            let kept: f64 = row.iter().sum();
-            if total <= 0.0 || kept <= 0.0 {
-                continue;
-            }
-            yield_by_group[gp] = y * kept / total;
+        let table = super::g4_region::production(&rows, species.tag(), gs_in, &gs_out);
+        for (gp, slot) in table.into_iter().enumerate() {
+            let Some(p) = slot else { continue };
+            yield_by_group[gp] = p.multiplicity;
             for g in 0..n_out {
-                emis[gp][g] = yield_by_group[gp] * row[g] / kept;
-                if mu_top_den[g] > 0.0 && emis[gp][g] > 0.0 {
-                    mu_num[gp][g] = emis[gp][g] * mu_top_num[g] / mu_top_den[g];
-                    mu_den[gp][g] = emis[gp][g];
-                }
+                emis[gp][g] = p.multiplicity * p.emission[g];
+                mu_num[gp][g] = emis[gp][g] * p.mu_bar[g];
+                mu_den[gp][g] = emis[gp][g];
             }
         }
     }

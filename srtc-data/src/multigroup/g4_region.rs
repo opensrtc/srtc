@@ -11,10 +11,11 @@
 //! from them: σ_inel per element, and per inelastic reaction the multiplicity
 //! and dN/dE′ of each product, mixed per reaction by `HadronHe::material_rows`.
 //!
-//! The tables carry no angles. Above the top a product keeps the mean cosine
-//! the evaluation's highest incident group gives for that emitted group, and
-//! an emitted group above everything the evaluation emitted keeps the cosine
-//! of the hardest emission it does give ([`extend_mu_above_top`]).
+//! Each product leaves at the mean cosine Geant4 gives products of its energy
+//! (`cosines.csv`). Until 2026-12-30 the tables had none and every product kept
+//! the angle the evaluation's top (200 MeV) row gave its energy: a 100 MeV
+//! proton from a 1 GeV one left nearly straight ahead, where the mean cosine is
+//! 0.46 (issue #44).
 
 use crate::hadron_he::{MaterialRows, EVALUATED_TOP_MEV};
 use crate::multigroup::GroupStructure;
@@ -54,9 +55,18 @@ fn interp_log_e(pts: &[(f64, f64)], e: f64) -> f64 {
     }
 }
 
+/// What one incident group makes of one product, per inelastic reaction.
+#[derive(Debug, Clone)]
+pub struct Production {
+    pub multiplicity: f64,
+    /// Emission over the output groups, normalized to 1.
+    pub emission: Vec<f64>,
+    /// Mean cosine to the incident particle, per output group.
+    pub mu_bar: Vec<f64>,
+}
+
 /// Per incident group of `gs_in` in the Geant4 region, the product `tag`'s
-/// multiplicity per inelastic reaction and its emission over `gs_out`
-/// (normalized to 1), or `None` (below the top, or no such product).
+/// production over `gs_out`, or `None` (below the top, or no such product).
 ///
 /// The spectra are dN/dE′ on 10 bins per decade from 0.1 MeV, each row's
 /// `secondary_mev` the bin's geometric midpoint; a bin is spread over the
@@ -68,7 +78,7 @@ pub fn production(
     tag: &str,
     gs_in: &GroupStructure,
     gs_out: &GroupStructure,
-) -> Vec<Option<(f64, Vec<f64>)>> {
+) -> Vec<Option<Production>> {
     let n_in = gs_in.n_groups();
     let n_out = gs_out.n_groups();
     let mut ys: Vec<(f64, f64)> = rows
@@ -78,17 +88,19 @@ pub fn production(
         .map(|y| (y.energy_mev, y.value))
         .collect();
     ys.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut spectra: Vec<(f64, Vec<(f64, f64)>)> = Vec::new();
-    for s in rows.spectra.iter().filter(|s| s.product == tag) {
+    // (incident energy, [(secondary energy, density, mean cosine)])
+    let mut spectra: Vec<(f64, Vec<(f64, f64, f64)>)> = Vec::new();
+    let with_cosine = rows.spectra.iter().zip(&rows.cosines);
+    for (s, &mu) in with_cosine.filter(|(s, _)| s.product == tag) {
         match spectra
             .iter_mut()
             .find(|(e, _)| (*e / s.incident_mev - 1.0).abs() < 1e-9)
         {
-            Some((_, v)) => v.push((s.secondary_mev, s.density)),
-            None => spectra.push((s.incident_mev, vec![(s.secondary_mev, s.density)])),
+            Some((_, v)) => v.push((s.secondary_mev, s.density, mu)),
+            None => spectra.push((s.incident_mev, vec![(s.secondary_mev, s.density, mu)])),
         }
     }
-    let mut out = vec![None; n_in];
+    let mut out: Vec<Option<Production>> = vec![None; n_in];
     if ys.is_empty() || spectra.is_empty() {
         return out;
     }
@@ -107,8 +119,9 @@ pub fn production(
             .min_by(|a, b| (a.0 / e_in).ln().abs().total_cmp(&(b.0 / e_in).ln().abs()))
             .expect("non-empty");
         let mut row = vec![0.0; n_out];
+        let mut current = vec![0.0; n_out];
         let mut total = 0.0;
-        for &(mid, dens) in bins {
+        for &(mid, dens, mu) in bins {
             if dens <= 0.0 || mid <= 0.0 {
                 continue;
             }
@@ -121,14 +134,16 @@ pub fn production(
             if hi <= lo {
                 if let Some(go) = gs_out.group_index(lo) {
                     row[go] += p;
+                    current[go] += p * mu;
                 }
                 continue;
             }
-            for (go, r) in row.iter_mut().enumerate() {
+            for go in 0..n_out {
                 let (glo, ghi) = gs_out.group_bounds(go);
                 let ov = hi.min(ghi) - lo.max(glo);
                 if ov > 0.0 {
-                    *r += p * ov / (hi - lo);
+                    row[go] += p * ov / (hi - lo);
+                    current[go] += p * mu * ov / (hi - lo);
                 }
             }
         }
@@ -136,40 +151,74 @@ pub fn production(
         if total <= 0.0 || kept <= 0.0 {
             continue;
         }
+        let mu_bar = row
+            .iter()
+            .zip(&current)
+            .map(|(r, c)| {
+                if *r > 0.0 {
+                    (c / r).clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
         for r in &mut row {
             *r /= kept;
         }
-        *slot = Some((y * kept / total, row));
+        *slot = Some(Production {
+            multiplicity: y * kept / total,
+            emission: row,
+            mu_bar,
+        });
     }
     out
 }
 
-/// Fill the mean emission cosine of every Geant4-region incident group from
-/// the evaluation: each emitted group keeps the cosine the highest evaluated
-/// incident group gives it, and an emitted group with none there takes the
-/// cosine of the hardest emitted group that has one (the knock-out end, which
-/// does not turn isotropic as the projectile energy rises).
-pub fn extend_mu_above_top(mu_bar: &mut [Vec<f64>], gs_in: &GroupStructure) {
-    let Some(top) = (0..gs_in.n_groups()).find(|&g| !above_top(gs_in, g)) else {
-        return;
-    };
-    // Groups run high → low in energy, so `top` is the highest evaluated one
-    // and the first non-zero entry of its row is the hardest emission.
-    let top_row = mu_bar[top].clone();
-    let hardest = top_row.iter().copied().find(|m| *m != 0.0).unwrap_or(0.0);
-    let first_with = top_row.iter().position(|m| *m != 0.0);
-    for (g, row) in mu_bar.iter_mut().enumerate() {
-        if !above_top(gs_in, g) {
-            continue;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{Mf6LawRow, Mf6SpectrumRow};
+
+    /// Two spectrum bins that share an output group: its cosine is their
+    /// number-weighted mean, and the group above keeps its own.
+    #[test]
+    fn output_group_cosine_is_the_number_weighted_mean() {
+        let edge = |b: i32| 0.1 * 10f64.powf(b as f64 / 10.0);
+        let row = |b: i32, number: f64| Mf6SpectrumRow {
+            channel: "c".into(),
+            product: "proton".into(),
+            incident_mev: 1000.0,
+            secondary_mev: (edge(b) * edge(b + 1)).sqrt(),
+            density: number / (edge(b + 1) - edge(b)),
+        };
+        let rows = MaterialRows {
+            yields: vec![Mf6LawRow {
+                channel: "c".into(),
+                product: "proton".into(),
+                law: 7,
+                energy_mev: 1000.0,
+                value: 4.0,
+            }],
+            spectra: vec![row(20, 3.0), row(21, 1.0), row(30, 4.0)],
+            cosines: vec![0.1, 0.5, 0.9],
+            ..Default::default()
+        };
+        let ev = |b: i32| edge(b) * 1.0e6;
+        let gs_in = GroupStructure {
+            bounds_ev: vec![1.1e9, 0.9e9],
+        };
+        let gs_out = GroupStructure {
+            bounds_ev: vec![ev(31), ev(30), ev(22), ev(20)],
+        };
+        let p = production(&rows, "proton", &gs_in, &gs_out)[0]
+            .clone()
+            .unwrap();
+        assert!((p.multiplicity - 4.0).abs() < 1e-9);
+        for (got, want) in p.emission.iter().zip([0.5, 0.0, 0.5]) {
+            assert!((got - want).abs() < 1e-9, "{:?}", p.emission);
         }
-        for (go, m) in row.iter_mut().enumerate() {
-            *m = if top_row[go] != 0.0 {
-                top_row[go]
-            } else if first_with.is_some_and(|f| go < f) {
-                hardest
-            } else {
-                0.0
-            };
+        for (got, want) in p.mu_bar.iter().zip([0.9, 0.0, 0.2]) {
+            assert!((got - want).abs() < 1e-9, "{:?}", p.mu_bar);
         }
     }
 }

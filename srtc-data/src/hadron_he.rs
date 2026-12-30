@@ -7,7 +7,9 @@
 //! reaction, and each product's dN/dE' [1/MeV per reaction] on a fixed log grid
 //! of secondary energy (0.1 MeV – 10 GeV, 10 bins per decade). The incident
 //! grid is 150 MeV plus 25 log-spaced points 200 MeV – 10 GeV; only the points
-//! at and above 200 MeV are used here.
+//! at and above 200 MeV are used here. `cosines.csv` gives the mean cosine to
+//! the beam of the products in each spectrum bin; only the 3D library reads it
+//! (the 1D engine flies nuclear products straight on).
 //!
 //! Without it the transport fell back above 200 MeV to the heavy-ion model
 //! (Tripathi σ + abrasion), which runs 10–40% high in σ for nucleons and absorbs
@@ -73,6 +75,9 @@ pub struct HadronHe {
     /// (projectile, Z) → product → [(E MeV, dN/dE' [1/MeV] per bin of
     /// `spectrum_edges`)]
     spectra: BTreeMap<Key, BTreeMap<String, Vec<(f64, Vec<f64>)>>>,
+    /// The same, each bin multiplied by its products' mean cosine: the
+    /// quantity that adds up between energies and elements.
+    currents: BTreeMap<Key, BTreeMap<String, Vec<(f64, Vec<f64>)>>>,
 }
 
 pub fn db_dir(repo: &Path) -> std::path::PathBuf {
@@ -117,22 +122,27 @@ impl HadronHe {
                 .push((r[2].parse()?, r[4].parse()?));
         }
         let nb = spectrum_edges().len() - 1;
-        for rec in read("spectra.csv")?.records() {
-            let r = rec?;
-            let dens: Vec<f64> = r[4]
-                .split_whitespace()
-                .map(str::parse)
-                .collect::<std::result::Result<_, _>>()?;
-            if dens.len() != nb {
-                bail!("spectra.csv: {} bins, expected {nb}", dens.len());
+        for (name, table) in [
+            ("spectra.csv", &mut db.spectra),
+            ("cosines.csv", &mut db.currents),
+        ] {
+            for rec in read(name)?.records() {
+                let r = rec?;
+                let bins: Vec<f64> = r[4]
+                    .split_whitespace()
+                    .map(str::parse)
+                    .collect::<std::result::Result<_, _>>()?;
+                if bins.len() != nb {
+                    bail!("{name}: {} bins, expected {nb}", bins.len());
+                }
+                let key = (r[0].to_string(), r[1].parse()?);
+                table
+                    .entry(key)
+                    .or_default()
+                    .entry(r[3].to_string())
+                    .or_default()
+                    .push((r[2].parse()?, bins));
             }
-            let key = (r[0].to_string(), r[1].parse()?);
-            db.spectra
-                .entry(key)
-                .or_default()
-                .entry(r[3].to_string())
-                .or_default()
-                .push((r[2].parse()?, dens));
         }
         for v in db.xs.values_mut() {
             v.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -142,9 +152,23 @@ impl HadronHe {
                 v.sort_by(|a, b| a.0.total_cmp(&b.0));
             }
         }
-        for m in db.spectra.values_mut() {
+        for m in db.spectra.values_mut().chain(db.currents.values_mut()) {
             for v in m.values_mut() {
                 v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            }
+        }
+        for (key, products) in &mut db.currents {
+            for (product, rows) in products {
+                let spectra = db.spectra.get(key).and_then(|m| m.get(product));
+                let same_rows = |s: &&Vec<(f64, Vec<f64>)>| {
+                    s.len() == rows.len() && s.iter().zip(rows.iter()).all(|(a, b)| a.0 == b.0)
+                };
+                let Some(spectra) = spectra.filter(same_rows) else {
+                    bail!("cosines.csv and spectra.csv list different {product} rows for {key:?}");
+                };
+                for ((_, mu), (_, density)) in rows.iter_mut().zip(spectra) {
+                    mu.iter_mut().zip(density).for_each(|(m, d)| *m *= d);
+                }
             }
         }
         if db.xs.is_empty() {
@@ -278,16 +302,19 @@ impl HadronHe {
             // The upper neighbour can populate bins above E; those bins are
             // dropped when the rows are written below, and the bin containing
             // E has its representative energy clamped to E.
-            let spec_at = |z: u32, e: f64| -> Option<Vec<f64>> {
-                let tab = self.spectra.get(&(projectile.to_string(), z))?.get(prod)?;
-                Some(interp_spectrum(tab, e))
+            let spec_at = |z: u32, e: f64| -> Option<(Vec<f64>, Vec<f64>)> {
+                let key = (projectile.to_string(), z);
+                let spectrum = self.spectra.get(&key)?.get(prod)?;
+                let current = self.currents.get(&key)?.get(prod)?;
+                Some((interp_spectrum(spectrum, e), interp_spectrum(current, e)))
             };
             let mut e = EVALUATED_TOP_MEV;
             while e <= top * (1.0 + 1e-9) {
                 let mut mix = vec![0.0; edges.len() - 1];
+                let mut mix_current = vec![0.0; edges.len() - 1];
                 for (w, z) in weights(e) {
                     let y = yield_at(z, e);
-                    if let Some(s) = spec_at(z, e) {
+                    if let Some((s, current)) = spec_at(z, e) {
                         // Normalise each element's spectrum to its own multiplicity
                         // so the mix is a per-reaction density.
                         let n: f64 = s
@@ -298,6 +325,7 @@ impl HadronHe {
                         if n > 0.0 {
                             for (b, d) in s.iter().enumerate() {
                                 mix[b] += w * y * d / n;
+                                mix_current[b] += w * y * current[b] / n;
                             }
                         }
                     }
@@ -320,6 +348,11 @@ impl HadronHe {
                             secondary_mev: (lo * edges[b + 1]).sqrt().min(e),
                             density: *d,
                         });
+                        out.cosines.push(if *d > 0.0 {
+                            (mix_current[b] / d).clamp(-1.0, 1.0)
+                        } else {
+                            0.0
+                        });
                     }
                 }
                 e *= SPECTRUM_STEP_RATIO;
@@ -335,6 +368,9 @@ pub struct MaterialRows {
     pub products: Vec<ProductRow>,
     pub yields: Vec<Mf6LawRow>,
     pub spectra: Vec<Mf6SpectrumRow>,
+    /// Mean cosine to the beam of each row of `spectra`; empty where the
+    /// source has no angles (`ion_frag`).
+    pub cosines: Vec<f64>,
 }
 
 /// Linear in y, logarithmic in E (ENDF INT=3), clamped at both ends.

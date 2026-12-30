@@ -208,6 +208,9 @@ pub struct CoupledMatrices {
     /// Local nuclear deposit [MeV per reaction] per coupled group (see
     /// [`crate::types::MultigroupMatrices::nuclear_local_mev`]).
     pub nuclear_local_mev: Vec<f64>,
+    /// Protons that reactions leave in the incident group and the next one
+    /// ([`crate::types::MultigroupMatrices::proton_near`]).
+    pub proton_near: Vec<f64>,
     pub t_forward: TransferMatrix,
     pub t_adjoint: TransferMatrix,
     pub sigma_total: Vec<f64>,
@@ -264,6 +267,7 @@ impl CoupledMatrices {
             sigma_transport: self.sigma_transport.clone(),
             annihilation_gamma: self.annihilation_gamma.clone(),
             nuclear_local_mev: self.nuclear_local_mev.clone(),
+            proton_near: self.proton_near.clone(),
             photoelectric_binding: self.photoelectric_binding.clone(),
             fluorescence_gamma: self.fluorescence_gamma.clone(),
             neutron_fine_total: self.neutron_fine_total.clone(),
@@ -535,6 +539,7 @@ pub fn build_coupled(
     let mut annihilation_gamma = vec![0.0; layout.n_g];
     let mut photoelectric_binding = vec![0.0; layout.n_g];
     let mut fluorescence_gamma: Vec<f64> = Vec::new();
+    let mut proton_near = vec![0.0; 4 * layout.n_h];
     let neutron_fine_total = neutron
         .as_ref()
         .map(|nb| nb.n_xs.fine_total.clone())
@@ -761,6 +766,11 @@ pub fn build_coupled(
                         kernels::electron_elastic_emission(gs_h.midpoint_energy(gp), mu, l_max);
                     let scale = production * w / emission.moments[0].max(1e-30);
                     add_emission_scaled(&mut t, from, layout.hadron(gp), &emission, scale);
+                    if gp == gh || gp == gh + 1 {
+                        let at = 4 * gh + 2 * (gp - gh);
+                        proton_near[at] += production * w;
+                        proton_near[at + 1] += production * w * mu;
+                    }
                 }
             }
         } else if h_xs.inelastic[gh] > 0.0 {
@@ -1112,12 +1122,18 @@ pub fn build_coupled(
                         .filter_map(|gp| {
                             let w = np.emission[gn].get(gp).copied().unwrap_or(0.0);
                             (w > 0.0).then(|| {
-                                let mut moments = vec![0.0; l_max + 1];
-                                moments[0] = w;
-                                kernels::KernelEmission {
-                                    e_out_ev: gs_h.midpoint_energy(gp),
-                                    moments,
+                                // Zero cosine (isotropic) below 200 MeV.
+                                let mu = np.mu_bar[gn].get(gp).copied().unwrap_or(0.0);
+                                let mut emission = kernels::electron_elastic_emission(
+                                    gs_h.midpoint_energy(gp),
+                                    mu,
+                                    l_max,
+                                );
+                                let k = w / emission.moments[0].max(1e-30);
+                                for m in emission.moments.iter_mut() {
+                                    *m *= k;
                                 }
+                                emission
                             })
                         })
                         .collect();
@@ -1319,7 +1335,18 @@ pub fn build_coupled(
     let within_group_l1 = |g: usize| -> f64 { t.get(1, g, g) };
     let mut sigma_transport = vec![0.0; n];
     for g in 0..n {
-        let p1 = if l_max >= 1 { within_group_l1(g) } else { 0.0 };
+        // A reaction that leaves a proton in its group is not elastic: it is
+        // sampled at its own angle (`proton_near`), not folded away.
+        let reactions = g
+            .checked_sub(layout.hadron(0))
+            .and_then(|k| proton_near.get(4 * k + 1))
+            .copied()
+            .unwrap_or(0.0);
+        let p1 = if l_max >= 1 {
+            within_group_l1(g) - reactions
+        } else {
+            0.0
+        };
         sigma_transport[g] = (sigma_total[g] - p1).max(0.0);
     }
 
@@ -1358,6 +1385,7 @@ pub fn build_coupled(
         } else {
             Vec::new()
         },
+        proton_near,
         t_forward: t,
         t_adjoint,
         sigma_total,

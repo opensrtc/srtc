@@ -15,15 +15,17 @@
 //               secondary energy (0.1 MeV - 10 GeV, 10 bins per decade).
 //               Products below 0.1 MeV are counted in the first bin and those
 //               above 10 GeV in the last, so the histogram integrates to the
-//               multiplicity.
+//               multiplicity;
+//   cosines.csv per product, the mean cosine to the beam (lab frame) of the
+//               products in each bin of spectra.csv; 0 where the bin is empty.
 //
 // The "pion" yields row holds the pion multiplicity and mean kinetic energy per
 // pion; the "other" row (residual nuclei and anything else not listed) holds 0
 // and the TOTAL kinetic energy per reaction it carries — not a per-particle mean.
 //
 // Output is one set of files per invocation, suffixed _z<Z_first>.csv; merge.py
-// concatenates them into data/reference/hadron_he/{xs,yields,spectra}.csv, which
-// srtc-data/src/hadron_he.rs reads (pointwise 1D library only).
+// concatenates them into data/reference/hadron_he/{xs,yields,spectra,cosines}.csv,
+// which srtc-data/src/hadron_he.rs reads.
 //
 // Products come from the hadronic model the physics list's inelastic process
 // chooses at that energy and target (Bertini below ~12 GeV in FTFP_BERT),
@@ -172,6 +174,8 @@ int main(int argc, char** argv) {
   std::ofstream fx(out + "/xs_z" + std::to_string(z0) + ".csv");
   std::ofstream fy(out + "/yields_z" + std::to_string(z0) + ".csv");
   std::ofstream fs(out + "/spectra_z" + std::to_string(z0) + ".csv");
+  std::ofstream fc(out + "/cosines_z" + std::to_string(z0) + ".csv");
+  fc << std::setprecision(4);
   fx << std::setprecision(5);
   fy << std::setprecision(5);
   fs << std::setprecision(4);
@@ -196,6 +200,7 @@ int main(int argc, char** argv) {
 
         std::vector<double> mult(kProducts.size(), 0.0), esum(kProducts.size(), 0.0);
         std::vector<std::vector<double>> hist(kProducts.size(), std::vector<double>(nb, 0.0));
+        auto cosine = hist;  // sum of the cosines behind each histogram entry
         double e_pion = 0.0, e_other = 0.0, n_pion = 0.0;
         int done = 0, tries = 0;
         while (done < events && tries < 20 * events) {
@@ -225,18 +230,20 @@ int main(int argc, char** argv) {
             fsr->Clear();
             continue;
           }
-          auto add = [&](const G4ParticleDefinition* d, double ek) {
+          auto add = [&](const G4ParticleDefinition* d, double ek, double mu) {
             int pi = product_index(d);
             if (pi >= 0) {
               mult[pi] += 1.0;
               esum[pi] += ek;
-              if (ek >= edges[0] && ek < edges[nb]) {
-                int b = (int)std::floor(10.0 * std::log10(ek / edges[0]));
-                if (b >= 0 && b < nb) hist[pi][b] += 1.0;
-              } else if (ek >= edges[nb]) {
-                hist[pi][nb - 1] += 1.0;
-              } else {
-                hist[pi][0] += 1.0;
+              int b = 0;
+              if (ek >= edges[nb]) {
+                b = nb - 1;
+              } else if (ek >= edges[0]) {
+                b = (int)std::floor(10.0 * std::log10(ek / edges[0]));
+              }
+              if (b >= 0 && b < nb) {
+                hist[pi][b] += 1.0;
+                cosine[pi][b] += mu;
               }
             } else {
               const auto& n = d->GetParticleName();
@@ -248,10 +255,11 @@ int main(int argc, char** argv) {
               }
             }
           };
-          if (alive) add(part, fsr->GetEnergyChange() / MeV);
+          if (alive) add(part, fsr->GetEnergyChange() / MeV, fsr->GetMomentumChange().cosTheta());
           for (int i = 0; i < nsec; ++i) {
             auto* s = fsr->GetSecondary(i)->GetParticle();
-            add(s->GetDefinition(), s->GetKineticEnergy() / MeV);
+            add(s->GetDefinition(), s->GetKineticEnergy() / MeV,
+                s->GetMomentumDirection().cosTheta());
             delete s;
           }
           fsr->Clear();
@@ -268,6 +276,11 @@ int main(int argc, char** argv) {
             fs << (b ? " " : "") << (d > 0 ? d : 0.0);
           }
           fs << "\n";
+          fc << pname << "," << z << "," << e << "," << kProducts[p] << ",";
+          for (int b = 0; b < nb; ++b) {
+            fc << (b ? " " : "") << (hist[p][b] > 0 ? cosine[p][b] / hist[p][b] : 0.0);
+          }
+          fc << "\n";
         }
         fy << pname << "," << z << "," << e << ",pion," << n_pion / n << ","
            << (n_pion > 0 ? e_pion / n_pion : 0.0) << "\n";
