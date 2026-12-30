@@ -375,6 +375,20 @@ def test_forward_flux_and_export(engine):
 
 
 @pytest.mark.engine
+@pytest.mark.parametrize("axis", [(0, 0, 0.5), (0.3, 0, 0.4)])
+def test_a_cylinder_can_be_scored(engine, axis):
+    geo = srtc.Geometry()
+    disc = geo.add(srtc.Cylinder((0, 0, 0), axis, 1.5), "aluminum", name="disc")
+    geo.add_volume_detector(disc, name="disc")
+    along = np.array(axis) / 0.5
+    start = tuple(np.array(axis) / 2 - 5 * along)
+    run = srtc.forward(geo, srtc.Beam("proton", 100, start, tuple(along)), histories=500, engine=engine)
+    _energy, flux, _error = run.flux("disc", "proton")
+    # Track length over volume: the 0.5 cm height over height x area.
+    assert flux.sum() == pytest.approx(1 / (np.pi * 1.5**2), rel=0.02)
+
+
+@pytest.mark.engine
 def test_raytrace_map(engine):
     geo = srtc.Geometry()
     geo.add(srtc.Box((0, 0, 0), (4, 4, 1)), "aluminum")

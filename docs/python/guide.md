@@ -259,7 +259,7 @@ s(25.0)                     # interpolated value
 ```
 
 Flux is per cm² per MeV per *time unit of your data*. The bundled AP9/AE9
-files are not per day, whatever their header says: they are the fluence of a
+files are not per day: they are the fluence of a
 31.5-day run, so divide by 31.5 for a daily dose. Give a mission-integrated
 fluence instead and the result is a mission total.
 

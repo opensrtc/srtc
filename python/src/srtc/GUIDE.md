@@ -37,7 +37,8 @@ covers** before you give a dose per day or per year, and say it beside every dos
 
 Known case: the AP9 and AE9 files that come with SRTC (`ap9_proton.txt`, whose first
 row is `0.1 3.914661e+08`, and `ae9_electron.txt`, whose first row is
-`0.04 4.836356e+12`) say per day but hold 31.5 days. Divide them, and any copy, by 31.5
+`0.04 4.836356e+12`) hold a total over 31.5 days. Copies from v0.1.9 and earlier say per
+day in their header, which was wrong. Divide them by 31.5 for a daily flux
 (`spectrum / 31.5`).
 
 ## A complete run

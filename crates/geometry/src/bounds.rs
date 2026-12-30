@@ -121,6 +121,31 @@ pub(crate) fn halfspace_aabb(surface: &Surface, sense: Sense) -> Aabb {
             },
             Sense::Positive => Aabb::unbounded(),
         },
+        Surface::Rcc {
+            vx,
+            vy,
+            vz,
+            hx,
+            hy,
+            hz,
+            r,
+        } => match sense {
+            // Each end disc reaches r·√(1 − n_i²) along axis i, n the unit axis.
+            Sense::Negative => {
+                let base = [*vx, *vy, *vz];
+                let h = [*hx, *hy, *hz];
+                let len2 = h.iter().map(|c| c * c).sum::<f64>();
+                let mut min = base;
+                let mut max = base;
+                for i in 0..3 {
+                    let reach = r * (1.0 - h[i] * h[i] / len2).max(0.0).sqrt();
+                    min[i] += h[i].min(0.0) - reach;
+                    max[i] += h[i].max(0.0) + reach;
+                }
+                Aabb { min, max }
+            }
+            Sense::Positive => Aabb::unbounded(),
+        },
         Surface::BoxMb { v, a1, a2, a3 } => match sense {
             // AABB over the 8 corners: v + ε1·a1 + ε2·a2 + ε3·a3.
             Sense::Negative => {
@@ -268,6 +293,50 @@ mod tests {
         assert!(b.contains(DVec3::new(0.0, 0.0, 7.5)));
         assert!(b.contains(DVec3::ZERO));
         assert!(!b.contains(DVec3::new(11.0, 0.0, 0.0)));
+    }
+
+    /// The box must hold every point of the cylinder and touch it on all six
+    /// sides, however the axis is turned.
+    #[test]
+    fn cylinder_bounds_are_tight_for_any_axis() {
+        for h in [
+            DVec3::new(0.0, 0.0, 4.0),
+            DVec3::new(-3.0, 0.0, 0.0),
+            DVec3::new(1.0, -2.0, 0.5),
+        ] {
+            let (base, r) = (DVec3::new(1.0, 2.0, -3.0), 0.7);
+            let cylinder = Surface::Rcc {
+                vx: base.x,
+                vy: base.y,
+                vz: base.z,
+                hx: h.x,
+                hy: h.y,
+                hz: h.z,
+                r,
+            };
+            let b = halfspace_aabb(&cylinder, Sense::Negative);
+            let n = h.normalize();
+            let u = n.any_orthonormal_vector();
+            let v = n.cross(u);
+            let mut lo = [f64::INFINITY; 3];
+            let mut hi = [f64::NEG_INFINITY; 3];
+            for k in 0..3600 {
+                let (s, c) = (k as f64 * std::f64::consts::TAU / 3600.0).sin_cos();
+                for end in [0.0, 1.0] {
+                    let p = (base + h * end + (u * c + v * s) * r).to_array();
+                    for i in 0..3 {
+                        lo[i] = lo[i].min(p[i]);
+                        hi[i] = hi[i].max(p[i]);
+                    }
+                }
+            }
+            for i in 0..3 {
+                assert!((b.min[i] - lo[i]).abs() < 1e-5, "axis {h:?}, min {i}");
+                assert!((b.max[i] - hi[i]).abs() < 1e-5, "axis {h:?}, max {i}");
+            }
+            let outside = halfspace_aabb(&cylinder, Sense::Positive);
+            assert!(outside.max.iter().all(|c| c.is_infinite()));
+        }
     }
 
     #[test]

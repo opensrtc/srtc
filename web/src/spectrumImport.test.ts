@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import ae9 from "../../geant4/sphere_dose/spectra/ae9_electron.txt?raw";
+import ap9 from "../../geant4/sphere_dose/spectra/ap9_proton.txt?raw";
 import {
   detectSpectrumUnits,
   parseSpectrumFile,
@@ -191,5 +193,15 @@ describe("energy unit in normalizeSpectrum", () => {
     // 4 particles between 0.1 and 1 MeV: 4 / 0.9 per MeV.
     expect(points).toHaveLength(1);
     expect(points[0].value * 0.9).toBeCloseTo(4, 12);
+  });
+});
+
+// The two files hold a 31.5-day total. Read as a flux per day, every dose
+// from them is 31.5 times too high.
+describe("the AP9 and AE9 spectra that come with SRTC", () => {
+  it.each([["ap9_proton.txt", ap9], ["ae9_electron.txt", ae9]])("%s is read as a fluence", (name, text) => {
+    const found = detectSpectrumUnits(text, name);
+    expect(found.quantity).toBe("fluence");
+    expect(found.timeUnit).toBeUndefined();
   });
 });

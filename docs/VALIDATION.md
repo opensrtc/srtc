@@ -347,7 +347,7 @@ to inference.
   rows of issue #27, and the production mesh estimator.
 - **The raytrace and the 3D adjoint disagreed 2.5× on electrons behind a hollow
   wall (fixed 2026-12-22).** A detector inside a 1 mm aluminium shell with a gap
-  around it read 273 rad/day under AE9 in `srtc raytrace` and 110 in the point
+  around it read 273 rad under AE9 (31.5 days) in `srtc raytrace` and 110 in the point
   adjoint. New Geant4 rows for a detector in a cavity
   (`geant4/sphere_dose/reference/cavity_ae9`) give 138 ± 3. Two separate errors:
   1. *Raytrace, high.* Its electron correction is fitted to solid balls and did not
