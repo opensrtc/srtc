@@ -286,7 +286,7 @@ impl JobRegistry {
     }
 
     /// Like [`start`], but with extra environment variables for the child process
-    /// (e.g. the Geant4 geometry spec for the alternate transport engine).
+    /// (e.g. where a user's own materials are).
     pub fn start_with_env(
         &self,
         owner: &str,

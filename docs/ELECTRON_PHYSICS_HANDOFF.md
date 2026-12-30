@@ -22,7 +22,7 @@ family** (matrix CSD is reciprocal but FRONT-LOADS the forward, mx/op 1.47→0.0
 operator-split forward) has a transpose in the stochastic multigroup that breaks reciprocity — a
 **derivation problem** (a novel non-matrix transposed continuous-CSD kernel), not more code-and-measure.
 
-**DECISION: use Geant4 as the default adjoint engine for now.** The viewer Adjoint tab defaults to
+**DECISION (reversed 2026-12-30: the Geant4 engine was removed from the viewer): use Geant4 as the default adjoint engine for now.** The viewer Adjoint tab defaults to
 the Geant4 G4Adjoint engine (`web/src/AdjointTab.tsx`; backend falls back to SRTC if `SRTC_G4_BIN`
 unset). Geant4 is validated (S2D/G4≈1.0); the SRTC 3D adjoint stays available (opt-in) and is correct
 for protons at depth and for relative screening, but over-predicts electrons until C is fixed. The
