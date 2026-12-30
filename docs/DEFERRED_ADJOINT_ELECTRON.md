@@ -204,9 +204,8 @@ known-bad values precisely so that drift fails loudly.
   around the deep-electron problem: against the Geant4 forward sphere it also
   degrades with depth, 0.95 → 0.47 over 0.5–5 mm Al. Prefer it for shallow
   electron dose; treat deep electron dose as uncertain in either solver.
-- The viewer's Adjoint tab **defaults to the Geant4 `G4Adjoint` engine** when
-  `SRTC_G4_BIN` is set, falling back to SRTC otherwise. That default was chosen
-  for this reason and should stay until the gap closes.
+- The viewer's Adjoint tab runs SRTC only. It offered a Geant4 engine until
+  2026-12-30, which was removed because it ignored the loaded deck.
 - SRTC's 3D adjoint remains sound for **protons** at depth (measured 0.86–1.01
   over the adjoint fix campaign) and is useful for **relative** shield screening
   in electrons, where a consistent bias largely cancels. It is a ratio tool for

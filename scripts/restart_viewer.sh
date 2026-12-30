@@ -21,14 +21,6 @@
 #
 # Env overrides: SRTC_HOST, SRTC_PORT, SRTC_WORK_DIR, SRTC_WEB_DIR, SRTC_DATA_DIR
 # (passed through to the binary when set).
-#
-# Geant4 adjoint engine (optional): set SRTC_G4_ENV to the Geant4 install's geant4.sh
-# so the subprocessed exampleRMC01 inherits the runtime libs + data, e.g.
-#   SRTC_G4_ENV="$HOME"/geant4/geant4-v11.4.0-install/bin/geant4.sh \
-#     scripts/restart_viewer.sh
-# SRTC_G4_BIN defaults to the repo's built geant4/sphere_dose_adjoint/build/exampleRMC01
-# when present; override it to point elsewhere. When neither the binary nor SRTC_G4_ENV
-# is available the viewer's Adjoint tab simply offers SRTC only.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -43,12 +35,6 @@ BUILD_BIN=1
 BUILD_WEB=0
 LOG="${TMPDIR:-/tmp}/srtc-viewer.log"
 PIDFILE="${TMPDIR:-/tmp}/srtc-viewer.pid"
-G4_ENV="${SRTC_G4_ENV:-}"
-G4_BIN="${SRTC_G4_BIN:-}"
-# Default the Geant4 adjoint binary to the repo's vendored ReverseMC01 build.
-if [[ -z "$G4_BIN" && -x "$ROOT/geant4/sphere_dose_adjoint/build/exampleRMC01" ]]; then
-  G4_BIN="$ROOT/geant4/sphere_dose_adjoint/build/exampleRMC01"
-fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -94,27 +80,6 @@ BIN="$ROOT/target/release/srtc-viewer"
 if [[ ! -x "$BIN" ]]; then
   echo "error: $BIN not found — drop --no-build to build it first" >&2
   exit 1
-fi
-
-# Geant4 transport engine (optional): source the Geant4 runtime env so the
-# subprocessed exampleRMC01 finds its libraries + data, and export SRTC_G4_BIN (read
-# by the clap `--geant4-bin` arg). Both are inherited by the nohup'd viewer below.
-if [[ -n "$G4_ENV" ]]; then
-  if [[ -f "$G4_ENV" ]]; then
-    echo "==> Sourcing Geant4 env: $G4_ENV"
-    set +u
-    # shellcheck disable=SC1090
-    source "$G4_ENV"
-    set -u
-  else
-    echo "warning: SRTC_G4_ENV=$G4_ENV not found; Geant4 engine may fail to run" >&2
-  fi
-fi
-if [[ -n "$G4_BIN" ]]; then
-  export SRTC_G4_BIN="$G4_BIN"
-  echo "==> Geant4 engine enabled: SRTC_G4_BIN=$G4_BIN"
-else
-  echo "==> Geant4 engine disabled (no exampleRMC01 build; SRTC_G4_BIN unset)"
 fi
 
 echo "==> Starting srtc-viewer on ${HOST}:${PORT} (web-dir: ${WEB_DIR}, work-dir: ${WORK_DIR})"

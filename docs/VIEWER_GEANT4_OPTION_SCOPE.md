@@ -1,5 +1,10 @@
 # Scope — Viewer Geant4 Transport Option (Part 3)
 
+> **Removed 2026-12-30.** The option ignored the loaded deck: it saw only shapes added in
+> the viewer, and otherwise ran a solid 1 mm aluminium sphere without saying so. The
+> Geant4 program itself (`geant4/sphere_dose_adjoint`) stays, with its scripts. What
+> follows is the original plan, kept as a record.
+
 Add a **Transport engine: SRTC | Geant4** dropdown to the viewer's Adjoint MC tab, so
 a run can be executed by a validated **Geant4** adjoint instead of SRTC. Motivated by
 the finding that SRTC's 3D electron **adjoint does not attenuate with depth**

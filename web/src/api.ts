@@ -986,10 +986,6 @@ export interface AdjointPointJobRequest {
   niel_electron?: SpectrumPoint[];
   record_tracks?: boolean;
   tracks_per_type?: number;
-  /// Transport engine for the pure-adjoint dose: "srtc" (default multigroup MC) or
-  /// "geant4" (the G4Adjoint EM app, EM species only). Only offered when the server
-  /// reports geant4_available.
-  transport_engine?: string;
 }
 
 export async function startAdjointPoint(req: AdjointPointJobRequest): Promise<string> {
@@ -998,11 +994,11 @@ export async function startAdjointPoint(req: AdjointPointJobRequest): Promise<st
 
 /** Every (detector, environment) pair of a point-adjoint run, in one engine
  *  process: the CAD model and the physics library are read once for all of them.
- *  The rest of the request is what the pairs share. SRTC engine only. */
+ *  The rest of the request is what the pairs share. */
 export interface AdjointSetRequest
   extends Omit<
     AdjointPointJobRequest,
-    "particle" | "spectrum" | "point_detector_id" | "response_material" | "transport_engine"
+    "particle" | "spectrum" | "point_detector_id" | "response_material"
   > {
   environments: { particle: string; spectrum: SpectrumPoint[] }[];
   score: { point_detector_id: number; response_material?: string }[];
@@ -1015,7 +1011,6 @@ export async function startAdjointSet(req: AdjointSetRequest): Promise<string[]>
 
 export interface HealthInfo {
   status?: string;
-  geant4_available?: boolean;
   /// Build provenance of the running backend (crates/viewer-server/build.rs).
   /// `git_commit` is the redeploy signal: when it differs from the value seen on
   /// page load, this tab is holding assets from an older build.
