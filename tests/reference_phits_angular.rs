@@ -21,6 +21,10 @@
 //! gate; `measure_angular_cases` prints them. Known gaps are pinned: #44
 //! (reaction products of 1 GeV protons too far forward) and #46 (Al: slow
 //! electrons, the bremsstrahlung tip and wide-angle photons low).
+//!
+//! The 1 GeV cases are also compared with Geant4 in the same geometry
+//! (`geant4_1gev.csv`, written by `geant4/angular_target`), at 0.5–2% where
+//! PHITS has 4–20%.
 #![cfg(feature = "geometry_3d")]
 
 use std::path::{Path, PathBuf};
@@ -198,6 +202,28 @@ fn run_srtc(case: &str, out: &Path) -> Tally {
     load_tally(&tally)
 }
 
+/// SRTC ÷ Geant4 for the nucleons of a 1 GeV case, as [`measure`] keys them
+/// with `" g4"` appended.
+fn measure_geant4(case: &str, tally: &Tally) -> Vec<(String, f64, f64)> {
+    let text = std::fs::read_to_string(Path::new(DIR).join("geant4_1gev.csv")).expect("geant4 csv");
+    let mut rows = Vec::new();
+    for line in text.lines().filter(|l| l.starts_with(case)) {
+        let c: Vec<&str> = line.split(',').collect();
+        let v = |i: usize| -> f64 { c[i].parse().expect("number") };
+        let block = SPECIES.iter().find(|s| s.0 == c[1]).expect("species").1;
+        let (lo, hi, angle, g4, g4_err) = (v(2), v(3), v(4) as u32, v(5), v(6));
+        let (s, s_err) = tally.band(angle, block, lo, hi);
+        let r = s / g4;
+        let err = r * ((g4_err / g4).powi(2) + (s_err / s.max(1e-300)).powi(2)).sqrt();
+        println!(
+            "{case:<9} {:<8} {lo}-{hi} MeV {angle}°: SRTC / Geant4 {r:.3}±{err:.3}",
+            c[1]
+        );
+        rows.push((format!("{} {lo} {angle} g4", c[1]), r, err));
+    }
+    rows
+}
+
 /// SRTC ÷ PHITS per (species, band, angle), keyed `"<species> <lo> <angle>"`,
 /// with the combined one-sigma error. Cells where PHITS's own band error
 /// exceeds `max_ref_rel` are left out.
@@ -227,6 +253,9 @@ fn measure(case: &str, max_ref_rel: f64) -> Vec<(String, f64, f64)> {
             }
             println!("{line}");
         }
+    }
+    if case.ends_with("p1000") {
+        rows.extend(measure_geant4(case, &tally));
     }
     rows
 }
@@ -301,13 +330,17 @@ const GATES: &[Gate] = &[
     // beam in it, SRTC 0.423, and 0.685 before protons scattered; the PHITS
     // decks leave Coulomb scattering at its default. ───────────────────────
     ("w_p1000", "proton", 100.0, 0, (0.73, 0.85), "#117"),
-    // ── KNOWN GAP #44: nonelastic protons and neutrons too far forward (the
-    // evaluations stop at 200 MeV and their top angles are carried on). ─────
-    ("al_p1000", "neutron", 100.0, 0, (1.20, 2.50), "#44"),
-    ("al_p1000", "proton", 10.0, 0, (0.5, 4.5), "#44"),
-    ("w_p1000", "proton", 10.0, 0, (1.4, 5.1), "#44"),
-    ("al_p1000", "proton", 100.0, 15, (0.9, 2.35), "#44"),
-    ("w_p1000", "proton", 100.0, 15, (1.0, 2.25), "#44"),
+    // Protons a 1 GeV beam makes. Pinned under #44 until 2026-12-30 (1.6–2.6),
+    // when reaction products above 200 MeV took Geant4's mean angles and protons
+    // left in the beam's own or next group became collisions. PHITS sees few of
+    // them at 10–100 MeV, hence the loose bands.
+    ("al_p1000", "proton", 10.0, 0, (0.20, 2.10), ""),
+    ("w_p1000", "proton", 10.0, 0, (0.26, 1.10), ""),
+    ("al_p1000", "proton", 100.0, 15, (0.88, 1.40), ""),
+    ("w_p1000", "proton", 100.0, 15, (0.71, 1.05), ""),
+    // ── KNOWN GAP #44: fast neutrons straight ahead of the beam. The library
+    // holds one mean angle per group pair, not the shape of the peak. ───────
+    ("al_p1000", "neutron", 100.0, 0, (1.06, 1.83), "#44"),
     // ── KNOWN GAP #46: Al, 50 MeV electrons — slow electrons and the
     // bremsstrahlung tip / wide-angle photons low. ─────────────────────────
     ("al_e50", "electron", 0.1, 0, (0.10, 0.88), "#46"),
@@ -318,7 +351,28 @@ const GATES: &[Gate] = &[
     ("al_e50", "photon", 0.1, 90, (0.54, 1.02), "#46"),
 ];
 
-/// Secondary-emission angle against PHITS: every gated cell inside its band.
+/// The 1 GeV targets again against Geant4 (`geant4_1gev.csv`), which has the
+/// statistics PHITS lacks. Measured 2026-12-29 at the gate's histories, bands as
+/// above.
+const GEANT4_GATES: &[Gate] = &[
+    ("al_p1000", "proton", 100.0, 0, (0.95, 1.09), ""),
+    ("al_p1000", "proton", 100.0, 15, (0.92, 1.27), ""),
+    ("w_p1000", "proton", 100.0, 0, (0.92, 1.07), ""),
+    ("w_p1000", "proton", 100.0, 15, (0.84, 1.12), ""),
+    ("w_p1000", "proton", 100.0, 30, (0.80, 1.25), ""),
+    ("al_p1000", "neutron", 100.0, 15, (0.92, 1.40), ""),
+    ("al_p1000", "neutron", 100.0, 30, (0.57, 1.13), ""),
+    ("w_p1000", "neutron", 100.0, 15, (0.93, 1.32), ""),
+    ("w_p1000", "neutron", 100.0, 30, (0.81, 1.29), ""),
+    // ── KNOWN GAP #44, as above: 1.41 (Al) and 1.24 (W) at 2M histories, and
+    // protons off Al fall short at 30° (0.77 ± 0.08). ──────────────────────
+    ("al_p1000", "neutron", 100.0, 0, (1.14, 1.67), "#44"),
+    ("w_p1000", "neutron", 100.0, 0, (0.98, 1.35), "#44"),
+    ("al_p1000", "proton", 100.0, 30, (0.54, 1.00), "#44"),
+];
+
+/// Secondary-emission angle against PHITS and Geant4: every gated cell inside
+/// its band.
 #[test]
 fn secondary_emission_angles_match_phits_or_known_gaps() {
     if !prerequisites() {
@@ -327,10 +381,13 @@ fn secondary_emission_angles_match_phits_or_known_gaps() {
     let mut failures = Vec::new();
     for case in ["al_p1000", "w_p1000", "al_e50", "w_e50"] {
         let rows = measure(case, 0.2);
-        for &(c, sp, lo, angle, (blo, bhi), gap) in GATES.iter().filter(|g| g.0 == case) {
-            let key = format!("{sp} {lo} {angle}");
+        let gates = (GATES.iter().map(|g| (g, "PHITS", "")))
+            .chain(GEANT4_GATES.iter().map(|g| (g, "Geant4", " g4")))
+            .filter(|(g, ..)| g.0 == case);
+        for (&(c, sp, lo, angle, (blo, bhi), gap), code, suffix) in gates {
+            let key = format!("{sp} {lo} {angle}{suffix}");
             let Some(&(_, r, err)) = rows.iter().find(|row| row.0 == key) else {
-                failures.push(format!("{c} {sp} {lo} MeV {angle}°: no PHITS cell"));
+                failures.push(format!("{c} {sp} {lo} MeV {angle}°: no {code} cell"));
                 continue;
             };
             let tag = if gap.is_empty() {
@@ -339,21 +396,21 @@ fn secondary_emission_angles_match_phits_or_known_gaps() {
                 format!(" [PINNED {gap}]")
             };
             srtc_rs::testsupport::record_ratio(
-                &format!("{c} {sp} band from {lo} MeV at {angle}°: SRTC / PHITS{tag}"),
+                &format!("{c} {sp} band from {lo} MeV at {angle}°: SRTC / {code}{tag}"),
                 r,
                 blo,
                 bhi,
             );
             if !(blo..=bhi).contains(&r) {
                 failures.push(format!(
-                    "{c} {sp} {lo} MeV {angle}°: {r:.3}±{err:.3} outside [{blo}, {bhi}]{tag}"
+                    "{c} {sp} {lo} MeV {angle}°: {r:.3}±{err:.3} of {code}, outside [{blo}, {bhi}]{tag}"
                 ));
             }
         }
     }
     assert!(
         failures.is_empty(),
-        "secondary emission angle vs PHITS:\n  {}",
+        "secondary emission angle vs PHITS and Geant4:\n  {}",
         failures.join("\n  ")
     );
 }

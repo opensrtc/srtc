@@ -221,6 +221,14 @@ per-group down-scatter stays below the next group's transport removal
   stored mean stands in for it; clipping kept 0.65 of a proton's forward peak.
   Negative moments (backward scatter) are used, not read as zero. Protons take
   this angle after a nuclear reaction (#44).
+- **Reactions that barely slow a proton are collisions (2026-12-30, issue #44).** A
+  proton that a reaction leaves in its own group, or the next one down, shares its
+  matrix element with elastic scattering or with continuous slowing down. Both
+  directions used to skip the whole element, so those reactions did not happen and
+  the proton went straight on. The library now says how much of each element is a
+  reaction (`proton_near`: production and first moment). Forward, the flight's
+  collisions include it and the product leaves at its own angle; the adjoint takes
+  the same numbers from the group above. A library without the table behaves as before.
 - **Protons scatter by Highland's formula, like the light ions (2026-12-25, issue
   #117)**: `highland_split` / `apply_highland_msc`. Their strength used to pass
   through a nuclear within-group element, which left 0.04–0.5 of it. Nuclear

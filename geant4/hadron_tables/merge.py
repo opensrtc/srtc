@@ -2,7 +2,7 @@
 """Merge hadron_tables' per-element outputs into data/reference/hadron_he.
 
 Usage: merge.py <generator_out_dir> [repo_root]
-Writes xs.csv, yields.csv, spectra.csv (sorted, with headers).
+Writes xs.csv, yields.csv, spectra.csv, cosines.csv (sorted, with headers).
 """
 import pathlib
 import sys
@@ -16,6 +16,7 @@ HEAD = {
     "xs": "projectile,z,energy_mev,sigma_inelastic_barn",
     "yields": "projectile,z,energy_mev,product,multiplicity_per_reaction,mean_energy_mev",
     "spectra": "projectile,z,energy_mev,product,dn_de_per_mev_on_log_grid_0.1MeV_to_10GeV_10_per_decade",
+    "cosines": "projectile,z,energy_mev,product,mean_lab_cosine_on_the_grid_of_spectra_csv",
 }
 for kind, head in HEAD.items():
     rows = []

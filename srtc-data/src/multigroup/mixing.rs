@@ -853,12 +853,12 @@ fn proton_secondary_production(
             .into_iter()
             .enumerate()
         {
-            if let Some((y, row)) = slot {
-                yield_by_group[gp] = y;
-                emission[gp] = row;
+            if let Some(p) = slot {
+                yield_by_group[gp] = p.multiplicity;
+                emission[gp] = p.emission;
+                mu_bar[gp] = p.mu_bar;
             }
         }
-        g4_region::extend_mu_above_top(&mut mu_bar, gs);
     }
     Ok(PnProduction {
         yield_by_group,
@@ -1110,12 +1110,12 @@ fn mf6_mt5_production(
             .into_iter()
             .enumerate()
         {
-            if let Some((y, row)) = slot {
-                yield_by_group[gh] = y;
-                emission[gh] = row;
+            if let Some(p) = slot {
+                yield_by_group[gh] = p.multiplicity;
+                emission[gh] = p.emission;
+                mu_bar[gh] = p.mu_bar;
             }
         }
-        g4_region::extend_mu_above_top(&mut mu_bar, gs_h);
     }
     Ok(HadronPhotonProduction {
         yield_by_group,
@@ -1305,27 +1305,28 @@ pub fn neutron_proton_production(
             }
         }
     }
-    // Above the evaluated top: the Geant4 tables (`g4_region`).
+    // The n→p return channel keeps isotropic emission below the evaluated top:
+    // under the MT5 range it is built from an MF3 MT103 kinematic first cut that
+    // has no angular information, so a mean cosine would be half real and half
+    // invented. Wiring it needs the LAW=7 treatment on the ≥20 MeV part.
+    let mut mu_bar = vec![vec![0.0; n_p]; n];
+    // Above the evaluated top: the Geant4 tables (`g4_region`), angles included.
     if let Some(rows) = g4 {
         for (gn, slot) in g4_region::production(rows, "proton", gs, gs_p)
             .into_iter()
             .enumerate()
         {
-            if let Some((y, row)) = slot {
-                yield_by_group[gn] = y;
-                emission[gn] = row;
+            if let Some(p) = slot {
+                yield_by_group[gn] = p.multiplicity;
+                emission[gn] = p.emission;
+                mu_bar[gn] = p.mu_bar;
             }
         }
     }
     Ok(PnProduction {
         yield_by_group,
         emission,
-        // The n→p RETURN channel keeps isotropic emission for now: below the
-        // MT5 range it is built from an MF3 MT103 kinematic first cut that has
-        // no angular information at all, so a mean cosine would be half real
-        // and half invented. Wiring it needs the same LAW=7 treatment applied
-        // to the ≥20 MeV part only.
-        mu_bar: vec![vec![0.0; n_p]; n],
+        mu_bar,
     })
 }
 

@@ -914,9 +914,20 @@ fn proton_and_light_ion_lateral_spread_matches_highland_in_a_thin_slab() {
             let mean = v.iter().sum::<f64>() / v.len() as f64;
             (v.iter().map(|a| (a - mean).powi(2)).sum::<f64>() / v.len() as f64).sqrt()
         };
-        let (s_theta, s_x) = (rms(&thx), rms(&xs_out));
         let x_over_x0 = t_cm * AL_RHO / x0_al;
         let theta0 = highland_theta0(m, z, 0.5 * (e0 + e_exit), x_over_x0);
+        // Highland's width is the Gaussian core's. A reaction that takes little
+        // of a proton's energy passes the energy cut and leaves at a wide angle
+        // (issue #44): two exits of 20 000 at 200 MeV, enough to widen the rms by 22%.
+        let (thx, xs_out): (Vec<f64>, Vec<f64>) = thx
+            .into_iter()
+            .zip(xs_out)
+            .filter(|(theta, _)| theta.abs() < 5.0 * theta0)
+            .unzip();
+        let wide = 1.0 - thx.len() as f64 / n;
+        eprintln!("{label}: {:.2}% of exits beyond 5 θ₀", 100.0 * wide);
+        assert!(wide < 0.01, "{label}: {wide} of exits beyond 5 θ₀");
+        let (s_theta, s_x) = (rms(&thx), rms(&xs_out));
         let sx_ref = theta0 * t_cm / 3f64.sqrt();
         eprintln!(
             "{label}: {n} exits, E_exit {e_exit:.1} MeV; θx rms {:.4} mrad vs Highland {:.4} \

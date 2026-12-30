@@ -18,6 +18,7 @@ deficit against OLTARIS (0.50 at 100 g/cm² Al).
 | `xs.csv` | inelastic cross section per atom [barn] |
 | `yields.csv` | mean multiplicity and mean kinetic energy per inelastic reaction of n, p, d, t, he3, alpha, gamma; `pion` and `other` (residual nuclei) rows give the untransported energy budget |
 | `spectra.csv` | per product, dN/dE′ per reaction [1/MeV] on 50 log bins, 0.1 MeV – 10 GeV (10 per decade), space-separated |
+| `cosines.csv` | mean lab cosine of the products in each `spectra.csv` bin, from the same reactions (issue #44) |
 
 Incident grid: 150 MeV, then 200 MeV – 10 GeV in 24 log steps.
 
