@@ -118,6 +118,25 @@ def test_forward_writes_each_kind_of_source(inputs):
     assert (source["kind"], source["particle"], source["fluence_file"]) == ("region", "proton", "source.csv")
 
 
+def test_a_beam_refuses_an_unknown_spread(recorder):
+    geo, part = box()
+    geo.add_volume_detector(part)
+    with pytest.raises(srtc.SrtcError, match="spatial_sigma_cm") as caught:
+        srtc.forward(geo, srtc.Beam("proton", 60, (0, 0, -20), (0, 0, 1), spread={"sigma": 1}), engine=recorder)
+    assert caught.value.code == "SRTC-RUN-002"
+
+
+def test_transport_geometry_names_are_the_engines(inputs):
+    from srtc.run import TRANSPORT_GEOMETRIES
+    source = (Path(__file__).resolve().parents[2] / "src" / "io" / "mod.rs").read_text()
+    body = re.search(r"impl std::str::FromStr for TransportGeometry \{(.*?)^\}", source, re.S | re.M)
+    body = body or re.search(r"impl FromStr for TransportGeometry \{(.*?)^\}", source, re.S | re.M)
+    accepted = body.group(1).split('"semi_infinite"')[0]
+    assert set(re.findall(r'"([a-z0-9]\w+)"', accepted)) == set(TRANSPORT_GEOMETRIES)
+    command, _files = inputs(srtc.dose_depth_curve, PROTONS, depths_mm=[1], transport_geometry="Spherical-4pi")
+    assert option(command, "--transport-geometry") == "spherical_4pi"
+
+
 def test_raytrace_writes_a_deck(inputs):
     command, files = inputs(srtc.raytrace, box()[0], [PROTONS], (0, 0, 0.5), n_azimuth=12, n_polar=6,
                             detector_material="si", detector_thickness_cm=0.02)
@@ -148,6 +167,7 @@ def test_dose_depth_curve_writes_its_options(inputs):
     ({"depths_mm": "1,2"}, "SRTC-RUN-001"),
     ({"depths_mm": [1], "material": "alumnium"}, "SRTC-MAT-001"),
     ({"depths_mm": [1], "histories_per_bin": 0}, "SRTC-RUN-001"),
+    ({"depths_mm": [1], "transport_geometry": "sphere"}, "SRTC-RUN-002"),
 ])
 def test_dose_depth_curve_refuses_bad_arguments(recorder, arguments, code):
     with pytest.raises(srtc.SrtcError) as caught:
@@ -274,6 +294,7 @@ def test_a_spectrum_can_change_its_particle():
     s = PROTONS.with_particle("e-")
     assert (s.particle, PROTONS.particle) == ("electron", "proton")
     np.testing.assert_array_equal(s.flux, PROTONS.flux)
+    np.testing.assert_allclose((PROTONS / 31.5).flux * 31.5, PROTONS.flux)
 
 
 def test_every_object_prints_something_useful():

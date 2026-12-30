@@ -230,7 +230,7 @@ def test_a_detector_outside_the_model_warns(engine):
 @pytest.mark.engine
 def test_the_guides_scripts_run(engine, tmp_path):
     scripts = re.findall(r"```python\n(.*?)```", (PACKAGE / "GUIDE.md").read_text(), re.S)
-    assert len(scripts) == 2
+    assert len(scripts) == 3
     for text in scripts:
         done = subprocess.run([sys.executable, "-W", "ignore", "-c", text], cwd=tmp_path, capture_output=True, text=True,
                               env={**os.environ, "PYTHONPATH": str(PACKAGE.parent), "SRTC_BIN": str(engine.binary),

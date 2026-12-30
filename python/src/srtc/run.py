@@ -217,7 +217,7 @@ def adjoint(
         Random seed.
     detector_areal_g_cm2:
         Thickness of the silicon the dose is scored in (default: the engine's,
-        1e-3 g/cm², i.e. a thin die).
+        1e-3 g/cm², i.e. 4.3 µm). For a thickness in cm multiply by 2.33.
     sampling:
         ``"fixed_per_bin"`` or ``"population"`` — how histories are spread over
         the detector's energy groups (default: the engine's).
@@ -304,14 +304,21 @@ def adjoint(
 
 @dataclass
 class Beam:
-    """A mono-energetic pencil beam from ``position`` along ``direction``."""
+    """A mono-energetic pencil beam from ``position`` along ``direction``.
+
+    ``spread`` widens it, with Gaussian widths under any of the keys
+    ``spatial_sigma_cm``, ``energy_sigma_mev`` and ``angular_sigma_deg``.
+
+    A result is per particle of the beam, averaged over the whole scoring
+    volume. For the dose from a wide, even beam of a given fluence, multiply it
+    by the area of the scoring volume facing the beam [cm²] and by the fluence
+    [particles/cm²].
+    """
 
     particle: str
     energy_mev: float
     position: Sequence[float]
     direction: Sequence[float]
-    #: Optional Gaussian spreads: ``spatial_sigma_cm``, ``energy_sigma_mev``,
-    #: ``angular_sigma_deg``.
     spread: dict = field(default_factory=dict)
 
     def _config(self) -> dict:
@@ -323,7 +330,8 @@ class Beam:
             "direction": _vec(self.direction, "beam direction").tolist(),
         }
         if self.spread:
-            cfg["spread"] = dict(self.spread)
+            cfg["spread"] = {_check.choice(k, "spread", ("spatial_sigma_cm", "energy_sigma_mev", "angular_sigma_deg")):
+                             _check.number(v, f"spread[{k!r}]", at_least=0) for k, v in self.spread.items()}
         return cfg
 
 
@@ -674,6 +682,14 @@ def raytrace_detectors(
 # ---------------------------------------------------------------------------
 
 
+#: The first three are the names to use; the engine takes the others as well.
+TRANSPORT_GEOMETRIES = (
+    "straight_ahead", "infinite_slab", "spherical_4pi", "straight", "straightahead", "one_d", "1d", "infinite",
+    "infinite_plane", "plane", "isotropic_slab", "isotropic", "spherical", "spherical4pi", "4pi", "solid_sphere",
+    "sphere_centre", "sphere_center",
+)
+
+
 def dose_depth_curve(
     spectrum,
     *,
@@ -706,7 +722,12 @@ def dose_depth_curve(
     :func:`raytrace_detectors` take as ``curve=``.
 
     Give ``depths_mm`` or ``depths_g_cm2``. The result's columns are the
-    engine's curve table. With ``spectra=True`` the transmitted spectra are in
+    engine's curve table. ``transport_geometry`` is ``"straight_ahead"`` (the
+    default: particles meet the shield head on), ``"infinite_slab"`` (a flat
+    plate in an isotropic environment) or ``"spherical_4pi"`` (the centre of a
+    solid sphere: use this to compare with a part inside a spacecraft). The
+    table has no error column: repeat with another ``seed`` to see the
+    statistical scatter. With ``spectra=True`` the transmitted spectra are in
     ``result.sections["spectra"]``. ``damage_material`` (``"si"``, ``"gaas"``,
     ... or any material in the library) adds displacement-damage columns in
     MeV/g for a part of that material, ``damage_thickness_um`` thick:
@@ -730,6 +751,9 @@ def dose_depth_curve(
               else _check.numbers(depths_g_cm2, "depths_g_cm2", at_least=0))
     histories_per_bin, seed = _check.count(histories_per_bin, "histories_per_bin"), _check.count(seed, "seed", at_least=0)
     engine.materials.resolve(material)
+    if transport_geometry is not None:
+        transport_geometry = _check.choice(str(transport_geometry).strip().lower().replace("-", "_"),
+                                           "transport_geometry", TRANSPORT_GEOMETRIES)
     work = _Workdir(workdir)
     try:
         args = ["dose-depth-curve"]

@@ -77,7 +77,8 @@ class Spectrum:
 
         Of a wide export the last row is read. IRENE's accumulated fluence
         grows from row to row, so that is the total over the whole run, not
-        one day: divide by the run's length for a daily flux.
+        one day: divide by the run's length for a daily flux. A file does not
+        reliably say what time its flux covers, so ask whoever made it.
         """
         text = read_text(path, "spectrum file")
         label = label or Path(path).stem
@@ -135,6 +136,9 @@ class Spectrum:
         return self.scaled(float(factor))
 
     __rmul__ = __mul__
+
+    def __truediv__(self, factor: float) -> "Spectrum":
+        return self * (1.0 / float(factor))
 
     def clipped(self, e_min_mev: float | None = None, e_max_mev: float | None = None) -> "Spectrum":
         """Only the points inside ``[e_min_mev, e_max_mev]``."""

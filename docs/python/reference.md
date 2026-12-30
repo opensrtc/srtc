@@ -865,7 +865,8 @@ as the engine drops them when it reads the file.
 >
 > Of a wide export the last row is read. IRENE's accumulated fluence
 > grows from row to row, so that is the total over the whole run, not
-> one day: divide by the run's length for a daily flux.
+> one day: divide by the run's length for a daily flux. A file does not
+> reliably say what time its flux covers, so ask whoever made it.
 
 **`from_function(fn: Callable[[ndarray], ndarray], e_min_mev: float, e_max_mev: float, n: int = 200, particle: str | None = None, label: str | None = None)`**
 
@@ -921,7 +922,7 @@ environment outside it, by 3D adjoint Monte Carlo.
   Random seed.
 - `detector_areal_g_cm2`:
   Thickness of the silicon the dose is scored in (default: the engine's,
-  1e-3 g/cm², i.e. a thin die).
+  1e-3 g/cm², i.e. 4.3 µm). For a thickness in cm multiply by 2.33.
 - `sampling`:
   `"fixed_per_bin"` or `"population"` — how histories are spread over
   the detector's energy groups (default: the engine's).
@@ -973,6 +974,14 @@ Beam(particle: str, energy_mev: float, position: Sequence[float], direction: Seq
 ```
 
 A mono-energetic pencil beam from `position` along `direction`.
+
+`spread` widens it, with Gaussian widths under any of the keys
+`spatial_sigma_cm`, `energy_sigma_mev` and `angular_sigma_deg`.
+
+A result is per particle of the beam, averaged over the whole scoring
+volume. For the dose from a wide, even beam of a given fluence, multiply it
+by the area of the scoring volume facing the beam [cm²] and by the fluence
+[particles/cm²].
 
 ### `PointSource`
 
@@ -1053,7 +1062,12 @@ same. `result.text` is the curve file itself, which `raytrace` and
 `raytrace_detectors` take as `curve=`.
 
 Give `depths_mm` or `depths_g_cm2`. The result's columns are the
-engine's curve table. With `spectra=True` the transmitted spectra are in
+engine's curve table. `transport_geometry` is `"straight_ahead"` (the
+default: particles meet the shield head on), `"infinite_slab"` (a flat
+plate in an isotropic environment) or `"spherical_4pi"` (the centre of a
+solid sphere: use this to compare with a part inside a spacecraft). The
+table has no error column: repeat with another `seed` to see the
+statistical scatter. With `spectra=True` the transmitted spectra are in
 `result.sections["spectra"]`. `damage_material` (`"si"`, `"gaas"`,
 ... or any material in the library) adds displacement-damage columns in
 MeV/g for a part of that material, `damage_thickness_um` thick:

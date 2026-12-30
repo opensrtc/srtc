@@ -31,9 +31,14 @@ invent one: a name that is not in the help does not exist.
 | Dose | rad unless you ask otherwise, over that same time unit |
 
 SRTC does not know the time unit. A daily flux gives a dose per day; a mission
-fluence gives a mission dose. Find out which one the user's file holds, and say so
-beside every dose. The AP9 and AE9 files in the repository hold 31.5 days, although
-their header says per day: divide them by 31.5.
+fluence gives a mission dose. Some results are labelled `rad/day` whatever the
+spectrum was. A file's header can be wrong, so **ask the user what time their spectrum
+covers** before you give a dose per day or per year, and say it beside every dose.
+
+Known case: the AP9 and AE9 files that come with SRTC (`ap9_proton.txt`, whose first
+row is `0.1 3.914661e+08`, and `ae9_electron.txt`, whose first row is
+`0.04 4.836356e+12`) say per day but hold 31.5 days. Divide them, and any copy, by 31.5
+(`spectrum / 31.5`).
 
 ## A complete run
 
@@ -58,7 +63,30 @@ print(run.dose_by_source())
 ```
 
 A shape added later takes the space it overlaps from the shapes added before it, so
-build from the outside in.
+build from the outside in. The run warns (`SRTC-GEO-102`) that `inside` is void. That is
+expected for a space you left empty on purpose; check that it names nothing else.
+
+`dose_by_source()` is keyed by the spectrum's label, which for a file is its name
+without the ending; pass `label="AP9"` to `from_file` to choose it.
+
+## A beam test
+
+```python
+import srtc
+
+geo = srtc.Geometry("wafer test")
+geo.add(srtc.Box((-5, -5, 0.0), (5, 5, 0.2)), "copper", name="degrader")
+wafer = geo.add(srtc.Box((-5, -5, 0.3), (5, 5, 0.4)), "silicon", name="wafer")
+geo.add_volume_detector(wafer, name="wafer")
+
+run = srtc.forward(geo, srtc.Beam("proton", 60, position=(0, 0, -5), direction=(0, 0, 1)), histories=2000)
+per_proton = run.detector("wafer").dose_rad       # averaged over the whole 10 x 10 cm wafer
+area = 10 * 10                                    # cm2, facing the beam
+print(f"{per_proton * area * 1e10:.3g} rad for 1e10 protons/cm2")
+```
+
+A dose per proton depends on the size of the part it is averaged over, so report the dose
+for a fluence: multiply by the area facing the beam and by the particles per cm².
 
 ## Which function
 
@@ -70,6 +98,7 @@ build from the outside in.
 | A beam test, or flux and dose averaged over a volume | `srtc.forward(geo, srtc.Beam(...))` with `geo.add_volume_detector(body)` |
 | A CAD model (STEP or IGES) | `srtc.Assembly.import_cad("model.step")`, then any of the above |
 | The same run over many designs | `srtc.sweep(function, {"thickness_cm": [0.1, 0.2]})` |
+| Which part a point is in | `geo.locate([(x, y, z)])` (not for CAD models) |
 | An error bar from repeated runs | `srtc.replicate(lambda seed: srtc.adjoint(..., seed=seed), seeds=4)` |
 
 ## When something fails
@@ -89,7 +118,9 @@ says what to check. Do not silence them, and pass on any that affects the result
 ## Rules that keep results honest
 
 1. **Look, do not guess.** `srtc.default_engine().materials.search("steel")` finds
-   materials. For CAD, read `asm.tree_text()`, `asm.parts_table()` and
+   materials, and `materials.in_library(name)` says which can be run today. A short name
+   can mean something definite (`"steel"` is stainless 304): print
+   `materials.resolve(name)` and tell the user. For CAD, read `asm.tree_text()`, `asm.parts_table()` and
    `asm.problems()` before touching a part.
 2. **A material is the user's decision.** A part's name suggests one ("M24 bolt" is
    probably steel) but does not prove it. List the materials you chose and ask for them
@@ -99,15 +130,21 @@ says what to check. Do not silence them, and pass on any that affects the result
    library on disk, so ask first.
 4. **Quote the error with the dose.** 2,000 histories is a first look. If
    `run.dose_se()` is more than a few percent of the dose, raise `histories`.
+   `dose_depth_curve` gives no error: run it again with another `seed` and compare.
    Statistical error is not accuracy: SRTC's known limitations are in its README.
-5. **Set the detector's thickness** (`detector_areal_g_cm2`) to the real part's when
-   it sits behind iron, copper or tungsten. A thin detector there gets several times the
-   electron dose of a thick one.
+5. **Set the detector's thickness** to the real part's when it sits behind iron, copper
+   or tungsten: a thin detector there gets several times the electron dose of a thick
+   one. `adjoint` takes it in g/cm² of silicon (cm × 2.33) and assumes 4.3 µm; `raytrace`
+   takes it in cm and assumes 100 µm. To compare the two, give both the same:
+   `detector_areal_g_cm2=0.0233` and `detector_thickness_cm=0.01`.
 6. **Neutrons are off in `adjoint`** unless you pass `neutrons=True`. Turn them on
    behind more than about 20 g/cm².
 7. **Keep the evidence.** `workdir="runs/case1"` keeps the input files, the log and the
    command, so that a person can repeat the run.
-8. **Check one number another way** before reporting a study: `raytrace` at the same
+8. **Know where a CAD detector lands.** `asm.add_detectors(part)` uses the centre of the
+   part's bounding box. For a nut, a ring or a bracket that is in the hole, or in the
+   bolt through it: pass `local_point=` to move it. The dose is to silicon at that point.
+9. **Check one number another way** before reporting a study: `raytrace` at the same
    point, or a sphere of the same thickness. Behind heavy metals electron doses differ
    between the methods for known reasons (rule 5); elsewhere, find out why a large
    difference is there before reporting either number.
