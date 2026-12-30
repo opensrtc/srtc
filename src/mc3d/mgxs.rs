@@ -289,6 +289,11 @@ fn sample_exponential_mu(lambda: f64, rng: &mut dyn RngCore) -> f64 {
     }
 }
 
+/// Sample μ from the maximum-entropy density with the given mean, ∝ exp(λμ).
+pub(crate) fn sample_mu_with_mean(mean: f64, rng: &mut dyn RngCore) -> f64 {
+    sample_exponential_mu(exponential_slope(mean), rng)
+}
+
 /// Sample μ from Legendre moments `[σ₀, σ₁, …, σ_lmax]`.
 ///
 /// Where the truncated series is a density (nowhere negative) it is sampled as
@@ -1522,6 +1527,40 @@ impl MultigroupXs {
             .unwrap_or(0.0)
     }
 
+    /// Reactions that keep a proton in its group or move it to the
+    /// neighbouring one (forward: down; adjoint: up), as `(group, rate [1/cm],
+    /// mean cosine)`. The library stores them apart from the elastic
+    /// scattering and the slowing down they share a matrix element with.
+    pub fn proton_near_reactions(
+        &self,
+        group: usize,
+        material_id: usize,
+        mode: TransportMode,
+    ) -> [(usize, f64, f64); 2] {
+        let none = [(group, 0.0, 0.0); 2];
+        let Some(m) = self.matrices(material_id) else {
+            return none;
+        };
+        let entry = |to: usize, v: [f64; 2]| {
+            (
+                to,
+                self.volume_macroscopic(v[0], material_id),
+                if v[0] > 0.0 { v[1] / v[0] } else { 0.0 },
+            )
+        };
+        let own = m.proton_near(group);
+        let (blo, _) = block_range(m, group);
+        let next = match mode {
+            TransportMode::Forward => entry(group + 1, [own[2], own[3]]),
+            TransportMode::Adjoint if group > blo => {
+                let above = m.proton_near(group - 1);
+                entry(group - 1, [above[2], above[3]])
+            }
+            TransportMode::Adjoint => none[1],
+        };
+        [entry(group, [own[0], own[1]]), next]
+    }
+
     pub fn within_group_mu_bar(&self, group: usize, material_id: usize) -> Option<f64> {
         let m = self.matrices(material_id)?;
         let p0 = m.forward(0, group, group);
@@ -1899,7 +1938,13 @@ impl CrossSections for MultigroupXs {
         if to < blo || to >= bhi {
             return 0.0;
         }
-        self.volume_macroscopic(transfer_p0_coupling(m, mode, group, to), material_id)
+        // Reactions that leave a proton there are collisions, not slowing down.
+        let reactions = match mode {
+            TransportMode::Forward => m.proton_near(group)[2],
+            TransportMode::Adjoint => m.proton_near(to)[2],
+        };
+        let element = transfer_p0_coupling(m, mode, group, to);
+        self.volume_macroscopic((element - reactions).max(0.0), material_id)
     }
 
     fn electron_brems_radiative_rate(&self, group: usize, material_id: usize) -> f64 {

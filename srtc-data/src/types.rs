@@ -221,6 +221,16 @@ pub struct MultigroupMatrices {
     /// schema-1/2 library, which deposits none (the energy left the problem).
     #[serde(default)]
     pub nuclear_local_mev: Vec<f64>,
+    /// Protons that nuclear reactions leave close to the incident energy
+    /// [cm²/g]: four numbers per HADRON group, the production into the group
+    /// itself and its first moment (times the mean cosine), then the same two
+    /// for the next group down. Both are part of `t_forward`, where they share
+    /// an element with elastic scattering and with continuous slowing down,
+    /// which the tracker applies along the path and not at collisions; this
+    /// tells it how much of each element is a reaction. Empty for a library
+    /// built before 2026-12-30, whose tracker leaves those reactions out.
+    #[serde(default)]
+    pub proton_near: Vec<f64>,
     /// Atomic binding energy photoelectric absorption leaves at the absorption
     /// site [MeV·cm²/g], one entry per PHOTON group (local index, length
     /// `n_g`): `Σ_pe(g) · ⟨E_binding⟩`, the mean taken over the subshells that
@@ -315,6 +325,13 @@ impl MultigroupMatrices {
     /// schema-1/2 library or outside the light-ion blocks).
     pub fn nuclear_local(&self, g: usize) -> f64 {
         self.nuclear_local_mev.get(g).copied().unwrap_or(0.0)
+    }
+    /// `proton_near` of coupled group `g`: production and first moment into
+    /// `g` itself, then into `g + 1`. Zero outside the proton block.
+    pub fn proton_near(&self, g: usize) -> [f64; 4] {
+        g.checked_sub(self.hadron_base())
+            .and_then(|k| self.proton_near.get(4 * k..4 * k + 4))
+            .map_or([0.0; 4], |v| [v[0], v[1], v[2], v[3]])
     }
     /// Binding energy photoelectric absorption leaves on the spot [MeV·cm²/g]
     /// for local photon group `g` (0 for an older library or out of range).

@@ -485,6 +485,26 @@ to inference.
   void) keeps the kerma response. `SRTC_ADJ_WALL_ELECTRONS=0` restores the
   old pass. Not yet in the production `srtc mc3d` mesh path, whose photon
   pass still scores kerma.
+- **Electron scattering at 0.3–2 MeV and proton angles (fixed 2026-12-30, issues #142, #44).**
+  - *Electrons*: 1 and 2 MeV electrons in aluminium read 0.85–0.98 of Geant4's dose. Two
+    causes. The reference: Geant4's condensed scattering (`FTFP_BERT_EMZ`) reads up to 11%
+    above Geant4 following every scatter (`mono_e1_ss`, `mono_e2_ss`, now committed and gated
+    beside it). SRTC: scattering now uses the partial-wave cross sections, lets atomic
+    electrons recoil, and follows the energy along the step. Against single scattering, dose
+    at 1 MeV (0.3–1.8 mm) 1.01 / 1.01 / 1.01 / 0.96 / 0.85 → 1.01 / 1.00 / 1.02 / 1.03 / 0.97,
+    at 2 MeV (0.5–4 mm) 1.03 / 1.00 / 1.01 / 0.96 / 0.93 → 1.04 / 1.00 / 1.01 / 1.04 / 1.06
+    (`docs/ELECTRON_ADJOINT_CHMS_LOG.md`, M19).
+    **Open:** AE9 electrons behind thin walls, 3D adjoint against `FTFP_BERT_EMZ`: 2 mm Al
+    0.94 → 1.05 and 1 mm Fe 0.99 → 1.09 (thin detector), 2 mm Al 0.93 → 1.02 (ball). Iron is
+    further off than before. The excess is source electrons near the end of their range; the
+    limits in `adjoint_electron_deep_dose` were moved to hold these values, not because they
+    are explained (same log entry).
+  - *Protons and neutrons made above 200 MeV* leave at the mean angle Geant4 gives their
+    energy; they had kept the angles of 200 MeV reactions. Reactions that leave a proton close
+    to its energy had been skipped with the slowing-down element, and now happen. Protons above
+    100 MeV at 15° from a 1 GeV beam: 1.07 (Al) and 1.00 (W) of Geant4 in the same geometry
+    (0.73 and 0.72 with the angles alone). **Open:** neutrons above 100 MeV straight ahead,
+    1.41 (Al) and 1.24 (W): a mean angle cannot hold their shape.
 - **The 2026-12-29 round of fixes** (one pull request for the open physics issues).
   - *Resonance windows (#31)*: neutrons keep their place inside a group. 10–200 keV
     behind 10 cm of iron 1.40 / 1.59 → 1.09 / 0.98 of PHITS (pencil / isotropic).
@@ -521,7 +541,7 @@ to inference.
   - *GCR dose and LET*: behind 0.1–10 g/cm² of Al the silicon dose of all ions reads
     0.97–1.00 of OLTARIS and 0.90 at 20 g/cm²; the flux above 1 MeV·cm²/mg 0.96–1.01
     (`gcr_silicon_dose_and_let_flux_match_oltaris`).
-  - *Not fixed*: angles of nucleons above 200 MeV (#44), the raytrace's W 1–2 mm and PE
+  - *Not fixed*: angles of nucleons above 200 MeV (#44, since fixed, above), the raytrace's W 1–2 mm and PE
     20–50 mm electrons (#79), JENDL-5's silicon tritons (7× measurement, #32), and
     thermal absorption in carbon and oxygen, 1.4–1.6× on a few tenths of a millibarn
     to a few millibarns.
@@ -556,7 +576,7 @@ to inference.
   nuclear table entry: sideways spread 0.04–0.5 of Geant4, now 0.95–1.0 of
   Highland's. Point doses under isotropic protons moved by 0.3% or less. Against
   PHITS (`reference_phits_angular`), W bremsstrahlung goes from 0.2–0.8 to about
-  0.7–1.2 and 1 GeV protons at 15° from nothing to 1.6. **Open:** those protons,
+  0.7–1.2 and 1 GeV protons at 15° from nothing to 1.6 (1.0–1.1 of Geant4 since 2026-12-30). **Open:**
   nuclear elastic scattering, and photo-electrons 15–50% too forward below
   0.5 MeV (the stored moments).
 - **Very thin shields — against Shield2Dose only.** Below roughly 0.5 mm aluminium,

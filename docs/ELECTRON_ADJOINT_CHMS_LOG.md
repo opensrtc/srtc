@@ -585,7 +585,7 @@ table drops 13× between 5 and 10 MeV where physics gives ~3.7×.)
 the Molière-screened Wentzel law, summed over the material's elements, with the
 first-order Mott (McKinley–Feshbach) correction averaged analytically over each
 part. No fitted parameter, no dependence on the library's μ̄.
-`SRTC_E_MSC_HIGHLAND=1` and `SRTC_E_MSC_NO_MOTT=1` are the A/B switches.
+`SRTC_E_MSC_HIGHLAND=1` is the A/B switch (`SRTC_E_MSC_NO_MOTT=1`, the other one, went with M19).
 
 Single-particle vs Geant4, CH-MS, stopping depth (SRTC ÷ Geant4) and backscatter
 fraction (Geant4 → SRTC), 6000 / 4000 histories:
@@ -1446,3 +1446,73 @@ light-ion / electron Highland steps in compounds.
 factor high (Al 1.11–1.44, PE 1.42–1.91, Fe 1.33 / 1.41, Cu 1.27–1.52), re-pinned in
 `dose_depth_materials`; W 0.5 mm 0.34 → 0.73 (X 0.143 is no longer past saturation);
 Shield2Dose 0.97 / 0.95 / 1.21 at Al 1 / 2 / 4 mm (4 mm has no point row).
+
+## M19 — Scattering from partial-wave cross sections, and a better reference (2026-12-29, issue #142)
+
+**Symptom.** 1 and 2 MeV electrons in Al read 0.85–0.98 of the `FTFP_BERT_EMZ` sphere rows.
+
+**Reference.** Geant4 was rerun with every elastic scatter followed (`FTFP_BERT__SS`, the
+same spheres and 3M events: `reference/mono_e1_ss`, `mono_e2_ss`). Its dose is 0.94–1.00
+(1 MeV) and 0.89–0.97 (2 MeV) of the EMZ rows, so most of the shallow deficit was the
+condensed scattering of the reference. The deficit near the end of the range was SRTC's.
+
+**SRTC.** Three errors in `electron_msc`:
+
+- atomic electrons counted as fixed charges, Z(Z+1); they recoil, so an electron
+  scatters off them only to 35–40° (`recoil_transport_loss`, Møller);
+- strength and angles came from Molière screening with the McKinley–Feshbach factor, which
+  has half of tungsten's large-angle scattering, and hard scatters took plain Rutherford
+  angles. Both now come from the ELSEPA partial-wave cross sections Geant4 carries
+  (`src/mc3d/elastic_partial_wave.csv`, written by `geant4/elastic_tables/extract.py`);
+- the strength was held at its value at the start of a step. It now grows along the path as
+  the electron slows (falls, for an adjoint one): `exp(growth · s)`, integrated over the
+  distance travelled for the hard flight, the angular cap and the soft deflection
+  (`strength_growth`). A first version took the energy at a nominal step length instead;
+  at 50 MeV that length is centimetres, scattering came out about four times too strong,
+  and `reference_phits_angular` caught it.
+
+Cost: 1.37 times the CPU on a forward electron run (3 MeV band, 1 mm Fe sphere), 1.3 on an adjoint one.
+
+No fitted parameter. `SRTC_E_MSC_NO_MOTT` is gone with the factor it switched off.
+
+Sphere dose, SRTC ÷ Geant4 single scattering (16 seeds; before: 2 MeV 8 seeds):
+
+| | 1 MeV, 0.3 / 0.6 / 1 / 1.4 / 1.8 mm | 2 MeV, 0.5 / 1 / 2 / 3 / 4 mm |
+|---|---|---|
+| before | 1.01 / 1.01 / 1.01 / 0.96 / 0.85 | 1.03 / 1.00 / 1.01 / 0.96 / 0.93 |
+| after | 1.01 / 1.00 / 1.02 / 1.03 / 0.97 | 1.04 / 1.00 / 1.01 / 1.04 / 1.06 |
+
+Single electrons at normal incidence, 48 000 histories, Geant4 single scattering → SRTC:
+
+| | backscatter | depth at 50% energy (cm) | depth at 20% energy (cm) |
+|---|---|---|---|
+| Al 0.3 MeV | .125 → .123 | .01439 → .01443 | .01595 → .01606 |
+| Al 1 MeV | .093 → .089 | .07382 → .07445 | .08521 → .08622 |
+| W 1 MeV | .439 → .442 | .00655 → .00657 | .00730 → .00741 |
+
+**Open: thin walls under trapped electrons.** Behind the walls of `adjoint_electron_deep_dose`
+the adjoint moved from 0.94 / 0.99 / 0.93 to 1.05 / 1.09 / 1.02 of Geant4 (Al 2 mm and Fe 1 mm
+with the thin detector, Al 2 mm with the ball). Iron got worse. Narrow bands of source energy
+through the same walls, thin detector, SRTC ÷ `FTFP_BERT_EMZ` (errors about 1–2%), before → after:
+
+| | Al 1.7–2 MeV | Al 2.5–3 | Al 4–5 | Fe 1.9–2.2 | Fe 2.8–3.2 | Fe 4.5–5.5 |
+|---|---|---|---|---|---|---|
+| forward | 1.01 → 1.01 | 1.00 → 1.00 | 0.95 → 0.95 | 1.01 → 1.07 | 1.01 → 1.05 | 1.00 → 1.00 |
+| adjoint | 0.95 → 1.03 | 0.98 → 1.00 | 0.87 → 0.86 | 1.00 → 1.12 | 1.01 → 1.06 | 0.94 → 0.95 |
+
+- Geant4 single scattering does not close it: ÷ EMZ 1.005 ± 0.008 (Al), 0.972 ± 0.012 (Fe),
+  0.958 ± 0.014 (Al, ball).
+- Not the detector: Geant4's arriving electrons × `finite_detector`'s response give Geant4's
+  dose to 0.96–0.995.
+- Not the step: a cap of 1% of the energy per step leaves Fe at 1.12 / 1.06.
+- What moved iron: the angles of hard scatters. Forward Fe 1.9–2.2 MeV, electrons arriving,
+  ÷ before (± 0.007): all changes 1.05; with Rutherford angles put back 1.01; without the
+  growth along the step 1.07; without electron recoil 1.04. Rutherford angles scatter too
+  much at large angles, and 3% more scattering is worth 7% here, so the 1.00 before was
+  most likely that error cancelling an excess whose own cause is not found.
+- The low Al 4–5 MeV row was there before. Forward, it is the knock-on electrons that are
+  off by default: 0.95 → 1.06 with `SRTC_ELECTRON_DELTA=1`, and electrons of 0.2–1 MeV from
+  0.59 to 1.02. The adjoint has no counterpart and loses 7–9% more, unexplained.
+
+**Open.** Al stops about 1% deep, and its 1 MeV backscatter is 4% low. Against the EMZ rows
+2 MeV at 1 mm still reads 0.89: that row is 11% above single scattering.

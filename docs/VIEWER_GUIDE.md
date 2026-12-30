@@ -952,9 +952,9 @@ correction:
   more**. The viewer used to attach an amber "electron adjoint dose is probably LOW here"
   warning; it was removed on 2026-08-31 because a one-line banner cannot carry a picture
   that depends on the **detector convention** by up to 2.5× and on which reference is held
-  to at which depth. Current figures ([`VALIDATION.md`](VALIDATION.md), 2026-12-25,
+  to at which depth. Current figures ([`VALIDATION.md`](VALIDATION.md), 2026-12-30,
   `adjoint_electron_deep_dose`): the production 3D adjoint gives AE9 electron dose
-  **0.85–1.03** of Geant4 behind 20 mm PE, 2–8 mm Al, 1–10 mm Fe and 2–5 mm W, for a
+  **0.88–1.09** of Geant4 behind 20 mm PE, 2–8 mm Al, 1–10 mm Fe and 2–5 mm W, for a
   100 µm silicon slab and for a silicon ball. Behind Fe or W a thin part gets a higher
   dose than a thick one, so give the detector its real thickness.
   Read `VALIDATION.md` rather than a banner.

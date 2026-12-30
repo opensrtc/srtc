@@ -288,9 +288,11 @@ at discrete bremsstrahlung forks rather than as a continuous mean.
 Electron angular transport is a condensed-history split, default on since
 2026-11-23: soft elastic scattering below a cosine of 0.9 becomes a continuous
 small-angle deflection, and the large-angle tail stays discrete, with both parts
-built from the Molière-screened Wentzel law summed over the material's elements
-and a first-order Mott (McKinley--Feshbach) correction. Single-particle stopping
-depth agrees with Geant4 within about 5% across Al, Si, Fe and W from 0.5 to
+built from partial-wave (ELSEPA) cross sections summed over the material's elements,
+with recoil off the atomic electrons; the strength follows the electron's energy along
+the step. Until 2026-12-30 both parts came from the Molière-screened Wentzel law with a
+first-order Mott (McKinley--Feshbach) correction. With that law, single-particle stopping
+depth agreed with Geant4 within about 5% across Al, Si, Fe and W from 0.5 to
 10 MeV, where the matrix-elastic walk it replaces back-scattered 24--31% of 5 MeV
 electrons from aluminium against Geant4's 2% (`docs/ELECTRON_ADJOINT_CHMS_LOG.md`
 M8). The Highland width it replaced is 12% too strong in aluminium at 5 MeV and

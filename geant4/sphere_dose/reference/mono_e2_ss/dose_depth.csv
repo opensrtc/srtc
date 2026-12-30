@@ -1,0 +1,7 @@
+# GEOMETRY=sphere SHIELD_MATERIAL=G4_Al PHYSLIST=FTFP_BERT__SS; sem_rad_day = standard error over the equal-size seed chunks, nonzero_chunks = chunks that scored
+particle,shield_mm,geant4_rad_day,edep_MeV,n_events,det_mm,shield2dose_rad_day,ratio_g4_over_s2d,sem_rad_day,nonzero_chunks
+e-,0.5,9.382298e-13,1.364441e+03,3000000,0.1,nan,nan,6.068e-15,100
+e-,1.0,1.015961e-12,6.566592e+02,3000000,0.1,nan,nan,1.233e-14,100
+e-,2.0,1.226405e-12,2.282911e+03,3000000,0.2,nan,nan,1.099e-14,100
+e-,3.0,9.572655e-13,3.068358e+03,3000000,0.3,nan,nan,8.936e-15,100
+e-,4.0,1.318087e-13,6.058209e+02,3000000,0.4,nan,nan,2.876e-15,100

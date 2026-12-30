@@ -178,6 +178,11 @@ impl MultigroupWriter {
                     .create("nuclear_local_mev")?;
             }
         }
+        if !m.proton_near.is_empty() {
+            mat.new_dataset_builder()
+                .with_data(&Array1::from(m.proton_near.clone()))
+                .create("proton_near")?;
+        }
         mat.new_dataset_builder()
             .with_data(&Array1::from(m.sigma_total.clone()))
             .create("sigma_total")?;
@@ -320,6 +325,8 @@ fn read_selected(
         let group_bounds_deuteron = optional("group_bounds_deuteron")?;
         let group_bounds_triton = optional("group_bounds_triton")?;
         let nuclear_local_mev = optional("nuclear_local_mev")?;
+        // Absent before 2026-12-30: near-elastic reactions are left out.
+        let proton_near = optional("proton_near")?;
         // Absent before 2026-12-20: the photo-electron then carries it all.
         let photoelectric_binding = optional("photoelectric_binding")?;
         // Absent before 2026-12-29: no fluorescence photons.
@@ -375,6 +382,7 @@ fn read_selected(
             sigma_transport,
             annihilation_gamma,
             nuclear_local_mev,
+            proton_near,
             photoelectric_binding,
             fluorescence_gamma,
             neutron_fine_total,

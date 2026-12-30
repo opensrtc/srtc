@@ -130,17 +130,14 @@ fn histories(case: &Case) -> usize {
 /// histories reads the electron flux anywhere in 0.58–1.24 of Geant4 (eight
 /// seeds, 2026-12-18: 0.98 ± 0.08), which gates nothing. Four seeds: ± 0.11.
 fn seeds(case: &Case, mm: f64) -> u64 {
-    // The electron beams' end-of-range depths likewise: one seed moves the
-    // dose ±10% there (four seeds, 2026-12-18: 2 MeV at 4 mm 0.80 ± 0.05,
-    // 1 MeV at 1.8 mm 0.88 ± 0.06).
-    let end_of_range = case.dir == "mono_e1" && mm >= 1.75;
     // 30 MeV protons: 40k histories move the flux ±5% from seed to seed (3 mm
     // reads 0.873 at seed 1 and 0.965 over eight, 2026-12-25).
+    // 1 MeV electrons: one seed moves the dose ±5% at 1.4 mm, ±7% at 1.8 mm.
     // 2 MeV electrons: the photon flux behind 1 mm reads 1.36 at seed 1 and
     // 1.11 over eight (2026-12-29).
-    let default = if case.dir == "mono_p30" || case.dir == "mono_e2" {
+    let default = if matches!(case.dir, "mono_p30" | "mono_e1" | "mono_e2") {
         8
-    } else if (case.dir == "mono_g0p1" && mm < 5.0) || end_of_range {
+    } else if case.dir == "mono_g0p1" && mm < 5.0 {
         4
     } else {
         1
@@ -155,10 +152,23 @@ fn tag(mm: f64) -> String {
     format!("{mm}").replace('.', "p")
 }
 
+/// The Geant4 reference directories a case is compared with. The 1 and 2 MeV
+/// electron beams have a second one, `<dir>_ss`, run with every elastic scatter
+/// followed (`FTFP_BERT__SS`): the condensed scattering of `FTFP_BERT_EMZ` puts
+/// up to 11% more dose in the ball there (issue #142).
+fn references(case: &Case) -> Vec<String> {
+    let mut dirs = vec![case.dir.to_string()];
+    if matches!(case.dir, "mono_e1" | "mono_e2") {
+        dirs.push(format!("{}_ss", case.dir));
+    }
+    dirs
+}
+
 /// Geant4 rad/day at `mm` from the case's `dose_depth.csv`.
 fn g4_dose(dir: &str, mm: f64) -> f64 {
     let text = std::fs::read_to_string(format!("{REF}/{dir}/dose_depth.csv")).expect("dose_depth");
-    for line in text.lines().skip(1) {
+    let rows = text.lines().filter(|l| !l.starts_with('#')).skip(1);
+    for line in rows {
         let c: Vec<&str> = line.split(',').collect();
         if (c[1].parse::<f64>().unwrap() - mm).abs() < 1e-9 {
             return c[2].parse().unwrap();
@@ -327,50 +337,49 @@ fn measure(case: &Case, mg: &MultigroupData, tables: &PhysicsTables) -> Vec<Row>
         r.dose_rad_day *= inv;
         r.dose_std_rad *= inv;
         r.flux_by_group.iter_mut().for_each(|x| *x *= inv);
-        let dose = r.dose_rad_day / (g4_dose(case.dir, mm) / case.width);
-        println!(
-            "{} {mm:>4} mm  dose SRTC/G4 {dose:.3} ± {:.3}",
-            case.dir,
-            dose * r.dose_std_rad / r.dose_rad_day.max(1e-300)
-        );
-        rows.push(Row {
-            key: format!("{} {mm} dose", case.dir),
-            value: dose,
-        });
-        let g4 = g4_spectrum(case.dir, mm);
-        // SRTC source sphere = Al outer radius = mm; flux per unit incident
-        // fluence is φ·πR_s².
-        let scale = std::f64::consts::PI * (mm / 10.0).powi(2);
-        for &sp in case.species {
-            let Some(bins) = g4.get(sp) else {
-                println!(
-                    "{} {mm:>4} mm  {sp:<7} absent from the Geant4 file",
-                    case.dir
-                );
-                continue;
-            };
-            let g: Vec<f64> = bins.iter().map(|b| b.2).collect();
-            let s = srtc_on_g4_bins(al, &r.flux_by_group, sp, scale, bins);
-            let (ts, tg): (f64, f64) = (s.iter().sum(), g.iter().sum());
-            let ks = ks_distance(&s, &g);
-            let e_ratio = mean_energy(&s, bins) / mean_energy(&g, bins);
+        for dir in &references(case) {
+            let dose = r.dose_rad_day / (g4_dose(dir, mm) / case.width);
             println!(
-                "{} {mm:>4} mm  {sp:<7} flux SRTC {ts:.4e} G4 {tg:.4e} ratio {:.3}  KS {ks:.3}  <E> ratio {e_ratio:.3}",
-                case.dir,
-                ts / tg
+                "{} {mm:>4} mm  dose SRTC/G4 {dose:.3} ± {:.3}",
+                dir,
+                dose * r.dose_std_rad / r.dose_rad_day.max(1e-300)
             );
             rows.push(Row {
-                key: format!("{} {mm} {sp} mean_e", case.dir),
-                value: e_ratio,
+                key: format!("{} {mm} dose", dir),
+                value: dose,
             });
-            rows.push(Row {
-                key: format!("{} {mm} {sp} flux", case.dir),
-                value: ts / tg,
-            });
-            rows.push(Row {
-                key: format!("{} {mm} {sp} ks", case.dir),
-                value: ks,
-            });
+            let g4 = g4_spectrum(dir, mm);
+            // SRTC source sphere = Al outer radius = mm; flux per unit incident
+            // fluence is φ·πR_s².
+            let scale = std::f64::consts::PI * (mm / 10.0).powi(2);
+            for &sp in case.species {
+                let Some(bins) = g4.get(sp) else {
+                    println!("{} {mm:>4} mm  {sp:<7} absent from the Geant4 file", dir);
+                    continue;
+                };
+                let g: Vec<f64> = bins.iter().map(|b| b.2).collect();
+                let s = srtc_on_g4_bins(al, &r.flux_by_group, sp, scale, bins);
+                let (ts, tg): (f64, f64) = (s.iter().sum(), g.iter().sum());
+                let ks = ks_distance(&s, &g);
+                let e_ratio = mean_energy(&s, bins) / mean_energy(&g, bins);
+                println!(
+                "{} {mm:>4} mm  {sp:<7} flux SRTC {ts:.4e} G4 {tg:.4e} ratio {:.3}  KS {ks:.3}  <E> ratio {e_ratio:.3}",
+                dir,
+                ts / tg
+            );
+                rows.push(Row {
+                    key: format!("{} {mm} {sp} mean_e", dir),
+                    value: e_ratio,
+                });
+                rows.push(Row {
+                    key: format!("{} {mm} {sp} flux", dir),
+                    value: ts / tg,
+                });
+                rows.push(Row {
+                    key: format!("{} {mm} {sp} ks", dir),
+                    value: ks,
+                });
+            }
         }
     }
     rows
@@ -401,11 +410,32 @@ fn band(dir: &str, mm: f64, what: &str) -> Option<(f64, f64, &'static str)> {
     // 2026-12-19) four seeds read dose 0.94 / 0.94 and flux 0.91 / 0.92 at
     // 1 MeV 1.8 mm / 2 MeV 4 mm, ± 0.05, so they are gated, a little wider
     // than the shallower depths for that spread.
-    let end_of_range = (dir == "mono_e1" && mm >= 1.75) || (dir == "mono_e2" && mm >= 3.5);
+    let end_of_range = matches!(
+        (dir.trim_end_matches("_ss"), mm),
+        ("mono_e1", 1.75..) | ("mono_e2", 3.5..)
+    );
     let gate = |lo, hi| Some((lo, hi, "gate"));
     let pin = |lo, hi| Some((lo, hi, "PINNED"));
     match (dir, what) {
         // --- electron beams -------------------------------------------------
+        // Every elastic scatter followed in Geant4 (issue #142). Read
+        // 2026-12-29, after SRTC took its scattering from the same partial-wave
+        // cross sections (16 seeds): dose 0.97–1.06, electron flux 0.92–1.06. The
+        // `FTFP_BERT_EMZ` rows below keep their wider bands.
+        (d, "dose") if d.ends_with("_ss") => {
+            if end_of_range {
+                gate(0.88, 1.15)
+            } else {
+                gate(0.92, 1.09)
+            }
+        }
+        (d, "e- flux") if d.ends_with("_ss") => {
+            if end_of_range {
+                gate(0.88, 1.12)
+            } else {
+                gate(0.90, 1.09)
+            }
+        }
         (d, "dose") if d.starts_with("mono_e") => {
             if end_of_range {
                 gate(0.75, 1.15)
@@ -491,7 +521,10 @@ fn run_case(dir: &str) {
             ));
         }
     }
-    assert!(gated >= case.depths.len(), "{dir}: only {gated} rows gated");
+    assert!(
+        gated >= case.depths.len() * references(case).len(),
+        "{dir}: only {gated} rows gated"
+    );
     assert!(
         failures.is_empty(),
         "{dir} vs Geant4:\n  {}",

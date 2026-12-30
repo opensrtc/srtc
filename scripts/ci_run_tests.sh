@@ -384,25 +384,29 @@ raw_data_test() {
 # ubuntu-24.04 (4 cores), 2026-12-29, seconds; the job adds ~2 min of setup:
 #
 #   1  reference_thin_cell_ddd 1686                                   ~29 min
-#   2  reference_fe_w_dose_depth 973, reference_mono_spectra 448,
-#      adjoint_csd_toy 100                                            ~26 min
+#   2  reference_fe_w_dose_depth 973 (1785 on 2026-12-30)             ~32 min
 #   3  dose_depth_materials 648, and seven targets of 60-140 s        ~22 min
 #   4  adjoint_electron_deep_dose 756, dose_depth_thin_shield 367,
 #      photon_wall_electrons_3d 274, heavy_ion_oltaris 152            ~27 min
-#   5  every other target, none over 170 s, and the backscatter guard ~20 min
+#   5  reference_mono_spectra 448, adjoint_csd_toy 100 (over 750 and
+#      not finished on 2026-12-30)
+#   6  every other target, none over 170 s, and the backscatter guard ~25 min
 #
 # Shard 4 was split off the last one on 2026-12-29, when that one reached its
-# 45-minute limit with every test it had run passing.
-PHYSICS_SHARDS=5
+# 45-minute limit with every test it had run passing. Shard 5 was split off
+# shard 2 on 2026-12-30 for the same reason: electrons cost about 1.3x the CPU
+# since issue #142, and hosted machines vary.
+PHYSICS_SHARDS=6
 shard_of() {
   case "$1" in
     reference_thin_cell_ddd) echo 1 ;;
-    reference_fe_w_dose_depth | adjoint_csd_toy | reference_mono_spectra) echo 2 ;;
+    reference_fe_w_dose_depth) echo 2 ;;
     dose_depth_materials | helium_3d | adjoint_escape_fold | reference_fe_w_forward_3d \
       | species_production | reference_adjoint_dose | thin_slab_point_detector \
       | photon_electron_production_3d) echo 3 ;;
     adjoint_electron_deep_dose | dose_depth_thin_shield | photon_wall_electrons_3d \
       | heavy_ion_oltaris) echo 4 ;;
+    reference_mono_spectra | adjoint_csd_toy) echo 5 ;;
     *) echo "$PHYSICS_SHARDS" ;;
   esac
 }

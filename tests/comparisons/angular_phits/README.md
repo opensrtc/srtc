@@ -28,6 +28,16 @@ the case directory. The PHITS scratch files (`fort.*`, `pegs5*`,
 `batch.out`, `phits.out`, logs) are gitignored.
 
 The test compares SRTC ÷ PHITS flux per species, energy band and angle. Known
-gaps are pinned at their 2026-12-07 values: #44 (secondary protons emitted
-straight ahead), #45 (bremsstrahlung in tungsten too wide), #46 (aluminium:
-slow electrons and the bremsstrahlung tip low).
+gaps are pinned: #46 (aluminium: slow electrons and the bremsstrahlung tip low),
+and what is left of #44 (neutrons above 100 MeV straight ahead of 1 GeV protons
+read about 1.4 of Geant4 behind Al and 1.25 behind W).
+
+`geant4_1gev.csv` is Geant4 11.4 (`FTFP_BERT`) on the same two targets under
+1 GeV protons, 1.4 million per target (`geant4/angular_target`): neutron and
+proton flux in the cubes, 10–100 MeV and above 100 MeV, with the standard error.
+The `no_elastic` columns repeat it without nuclear elastic scattering, which SRTC
+does not model; at 15° and wider they differ by a few percent at most where the
+statistics can tell. At 15° Geant4's protons above 100 MeV are 1.04 (Al) and 0.89
+(W) of PHITS. To rewrite it, build the app, run
+`angular_target FTFP_BERT G4_Al 2.699 100000 <seed> 1` (tungsten: `G4_W 19.3`;
+last argument 0 for no elastic) with seeds 1–14, and add up the `ROW` lines.

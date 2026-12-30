@@ -68,7 +68,9 @@ struct Case {
 //   electron Cube    1 mm  1.142–1.146 ± 0.005
 //
 // The electron rows read 15% high: the raytrace (1D Spherical4Pi curve) over
-// the 3D point adjoint behind 1 mm of Al. Open and pinned, not a pass. Dropped
+// the 3D point adjoint behind 1 mm of Al. Since the adjoint's new electron
+// scattering (2026-12-30, issue #142) they read 1.068 ± 0.006 and
+// 1.060 ± 0.004, and the bands follow. Open and pinned, not a pass. Dropped
 // rows last read: proton spheres 1 / 3 / 30 mm 1.011 / 1.010 / 1.001, cubes
 // 1 / 3 mm 1.012 / 1.015; electron sphere / cube 3 mm 1.237 / 1.370.
 const CASES: [Case; 5] = [
@@ -97,15 +99,15 @@ const CASES: [Case; 5] = [
         particle: "electron",
         shape: Shape::Sphere,
         size_mm: 1.0,
-        lo: 1.083,
-        hi: 1.221,
+        lo: 1.004,
+        hi: 1.132,
     },
     Case {
         particle: "electron",
         shape: Shape::Cube,
         size_mm: 1.0,
-        lo: 1.075,
-        hi: 1.213,
+        lo: 0.996,
+        hi: 1.124,
     },
 ];
 
