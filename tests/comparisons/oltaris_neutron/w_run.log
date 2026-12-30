@@ -1,4 +1,3 @@
-srtc: pointwise cross-section library ready at examples/fwd_transport/../../data/processed/jendl-5
 radius_mm    Fe_g/cm2   r(>0.1)  r(>1MeV)
 ------------------------------------------
       0.1       0.193     0.884     0.787
