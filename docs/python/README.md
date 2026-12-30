@@ -57,11 +57,11 @@ Python stays on the host and runs each command in a short-lived container.
 Give the image with its version tag, as `docker image ls srtc-backend` shows it:
 
 ```python
-engine = srtc.Engine.docker(image="srtc-backend:v0.1.9-beta", data_volume="srtc_srtc-data")
+engine = srtc.Engine.docker(image="srtc-backend:v0.1.10-beta", data_volume="srtc_srtc-data")
 srtc.set_default_engine(engine)
 ```
 
-(or set `SRTC_DOCKER_IMAGE=srtc-backend:v0.1.9-beta`). The run directory is mounted into
+(or set `SRTC_DOCKER_IMAGE=srtc-backend:v0.1.10-beta`). The run directory is mounted into
 the container; files elsewhere on the host are not visible to it, so pass
 spectra as `srtc.Spectrum` objects rather than as paths. The library volume is
 mounted read-only.

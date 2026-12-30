@@ -69,9 +69,9 @@ srtc.set_default_engine(engine)
 geo.add(srtc.Box((0, 0, 0), (10, 10, 0.2)), "Board laminate")
 ```
 
-You also need one to change a density: the 3D Monte Carlo transports a material at
-its own density and refuses a cell that asks for another, so the same composition at
-two densities is two materials. The definition is kept in the library
+You also need one to change a density: a `Geometry` gives every body its
+material's own density, so the same composition at two densities is two materials. (A deck
+written by hand can set the density on the cell card.) The definition is kept in the library
 (`custom_materials/`), because the library stores the data under the material's
 number. Building needs the raw nuclear-data store, as for `build_materials`.
 
