@@ -80,10 +80,6 @@ pub struct Cli {
     /// Path to the `srtc-cad` binary (STEP import; `cargo build -p srtc-cad --release`).
     #[arg(long, env = "SRTC_CAD_BIN", default_value = "target/release/srtc-cad")]
     srtc_cad_bin: PathBuf,
-    /// Optional Geant4 adjoint binary (exampleRMC01). When set, the Adjoint MC tab
-    /// offers a "Geant4" transport engine; unset ⇒ SRTC only.
-    #[arg(long, env = "SRTC_G4_BIN")]
-    geant4_bin: Option<PathBuf>,
     /// Physics data directory for adjoint MC (`xs_path`/`source_path`).
     #[arg(long, env = "SRTC_DATA_DIR", default_value = "data/processed/jendl-5")]
     data_dir: PathBuf,
@@ -278,7 +274,6 @@ pub struct AppState {
     work_dir: PathBuf,
     srtc_bin: PathBuf,
     srtc_cad_bin: PathBuf,
-    geant4_bin: Option<PathBuf>,
     data_dir: PathBuf,
     curves_dir: PathBuf,
     outputs_dir: PathBuf,
@@ -353,7 +348,6 @@ impl AppState {
             work_dir,
             srtc_bin: cli.srtc_bin.clone(),
             srtc_cad_bin: cli.srtc_cad_bin.clone(),
-            geant4_bin: cli.geant4_bin.clone(),
             data_dir: cli.data_dir.clone(),
             curves_dir: cli.curves_dir.clone(),
             outputs_dir: cli.outputs_dir.clone(),
@@ -846,8 +840,6 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
                     (true, false) => "unreachable",
                 },
             },
-            // Frontend gates the Adjoint MC "Geant4" transport option on this.
-            "geant4_available": state.geant4_bin.is_some(),
             // Provenance (see build.rs). The frontend shows these and re-polls for a
             // change in `git_commit`, which means the server was redeployed under a
             // tab holding older assets.
@@ -4792,8 +4784,8 @@ struct AdjointPointJobRequest {
     shield_region: usize,
     #[serde(default = "default_histories_req")]
     n_histories: usize,
-    /// Transport engine: "srtc" (default) | "geant4". Geant4 runs the validated
-    /// adjoint app (EM-only: electron/gamma) via `SRTC_G4_BIN`.
+    /// "srtc", the only engine, or left out. Anything else is refused: a request
+    /// that names another engine must not get SRTC's answer under its name.
     #[serde(default)]
     transport_engine: Option<String>,
     /// Birth at this point-detector id (batch: one adjoint run per detector).
@@ -4848,27 +4840,25 @@ async fn start_adjoint_point(
     user: auth::CurrentUser,
     Json(req): Json<AdjointPointJobRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if let Some(other) = req.transport_engine.as_deref().filter(|e| *e != "srtc") {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("The viewer runs adjoint jobs with SRTC only; '{other}' is not available."),
+        ));
+    }
     require_current_data(&state)?;
     check_shapes(&req.shapes)?;
     let base_text = read_base_deck(&user, req.deck_text, req.path)?.0;
     check_runnable_scene(base_text.as_deref(), &req.shapes)?;
-    let want_g4 = match req.transport_engine.as_deref() {
-        Some("srtc") => false,
-        Some("geant4") => true,
-        _ => state.geant4_bin.is_some(),
-    };
-    // Geant4 brings its own data.
-    if !want_g4 {
-        let scene = scene_materials(base_text.as_deref(), &req.shapes);
-        let scored = [req.response_material.as_str()];
-        require_built_materials(&state, &user, &scene, &scored, false).await?;
-    }
+    let scene = scene_materials(base_text.as_deref(), &req.shapes);
+    let scored = [req.response_material.as_str()];
+    require_built_materials(&state, &user, &scene, &scored, false).await?;
     let dir = new_job_dir(user.home())?;
 
-    // The detector, resolved once for every engine below: the shared slab
+    // The detector, resolved once: the shared slab
     // (`runspec::DETECTOR_THICKNESS_CM` of the response material) unless the
     // caller states an areal density itself. Resolved here rather than defaulted
-    // in the spec so SRTC, Geant4 and the raytrace deck all score the same
+    // in the spec so SRTC and the raytrace deck score the same
     // detector — comparing an adjoint dose against a raytrace dose is the whole
     // point of having both, and they used to differ by 4.3× in thickness.
     let detector_areal_g_cm2 = match req.detector_areal_g_cm2 {
@@ -4879,76 +4869,6 @@ async fn start_adjoint_point(
             &req.response_material,
         )),
     };
-
-    // --- Geant4 transport engine (Part 3 Phase C): run the validated adjoint app
-    // (EM-only) instead of SRTC. Translate the geometry to G4 env, write the macro,
-    // subprocess SRTC_G4_BIN, and parse the tally.json it emits (same result shape).
-    // Unstated, it is Geant4 where SRTC_G4_BIN is configured and SRTC otherwise. A
-    // request that names Geant4 is refused without it: running SRTC instead, with a
-    // Geant4 request's options, gave a dose without its photon part.
-    if want_g4 {
-        let g4 = state.geant4_bin.as_ref().ok_or_else(|| {
-            ApiError(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "Geant4 engine unavailable: SRTC_G4_BIN not set".into(),
-            )
-        })?;
-        let g4 = abs(g4).map_err(|e| {
-            ApiError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("geant4 bin: {e}"),
-            )
-        })?;
-        // The G4Adjoint app handles electron/gamma (EM adjoint) and proton (adjoint
-        // ionisation via G4AdjointProton); neutron has no adjoint model and stays SRTC.
-        if !matches!(
-            req.particle.as_str(),
-            "electron" | "gamma" | "photon" | "proton"
-        ) {
-            return Err(ApiError(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                format!(
-                    "Geant4 adjoint supports electron/gamma/proton; '{}' stays on SRTC",
-                    req.particle
-                ),
-            ));
-        }
-        let tally = dir.join("tally.json");
-        let mut env = runspec::geant4_geometry_env(&req.shapes, req.shield_mm, "tally.json");
-        // Thin Si slab detector matching the request's areal density (SRTC/S2D
-        // convention) so the G4 absolute dose is comparable, not just proportional.
-        env.extend(runspec::geant4_detector_env(detector_areal_g_cm2));
-        env.push(("PARTICLE".into(), req.particle.clone()));
-        let mac = runspec::write_geant4_adjoint_macro(
-            &dir,
-            req.n_histories,
-            &req.particle,
-            req.shield_mm,
-            &req.spectrum,
-        )
-        .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
-        let parse: ResultParser = Box::new(move || {
-            let text = std::fs::read_to_string(&tally)
-                .with_context(|| format!("reading {}", tally.display()))?;
-            let v: serde_json::Value = serde_json::from_str(&text)?;
-            Ok(serde_json::json!({
-                "detectors": v.get("detectors").cloned().unwrap_or_else(|| serde_json::json!([])),
-                "engine": "geant4",
-            }))
-        });
-        let id = state.jobs.start_with_env(
-            &user.owner_key(),
-            "adjoint_point_g4",
-            g4,
-            vec![mac],
-            env,
-            dir,
-            parse,
-        );
-        return Ok(Json(
-            serde_json::json!({ "job_id": id, "engine": "geant4" }),
-        ));
-    }
 
     let srtc = abs(&state.srtc_bin)
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("srtc bin: {e}")))?;
@@ -6600,6 +6520,26 @@ mod project_tests {
 
     use super::*;
 
+    /// Another engine's name must not get SRTC's answer, nor any other.
+    #[tokio::test]
+    async fn an_adjoint_request_for_another_engine_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let req = serde_json::json!({
+            "particle": "electron",
+            "spectrum": [],
+            "transport_engine": "geant4",
+        });
+        let err = start_adjoint_point(
+            State(test_state(dir.path())),
+            test_user(dir.path()),
+            Json(serde_json::from_value(req).unwrap()),
+        )
+        .await
+        .expect_err("geant4 must be refused");
+        assert_eq!(err.0, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(err.1.contains("geant4"), "{}", err.1);
+    }
+
     /// The single local user of an auth-off server, homed at `work_dir` — the
     /// identity every one of these path tests runs as.
     pub(super) fn test_user(work_dir: &std::path::Path) -> auth::CurrentUser {
@@ -6614,7 +6554,6 @@ mod project_tests {
             work_dir: work_dir.to_path_buf(),
             srtc_bin: PathBuf::from("srtc"),
             srtc_cad_bin: PathBuf::from("srtc-cad"),
-            geant4_bin: None,
             data_dir: PathBuf::from("data"),
             curves_dir: PathBuf::from("curves"),
             outputs_dir: PathBuf::from("outputs"),

@@ -15,13 +15,13 @@
 # are large multi-GB IAEA mirrors and are only needed for high-fidelity physics,
 # not GUI work — fetch + rebuild them with --full-data when you want them.
 #
-# Geant4 (the optional adjoint reference engine) can be installed with --geant4;
+# Geant4 (for the comparison scripts, not the GUI) can be installed with --geant4;
 # PHITS is NOT installable here and is intentionally left out.
 #
 # Usage:
 #   ./build_mac.sh                 # deps + build + web + seed data + launch GUI
 #   ./build_mac.sh --full-data     # also mirror ENDF/JENDL/TENDL/JEFF + rebuild MG
-#   ./build_mac.sh --geant4        # also brew-install Geant4 + build adjoint engine
+#   ./build_mac.sh --geant4        # also brew-install Geant4 + build the adjoint reference
 #   ./build_mac.sh --no-web        # skip the frontend (npm) build
 #   ./build_mac.sh --no-run        # build only; don't launch the viewer
 #   ./build_mac.sh --port 9000     # viewer port (default 8080)
@@ -180,7 +180,7 @@ if [[ "$WITH_GEANT4" == 1 ]]; then
         -DCMAKE_BUILD_TYPE=Release
   cmake --build "$ROOT/geant4/sphere_dose_adjoint/build" -j
   G4_BIN="$ROOT/geant4/sphere_dose_adjoint/build/exampleRMC01"
-  [[ -x "$G4_BIN" ]] && say "Geant4 engine: $G4_BIN" || warn "exampleRMC01 not produced; GUI will offer SRTC only"
+  [[ -x "$G4_BIN" ]] && say "Geant4 reference program: $G4_BIN" || warn "exampleRMC01 not produced; the Geant4 comparison scripts will not run"
 fi
 
 # ---- launch the GUI --------------------------------------------------------
@@ -197,10 +197,6 @@ Build complete (--no-run). To launch the GUI later:
 
 EOF
   exit 0
-fi
-
-if [[ -n "$G4_BIN" && -x "$G4_BIN" ]]; then
-  export SRTC_G4_BIN="$G4_BIN"
 fi
 
 say "Launching srtc-viewer on http://${HOST}:${PORT}  (Ctrl-C to stop)"

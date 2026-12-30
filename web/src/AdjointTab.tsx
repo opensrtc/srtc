@@ -7,7 +7,6 @@ import {
   SceneModel,
   SpectrumPoint,
   startAdjoint,
-  startAdjointPoint,
   startAdjointSet,
   startForwardTracks,
   Track,
@@ -204,31 +203,15 @@ export function AdjointTab({
   const [pointStatus, setPointStatus] = useState<string | null>(null);
   const [prog, setProg] = useState<{ pct: number | null; label: string } | null>(null);
 
-  // --- transport engine (SRTC multigroup MC | Geant4 G4Adjoint) ---
-  // Default to Geant4: the SRTC electron adjoint over-predicts due to the open CSD
-  // transpose (root cause C, docs/ELECTRON_PHYSICS_HANDOFF.md); Geant4 is the validated
-  // reference until it's fixed.
-  const [engineChoice, setEngine] = usePersisted<"srtc" | "geant4">(
-    "srtc.adjoint.engine",
-    "geant4",
-  );
-  const [geant4Available, setGeant4Available] = useState(false);
-  // Geant4 only where the server has it. Asking for it anyway got an SRTC run with
-  // the options of a Geant4 one: no photon dose, and an error of zero.
-  const engine = geant4Available ? engineChoice : "srtc";
   const [neutronData, setNeutronData] = useState(true);
   useEffect(() => {
     getHealth()
       .then((h) => {
-        setGeant4Available(!!h.geant4_available);
         // An older server does not say; its library may well have them.
         setNeutronData(h.neutron_data !== false);
       })
-      .catch(() => setGeant4Available(false));
+      .catch(() => {});
   }, []);
-  // Geant4 adjoint is EM-only (electron/gamma); it can't score the proton environment.
-  const engineIsG4 = engine === "geant4";
-
   // --- modifiers: displacement-damage (NIEL) functions (shared with the
   // Environment tab — nielOn/nielProton/nielElectron come from props) ---
   const [nielStatus, setNielStatus] = useState<string | null>(null);
@@ -438,13 +421,13 @@ export function AdjointTab({
   // opens for free too.
   const fetchDetectorSpectrum = useCallback<SpectrumFetcher>(
     async (detectorId, onProgress) => {
-      if (engineIsG4 || doseSources.length === 0) return { flux: [] };
+      if (doseSources.length === 0) return { flux: [] };
       if (!spectrumCache.current.has(detectorId)) {
         await runForwardPasses(onProgress);
       }
       return { flux: spectrumCache.current.get(detectorId) ?? [] };
     },
-    [engineIsG4, doseSources, runForwardPasses],
+    [doseSources, runForwardPasses],
   );
 
   // --- "Include neutrons?" before a run ---
@@ -455,13 +438,12 @@ export function AdjointTab({
   // The last point run's answer: its spectrum passes may start much later.
   const pointNeutrons = useRef(false);
   /// The user's answer, or null when they cancelled the run. Runs that make no
-  /// neutrons (no proton environment, or Geant4) are not asked about.
+  /// neutrons (no proton environment) are not asked about.
   const askNeutrons = useCallback(
     (
       points: { name: string; at: [number, number, number] }[],
-      forEngine: "srtc" | "geant4",
     ): Promise<boolean | null> => {
-      if (!neutronsApply(doseSources.map((s) => s.species), forEngine)) return Promise.resolve(false);
+      if (!neutronsApply(doseSources.map((s) => s.species))) return Promise.resolve(false);
       const measure = async () => {
         const out: ShieldedPoint[] = [];
         // The server takes at most 64 origins per request.
@@ -502,7 +484,6 @@ export function AdjointTab({
             },
           ]
         : [],
-      "srtc",
     );
     if (neutrons === null) return null;
     clearTracks();
@@ -545,7 +526,6 @@ export function AdjointTab({
   const runPoint = useCallback(async () => {
     const neutrons = await askNeutrons(
       pointDets.filter((d) => sel.selected.has(d.id)).map((d) => ({ name: d.name, at: d.position })),
-      engine,
     );
     if (neutrons === null) return;
     pointNeutrons.current = neutrons;
@@ -564,8 +544,6 @@ export function AdjointTab({
     try {
       if (doseSources.length === 0)
         throw new Error("enable at least one environment (proton/electron) with a loaded spectrum");
-      // The Geant4 adjoint engine handles electron (adj e⁻) AND proton (adjoint
-      // ionisation), so both environments run; the dose is attributed per source species.
       const speciesPresent = Array.from(new Set(doseSources.map((s) => s.species)));
       const chosen = pointDets.filter((d) => sel.selected.has(d.id));
       if (chosen.length === 0) throw new Error("select at least one detector");
@@ -601,14 +579,14 @@ export function AdjointTab({
         // full-species pass engine — the single-species block discards the
         // brems-photon and (p,xn)-neutron shares at adjoint birth. The old
         // Batch tab set this; the point loop lost it when Batch was removed.
-        full_species: !engineIsG4,
+        full_species: true,
         // Displacement damage is folded by srtc over these same adjoint
-        // histories (src/damage/response.rs); the Geant4 engine has no fold.
-        niel_proton: nielOn && !engineIsG4 && nielProton.length >= 2 ? nielProton : undefined,
-        niel_electron: nielOn && !engineIsG4 && nielElectron.length >= 2 ? nielElectron : undefined,
+        // histories (src/damage/response.rs).
+        niel_proton: nielOn && nielProton.length >= 2 ? nielProton : undefined,
+        niel_electron: nielOn && nielElectron.length >= 2 ? nielElectron : undefined,
         // The pure-adjoint pseudo-particles are BORN AT the detector; recording tracks
         // here (not the forward pass) shows the adjoint point source emitting isotropically.
-        record_tracks: pointTracks && !engineIsG4,
+        record_tracks: pointTracks,
         tracks_per_type: pointTracks ? 40 : 1,
         neutrons,
       };
@@ -621,32 +599,27 @@ export function AdjointTab({
       const totalRuns = chosen.length * doseSources.length;
       // SRTC runs every pass in one process, started here: reading a CAD model and
       // the physics library once instead of once per pass is most of a short run.
-      // Each pass is still a job, in the order of the loop below. (Geant4 passes are
-      // started one at a time, in the loop.)
-      const setIds = engineIsG4
-        ? null
-        : await startAdjointSet({
-            ...common,
-            environments: doseSources.map((s) => ({ particle: s.species, spectrum: s.spectrum })),
-            score: chosen.map((d) => ({
-              point_detector_id: d.id,
-              response_material: detectorMaterials[d.id]?.slug,
-            })),
-          });
-      if (setIds) {
-        // Recorded now, not as each is awaited: a run whose page is closed half
-        // way still knows what all its passes were.
-        setIds.forEach((id, k) => {
-          const det = chosen[Math.floor(k / doseSources.length)];
-          const src = doseSources[k % doseSources.length];
-          void recordRun(id, "adjoint_point", {
-            species: [src.species as Species],
-            sourceIds: [src.sourceId],
-            label: `${det.name} · ${src.label}`,
-            batch: pointLaunch.current,
-          });
+      // Each pass is still a job, in the order of the loop below.
+      const setIds = await startAdjointSet({
+        ...common,
+        environments: doseSources.map((s) => ({ particle: s.species, spectrum: s.spectrum })),
+        score: chosen.map((d) => ({
+          point_detector_id: d.id,
+          response_material: detectorMaterials[d.id]?.slug,
+        })),
+      });
+      // Recorded now, not as each is awaited: a run whose page is closed half
+      // way still knows what all its passes were.
+      setIds.forEach((id, k) => {
+        const det = chosen[Math.floor(k / doseSources.length)];
+        const src = doseSources[k % doseSources.length];
+        void recordRun(id, "adjoint_point", {
+          species: [src.species as Species],
+          sourceIds: [src.sourceId],
+          label: `${det.name} · ${src.label}`,
+          batch: pointLaunch.current,
         });
-      }
+      });
       let runIdx = 0;
       let groups: any = null;
       const acc = new Map<number, any>();
@@ -663,25 +636,9 @@ export function AdjointTab({
       const warnings = new Set<string>();
       for (const det of chosen) {
         for (const src of doseSources) {
-          setPointStatus(`dose: ${det.name} · ${src.label}${engineIsG4 ? " (Geant4)" : ""}…`);
+          setPointStatus(`dose: ${det.name} · ${src.label}…`);
           const cur = runIdx;
-          let id = setIds?.[cur];
-          if (!id) {
-            id = await startAdjointPoint({
-              ...common,
-              particle: src.species,
-              spectrum: src.spectrum,
-              point_detector_id: det.id,
-              response_material: detectorMaterials[det.id]?.slug,
-              transport_engine: engine,
-            });
-            void recordRun(id, "geant4_adjoint", {
-              species: [src.species as Species],
-              sourceIds: [src.sourceId],
-              label: `${det.name} · ${src.label}`,
-              batch: pointLaunch.current,
-            });
-          }
+          const id = setIds[cur];
           const r = await awaitJob(id, 500, (snap) => {
             const gp = parseAdjointGroup(snap.log_tail ?? "");
             const passFrac = gp ? gp.k / Math.max(gp.ng, 1) : 0;
@@ -711,10 +668,8 @@ export function AdjointTab({
             dose: 0,
             var: 0,
             deposited: {} as Record<string, number>,
-            // Whether ANY pass produced a depositing-species split. Geant4 returns a
-            // scalar dose per run with no coupled spectrum, so its results carry the
-            // source-species split only — attributing its scalar to `deposited` would
-            // silently relabel a source split as a depositing split.
+            // Whether ANY pass produced a depositing-species split. Without one
+            // the result carries the source-species split only.
             hasDeposited: false,
             // Displacement-damage dose [MeV/g per source time unit] from srtc's
             // fold of this detector's adjoint histories, summed over sources.
@@ -762,15 +717,12 @@ export function AdjointTab({
       }
       if (pendingTracks.length > 0) addTracks(pendingTracks, { runId: trackRunId });
 
-      // The transported-spectrum overlay is an SRTC next-event estimate; unavailable when
-      // the dose came from Geant4 (the G4 adjoint app produces dose only, no group flux).
-      const spectrumAvailable = !engineIsG4;
       // The charging current needs each detector's flux right now, folded into the
       // result before onResult fires — it can't be deferred to an on-demand tab
       // expand like the plain spectrum plot can. Run the forward passes eagerly only
       // in that case; otherwise leave them for fetchDetectorSpectrum to run lazily.
       // (Displacement damage no longer needs them: srtc folds the adjoint run.)
-      if (chargingOn && spectrumAvailable) {
+      if (chargingOn) {
         await runForwardPasses((p) => {
           setPointStatus(`spectrum: ${p.label}`);
           setProg({ pct: p.pct, label: `transported spectrum · ${p.label}` });
@@ -792,11 +744,11 @@ export function AdjointTab({
             dose: s.dose,
             dose_unc: Math.sqrt(s.var),
           })),
-          spectrum_available: spectrumAvailable,
+          spectrum_available: true,
         })),
       };
       if (groups) combined.groups = groups;
-      if (neutronsApply(speciesPresent, engine)) combined.adjoint_neutrons = neutrons;
+      if (neutronsApply(speciesPresent)) combined.adjoint_neutrons = neutrons;
       if (warnings.size > 0) combined.warnings = [...warnings];
       setDoseWarnings([...warnings]);
       // Displacement-damage dose per detector, as srtc folded it from the adjoint
@@ -830,8 +782,6 @@ export function AdjointTab({
     shapes,
     detectors,
     doseSources,
-    engine,
-    engineIsG4,
     sourceRegion,
     pointHistories,
     pointTracks,
@@ -1053,36 +1003,6 @@ export function AdjointTab({
             environment for penetrating energies and attenuates below the shield cutoff, so
             you can apply DD / SEE multipliers.
           </p>
-          <label className="fieldrow" title="SRTC multigroup MC, or the Geant4 G4Adjoint EM app (electron/gamma only)">
-            <span>transport engine</span>
-            <select
-              value={engine}
-              onChange={(e) => setEngine(e.target.value as "srtc" | "geant4")}
-            >
-              <option value="srtc">SRTC (multigroup MC)</option>
-              <option value="geant4" disabled={!geant4Available}>
-                Geant4 (G4Adjoint, EM-only){geant4Available ? "" : " — unavailable"}
-              </option>
-            </select>
-          </label>
-          {engineIsG4 && (
-            <div className="rayhint" style={{ marginTop: -2 }}>
-              Geant4 adjoint (G4Adjoint) scores the <b>electron</b> (adj e⁻/γ) and{" "}
-              <b>proton</b> (adjoint ionisation) environments; the per-species panel shows
-              the dose attributed to each source. Neutron has no adjoint model and stays on
-              SRTC. Dose comes from the adjoint app (scalar edep per run); the
-              transported-spectrum overlay and adjoint track view are SRTC-only and are
-              skipped here. Shield shape is taken from the deck geometry. Each run takes the
-              loaded environment spectrum, normalised to its integral, so the dose is on
-              the same basis as SRTC's: per day for a flux source, a total for a fluence.
-            </div>
-          )}
-          {!geant4Available && (
-            <div className="rayhint" style={{ marginTop: -2 }}>
-              Geant4 engine unavailable — set <code>SRTC_G4_BIN</code> on the server to the
-              compiled <code>exampleRMC01</code> binary to enable it.
-            </div>
-          )}
           <DetectorChecklist
             detectors={pointDets}
             selected={sel.selected}
@@ -1234,12 +1154,6 @@ export function AdjointTab({
                   <div className="rayhint">
                     Every loaded spectrum is a per-day <em>flux</em>, so the current is that
                     rate — no averaging window needed.
-                  </div>
-                )}
-                {engineIsG4 && (
-                  <div className="save-err">
-                    the Geant4 engine returns dose only, with no group flux to integrate —
-                    switch the transport engine above to SRTC to get a charging current
                   </div>
                 )}
               </>
