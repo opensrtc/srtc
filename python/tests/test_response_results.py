@@ -232,6 +232,18 @@ def test_docker_engine_command(monkeypatch, tmp_path):
     assert str(eng.data_dir) == "/data/jendl-5" and eng.common_args() == ["--jobs", "4"]
 
 
+def test_docker_without_the_image_says_so(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    eng = srtc.Engine.docker()
+
+    def no_image(args, **kwargs):
+        raise srtc.EngineError(["docker", "run"], 125, "", "Unable to find image 'srtc-backend:latest'")
+
+    monkeypatch.setattr(eng, "run", no_image)
+    with pytest.raises(srtc.EngineNotFound, match="version tag.*Unable to find image"):
+        eng.info()
+
+
 # -- small helpers -----------------------------------------------------------
 
 

@@ -254,8 +254,9 @@ class Engine:
         :class:`srtc.Spectrum` objects (which are written into the run
         directory) rather than as paths.
 
-        ``image`` and ``data_volume`` default to the names the bundle's compose
-        file creates (``docker image ls``, ``docker volume ls``).
+        ``image`` needs the version tag of the installed bundle, as
+        ``docker image ls srtc-backend`` shows it: ``srtc-backend:v1.2.3``.
+        ``data_volume`` defaults to the volume the bundle creates.
         """
         exe = shutil.which(docker)
         if exe is None:
@@ -431,6 +432,13 @@ class Engine:
             try:
                 out = self.run(args)
             except EngineError as err:
+                # 125 is docker's own failure: srtc never started.
+                if self._docker is not None and err.returncode == 125:
+                    raise EngineNotFound(
+                        f"docker could not start {self._docker[1]!r}. Give the image with its "
+                        "version tag, as `docker image ls srtc-backend` lists it, e.g. "
+                        f"srtc-backend:v1.2.3. docker said: {err.stderr.strip()[-300:]}"
+                    ) from err
                 raise EngineTooOld(
                     f"{self.binary} has no `info` command: it predates the Python "
                     "package. Rebuild or update SRTC."

@@ -4,6 +4,7 @@ Every public class and function of the `srtc` package, generated from its
 docstrings by `python/tools/make_reference.py` — edit the docstrings, not this file.
 For how the pieces fit together, read the [guide](guide.md).
 
+- [At a glance](#at-a-glance)
 - [Engine](#engine)
 - [Geometry](#geometry)
 - [CAD assemblies](#cad-assemblies)
@@ -16,6 +17,121 @@ For how the pieces fit together, read the [guide](guide.md).
 - [Sweeps](#sweeps)
 - [Errors](#errors)
 
+## At a glance
+
+**Engine**
+
+| Name | What it is | Methods and properties |
+|---|---|---|
+| [`Engine`](#engine-1) | A handle on one `srtc` binary and one physics library. | `docker`, `run`, `close`, `common_args`, `info`, `materials`, `build_materials`, `custom_materials_dir`, `custom_materials`, `with_library_copy`, `add_custom_material` |
+| [`srtc.default_engine`](#srtcdefault_engine) | The engine used when a function is not given one. |  |
+| [`srtc.set_default_engine`](#srtcset_default_engine) | Make `engine` the one every function uses by default (`None` resets). |  |
+| [`CompletedRun`](#completedrun) | What one engine invocation printed. | `command_line`, `log` |
+| [`Materials`](#materials) | Lookup of materials by name, alias, slug or id. | `resolve`, `search`, `in_library` |
+| [`Material`](#material) | One catalogue material. |  |
+| [`CustomMaterial`](#custommaterial) | A material of your own: a name, a density and an elemental composition. | `slug`, `atom_fractions`, `weight_fractions` |
+
+**Geometry**
+
+| Name | What it is | Methods and properties |
+|---|---|---|
+| [`Geometry`](#geometry-1) | An ordered set of bodies and detectors. | `add`, `add_shell`, `bounds`, `locate`, `inside`, `add_detector`, `add_detectors`, `add_volume_detector`, `detector_positions`, `world_sphere`, `space_region_id`, `build`, `to_deck` |
+| [`DeckGeometry`](#deckgeometry) | A geometry that already exists as a deck file (hand-written, exported from the viewer, or made by `srtc-cad`). |  |
+| [`Sphere`](#sphere) | A sphere of `radius` centred at `center`. | `card`, `bounds`, `signed_distance_bound` |
+| [`Box`](#box) | An axis-aligned box from corner `lower` to corner `upper`. | `centered`, `card`, `bounds`, `signed_distance_bound` |
+| [`Cylinder`](#cylinder) | A right circular cylinder: `base` centre, `axis` vector (its length is the height), `radius`. | `card`, `bounds`, `signed_distance_bound` |
+| [`OrientedBox`](#orientedbox) | A rotated box: `corner` plus three mutually perpendicular edge vectors. | `card`, `bounds`, `signed_distance_bound` |
+| [`Body`](#body) | One shape filled with one material. | `region_id` |
+| [`PointDetector`](#pointdetector) | A point where dose is scored. |  |
+| [`VolumeDetector`](#volumedetector) | A body whose volume-averaged flux and dose a forward run scores. |  |
+
+**CAD assemblies**
+
+| Name | What it is | Methods and properties |
+|---|---|---|
+| [`Assembly`](#assembly) | An imported CAD assembly, ready to be given materials and detectors. | `load`, `import_cad`, `part`, `find_parts`, `find_instances`, `instances_of`, `tree`, `tree_text`, `parts_table`, `problems`, `set_material`, `assign_materials`, `set_instance_material`, `unassigned`, `materials_used`, `mass_table`, `add_detector`, `add_detectors`, `add_volume_detectors`, `detector_positions`, `bounds`, `world_sphere`, `space_region_id`, `build`, `to_deck` |
+| [`Part`](#part) | One piece of CAD geometry; every placement of it is an `Instance`. | `usable`, `size_cm`, `local_center` |
+| [`Instance`](#instance) | One placement of a `Part`. | `region_id`, `material`, `to_world`, `center`, `bounds` |
+| [`TreeNode`](#treenode) | One level of the design tree. | `walk`, `instances` |
+
+**Detector positions (`srtc.points`)**
+
+| Name | What it is | Methods and properties |
+|---|---|---|
+| [`srtc.points.grid`](#srtcpointsgrid) | A regular lattice filling the box `lower`..`upper`. |  |
+| [`srtc.points.line`](#srtcpointsline) | `n` evenly spaced points from `start` to `end`. |  |
+| [`srtc.points.depths_below`](#srtcpointsdepths_below) | Points at the given depths along `inward` from `surface_point` — a depth-dose line under a face. |  |
+| [`srtc.points.circle`](#srtcpointscircle) | `n` points evenly spaced on a circle around `normal`. |  |
+| [`srtc.points.sphere_surface`](#srtcpointssphere_surface) | `n` points spread nearly uniformly over a sphere (Fibonacci lattice). |  |
+
+**Spectra**
+
+| Name | What it is | Methods and properties |
+|---|---|---|
+| [`Spectrum`](#spectrum) | A differential spectrum: `flux` [1/cm²/MeV per time unit] at `energy_mev`. | `from_file`, `from_function`, `scaled`, `clipped`, `integral`, `write`, `write_csv` |
+
+**Running**
+
+| Name | What it is | Methods and properties |
+|---|---|---|
+| [`srtc.adjoint`](#srtcadjoint) | Dose at every point detector of `geometry` from an isotropic environment outside it, by 3D adjoint Monte Carlo. |  |
+| [`srtc.forward`](#srtcforward) | Flux and dose in the volume detectors of `geometry`, by 3D forward Monte Carlo. |  |
+| [`Beam`](#beam) | A mono-energetic pencil beam from `position` along `direction`. |  |
+| [`PointSource`](#pointsource) | A mono-energetic isotropic point source at `position`. |  |
+| [`Environment`](#environment) | An isotropic environment filling the space around the geometry, with the energy spectrum of `spectrum`. |  |
+| [`MeshTally`](#meshtally) | A Cartesian mesh tally, written by the run as a VTK `.vti` file. |  |
+| [`srtc.raytrace`](#srtcraytrace) | Sector-analysis (ray-trace) dose at one point: rays from `detector` through the geometry, each path's shielding transported in 1D. |  |
+| [`srtc.raytrace_detectors`](#srtcraytrace_detectors) | `raytrace` at every point detector of `geometry`. |  |
+| [`srtc.dose_depth_curve`](#srtcdose_depth_curve) | Dose behind a range of shield thicknesses, by 1D forward Monte Carlo. |  |
+| [`srtc.run_deck`](#srtcrun_deck) | Run an existing input deck or TOML config: `srtc -i deck -o output`. |  |
+| [`srtc.cli`](#srtccli) | Run any engine command: `srtc.cli("data", "status", "--data-dir", d)`. |  |
+
+**Results**
+
+| Name | What it is | Methods and properties |
+|---|---|---|
+| [`AdjointResult`](#adjointresult) | Dose at point detectors from an adjoint run (`adjoint`). | `from_json`, `detector_index`, `dose`, `dose_se`, `dose_by_source`, `dose_by_species`, `fluence`, `flux`, `fold`, `fold_se`, `scaled`, `select`, `combine`, `dose_map`, `rows`, `to_csv` |
+| [`ForwardResult`](#forwardresult) | Volume-detector tallies of a 3D forward run (`forward`). | `from_json`, `per_unit_fluence`, `flux`, `species_flux`, `fold` |
+| [`ForwardDetector`](#forwarddetector) | One volume detector of a forward run. | `dose_rad` |
+| [`RaytraceResult`](#raytraceresult) | Ray-trace doses at every detector (`raytrace_detectors`): one row per detector of the columns `raytrace` returns. | `has_curve`, `dose`, `dose_map` |
+| [`TableResult`](#tableresult) | A CSV the engine wrote, as columns. |  |
+| [`DoseMap`](#dosemap) | Values on a flat grid of points: one matrix per layer. | `from_points`, `to_csv`, `color_map`, `from_csv` |
+| [`Groups`](#groups) | The engine's energy groups. |  |
+
+**Responses**
+
+| Name | What it is | Methods and properties |
+|---|---|---|
+| [`Response`](#response) | A response per unit fluence, by particle, as a function of energy. | `from_function`, `from_table`, `from_csv`, `group_average` |
+| [`srtc.spectrum_weighted`](#srtcspectrum_weighted) | Fold a response over an *unshielded* spectrum: `∫ R(E) φ(E) dE`. |  |
+
+**Saving a study**
+
+| Name | What it is | Methods and properties |
+|---|---|---|
+| [`Study`](#study) | A model with its environment, run settings and results, in one file. | `save`, `load`, `install_materials`, `write_viewer_files` |
+
+**Sweeps**
+
+| Name | What it is | Methods and properties |
+|---|---|---|
+| [`srtc.sweep`](#srtcsweep) | Call `fn(**case)` for every combination of `parameters`. |  |
+| [`srtc.replicate`](#srtcreplicate) | Run `fn(seed)` for several seeds and combine the results into one with a standard error from the spread between runs. |  |
+
+**Errors**
+
+| Name | What it is | Methods and properties |
+|---|---|---|
+| [`SrtcError`](#srtcerror) | Base class for every error this package raises. |  |
+| [`SrtcWarning`](#srtcwarning) | A caveat the engine attached to a result, raised as a Python warning. |  |
+| [`EngineNotFound`](#enginenotfound) | No usable `srtc` binary could be located. |  |
+| [`EngineTooOld`](#enginetooold) | The `srtc` binary lacks something this package needs. |  |
+| [`EngineError`](#engineerror) | The engine ran and exited with an error. |  |
+| [`GeometryError`](#geometryerror) | A geometry cannot be written as a deck, or was built inconsistently. |  |
+| [`UnknownMaterial`](#unknownmaterial) | A material name or id is not in the engine's catalogue. |  |
+| [`MissingLibraryMaterial`](#missinglibrarymaterial) | A material is in the catalogue but not in the physics library. |  |
+| [`CadImportError`](#cadimporterror) | `srtc-cad import` failed, or its artifact cannot be read. |  |
+
 ## Engine
 
 ### `Engine`
@@ -26,32 +142,32 @@ Engine(binary: str | os.PathLike | None = None, data_dir: str | os.PathLike | No
 
 A handle on one `srtc` binary and one physics library.
 
-Parameters
-----------
-binary:
-    Path to the `srtc` executable. Default: `$SRTC_BIN`, then `srtc`
-    on `PATH`, then `target/release/srtc` of the checkout this package
-    is installed from.
-data_dir:
-    The physics library (the directory holding `multigroup_coupled.h5`,
-    normally `data/processed/jendl-5`). Default: `$SRTC_DATA_DIR`, then
-    the checkout's library.
-jobs:
-    Worker threads for each run (default: the engine's own default, every
-    core).
-allow_stale_data:
-    Pass `--allow-stale-data`: run against a library built by different
-    cross-section code than this binary. Off by default, as in the engine.
-keep_loaded:
-    Keep an engine process running between runs (`srtc worker`), so the
-    physics libraries are read once instead of once per run: about 4 s
-    saved on every run after the first. Worth it for sweeps, repeated
-    seeds and any script that makes many short runs; the results are the
-    same. The process holds the libraries in memory (about 1 GB, more as
-    more materials are used) until `close`, the end of a `with`
-    block, or the end of the script. Default: on if `$SRTC_KEEP_LOADED`
-    is set to anything but `0`, else off. Not available with
-    `docker`.
+**Parameters**
+
+- `binary`:
+  Path to the `srtc` executable. Default: `$SRTC_BIN`, then `srtc`
+  on `PATH`, then `target/release/srtc` of the checkout this package
+  is installed from.
+- `data_dir`:
+  The physics library (the directory holding `multigroup_coupled.h5`,
+  normally `data/processed/jendl-5`). Default: `$SRTC_DATA_DIR`, then
+  the checkout's library.
+- `jobs`:
+  Worker threads for each run (default: the engine's own default, every
+  core).
+- `allow_stale_data`:
+  Pass `--allow-stale-data`: run against a library built by different
+  cross-section code than this binary. Off by default, as in the engine.
+- `keep_loaded`:
+  Keep an engine process running between runs (`srtc worker`), so the
+  physics libraries are read once instead of once per run: about 4 s
+  saved on every run after the first. Worth it for sweeps, repeated
+  seeds and any script that makes many short runs; the results are the
+  same. The process holds the libraries in memory (about 1 GB, more as
+  more materials are used) until `close`, the end of a `with`
+  block, or the end of the script. Default: on if `$SRTC_KEEP_LOADED`
+  is set to anything but `0`, else off. Not available with
+  `docker`.
 
 **`docker(image: str = 'srtc-backend', data_volume: str = 'srtc_srtc-data', *, data_dir: str = '/data/jendl-5', docker: str = 'docker', jobs: int | None = None, allow_stale_data: bool = False) -> Engine`**
 
@@ -64,8 +180,9 @@ keep_loaded:
 > `Spectrum` objects (which are written into the run
 > directory) rather than as paths.
 >
-> `image` and `data_volume` default to the names the bundle's compose
-> file creates (`docker image ls`, `docker volume ls`).
+> `image` needs the version tag of the installed bundle, as
+> `docker image ls srtc-backend` shows it: `srtc-backend:v1.2.3`.
+> `data_volume` defaults to the volume the bundle creates.
 
 **`run(args: Sequence[str | os.PathLike], *, cwd: str | os.PathLike | None = None, check: bool = True, echo: bool = False, timeout: float | None = None, env: dict[str, str] | None = None) -> CompletedRun`**
 
@@ -785,49 +902,49 @@ srtc.adjoint(geometry, sources, *, histories: int = 2000, seed: int = 1, detecto
 Dose at every point detector of `geometry` from an isotropic
 environment outside it, by 3D adjoint Monte Carlo.
 
-Parameters
-----------
-geometry:
-    A `Geometry`, an `Assembly` (imported CAD), a
-    `DeckGeometry`, or a path to a deck.
-sources:
-    The environment: `{"proton": spectrum, "electron": spectrum}`, a list
-    of `Spectrum` objects that carry their particle, or
-    `{label: spectrum}` for several spectra of one particle. A spectrum
-    may also be a path to a spectrum file.
-histories:
-    Adjoint histories per detector and source. The engine's `n_histories`.
-seed:
-    Random seed.
-detector_areal_g_cm2:
-    Thickness of the silicon the dose is scored in (default: the engine's,
-    1e-3 g/cm², i.e. a thin die).
-sampling:
-    `"fixed_per_bin"` or `"population"` — how histories are spread over
-    the detector's energy groups (default: the engine's).
-source_region:
-    Region id the environment enters from. Default: the space around the
-    geometry.
-neutrons:
-    Transport neutrons. Default: only if a source is a neutron spectrum.
-    They add run time and carry little dose behind ordinary shielding; turn
-    them on behind more than about 20 g/cm². A run without them warns
-    (`SrtcWarning`) when a detector is behind more than that. Needs a
-    physics library built with neutron data.
-config:
-    Extra engine config, laid over what this function writes — for any
-    setting it has no argument for, e.g. `{"weight": {...}}`.
-workdir:
-    Keep the run's files here instead of a deleted temporary directory.
-echo:
-    Show the engine's progress in the terminal.
+**Parameters**
 
-Returns
--------
-AdjointResult
-    Silicon dose per detector, per source and per arriving species, each
-    with its statistical error, and the per-group fluence needed to fold
-    other responses.
+- `geometry`:
+  A `Geometry`, an `Assembly` (imported CAD), a
+  `DeckGeometry`, or a path to a deck.
+- `sources`:
+  The environment: `{"proton": spectrum, "electron": spectrum}`, a list
+  of `Spectrum` objects that carry their particle, or
+  `{label: spectrum}` for several spectra of one particle. A spectrum
+  may also be a path to a spectrum file.
+- `histories`:
+  Adjoint histories per detector and source. The engine's `n_histories`.
+- `seed`:
+  Random seed.
+- `detector_areal_g_cm2`:
+  Thickness of the silicon the dose is scored in (default: the engine's,
+  1e-3 g/cm², i.e. a thin die).
+- `sampling`:
+  `"fixed_per_bin"` or `"population"` — how histories are spread over
+  the detector's energy groups (default: the engine's).
+- `source_region`:
+  Region id the environment enters from. Default: the space around the
+  geometry.
+- `neutrons`:
+  Transport neutrons. Default: only if a source is a neutron spectrum.
+  They add run time and carry little dose behind ordinary shielding; turn
+  them on behind more than about 20 g/cm². A run without them warns
+  (`SrtcWarning`) when a detector is behind more than that. Needs a
+  physics library built with neutron data.
+- `config`:
+  Extra engine config, laid over what this function writes — for any
+  setting it has no argument for, e.g. `{"weight": {...}}`.
+- `workdir`:
+  Keep the run's files here instead of a deleted temporary directory.
+- `echo`:
+  Show the engine's progress in the terminal.
+
+**Returns**
+
+- `AdjointResult`:
+  Silicon dose per detector, per source and per arriving species, each
+  with its statistical error, and the per-group fluence needed to fold
+  other responses.
 
 ### `srtc.forward`
 
