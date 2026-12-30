@@ -161,7 +161,6 @@ remote machine can't reach it, open the port in the host firewall
 | `SRTC_WORK_DIR` | `--work-dir` | `work` | Job scratch/outputs (a volume in containers) |
 | `SRTC_BIN` | `--srtc-bin` | `target/release/srtc` | Path to the `srtc` binary |
 | `SRTC_DATA_DIR` | `--data-dir` | `data/processed/jendl-5` | Physics data for adjoint MC |
-| `SRTC_G4_BIN` | `--geant4-bin` | unset | Geant4 adjoint binary (`exampleRMC01`); enables the Geant4 engine on the Adjoint tab (§6) |
 | `SRTC_CURVES_DIR` | `--curves-dir` | `examples/raytrace/curves` | Dose-depth curves |
 | `SRTC_MATERIALS_CSV` | `--materials-csv` | `data/compendium/materials.csv` | Material registry |
 | `SRTC_DEFAULT_PROTON_CSV` / `SRTC_DEFAULT_ELECTRON_CSV` | | AP9/AE9 350 km | Default Environment spectra |
@@ -402,7 +401,7 @@ The check samples random points, so a sliver much smaller than the model can be 
 raise **samples** to look harder. Two parts of the same material and density give the same
 dose whichever is kept. The panel also says when a part lies wholly inside the one kept
 (it is then removed), and when an imported part's surface is not closed, in which case the
-overlap may come from the import, not the design. The Geant4 engine models a single simple shield and has no overlaps.
+overlap may come from the import, not the design.
 
 ### Save deck
 The **Save deck** panel writes the base deck **plus** your GUI geometry:
@@ -916,15 +915,6 @@ Dose to a **point detector** through a spherical shield (the default deck's setu
 is the validated Shield2Dose-spherical physics — pure adjoint born at the point detector,
 scored against the environment with a **Silicon dose response** and a spherical exit
 correction:
-- **transport engine**: **SRTC (multigroup MC)** or **Geant4 (G4Adjoint)**, point mode
-  only. It **defaults to Geant4**, because the SRTC adjoint's electron dose is its weakest
-  result (see *Electron accuracy* below). The Geant4 option is greyed out unless the
-  server has `SRTC_G4_BIN` pointing at the compiled `exampleRMC01` binary; with it unset
-  the server runs SRTC whatever the choice says. Geant4 scores the **electron**/photon
-  (EM adjoint) and **proton** (adjoint ionisation) environments, fed the loaded
-  environment spectrum; a neutron environment has no Geant4 adjoint model and is refused.
-  It returns **dose only**: the transported-spectrum plot, the charging current and the
-  adjoint track view need the SRTC engine. The choice is remembered per browser.
 - **point det**: the `FC … POINT` detector; **source region**: the void the environment
   fills (e.g. the surrounding space cell); **histories**. The shield is the model's
   geometry: no thickness is asked for or corrected for.
@@ -1135,7 +1125,7 @@ where a detector · source label repeats.
   spectrum is the forward "spectrum pass" that runs the first time it is opened in
   the results. If one was run, the report sums those passes over sources. If not,
   it says so.
-- **Geant4 engine.** Scores dose only, so there is no spectrum.
+- **Geant4 runs from before 2026-12-30.** They scored dose only, so there is no spectrum.
 - **Raytrace.** The spectrum each pass wrote at the detector.
 
 Units follow the table below and the current mission duration, like the results

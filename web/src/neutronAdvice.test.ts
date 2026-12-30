@@ -32,10 +32,9 @@ describe("neutron advice before an adjoint run", () => {
     expect(at(8)!.text).toContain("displacement damage");
   });
 
-  it("applies only to an SRTC run with a proton environment", () => {
-    expect(neutronsApply(["proton", "electron"], "srtc")).toBe(true);
-    expect(neutronsApply(["electron"], "srtc")).toBe(false);
-    expect(neutronsApply(["proton"], "geant4")).toBe(false);
+  it("applies only to a run with a proton environment", () => {
+    expect(neutronsApply(["proton", "electron"])).toBe(true);
+    expect(neutronsApply(["electron"])).toBe(false);
   });
 
   it("leaves neutrons out of a dose split that did not calculate them", () => {

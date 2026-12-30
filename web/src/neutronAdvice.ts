@@ -61,8 +61,8 @@ export function neutronAdvice(
   };
 }
 
-/** Whether a run makes any neutrons to include: only SRTC's own adjoint with a
- *  proton environment does. */
-export function neutronsApply(species: string[], engine: "srtc" | "geant4"): boolean {
-  return engine === "srtc" && species.includes("proton");
+/** Whether a run makes any neutrons to include: only one with a proton
+ *  environment does. */
+export function neutronsApply(species: string[]): boolean {
+  return species.includes("proton");
 }
