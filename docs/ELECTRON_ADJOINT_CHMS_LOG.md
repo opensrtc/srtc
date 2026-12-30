@@ -1471,7 +1471,7 @@ condensed scattering of the reference. The deficit near the end of the range was
   at 50 MeV that length is centimetres, scattering came out about four times too strong,
   and `reference_phits_angular` caught it.
 
-Cost: 1.37 times the CPU on a forward electron run (3 MeV band, 1 mm Fe sphere).
+Cost: 1.37 times the CPU on a forward electron run (3 MeV band, 1 mm Fe sphere), 1.3 on an adjoint one.
 
 No fitted parameter. `SRTC_E_MSC_NO_MOTT` is gone with the factor it switched off.
 
