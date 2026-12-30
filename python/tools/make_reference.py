@@ -76,7 +76,63 @@ def _is_annotation(text: str) -> bool:
 def prose(text: str) -> str:
     """Docstring markup -> Markdown."""
     text = re.sub(r":(?:class|meth|func|mod):`~?(?:srtc\.)?([^`]+)`", r"`\1`", text)
-    return text.replace("``", "`")
+    return sections(text.replace("``", "`"))
+
+
+def sections(text: str) -> str:
+    """numpydoc sections ("Parameters" over a line of dashes) -> bold title and a
+    list. Left alone, Markdown reads the dashes as a heading and runs the
+    entries together."""
+    lines, out, inside, i = text.split("\n"), [], False, 0
+    while i < len(lines):
+        line = lines[i]
+        following = lines[i + 1] if i + 1 < len(lines) else ""
+        if line and re.fullmatch(r"-{3,}", following):
+            out += [f"**{line}**", ""]
+            inside = True
+            i += 2
+        elif inside and line and not line[0].isspace() and following.startswith("    "):
+            out.append(f"- `{line.rstrip(':')}`:")
+            i += 1
+        elif inside and line.startswith("    "):
+            out.append(line[2:])
+            i += 1
+        else:
+            out.append(line)
+            i += 1
+    return "\n".join(out)
+
+
+def summary(obj) -> str:
+    """The first sentence of a docstring, on one line, fit for a table cell."""
+    first = " ".join(prose(inspect.getdoc(obj) or "").split("\n\n")[0].split())
+    return re.split(r"(?<=[^.]\.)\s", first)[0].rstrip(":").replace("|", "\\|")
+
+
+def methods(cls) -> list[str]:
+    names = []
+    for attr, value in cls.__dict__.items():
+        fn = getattr(value, "__func__", None) or getattr(value, "fget", None) or value
+        if not attr.startswith("_") and inspect.isfunction(fn) and doc(fn):
+            names.append(attr)
+    return names
+
+
+def glance() -> list[str]:
+    """Everything in the package, one line each."""
+    out = ["## At a glance", ""]
+    for title, names in SECTIONS:
+        out += [f"**{title}**", "", "| Name | What it is | Methods and properties |", "|---|---|---|"]
+        for name in names:
+            obj = resolve(name)
+            is_class = inspect.isclass(obj)
+            members = ", ".join(f"`{m}`" for m in methods(obj)) if is_class else ""
+            shown = name if is_class else f"srtc.{name}"
+            # A class named like its section takes GitHub's "-1" anchor.
+            clash = "-1" if any(anchor(shown) == anchor(t) for t, _ in SECTIONS) else ""
+            out.append(f"| [`{shown}`](#{anchor(shown)}{clash}) | {summary(obj)} | {members} |")
+        out.append("")
+    return out
 
 
 def doc(obj, indent: str = "") -> str:
@@ -127,10 +183,12 @@ def build() -> str:
         "docstrings by `python/tools/make_reference.py` — edit the docstrings, not this file.",
         "For how the pieces fit together, read the [guide](guide.md).",
         "",
+        "- [At a glance](#at-a-glance)",
     ]
     for title, names in SECTIONS:
         lines += [f"- [{title}](#{anchor(title)})"]
     lines.append("")
+    lines += glance()
     documented = set()
     for title, names in SECTIONS:
         lines += [f"## {title}", ""]
@@ -148,7 +206,7 @@ def build() -> str:
 
 
 def anchor(title: str) -> str:
-    keep = "".join(ch for ch in title.lower() if ch.isalnum() or ch in " -")
+    keep = "".join(ch for ch in title.lower() if ch.isalnum() or ch in " -_")
     return keep.replace(" ", "-")
 
 

@@ -60,7 +60,37 @@ const DOCS = [
     title: "Input & output formats",
     blurb: "File formats going in and coming out, in more detail than the manual's summary.",
   },
+  {
+    slug: "python",
+    src: "docs/python/README.md",
+    title: "Python scripting",
+    blurb: "Install the package, connect it to SRTC, a first run and three short examples, and every function in one list.",
+    python: true,
+  },
+  {
+    slug: "python-guide",
+    src: "docs/python/guide.md",
+    title: "Python guide",
+    blurb: "How the pieces fit together: geometry, CAD models, detectors, spectra, the run functions, results and custom responses.",
+    python: true,
+  },
+  {
+    slug: "python-cookbook",
+    src: "docs/python/cookbook.md",
+    title: "Python examples",
+    blurb: "Worked recipes: detector grids, mission totals, damage responses, shield trade studies, beam tests, CAD assemblies, dose maps.",
+    python: true,
+  },
+  {
+    slug: "python-reference",
+    src: "docs/python/reference.md",
+    title: "Python reference",
+    blurb: "Every class and function, with its arguments and what it returns.",
+    python: true,
+  },
 ];
+
+const REPO_URL = "https://github.com/opensrtc/srtc";
 
 // ---------------------------------------------------------------- adaptation
 
@@ -183,11 +213,67 @@ function adapt(md, slug) {
     // are already built and mounted, so "built by cargo build" is both wrong and
     // unactionable for this reader.
     .replace(/\(built by `cargo build`[^)]*\)/g, "(shipped inside the bundle)")
-    .replace(/Built automatically by `cargo build`[^.]*\./g,
-             "Shipped inside the release bundle, already built.")
+    .replace(/\(built by `\.\/scripts\/fetch_physics_data\.sh`;[^)]*\)/g, "(shipped inside the bundle)")
+    .replace(/Built automatically by `cargo build`[\s\S]*?(?=Data sources and refresh)/g,
+             "Shipped inside the release bundle, already built. ")
+    .replace(/`cargo build` output: see `data\/README\.md`\.[\s\S]*?skip regeneration\./g, "")
     .replace(/^.*During development you can use `cargo run`.*$/gm, "");
 
   return afterTitle(md, INSTALL_NOTE);
+}
+
+const PYTHON_INSTALL = `You need Python 3.10 or newer, git, and SRTC itself installed from
+[Downloads](../downloads.html).
+
+\`\`\`bash
+pip install "srtc[pandas] @ git+${REPO_URL}@${SITE_VERSION || "main"}#subdirectory=python"
+\`\`\`
+
+\`[pandas]\` is optional: it gives result tables as DataFrames. The package is not on
+PyPI. The examples read spectra from the repository; get them with the example scripts from
+[GitHub](${REPO_URL}/tree/main/examples/python), or use your own.`;
+
+/** The Python pages: the package runs on the reader's machine and drives the bundle's
+ *  image, so none of the \`docker compose run\` rewriting above applies. */
+function adaptPython(md, slug) {
+  if (slug === "python") {
+    md = replaceSection(md, /^Install$/, PYTHON_INSTALL);
+    // Every reader has the bundle: lead with it and drop the source-checkout route.
+    const bundle = md.indexOf("**With the Docker release bundle**");
+    const from = md.indexOf("**From a source checkout**");
+    if (bundle < from || from < 0) throw new Error("docs/python/README.md: connection text has moved");
+    md = md.slice(0, from) + md.slice(bundle);
+    md = md.replace(/^\| \[`examples\/python.*$\n/m, "");
+    // The list of everything, from the generated reference.
+    const ref = readFileSync(join(ROOT, "docs/python/reference.md"), "utf8");
+    const list = /^## At a glance\n([\s\S]*?)(?=^## )/m.exec(ref);
+    if (!list) throw new Error("docs/python/reference.md: no \"At a glance\" section");
+    const table = list[1].replace(/\]\(#/g, "](reference.md#");
+    md = md.replace(/^## For AI agents/m, () => `## Every function and class\n${table}\n## For AI agents`);
+  }
+  if (slug === "python-cookbook")
+    md = md.replace(
+      /run it from the repository root:\n\n```bash[\s\S]*?```/,
+      () => `run it from a copy of the [repository](${REPO_URL}):\n\n` +
+        "```bash\ngit clone " + REPO_URL + "\ncd srtc\npython examples/python/01_detector_grid.py\n```",
+    );
+  if (slug === "python-guide")
+    md = md.replace(/\(`cargo build --release -p srtc-cad`,\s*or `SRTC_CAD_BIN`\)/,
+                    "(set `SRTC_CAD_BIN` to it; it is built from source)");
+  md = md.replace(/srtc-backend:v\d[\w.-]*/g, `srtc-backend:${SITE_VERSION || "<version>"}`);
+  return md;
+}
+
+/** Links between the source files -> the page on this site, or the file on GitHub. */
+function relink(md, src) {
+  return md.replace(/\]\(([^)#\s]+)(#[^)\s]*)?\)/g, (whole, target, hash = "") => {
+    if (/^(https?:|mailto:|(\.\.\/)?[\w-]+\.html)/.test(target)) return whole;
+    const file = join(dirname(src), target);
+    const doc = DOCS.find((d) => d.src === file);
+    if (doc) return `](${doc.slug}.html${hash})`;
+    if (!existsSync(join(ROOT, file))) throw new Error(`${src}: link to ${target}, which does not exist`);
+    return `](${REPO_URL}/${target.endsWith("/") ? "tree" : "blob"}/main/${file}${hash})`;
+  });
 }
 
 /** Anything still pointing the reader at a source-only workflow. */
@@ -241,8 +327,9 @@ function render(md) {
     const plain = stripTags(text);
     let id = slugify(plain) || `s${toc.length}`;
     if (seen.has(id)) {
-      const n = seen.get(id) + 1;
-      seen.set(id, n);
+      // GitHub's numbering, so an in-page link works in both places.
+      const n = seen.get(id);
+      seen.set(id, n + 1);
       id = `${id}-${n}`;
     } else seen.set(id, 1);
     if (depth === 2 || depth === 3) toc.push({ depth, id, text: plain });
@@ -258,10 +345,12 @@ function render(md) {
 }
 
 function page({ title, blurb, html, toc, slug }) {
-  const nav = DOCS.map(
-    (d) =>
-      `<a class="${d.slug === slug ? "on" : ""}" href="${d.slug}.html">${esc(d.title)}</a>`,
-  ).join("\n        ");
+  const links = (docs) =>
+    docs
+      .map((d) => `<a class="${d.slug === slug ? "on" : ""}" href="${d.slug}.html">${esc(d.title)}</a>`)
+      .join("\n        ");
+  const nav = links(DOCS.filter((d) => !d.python));
+  const pythonNav = links(DOCS.filter((d) => d.python));
   const tocHtml = toc
     .map((t) => `<a class="lvl${t.depth}" href="#${t.id}">${esc(t.text)}</a>`)
     .join("\n        ");
@@ -296,6 +385,10 @@ function page({ title, blurb, html, toc, slug }) {
     <div class="docs-nav">
         ${nav}
     </div>
+    <div class="docs-side-sec">Python</div>
+    <div class="docs-nav">
+        ${pythonNav}
+    </div>
     ${toc.length ? `<div class="docs-side-sec">On this page</div>\n    <div class="docs-toc">\n        ${tocHtml}\n    </div>` : ""}
   </aside>
 
@@ -317,7 +410,7 @@ function page({ title, blurb, html, toc, slug }) {
 }
 
 function indexPage(entries) {
-  const cards = entries
+  const cards = (docs) => docs
     .map(
       (d) => `      <a class="card doc-card" href="${d.slug}.html">
         <h3>${esc(d.title)}</h3>
@@ -331,7 +424,7 @@ function indexPage(entries) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Documentation — SRTC</title>
-<meta name="description" content="SRTC documentation: user manual, viewer guide, geometry reference, and input/output formats.">
+<meta name="description" content="SRTC documentation: user manual, viewer guide, geometry reference, input/output formats, and Python scripting.">
 <link rel="stylesheet" href="../style.css">
 <link rel="icon" href="../satellite.svg" type="image/svg+xml">
 </head>
@@ -360,7 +453,19 @@ function indexPage(entries) {
       manual</a> is the reference for decks and the command line.
     </p>
     <div class="cards">
-${cards}
+${cards(entries.filter((d) => !d.python))}
+    </div>
+  </section>
+
+  <section id="python">
+    <h2>Python scripting</h2>
+    <p class="sub">
+      Build geometry, place detectors, run any of the transport methods and work with the
+      results from a script. A scripted run gives the same numbers as the same run made by
+      hand.
+    </p>
+    <div class="cards">
+${cards(entries.filter((d) => d.python))}
     </div>
   </section>
 </main>
@@ -389,9 +494,13 @@ for (const doc of DOCS) {
     console.error(`  MISSING ${doc.src} — skipped`);
     continue;
   }
-  const adapted = adapt(readFileSync(src, "utf8"), doc.slug);
+  const text = readFileSync(src, "utf8");
+  const adapted = relink(doc.python ? adaptPython(text, doc.slug) : adapt(text, doc.slug), doc.src);
 
-  const stragglers = sourceOnlyLeftovers(adapted);
+  // A clone is how the example scripts are had; nothing is built from it.
+  const stragglers = sourceOnlyLeftovers(
+    doc.python ? adapted.replaceAll(`git clone ${REPO_URL}`, "") : adapted,
+  );
   if (stragglers.length) {
     leftovers += stragglers.length;
     console.error(`\n  ${doc.src}: ${stragglers.length} source-only reference(s) survived adaptation:`);

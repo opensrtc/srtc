@@ -11,10 +11,10 @@ wrote can be kept and rerun by hand.
 
 | Page | What it covers |
 |---|---|
-| This page | Install, connect to the engine, a first run |
+| This page | Install, connect to the engine, a first run, three more short examples |
 | [Guide](guide.md) | Geometry, spectra, the run functions, results, responses |
 | [Cookbook](cookbook.md) | Worked recipes: detector grids, result transforms, custom responses, geometry sweeps, CAD assemblies |
-| [Reference](reference.md) | Every class and function |
+| [Reference](reference.md) | Every class and function, with a [one-line list](reference.md#at-a-glance) of them all |
 | [`examples/python/`](../../examples/python/) | The recipes as runnable scripts |
 
 ## Install
@@ -51,14 +51,15 @@ srtc.set_default_engine(engine)          # or pass engine=... to each call
 ```
 
 **With the Docker release bundle** the engine lives in the backend image.
-Python stays on the host and runs each command in a short-lived container:
+Python stays on the host and runs each command in a short-lived container.
+Give the image with its version tag, as `docker image ls srtc-backend` shows it:
 
 ```python
-engine = srtc.Engine.docker(image="srtc-backend", data_volume="srtc_srtc-data")
+engine = srtc.Engine.docker(image="srtc-backend:v0.1.9-beta", data_volume="srtc_srtc-data")
 srtc.set_default_engine(engine)
 ```
 
-(or set `SRTC_DOCKER_IMAGE=srtc-backend`). The run directory is mounted into
+(or set `SRTC_DOCKER_IMAGE=srtc-backend:v0.1.9-beta`). The run directory is mounted into
 the container; files elsewhere on the host are not visible to it, so pass
 spectra as `srtc.Spectrum` objects rather than as paths. The library volume is
 mounted read-only.
@@ -100,9 +101,46 @@ print(run.dose_by_source())       # split by source spectrum
 print(run.dose_by_species())      # split by the particle arriving at the detector
 ```
 
+The run warns that the inside of the shell is empty; here that is intended.
 Lengths are centimetres, energies MeV. The spectra are now per day, so the
 dose is per day; multiply the result to get a mission total
 (`run * 365.25 * 5`).
+
+## Three more short examples
+
+These carry on from the script above (`geo`, `protons` and `electrons`).
+
+**A shield trade study.** Dose behind three materials at three thicknesses:
+
+```python
+def dose(material, thickness_cm):
+    box = srtc.Geometry()
+    box.add_shell(inner_radius=5.0, thickness=thickness_cm, material=material)
+    box.add_detector((0, 0, 0))
+    return srtc.adjoint(box, [protons, electrons], histories=5000).dose("rad")[0]
+
+for case, rad_per_day in srtc.sweep(dose, {"material": ["aluminum", "polyethylene", "copper"],
+                                           "thickness_cm": [0.1, 0.2, 0.4]}):
+    print(case["material"], case["thickness_cm"], "cm:", round(rad_per_day, 3), "rad/day")
+```
+
+**Dose against depth**, by the faster 1D transport:
+
+```python
+curve = srtc.dose_depth_curve([protons, electrons], material="aluminum",
+                              depths_g_cm2=[0.1, 0.3, 1, 3], transport_geometry="spherical_4pi")
+print(curve["depth (mm Aluminum)"])
+print(curve["dose (rad/day)"])
+```
+
+**An error bar and a mission total.** Repeat the run with different seeds, then scale:
+
+```python
+per_day = srtc.replicate(
+    lambda seed: srtc.adjoint(geo, [protons, electrons], histories=5000, seed=seed), seeds=4)
+mission = per_day * (5 * 365.25)                      # five years
+print(mission.dose("krad"), "+/-", mission.dose_se("krad"))
+```
 
 Next: the [guide](guide.md) explains each piece, and the
 [cookbook](cookbook.md) has complete worked examples.
