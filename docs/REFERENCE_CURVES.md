@@ -17,6 +17,16 @@ flips green when the underlying physics gap is fixed.
 | 3 | `geant4/sphere_dose/reference/slab_{p100,e5}/` — Geant4 forward slab (GEOMETRY=box): dose_depth.csv (Si edep/src) + spectrum_<mm>mm.csv (all-species tracklen/src), 100 MeV proton pencil (1/5/10/20/30 mm Al) + 5 MeV electron pencil (0.5/1/2/5 mm) | Geant4 11.4.1 FTFP_BERT_EMZ via `run_slab_sweep.py` (2e5/5e5 events, 2026-07-15) | `tests/reference_slab_spectra.rs` :: `srtc_3d_slab_proton_100mev_matches_geant4` + `srtc_3d_slab_electron_5mev_pinned_vs_geant4` + `#[ignore]` target | Measured: proton edep r 0.99–1.05, mean-E r 0.96–0.97 (bands ±0.15–0.25); electron PINNED at known MG deviation (edep 1.66× @1 mm, 0.78× @5 mm; mean-E 1.00/0.75) |
 | 4 | `test_spectrums/OLTARIS/Fe_solid_spheres/*/LIGHT_ION_TRANSPORT/li_flux3D.dat` — OLTARIS centre-point neutron differential flux, Fe solid spheres (AP9 boundary) | OLTARIS export (committed); measured via `compare-oltaris-neutron` (2026-07-15): fast (>1 MeV) SRTC/OLTARIS 0.71–0.99 across 1–500 mm; >0.1 MeV degrades 0.76→0.16 (OLTARIS peak ~0.06 MeV sits below SRTC's 0.1 MeV floor) | `tests/reference_oltaris_spectra.rs` :: `srtc_1d_fast_neutron_production_matches_oltaris_{fe,tungsten}` + `#[ignore]` targets | Fast-integral bands 0.55–1.05 (5 mm ≈ 0.752) and 0.50–1.00 (50 mm ≈ 0.727); target ±25%. **Tungsten arm added 2026-08-29** from the W spheres committed alongside (unused until now): **0.716** at 9.65 g/cm², **0.363** at 38.60, **0.249** at 96.50. Areal-matched against iron (W 20 mm = 38.60 vs Fe 50 mm = 39.37 g/cm²) it is 0.36 vs 0.73, so the falloff is **high-Z, not depth** — secondary fast-neutron production in tungsten decays with thickness where iron holds flat |
 
+## Time unit
+
+**Time unit of the AP9/AE9 doses.** `geant4/sphere_dose/spectra/ap9_proton.txt` and
+`ae9_electron.txt` hold the fluence of a 31.5-day IRENE run (the last row of
+`test_spectrums/350x350x53_export`). Until 2026-12-30 their header said per day, so the
+reference tables made from them, columns such as `geant4_rad_day` and older notes in
+`docs/` call their doses rad/day. They are 31.5-day totals: divide by 31.5 for a
+daily dose. Both sides of every comparison use the same files, so no ratio changes. The
+OLTARIS spectra really are per day.
+
 ## Open slots (filled per campaign phase)
 
 - **Phase 2** — OLTARIS transported proton spectra (`test_spectrums/350kmx350kmx53deg_proton_<X>gcm2.csv`) + OLTARIS Fe-sphere neutron centre flux (`test_spectrums/OLTARIS/Fe_solid_spheres/*/li_flux3D.dat`).

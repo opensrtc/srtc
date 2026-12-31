@@ -18,7 +18,7 @@ HISTORIES = int(os.environ.get("SRTC_EXAMPLE_HISTORIES", "20000"))
 
 
 # The two files hold the fluence IRENE accumulated over a 31.5-day run (the last
-# row of test_spectrums/350x350x53_export), although their header says per day.
+# row of test_spectrums/350x350x53_export).
 IRENE_RUN_DAYS = 31.5
 
 

@@ -13,6 +13,59 @@ the site pages:
 - Write for someone deciding whether to download, not for the commit log. What
   they can now do, and what is known not to work.
 
+## v0.1.10-beta
+
+**Results worth rerunning.** The 3D engines and the physics library changed. Run these
+again before relying on earlier numbers:
+
+- **3D electron results.** Electrons now scatter by partial-wave cross sections. One and
+  two MeV electrons in aluminium read 0.97–1.06 of Geant4 following every scatter. Geostationary plasma electrons behind 1–100 µm of aluminium read
+  0.8–1.0 in the 3D adjoint; they read 1.1–1.8. Behind 1 mm of iron trapped electrons moved
+  the wrong way, from 0.99 to 1.09, and we do not yet know why.
+- **3D neutron results.** Neutrons stream through resonance windows in iron as they should
+  (10–200 keV behind 10 cm: 1.09 of PHITS, was 1.40). Thermal neutrons in water and plastics
+  used to disappear about nine times too fast. Neutrons now make light ions.
+- **Protons above 200 MeV in 3D.** What they knock out of a nucleus leaves at the right angles.
+- **Doses per day from the AP9 and AE9 files that come with SRTC.** The files hold the total
+  of a 31.5-day run but said "per day", so a dose per day made from them was 31.5 times too
+  high. The files now say what they hold. Divide by 31.5 for one day.
+- **Anything made with the "Geant4 adjoint" engine in the viewer.** It ignored the loaded
+  geometry. It has been removed; discard those results.
+
+**Mistakes are refused instead of run.** A cell with an unknown material used to be treated
+as empty space, without a message. Now no run starts with one, or on a material the physics
+library has no data for: the viewer offers to build it, and the command line says how
+(`--build-missing` does it on the way). Empty space is a choice of its own in the viewer, and
+each run names the parts that are empty.
+
+**Python.**
+
+- Materials of your own, a ray trace of every detector at once, dose maps with contour lines,
+  and study files that keep a model with its results and open in the viewer.
+- Every error has a code, the line of your script and usually what to do. Mistakes such as
+  zero histories or a misspelt setting are caught before the run.
+- A one-page guide for AI agents such as Claude and Codex: `python -m srtc guide`.
+  `python -m srtc check` tests the installation.
+- The website has a Python section with every function and examples.
+
+**Faster and slower.** An adjoint report on a two-material model takes 5 s instead of 42, and
+scripts with many short runs can keep the library loaded. 3D electron transport itself costs
+more: up to about 2.2 times the processor time forward and 1.6 times in the adjoint.
+
+**Fixes.** A 3D run uses the density written in a cell card, where it used to refuse one that
+differed from the material's. A cylinder can be scored in a 3D forward run. "Load from server" says when there is
+no such project. `--jobs` limits a 3D forward run to that many threads. Decks made from
+single-part CAD files load.
+
+### Known limitations
+
+- Trapped electrons behind thin walls read up to 1.09 of Geant4 in the 3D adjoint.
+- The raytrace reads electrons low behind 1–2 mm of tungsten (0.5) and high behind 20–50 mm of
+  polyethylene (2.0).
+- Neutrons above 100 MeV straight ahead of 1 GeV protons read 1.1–1.4 of Geant4.
+- The 3D engines carry no ions heavier than helium.
+- The full list, with figures, is at the end of the README.
+
 ## v0.1.9-beta
 
 **Several earlier results are worth rerunning.** This release corrects errors found by

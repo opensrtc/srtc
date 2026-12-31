@@ -1,4 +1,5 @@
-# energy_MeV  flux_per_cm2_MeV_day (IRENE differential)
+# AE9 trapped electrons, 350 km x 350 km x 53 deg. Differential fluence of a whole 31.5-day IRENE run; divide by 31.5 for the mean of one day.
+# energy_MeV  fluence_per_cm2_MeV
 0.04	4.836356e+12
 0.07	3.895019e+12
 0.1	1.597363e+12

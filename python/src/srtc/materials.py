@@ -165,9 +165,8 @@ class CustomMaterial:
     >>> srtc.CustomMaterial("Silica", 2.2, atoms={"Si": 1, "O": 2})
 
     Make it usable with :meth:`srtc.Engine.add_custom_material`. The density is
-    part of the material: the 3D Monte Carlo transports a material at its own
-    density and refuses a cell that asks for another, so the same composition
-    at two densities is two materials.
+    part of the material: a ``Geometry`` gives every body its material's own
+    density, so the same composition at two densities is two materials.
     """
 
     name: str

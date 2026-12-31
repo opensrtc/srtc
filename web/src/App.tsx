@@ -1630,11 +1630,21 @@ function ViewerApp({ account }: { account: Account }) {
     [rebuild],
   );
 
-  const loadProjectText = useCallback(
-    async (json: string, sourceLabel: string) => {
+  // `read` fetches the file inside the `try`, so one that cannot be read is
+  // reported like one that cannot be used.
+  const loadProject = useCallback(
+    async (read: () => Promise<string>, sourceLabel: string) => {
       setProjectBusy(true);
       setProjectStatus(null);
       try {
+        const json = await read().catch((e) => {
+          const why = e instanceof Error ? e.message : String(e);
+          throw new Error(
+            /no such file/i.test(why)
+              ? `There is no project at ${sourceLabel}. Check the path, or use Upload for a file on your own computer.`
+              : `Could not read ${sourceLabel}: ${why}`,
+          );
+        });
         const parsed = JSON.parse(json) as SrtcProject | SrtcProjectV1;
         const dropped = await applyProject(parsed);
         setProjectStatus({
@@ -1690,13 +1700,13 @@ function ViewerApp({ account }: { account: Account }) {
   }, [buildProject, defaultProjectPath]);
 
   const loadProjectServer = useCallback(
-    (path: string) => void loadProjectFromServer(path).then((json) => loadProjectText(json, path)),
-    [loadProjectText],
+    (path: string) => void loadProject(() => loadProjectFromServer(path), path),
+    [loadProject],
   );
 
   const uploadProject = useCallback(
-    (file: File) => void file.text().then((text) => loadProjectText(text, file.name)),
-    [loadProjectText],
+    (file: File) => void loadProject(() => file.text(), file.name),
+    [loadProject],
   );
 
   // --- mission profiles ------------------------------------------------------

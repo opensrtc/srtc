@@ -1,4 +1,5 @@
-# energy_MeV  flux_per_cm2_MeV_day (IRENE differential)
+# AP9 trapped protons, 350 km x 350 km x 53 deg. Differential fluence of a whole 31.5-day IRENE run; divide by 31.5 for the mean of one day.
+# energy_MeV  fluence_per_cm2_MeV
 0.1	3.914661e+08
 0.2	3.269462e+08
 0.4	2.362463e+08

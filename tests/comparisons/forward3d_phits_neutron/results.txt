@@ -3,10 +3,10 @@ Cell flux in the Si sphere, per source neutron [1/cm^2/source]
 
 species           PHITS         SRTC  SRTC/PHITS
 ------------------------------------------------
-proton       1.4343e-03   1.7166e-03       1.197
-neutron      2.2108e-01   2.9982e-01       1.356
-photon       3.4651e-02   3.4117e-02       0.985
-electron     5.0649e-04   5.2996e-04       1.046
+proton       1.4343e-03   1.6141e-03       1.125
+neutron      2.2108e-01   3.0158e-01       1.364
+photon       3.4651e-02   3.7890e-02       1.093
+electron     5.0649e-04   6.0041e-04       1.185
 
 SRTC detector volume 4.18764 cm^3 (PHITS used 4.18879), mass 9.7572 g
-SRTC total dose 7.6104e-02 MeV/g/source
+SRTC total dose 7.3741e-02 MeV/g/source

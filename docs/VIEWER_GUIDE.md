@@ -863,7 +863,7 @@ out behind thick shielding, the warning stays with the result. Details:
 `docs/adjoint-multigroup.md`, "Neutrons are off by default".
 
 **Run adjoint MC** launches `srtc mc3d`. Results are absolute, in the environment's own
-units (per day for AP9/AE9), not per source particle.
+units (per day for a daily flux, a total for a fluence), not per source particle.
 
 - **trace particle paths** (default on) draws **both legs**, which is the point of it
   here — the adjoint leg renders **dashed**, the forward leg **solid**, both colored by
@@ -884,7 +884,7 @@ silently would not happen. The run refuses rather than returning a wrong number.
 
 *Geant4* (`tests/comparisons/surface_coupled_geant4/`,
 `scripts/compare_surface_coupled.py`, not a gated test) — the same sphere geometry and
-IRENE environment, absolute rad/day on both sides. AP9 protons over 1–20 mm Al agree to
+IRENE environment, absolute dose on both sides. AP9 protons over 1–20 mm Al agree to
 0.99–1.07; AE9 electrons read 1.06 / 1.01 / 1.00 / 1.01 / 0.94 / 0.79 at 0.5 / 1 / 2 / 3 /
 5 / 8 mm — the 8 mm shortfall is the bremsstrahlung-carried dose, which this workflow's
 adjoint leg carries by the analog route only (`docs/VALIDATION.md`, 2026-11-25).
@@ -1048,7 +1048,7 @@ convention, so a run compares directly against a `mesh=reg` PHITS tally.
 With an environment (region) source, a "source particle" is one crossing the
 sphere just enclosing every part, and `tally.json` carries that sphere's
 `environment_area_cm2` (πR²): multiply by it for dose per unit environment
-fluence, i.e. rad/day for a per-day AP9/AE9 spectrum after MeV/g → rad.
+fluence, i.e. rad/day for a daily flux after MeV/g → rad.
 
 ## 7. How runs execute (the deck is the source of truth)
 

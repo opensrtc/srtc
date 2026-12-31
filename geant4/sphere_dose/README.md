@@ -5,6 +5,14 @@ Ground-truth Geant4 (11.4) reference for the SRTC 1D forward MC and Shield2Dose:
 as a function of sphere radius (= Al shield depth). Matches the SRTC `Spherical4Pi`
 and Shield2Dose "solid sphere" geometry.
 
+**Time unit of the AP9/AE9 doses.** `geant4/sphere_dose/spectra/ap9_proton.txt` and
+`ae9_electron.txt` hold the fluence of a 31.5-day IRENE run (the last row of
+`test_spectrums/350x350x53_export`). Until 2026-12-30 their header said per day, so the
+reference tables made from them, columns such as `geant4_rad_day` and older notes in
+`docs/` call their doses rad/day. They are 31.5-day totals: divide by 31.5 for a
+daily dose. Both sides of every comparison use the same files, so no ratio changes. The
+OLTARIS spectra really are per day.
+
 ## Physics setup
 
 - **Geometry**: Al sphere of radius `R` with a small central Si detector sphere.
