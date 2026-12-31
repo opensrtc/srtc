@@ -64,6 +64,7 @@ struct Cli {
         long = "histories-per-bin",
         alias = "histories",
         default_value_t = 5_000,
+        value_parser = clap::value_parser!(u64).range(1..),
         global = true
     )]
     histories_per_bin: u64,
@@ -145,9 +146,10 @@ enum Command {
         /// Shield material name (must resolve in the material table).
         #[arg(long, default_value = "AL")]
         material: String,
-        /// Shield material density [g/cm³] for the mm→g/cm² depth conversion.
-        #[arg(long, default_value_t = 2.699)]
-        density: f64,
+        /// Shield density [g/cm³] for the mm ↔ g/cm² depth conversion (default:
+        /// the density of `--material`).
+        #[arg(long)]
+        density: Option<f64>,
         /// Processed physics library dir.
         #[arg(long, default_value = "data/processed")]
         data_dir: PathBuf,
@@ -379,9 +381,10 @@ enum Command {
         /// Shield material name.
         #[arg(long, default_value = "AL")]
         material: String,
-        /// Shield density [g/cm³] for the mm → g/cm² conversion.
-        #[arg(long, default_value_t = 2.699)]
-        density: f64,
+        /// Shield density [g/cm³] for the mm → g/cm² conversion (default: the
+        /// density of `--material`).
+        #[arg(long)]
+        density: Option<f64>,
         /// Comma-separated depths in g/cm² (a leading 0 gives the unshielded environment).
         #[arg(long, default_value = HI_SWEEP_DEFAULT_DEPTHS)]
         depths_g_cm2: String,
@@ -1424,7 +1427,7 @@ struct DoseDepthCurveOptions {
     spectrum_csv: Vec<PathBuf>,
     particle: Vec<String>,
     material: String,
-    density: f64,
+    density: Option<f64>,
     data_dir: PathBuf,
     depths_mm: String,
     depths_g_cm2: Option<String>,
@@ -1452,9 +1455,7 @@ struct DoseDepthCurveOptions {
 /// sources, so trapped protons + electrons + solar protons combine into one
 /// mission curve.
 fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
-    if opts.density <= 0.0 {
-        anyhow::bail!("--density must be positive (mm↔g/cm² conversion)");
-    }
+    let density = shield_density(&opts.material, opts.density)?;
     if opts.spectrum_csv.is_empty() {
         anyhow::bail!("dose-depth-curve needs at least one --spectrum-csv");
     }
@@ -1470,12 +1471,12 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
     let depth_points: Vec<(f64, f64)> = if let Some(g) = opts.depths_g_cm2.as_deref() {
         parse_depth_list(g)?
             .into_iter()
-            .map(|g| (g / opts.density * 10.0, g))
+            .map(|g| (g / density * 10.0, g))
             .collect()
     } else {
         parse_depth_list(&opts.depths_mm)?
             .into_iter()
-            .map(|mm| (mm, mm / 10.0 * opts.density))
+            .map(|mm| (mm, mm / 10.0 * density))
             .collect()
     };
     if depth_points.is_empty() {
@@ -2284,11 +2285,34 @@ fn title_case(mat: &str) -> String {
 fn parse_depth_list(s: &str) -> Result<Vec<f64>> {
     s.split(',')
         .map(|part| {
-            part.trim()
+            let depth = part
+                .trim()
                 .parse::<f64>()
-                .with_context(|| format!("invalid depth mm in {s:?}"))
+                .with_context(|| format!("invalid depth {:?} in {s:?}", part.trim()))?;
+            anyhow::ensure!(
+                depth.is_finite() && depth >= 0.0,
+                "shield depths must be 0 or more, got {depth} in {s:?}"
+            );
+            Ok(depth)
         })
         .collect()
+}
+
+/// The density that turns mm of `material` into g/cm²: the one asked for, else
+/// the material's own. Both depth sweeps used aluminium's for every material
+/// until 2026-12-31 (#148).
+fn shield_density(material: &str, asked: Option<f64>) -> Result<f64> {
+    let density = match asked {
+        Some(d) => d,
+        None => <MaterialKind as std::str::FromStr>::from_str(material)
+            .map_err(|_| anyhow::anyhow!("invalid material {material:?}"))?
+            .density_g_cm3(),
+    };
+    anyhow::ensure!(
+        density.is_finite() && density > 0.0,
+        "--density must be positive (mm↔g/cm² conversion), got {density}"
+    );
+    Ok(density)
 }
 
 /// Refuse to transport against a physics library this build has disowned.
@@ -2730,23 +2754,20 @@ fn run_parsed(cli: Cli) -> Result<()> {
             data_dir,
             out,
         }) => {
-            let parse_list = |s: &str| -> Vec<f64> {
-                let mut v: Vec<f64> = s
-                    .split(',')
-                    .filter_map(|t| t.trim().parse::<f64>().ok())
-                    .filter(|d| *d >= 0.0)
-                    .collect();
+            let parse_list = |s: &str| -> Result<Vec<f64>> {
+                let mut v = parse_depth_list(s)?;
                 v.sort_by(f64::total_cmp);
                 v.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
-                v
+                Ok(v)
             };
+            let density = shield_density(&material, density)?;
             // mm only applies when the caller did not spell out g/cm² depths.
             let depths = match depths_mm.as_deref() {
-                Some(mm) if depths_g_cm2 == HI_SWEEP_DEFAULT_DEPTHS => parse_list(mm)
+                Some(mm) if depths_g_cm2 == HI_SWEEP_DEFAULT_DEPTHS => parse_list(mm)?
                     .into_iter()
                     .map(|d| d * 0.1 * density)
                     .collect(),
-                _ => parse_list(&depths_g_cm2),
+                _ => parse_list(&depths_g_cm2)?,
             };
             srtc_rs::raytrace::run_hi_depth_sweep(srtc_rs::raytrace::HiDepthSweepOptions {
                 common: srtc_rs::raytrace::HiDepthOptions {
@@ -5152,6 +5173,7 @@ fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result
     let mut config = TransportConfig::from_file(&opts.config)
         .map_err(|e| anyhow::anyhow!("loading {}: {e}", opts.config.display()))?;
     if let Some(h) = opts.histories {
+        anyhow::ensure!(h > 0, "--mc-histories must be 1 or more, got 0");
         config.n_histories = h;
     }
 
@@ -5289,10 +5311,20 @@ fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result
     // electron → bremsstrahlung photon → knock-on electron …) is produced and each
     // secondary is drawn under its own species filter. Everything else (surface→forward,
     // pure_forward) always uses the coupled cross sections.
+    //
+    // The workflow is checked, not assumed: a surface-coupled run given the
+    // single-species block transported electrons and photons on the proton
+    // operator and lost ~99% of its photons, and only with tracks off (#168).
     let recording_tracks = opts.debug || opts.track_output.is_some();
     // Full-species adjoint (batch) births per particle type and transports coupled, so the
     // score bins into per-species dose — it must not use the single-species block.
-    let single_species = !recording_tracks && !config.weight.adjoint_full_species;
+    let single_species = config.mode == srtc_rs::mc3d::TransportMode::Adjoint
+        && matches!(
+            config.workflow,
+            srtc_rs::mc3d::config::WorkflowMode::PureAdjoint
+        )
+        && !recording_tracks
+        && !config.weight.adjoint_full_species;
     let xs: Box<dyn srtc_rs::mc3d::mgxs::CrossSections> = match (
         &config.weight.detector_response_material,
         &config.forward_source,
@@ -6089,9 +6121,16 @@ fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result
         );
 
         // Score the requested point detector (batch: one run per detector), else the first.
+        // A surface-coupled run answers for its volume and scores no point: its
+        // point detectors keep no dose, rather than a 0 that reads as a result (#171).
+        let scores_a_point = !matches!(
+            config.workflow,
+            srtc_rs::mc3d::config::WorkflowMode::SurfaceCoupled { .. }
+        );
         let target = config.weight.adjoint_point_detector_id;
         if let Some(pt) = detector_results.iter_mut().find(|d| {
-            d.detector_type == DetectorType::Point
+            scores_a_point
+                && d.detector_type == DetectorType::Point
                 && target.map(|id| d.detector_id == id).unwrap_or(true)
         }) {
             pt.dose = Some(dose);

@@ -850,8 +850,10 @@ Spectrum(energy_mev, flux, particle: str | None = None, label: str | None = None
 A differential spectrum: `flux` [1/cm²/MeV per time unit] at `energy_mev`.
 
 The time unit is whatever the source data uses: per day for a daily flux,
-the whole mission for a fluence. Doses come back per the same unit. Points are kept sorted by energy; non-positive points are dropped,
-as the engine drops them when it reads the file.
+the whole mission for a fluence. Doses come back per the same unit. Points
+are kept sorted by energy. A point at zero energy or flux is left out, as the
+engine leaves it out; a negative or non-finite one is refused, because
+leaving it out would change the dose.
 
 **`from_file(path: str | os.PathLike, particle: str | None = None, label: str | None = None)`**
 

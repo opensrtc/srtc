@@ -12,8 +12,9 @@ from typing import Iterable, Sequence
 from .errors import InputError, MissingFile, SrtcError
 
 #: Settings the engine reads from a 3D run's config, table by table ("" is the
-#: top level). It ignores any other name without a word, so ``config=`` is
-#: checked against this. ``tests/test_errors.py`` compares it with the engine's source.
+#: top level). It refuses any other name; checking ``config=`` against this first
+#: reports the mistake against the script, with the closest name. ``tests/test_errors.py`` compares it with the
+#: engine's source.
 CONFIG_KEYS: "dict[str, frozenset[str]]" = {
     "": frozenset({
         "mode", "workflow", "n_histories", "output_path", "geometry_path", "xs_path", "source_path", "track_output",
@@ -96,7 +97,7 @@ def choice(value, name: str, choices: Sequence[str]) -> str:
 
 
 def config(settings, table: str = "") -> None:
-    """Refuse a ``config=`` with a setting the engine would ignore."""
+    """Refuse a ``config=`` with a setting the engine does not know."""
     if settings is None:
         return
     if not isinstance(settings, dict):

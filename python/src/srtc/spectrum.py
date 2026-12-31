@@ -34,8 +34,10 @@ class Spectrum:
     """A differential spectrum: ``flux`` [1/cm²/MeV per time unit] at ``energy_mev``.
 
     The time unit is whatever the source data uses: per day for a daily flux,
-    the whole mission for a fluence. Doses come back per the same unit. Points are kept sorted by energy; non-positive points are dropped,
-    as the engine drops them when it reads the file.
+    the whole mission for a fluence. Doses come back per the same unit. Points
+    are kept sorted by energy. A point at zero energy or flux is left out, as the
+    engine leaves it out; a negative or non-finite one is refused, because
+    leaving it out would change the dose.
     """
 
     def __init__(self, energy_mev, flux, particle: str | None = None, label: str | None = None):
@@ -46,7 +48,12 @@ class Spectrum:
             raise SrtcError(f"energy and flux must be numbers: {err}", code="SRTC-SRC-003") from None
         if e.shape != f.shape:
             raise SrtcError("energy and flux must have the same length", code="SRTC-SRC-003")
-        keep = (e > 0) & (f > 0) & np.isfinite(e) & np.isfinite(f)
+        for what, values in (("energy", e), ("flux", f)):
+            bad = np.flatnonzero(~(np.isfinite(values) & (values >= 0)))
+            if bad.size:
+                raise SrtcError(f"point {bad[0] + 1} of the spectrum has a bad {what} ({values[bad[0]]:g}): "
+                                "it must be a number of 0 or more", code="SRTC-SRC-003")
+        keep = (e > 0) & (f > 0)
         e, f = e[keep], f[keep]
         order = np.argsort(e)
         self.energy_mev = e[order]

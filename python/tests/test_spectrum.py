@@ -28,7 +28,7 @@ def test_wide_layout_round_trip(tmp_path):
     np.testing.assert_allclose(back.flux, s.flux)
 
 
-def test_points_are_sorted_and_non_positive_dropped():
+def test_points_are_sorted_and_zeros_dropped():
     s = Spectrum([10.0, 1.0, 5.0, 20.0], [1.0, 3.0, 0.0, 0.5])
     assert s.energy_mev.tolist() == [1.0, 10.0, 20.0]
 

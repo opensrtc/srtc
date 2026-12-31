@@ -39,6 +39,7 @@ pub enum MeshScore {
 
 /// `[[mesh_tally]]` table.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MeshTallySpec {
     /// Output basename; the VTK file is `<name>.vti`.
     pub name: String,

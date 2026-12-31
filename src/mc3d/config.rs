@@ -61,7 +61,7 @@ pub enum WorkflowMode {
 
 /// Weight-window and importance parameters (Part 5).
 #[derive(Debug, Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct WeightConfig {
     /// Lower weight-window multiplier (window lower bound = ww_lo * target).
     pub ww_lo: f64,
@@ -226,6 +226,7 @@ pub struct ExtraEnvironment {
 
 /// `[[forward_source.extra]]` table.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawExtraEnvironment {
     particle: String,
     fluence_file: PathBuf,
@@ -340,6 +341,8 @@ pub enum ConfigError {
     /// A `[forward_source]` whose required keys for its `kind` are missing or
     /// inconsistent. Carries the key name so the message is actionable.
     InvalidForwardSource(String),
+    /// `n_histories = 0`: the run would report a dose of 0 ± 0.
+    NoHistories,
 }
 
 impl std::fmt::Display for ConfigError {
@@ -354,6 +357,7 @@ impl std::fmt::Display for ConfigError {
                 write!(f, "invalid forward_source particle: {msg}")
             }
             ConfigError::InvalidForwardSource(msg) => write!(f, "{msg}"),
+            ConfigError::NoHistories => write!(f, "n_histories must be 1 or more, got 0"),
         }
     }
 }
@@ -381,6 +385,7 @@ struct RawSpread {
 
 /// `[forward_source]` table for 3D forward runs.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawForwardSource {
     #[serde(default)]
     kind: ForwardSourceKind,
@@ -500,7 +505,7 @@ pub struct DisplacementDamageConfig {
 
 /// `[workflow_params]` table.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 struct RawWorkflowParams {
     surface_detector_id: usize,
     volume_detector_id: usize,
@@ -509,8 +514,10 @@ struct RawWorkflowParams {
     reuse_surface_source: bool,
 }
 
-/// Top-level on-disk config.
+/// Top-level on-disk config. Every table refuses a key it does not know: a
+/// misspelled setting used to leave its default in force without a word (#153).
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawConfig {
     mode: TransportMode,
     workflow: RawWorkflow,
@@ -553,6 +560,9 @@ impl TransportConfig {
     }
 
     fn from_raw(raw: RawConfig) -> Result<Self, ConfigError> {
+        if raw.n_histories == 0 {
+            return Err(ConfigError::NoHistories);
+        }
         let workflow = match raw.workflow {
             RawWorkflow::PureAdjoint => WorkflowMode::PureAdjoint,
             RawWorkflow::PureForward => WorkflowMode::PureForward,
@@ -782,6 +792,38 @@ source_path = "/d"
             matches!(err, ConfigError::MissingWorkflowParams("surface_coupled")),
             "expected a missing-params error naming the workflow, got {err:?}"
         );
+    }
+
+    /// Every table refuses a key it does not know, and the message names it.
+    #[test]
+    fn a_misspelled_setting_is_refused_in_every_table() {
+        let head = "mode = \"adjoint\"\nworkflow = \"pure_adjoint\"\nn_histories = 10\n\
+                    output_path = \"r.h5\"\ngeometry_path = \"g\"\nxs_path = \"d\"\nsource_path = \"d\"\n";
+        let source = "[forward_source]\nregion_id = 1\nparticle = \"proton\"\n";
+        let mesh = "[[mesh_tally]]\nname = \"m\"\norigin = [0, 0, 0]\nsize = [1, 1, 1]\nbins = [1, 1, 1]\n";
+        for (good, key) in [
+            (String::new(), "n_historys = 5"),
+            ("[weight]\n".into(), "adjoint_neutron = true"),
+            ("[workflow_params]\n".into(), "forward_per_adjiont = 2"),
+            (source.to_string(), "spatial_sigma = 1.0"),
+            (
+                format!(
+                    "{source}[[forward_source.extra]]\nparticle = \"electron\"\nfluence_file = \"e\"\n"
+                ),
+                "scale = 2.0",
+            ),
+            (mesh.to_string(), "scores = [\"dose\"]"),
+        ] {
+            TransportConfig::from_toml_str(&format!("{head}{good}")).expect("valid without the key");
+            let err = TransportConfig::from_toml_str(&format!("{head}{good}{key}\n")).unwrap_err();
+            let name = key.split(' ').next().unwrap();
+            assert!(err.to_string().contains(name), "{name}: {err}");
+        }
+        let none = head.replace("n_histories = 10", "n_histories = 0");
+        assert!(matches!(
+            TransportConfig::from_toml_str(&none),
+            Err(ConfigError::NoHistories)
+        ));
     }
 
     #[test]
