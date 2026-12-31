@@ -69,7 +69,8 @@ Which library is right:
 
 `./scripts/fetch_physics_data.sh --check` says which library a checkout has, and
 `./target/release/srtc data status --data-dir data/processed/jendl-5` says whether it
-matches the code.
+matches the code. `./scripts/library_identity.py` says whether it is the published library,
+byte for byte: the default install on Linux, on macOS and in Docker is the same one.
 
 ### One command (Linux and macOS)
 

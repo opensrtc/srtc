@@ -28,7 +28,9 @@
 # Checks, in order (each step's log is in <dir>/logs/):
 #   install    the installer: clone, packages, Rust, srtc build, the physics
 #              library (downloaded, or built from raw evaluations), its install check
-#   data       `srtc data status` reports the library current, both layers
+#   data       `srtc data status` reports the library current, both layers; a default
+#              install must hold exactly the published library, so that the Linux and
+#              macOS runs of this test prove the two platforms get the same one
 #   run-1d     the README's 1D example; dose at 1 g/cm² must be physical
 #              (0.065–0.088 rad/day, measured 0.0761 — the seed fixture or a broken
 #              library lands far outside)
@@ -174,6 +176,17 @@ if d["status"] != "current" or any(s != "current" for s in layers.values()):
     sys.exit(f"FAIL: library not current: overall={d['status']} {layers}")
 print(f"ok: {os.path.basename(d['data_dir'])} current ({d['expected_version']}), layers {layers}")
 PY
+  [[ $? -eq 0 ]] || return 1
+  # The default path only: anything else was asked to be a different library.
+  [[ "$LIBRARY" == jendl-5 && -z "$BUILD_MATERIALS" && "$NEUTRONS" == 0 ]] || return 0
+  local who rc=0
+  who="$(python3 "$SRC/scripts/library_identity.py" --srtc "$SRC/target/release/srtc" --dir "$SRC/$LIB_DIR")" || rc=$?
+  if [[ "$rc" != 0 ]]; then
+    echo "FAIL: $who"
+    [[ "$rc" == 13 ]] && echo "commit the data/published_library.json that publish_physics_data.sh wrote"
+    return 1
+  fi
+  echo "ok: $who"
 }
 
 do_run_1d() {

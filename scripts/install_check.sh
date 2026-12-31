@@ -6,7 +6,8 @@
 #   ./scripts/install_check.sh --library endf-b-viii.1  # data/processed/endf-b-viii.1
 #
 # Checks:
-#   1. The library reads `current`, every layer's content digest matches.
+#   1. The library reads `current`, every layer's content digest matches, and whether
+#      it is the published library or another one (scripts/library_identity.py).
 #   2. Reports whether the raw evaluations are on disk (needed only to ADD materials;
 #      a downloaded library has none until you fetch them).
 #   3. A short 1D forward run behind 1 g/cm2 of aluminium gives a physical dose
@@ -21,7 +22,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --library) LIBRARY="$2"; shift 2 ;;
     --endf) shift ;;  # old spelling: the raw evaluations are now always checked
-    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -51,7 +52,11 @@ try: print(len([m for m in open(sys.argv[1] + "/run_materials.txt").read().split
 except OSError: print(0)' "$LIB_DIR")"
 echo "    $LIB_DIR: $STATUS (content digests: $CONTENT), $NMAT materials"
 [[ "$STATUS" == "current" && "$CONTENT" == "match" ]] || die "the physics library is '$STATUS' (content $CONTENT), not current.
-       Rebuild it: ./scripts/fetch_physics_data.sh --library $LIBRARY"
+       $( [[ "$LIBRARY" == jendl-5 ]] && echo "Download it again: ./scripts/refresh_physics_data.sh --download --no-deploy
+       or build it here:" || echo "Rebuild it:" ) ./scripts/fetch_physics_data.sh --library $LIBRARY"
+if [[ "$LIBRARY" == jendl-5 ]]; then
+  echo "    $(python3 scripts/library_identity.py --srtc "$SRTC" --dir "$LIB_DIR" || true)"
+fi
 echo "    raw $LIBRARY evaluations (to add materials): $CAN_REBUILD"
 if [[ "$CAN_REBUILD" != "yes" ]]; then
   echo "    (fine for the materials installed; adding another first fetches them:"

@@ -20,6 +20,8 @@
 #                        (default: this machine's architecture). One bundle per entry.
 #   --data-libs <list>   which data/processed subdirectories to ship, or "all"
 #                        (default: jendl-5 — the only library the server reads)
+#   --other-library      ship a jendl-5 that is not the published one (with neutrons,
+#                        extra materials, ...); refused otherwise
 #   --out <dir>          output directory (default: dist)
 #   --no-archive         leave the staged bundle directory, skip the final tar.gz
 #
@@ -38,6 +40,8 @@ cd "$ROOT"
 TAG=""
 PLATFORMS=""
 DATA_LIBS="jendl-5"
+OTHER_LIBRARY=0
+LIBRARY_KIND=""
 OUT_DIR="dist"
 ARCHIVE=1
 
@@ -45,10 +49,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --tag) TAG="${2:?--tag needs a value}"; shift 2 ;;
     --platform|--platforms) PLATFORMS="${2:?--platform needs a value}"; shift 2 ;;
+    --other-library) OTHER_LIBRARY=1; shift ;;
     --data-libs) DATA_LIBS="${2:?--data-libs needs a value}"; shift 2 ;;
     --out) OUT_DIR="${2:?--out needs a value}"; shift 2 ;;
     --no-archive) ARCHIVE=0; shift ;;
-    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
     *) [[ -z "$TAG" ]] || { echo "unexpected argument: $1" >&2; exit 2; }; TAG="$1"; shift ;;
   esac
@@ -119,6 +124,18 @@ else
       || cp -a "data/processed/$lib" "$DATA_CONTEXT/data/processed/$lib"
     [[ -n "$PRIMARY_LIB" ]] || PRIMARY_LIB="$lib"
   done
+  # Ship what the installers download, not whatever this machine happens to hold: a
+  # developer's full library here would make the bundle a different SRTC.
+  if [[ " ${DATA_LIBS//,/ } " == *" jendl-5 "* ]]; then
+    rc=0
+    LIBRARY_KIND="$(python3 scripts/library_identity.py --dir data/processed/jendl-5)" || rc=$?
+    say "jendl-5: ${LIBRARY_KIND:-could not be checked (needs target/release/srtc)}"
+    if [[ "$rc" != 0 && "$OTHER_LIBRARY" == 0 ]]; then
+      die "data/processed/jendl-5 is not the published library. Ship that one:
+  ./scripts/refresh_physics_data.sh --download --force --no-deploy   (the old one is kept beside it)
+or pass --other-library to ship this one on purpose"
+    fi
+  fi
   say "shipping physics libraries: ${DATA_LIBS} ($(du -shL "$DATA_CONTEXT/data/processed" | cut -f1))"
 fi
 
@@ -239,6 +256,7 @@ commit       ${SRTC_GIT_COMMIT}
 architecture ${arch}
 xs_sources   ${SRTC_XS_SOURCE_VERSION:-unknown}
 libraries    ${DATA_LIBS}
+jendl-5      ${LIBRARY_KIND:-not checked}
 EOF
 
   # Checksums over the images only — install.sh rewrites .env, and the compose

@@ -40,8 +40,12 @@
 # else this checkout's GitHub origin, else opensrtc/srtc. The archive's SHA-256 is
 # verified, and the unpacked library must read `current` with matching content digests
 # under THIS binary before it replaces anything; the old directory is kept beside it
-# as <dir>.replaced-<timestamp>. A library that is current is not downloaded again
-# unless --force is given. There is no prebuilt FULL library (neutron transport):
+# as <dir>.replaced-<timestamp>. A library that is current and intact is not downloaded
+# again unless --force is given; one whose files changed after they were built is. The
+# result is compared with data/published_library.json (scripts/library_identity.py), so
+# a library that is current but is not the published one is named as such.
+# Exit 3 means GitHub answered that no library is published for this version; a
+# network failure is exit 1. There is no prebuilt FULL library (neutron transport):
 # build that yourself, docs/DOWNLOADING_NUCLEAR_DATA.md.
 #
 # --archive <file> installs a release archive already on disk (with its .sha256
@@ -120,8 +124,22 @@ print(" ".join(l["layer"] for l in d["layers"] if l["status"] in ("stale", "unst
 PY
 )"
 
-if [[ -z "$STALE_LAYERS" ]]; then
+# Current by version, but not the bytes that were built (a truncated copy, a disk
+# error). The version alone used to pass these, and --download left them in place.
+DAMAGED_LAYERS="$(python3 - <<'PY'
+import json, os
+d = json.loads(os.environ["SRTC_STATUS_JSON"])
+print(" ".join(l["layer"] for l in d["layers"] if l.get("content") == "mismatch"))
+PY
+)"
+
+identity() { python3 "$ROOT/scripts/library_identity.py" --srtc "$SRTC" --dir "$1"; }
+
+if [[ -n "$DAMAGED_LAYERS" ]]; then
+  echo "==> DAMAGED layer(s): $DAMAGED_LAYERS (the files are not the ones that were built)"
+elif [[ -z "$STALE_LAYERS" ]]; then
   echo "==> already current; nothing to rebuild"
+  echo "==> $(identity "$DIR" || true)"
 else
   echo "==> stale layer(s): $STALE_LAYERS"
 fi
@@ -157,10 +175,13 @@ github_repos() {
 
 # One release asset into a directory: plain HTTPS first (a public repository needs
 # nothing installed), then gh, which also reads a private one when authenticated.
+# HTTP_CODE is left at what GitHub said, so "no such release" (404) can be told from
+# a network that failed.
+HTTP_CODE=""
 fetch_asset() {
   local repo="$1" tag="$2" name="$3" dir="$4"
-  curl -fsSL --retry 3 -o "$dir/$name" \
-      "https://github.com/${repo}/releases/download/${tag}/${name}" && return 0
+  HTTP_CODE="$(curl -fsSL --retry 3 -o "$dir/$name" -w '%{http_code}' \
+      "https://github.com/${repo}/releases/download/${tag}/${name}")" && return 0
   rm -f "$dir/$name"
   command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 \
     && gh release download "$tag" -R "$repo" --pattern "$name" --dir "$dir" --clobber
@@ -178,7 +199,7 @@ download_library() {
   work="$(mktemp -d "$parent/.download-XXXXXX")"
   DL_WORK="$work"
   trap 'rm -rf "${DL_WORK:-}"' EXIT
-  local got="" tried=""
+  local got="" tried="" unreachable=""
   if [[ -n "$ARCHIVE" ]]; then
     [[ "$(basename "$ARCHIVE")" == "$asset" ]] \
       || { echo "$ARCHIVE is not $asset (the archive for this binary's version $version)" >&2; exit 1; }
@@ -195,8 +216,16 @@ download_library() {
        && fetch_asset "$repo" "$tag" "$asset.sha256" "$work"; then
       got="$repo"; break
     fi
+    [[ "$HTTP_CODE" == 404 ]] || unreachable="$repo (HTTP ${HTTP_CODE:-000})"
     tried="${tried:+$tried, }$repo"
   done
+  # Only a 404 everywhere means there is nothing to download. Exit 3 sends the
+  # installer off to BUILD a library, which a dropped connection must not do.
+  if [[ -z "$got" && -n "$unreachable" ]]; then
+    echo "the download of $tag from $unreachable failed. Check the network and" >&2
+    echo "run this again; nothing was changed." >&2
+    exit 1
+  fi
   if [[ -z "$got" ]]; then
     echo "could not download release $tag (tried: $tried)." >&2
     echo "  - no library published for version $version? A checkout whose cross-section" >&2
@@ -225,6 +254,16 @@ bad = [l["layer"] for l in d["layers"] if l["status"] != "current" or l.get("con
 if d["status"] != "current" or bad:
     sys.exit(f"downloaded library is not current under this binary: {d['status']} {bad}")
 PY
+  # And it must be the library the code names, not merely one that reads current:
+  # that is what makes a Mac and a Linux install the same.
+  local who rc=0
+  who="$(identity "$work/unpacked/$lib")" || rc=$?
+  echo "==> downloaded: $who"
+  case "$rc" in
+    0|13) ;;   # 13: a version whose record is not committed yet
+    *) echo "refusing it: data/published_library.json records other content for this version" >&2
+       exit 1 ;;
+  esac
   if [[ -e "$DIR" ]]; then
     local keep="${DIR}.replaced-$(date +%Y%m%d-%H%M%S)"
     echo "==> keeping the old library as $keep"
@@ -235,14 +274,23 @@ PY
 }
 
 if [[ "$DOWNLOAD" == 1 ]]; then
-  if [[ -z "$STALE_LAYERS" && "$FORCE" == 0 ]]; then
-    echo "==> --download: library already current; not downloading"
+  if [[ -z "$STALE_LAYERS$DAMAGED_LAYERS" && "$FORCE" == 0 ]]; then
+    echo "==> --download: library already current; not downloading (--force replaces it)"
   else
     download_library
     SRTC_STATUS_JSON="$(status_json)"
     report
   fi
   STALE_LAYERS=""   # nothing left for the rebuild path below
+fi
+
+# Rebuilding merges with what the library holds and stamps the result, which would
+# certify the damaged tables. Replace such a library instead.
+if [[ "$DOWNLOAD" == 0 && -n "$DAMAGED_LAYERS" ]]; then
+  echo "error: not building on a damaged library. Replace it:" >&2
+  echo "    ./scripts/refresh_physics_data.sh --download --no-deploy   # the published library" >&2
+  echo "    ./scripts/fetch_physics_data.sh   # or rebuild it, same kind and materials" >&2
+  exit 1
 fi
 
 # Rebuild into a STAGING copy and swap it in only once it reads current. Building in

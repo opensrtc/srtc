@@ -29,6 +29,10 @@
 #   ./scripts/fetch_physics_data.sh --charged-only --out /some/dir/jendl-5
 #   ./scripts/publish_physics_data.sh --dir /some/dir/jendl-5
 #
+# It then writes data/published_library.json, the content digests every install is
+# compared with. COMMIT THAT FILE with the change: the clean-install check on Linux
+# and macOS fails without it.
+#
 # JENDL-5 is (c) JAEA, which states a copyright and a citation request but no licence;
 # the release notes carry the attribution and citation (see THIRD_PARTY.md).
 #
@@ -154,3 +158,19 @@ GOT="$(curl -fsSL "$URL" | "${SHA256[@]}" | cut -d' ' -f1)" \
 WANT="$(cut -d' ' -f1 "$WORK/$ASSET.sha256")"
 [[ "$GOT" == "$WANT" ]] || { echo "hash mismatch: got $GOT want $WANT" >&2; exit 1; }
 echo "==> published $TAG ($WANT)"
+
+# What every install is compared with (scripts/library_identity.py).
+SRTC_NMAT="$NMAT" SRTC_LIB="$LIB" python3 - <<'PY'
+import json, os
+d = json.loads(os.environ["SRTC_STATUS_JSON"])
+digest = {l["layer"]: l["digest"] for l in d["layers"]}
+with open("data/published_library.json", "w") as f:
+    json.dump({"library": os.environ["SRTC_LIB"],
+               "xs_source_version": d["expected_version"],
+               "pointwise_digest": digest["pointwise"],
+               "multigroup_digest": digest["multigroup"],
+               "neutron_data": d["neutron_data"],
+               "materials": int(os.environ["SRTC_NMAT"])}, f, indent=2)
+    f.write("\n")
+PY
+echo "==> wrote data/published_library.json; commit it with the change"
