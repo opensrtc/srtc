@@ -108,6 +108,14 @@ if [[ -z "$NEUTRONS" ]]; then
 fi
 SWITCH=0
 [[ "$EXISTING" != none && "$EXISTING" != "$NEUTRONS" ]] && SWITCH=1
+# Merging into a library whose files changed after they were built would stamp the
+# damage as good, so that one is rebuilt from scratch too. (11 = damaged)
+DAMAGED=0
+if [[ "$EXISTING" != none && -x "$SRTC_BIN" ]]; then
+  rc=0
+  python3 scripts/library_identity.py --srtc "$SRTC_BIN" --dir "$OUT" >/dev/null 2>&1 || rc=$?
+  [[ "$rc" == 11 ]] && { DAMAGED=1; SWITCH=1; }
+fi
 NEUTRON_ARGS=()
 [[ "$NEUTRONS" == no ]] && NEUTRON_ARGS=(--charged-only)
 KEPT=""
@@ -202,6 +210,7 @@ mkdir -p "$(dirname "$LIVE")"
 if [[ "$SWITCH" == 1 ]]; then
   # A charged-only and a full library cannot be merged: rebuild every material
   # the live one holds, in the new kind, from scratch.
+  [[ "$DAMAGED" == 1 ]] && say "$LIVE is damaged; rebuilding every material in it from scratch"
   say "$LIVE is $([[ $EXISTING == yes ]] && echo 'a full library' || echo 'charged-only'); rebuilding it $([[ $NEUTRONS == yes ]] && echo 'with neutrons' || echo 'charged-only')"
   mkdir -p "$STAGE"
 elif [[ -d "$LIVE" ]]; then cp -a "$LIVE" "$STAGE"; else mkdir -p "$STAGE"; fi

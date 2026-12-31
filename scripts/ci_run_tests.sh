@@ -24,6 +24,9 @@ run_fast() {
   echo "==> [fast] uninstall script (throwaway HOME)"
   "$(dirname "$0")/uninstall_test.sh"
 
+  echo "==> [fast] library download script (no network)"
+  "$(dirname "$0")/refresh_physics_data_test.sh"
+
   echo "==> [fast] build 1D release"
   $CARGO build "${RELEASE[@]}"
 

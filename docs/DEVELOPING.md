@@ -160,7 +160,9 @@ order of steps:
    ```
    That creates the GitHub release `data-jendl-5-<version>` on opensrtc/srtc, checks
    that an anonymous download hashes right, and refuses a stale library or one with
-   neutrons. Then re-run the failed checks.
+   neutrons. It also writes `data/published_library.json`, the content digests every
+   install is compared with: **commit that file to the pull request**. Then re-run the
+   failed checks.
 
 Libraries are keyed by version, not by branch, so the same release serves the pull
 request, `main` after the merge, and every later commit until the sources change
