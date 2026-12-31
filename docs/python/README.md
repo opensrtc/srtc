@@ -80,6 +80,10 @@ The package checks the engine's output formats when it connects. An engine
 older than the package fails with a message saying so rather than with a
 confusing parse error.
 
+**From the viewer.** On a single-user install, **Script** in the viewer's top
+menu runs a pasted script with this package already connected to the viewer's
+engine and library ([Viewer guide §7c](../VIEWER_GUIDE.md#7c-python-script-console-script)).
+
 ## A first run
 
 Dose at the centre of a 2 mm aluminium shell, from trapped protons and

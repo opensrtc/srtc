@@ -1511,3 +1511,57 @@ export async function deleteMissionProfile(id: string): Promise<void> {
   checkAuth(res);
   if (!res.ok) throw new Error(await errorMessage(res));
 }
+
+// --- script console ---------------------------------------------------------
+
+/** Whether this browser may run Python scripts on the server, and with what. */
+export interface ScriptStatus {
+  available: boolean;
+  /** Why not, when `available` is false. */
+  reason?: string;
+  python?: string;
+  python_version?: string;
+  package_version?: string | null;
+  /** Set when Python runs but cannot import the srtc package. */
+  package_problem?: string | null;
+  time_limit_s?: number | null;
+}
+
+export async function getScriptStatus(): Promise<ScriptStatus> {
+  return getJson<ScriptStatus>("/api/script/status");
+}
+
+/** Run a script. `dir` is its folder, relative to the user's files. */
+export async function startScript(
+  code: string,
+  deckText?: string,
+): Promise<{ job_id: string; dir: string }> {
+  return postJson("/api/jobs/script", { code, deck_text: deckText });
+}
+
+export async function cancelJob(id: string): Promise<void> {
+  await postJson(`/api/jobs/${id}/cancel`, {});
+}
+
+/** A job with more of its log than `getJob` asks for. */
+export async function getJobWithLog(id: string, logTail: number): Promise<JobSnapshot> {
+  return getJson<JobSnapshot>(`/api/jobs/${id}?log_tail=${logTail}`);
+}
+
+export interface FileEntry {
+  name: string;
+  /** Relative to the user's files; pass back to `fileDownloadUrl`. */
+  path: string;
+  kind: "dir" | "file";
+  bytes: number;
+  modified_unix: number;
+}
+
+export async function listFiles(path: string): Promise<FileEntry[]> {
+  const r = await getJson<{ entries: FileEntry[] }>(`/api/files?path=${encodeURIComponent(path)}`);
+  return r.entries;
+}
+
+export function fileDownloadUrl(path: string): string {
+  return apiUrl(`/api/files/download?path=${encodeURIComponent(path)}`);
+}

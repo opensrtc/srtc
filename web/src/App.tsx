@@ -94,6 +94,7 @@ import {
 import { RaytraceTab } from "./RaytraceTab";
 import { Forward3dTab, type ScoringChoice } from "./Forward3dTab";
 import { ResultsTab } from "./ResultsTab";
+import { ScriptPanel } from "./ScriptPanel";
 import { downloadHtml, reportFileName, reportHtml } from "./report/reportHtml";
 import { summaryFromRaytrace, summaryFromResult, type ReportSummary } from "./report/runReport";
 import { TransportTab } from "./TransportTab";
@@ -2821,7 +2822,7 @@ function ViewerApp({ account }: { account: Account }) {
 
       {/* Right dock: the function panel opened from the top menu. */}
       {dockPanel && (
-        <div className="overlay right-dock">
+        <div className={`overlay right-dock${dockPanel === "script" ? " wide" : ""}`}>
           <div className="right-dock-head">
             <span className="popup-title">
               {
@@ -2835,6 +2836,7 @@ function ViewerApp({ account }: { account: Account }) {
                   "import-step": "STEP import",
                   results: "Results",
                   mission: "Mission profile",
+                  script: "Python script",
                 }[dockPanel]
               }
             </span>
@@ -2850,6 +2852,14 @@ function ViewerApp({ account }: { account: Account }) {
               <StepImportPanel onAdd={addShape} materials={materials} onNewMaterial={openMaterialBuilder} onAddAssembly={addAssembly} onAddAssemblyNested={addAssemblyNested} onImportsChanged={refreshStepImports} />
             )}
             {dockPanel === "detectors" && <DetectorsTab panel={detectorPanel} />}
+            {dockPanel === "script" && (
+              <ScriptPanel
+                hasModel={base !== null || shapes.length > 0}
+                currentDeck={async () =>
+                  (await saveDeck({ ...(base ?? {}), shapes, detectors: resolvedDetectors })).deck_text
+                }
+              />
+            )}
             {/* Run history. `resultsRefresh` bumps when a job finishes so a new
                 run shows up without reopening the panel. */}
             {dockPanel === "results" && <ResultsTab

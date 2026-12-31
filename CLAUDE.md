@@ -344,6 +344,17 @@ artifact's `/instances` and so must skip nothing when a failed part is left out.
 `docs/python/reference.md` is generated (`python/tools/make_reference.py`) and checked by
 the tests; `docs/python/README.md` has the notes for AI agents.
 
+**Script console.** The viewer's Script panel (`web/src/ScriptPanel.tsx`,
+`crates/viewer-server/src/script.rs`, `docs/VIEWER_GUIDE.md` §7c) runs a pasted Python
+script as a `script` job in `<home>/scripts/run-<time>/`, with `SRTC_BIN`, `SRTC_DATA_DIR`
+and `PYTHONPATH` set so `import srtc` needs no setup. It is arbitrary code execution as the
+server's user, so it is **single-user only**: refused whenever `SRTC_AUTH=on`, and by
+default (`SRTC_SCRIPT_CONSOLE=local`) for any client that is not a browser on the same
+machine (loopback peer AND loopback `Host`/`Origin`; a request with no connection address
+counts as not local). Do not loosen either check without a per-run sandbox. Script jobs are
+the only stoppable jobs (`JobRegistry::cancel`; own process group, so their `srtc` children
+stop too). The Docker images have no Python.
+
 **Load once, run many.** `srtc worker` (`src/worker.rs`, `docs/user-manual.md` §4.5)
 stays running with `SRTC_LIBRARY_CACHE` on and runs the commands sent to it as JSON
 lines, each answered with the exit status a separate `srtc` would have had; Python uses

@@ -21,6 +21,7 @@ mod rays;
 mod results;
 mod runspec;
 mod scene;
+mod script;
 mod shapes;
 mod spectra;
 mod store;
@@ -134,6 +135,22 @@ pub struct Cli {
         default_value = "hi_flux_boundary.dat"
     )]
     default_hi_env: String,
+
+    // --- script console -----------------------------------------------------
+    /// Who may run Python scripts from the Script panel: `local` (a browser on
+    /// this machine), `on` (any client that can reach the server) or `off`.
+    ///
+    /// A script runs as the user this server runs as. A server with accounts
+    /// (`--auth on`) refuses scripts whatever this says.
+    #[arg(long, env = "SRTC_SCRIPT_CONSOLE", default_value = "local")]
+    script_console: script::ScriptConsole,
+    /// The Python that runs scripts. It needs the `srtc` package, which a
+    /// checkout's `python/src` supplies without installing.
+    #[arg(long, env = "SRTC_PYTHON", default_value = "python3")]
+    python: PathBuf,
+    /// Stop a script after this many seconds (0: no limit).
+    #[arg(long, env = "SRTC_SCRIPT_TIMEOUT_S", default_value_t = 86_400)]
+    script_timeout_s: u64,
 
     // --- accounts -----------------------------------------------------------
     /// Require accounts (`on`) or run as a single local user (`off`).
@@ -282,6 +299,9 @@ pub struct AppState {
     default_electron_csv: PathBuf,
     hi_env_dir: PathBuf,
     default_hi_env: String,
+    script_console: script::ScriptConsole,
+    python: PathBuf,
+    script_timeout: Option<std::time::Duration>,
     /// Parsed heavy-ion environments, keyed by (path, mtime, with_let). The
     /// parse subprocesses `srtc hi-environment`, which the Environment tab hits
     /// on every selection; the result only changes when the file does.
@@ -356,6 +376,10 @@ impl AppState {
             default_electron_csv: cli.default_electron_csv.clone(),
             hi_env_dir: cli.hi_env_dir.clone(),
             default_hi_env: cli.default_hi_env.clone(),
+            script_console: cli.script_console,
+            python: cli.python.clone(),
+            script_timeout: (cli.script_timeout_s > 0)
+                .then(|| std::time::Duration::from_secs(cli.script_timeout_s)),
             hi_env_cache: Arc::new(Mutex::new(HashMap::new())),
             jobs: JobRegistry::new(),
             db,
@@ -480,10 +504,15 @@ pub async fn run(cli: Cli) -> Result<()> {
         );
     }
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .context("server error")?;
+    // The connection's address is what tells the script console a browser on
+    // this machine from one elsewhere on the network.
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .context("server error")?;
     Ok(())
 }
 
@@ -538,6 +567,9 @@ pub fn app(state: AppState, web_dir: Option<&Path>) -> Router {
         .route("/api/hi-environment/raw", get(get_hi_environment_raw))
         .route("/api/jobs", get(list_jobs))
         .route("/api/jobs/:id", get(get_job))
+        .route("/api/jobs/:id/cancel", post(script::cancel))
+        .route("/api/jobs/script", post(script::start))
+        .route("/api/script/status", get(script::status))
         .route("/api/jobs/:id/tracks", get(get_job_tracks))
         .route("/api/jobs/:id/spectrum", get(get_job_spectrum))
         .route("/api/jobs/:id/basis", post(put_job_basis))
@@ -3532,14 +3564,24 @@ async fn list_jobs(
     Json(serde_json::json!({ "jobs": state.jobs.list(&user.owner_key()) }))
 }
 
+#[derive(Deserialize)]
+struct JobQuery {
+    /// How many bytes of the end of the log to send (default 8000).
+    log_tail: Option<usize>,
+}
+
 async fn get_job(
     State(state): State<AppState>,
     user: auth::CurrentUser,
     AxPath(id): AxPath<String>,
+    axum::extract::Query(q): axum::extract::Query<JobQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    // A script's output is what its user came for, so the script console asks
+    // for more of it than a run's progress view needs.
+    let tail = q.log_tail.unwrap_or(8000).min(200_000);
     state
         .jobs
-        .snapshot(&id, 8000, &user.owner_key())
+        .snapshot(&id, tail, &user.owner_key())
         .map(Json)
         .ok_or(ApiError(StatusCode::NOT_FOUND, format!("no job {id}")))
 }
@@ -6562,6 +6604,9 @@ mod project_tests {
             default_electron_csv: PathBuf::from("e.csv"),
             hi_env_dir: PathBuf::from("hi"),
             default_hi_env: String::new(),
+            script_console: script::ScriptConsole::Local,
+            python: PathBuf::from("python3"),
+            script_timeout: None,
             jobs: JobRegistry::new(),
             hi_env_cache: Arc::new(Mutex::new(HashMap::new())),
             // Auth off: these path tests exercise the single-local-user shape,

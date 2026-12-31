@@ -1450,6 +1450,11 @@ button.rm {
   pointer-events: auto;
 }
 
+/* The script console needs room for code and its output. */
+.right-dock.wide {
+  width: min(760px, calc(100vw - 24px));
+}
+
 .right-dock-head {
   display: flex;
   align-items: center;
@@ -2741,3 +2746,109 @@ div.material-gate-list {
 .curve-other {
   color: #e0c56b;
 }
+
+/* --- script console -------------------------------------------------------- */
+
+.script-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+.script-panel p { margin: 0; }
+.script-intro { font-size: 12px; }
+.script-unavailable {
+  border: 1px solid #b98a2f;
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: #e8c97a;
+  line-height: 1.45;
+}
+.script-editor,
+.script-output {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  background: #0b0e13;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  tab-size: 4;
+}
+.script-editor {
+  height: 38vh;
+  min-height: 160px;
+  resize: vertical;
+  white-space: pre;
+  overflow: auto;
+}
+.script-editor:focus { outline: none; border-color: var(--accent); }
+.script-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.script-spacer { flex: 1; }
+.btn.script-run {
+  border-color: var(--accent);
+  color: var(--accent);
+  min-width: 84px;
+}
+.script-model {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.script-output-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.script-output-head .script-muted { font-weight: 400; overflow-wrap: anywhere; }
+.script-state {
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.script-state.done { color: #6cc38a; }
+.script-state.failed { color: #e07a6a; }
+.script-output {
+  margin: 0;
+  max-height: 34vh;
+  min-height: 60px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.script-files ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.script-files li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.script-files a { color: var(--accent); overflow-wrap: anywhere; }
+.script-picture { margin: 8px 0 0; }
+.script-picture img {
+  max-width: 100%;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: #fff;
+}
+.script-picture figcaption { font-size: 11px; color: var(--muted); }
+.script-muted { color: var(--muted); }
