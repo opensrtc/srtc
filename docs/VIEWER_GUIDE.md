@@ -1217,6 +1217,22 @@ the text box as it is printed. The files it writes are listed below that, each a
 download link, and pictures (PNG, JPEG, SVG) are shown. **Stop** ends the script
 and every `srtc` run it started.
 
+The text box is a code editor: Python is coloured, Tab indents, and it completes
+names as you type (Ctrl+Space asks for the list). It offers:
+
+- after `srtc.`, the package's classes and functions, each with how it is called
+  and the start of its help;
+- after a variable made from the package (`geo = srtc.Geometry()`, then `geo.`;
+  `result = srtc.adjoint(...)`, then `result.`), that object's methods and values;
+- inside a call's brackets, the call's keyword arguments;
+- inside quotes, the materials in the library and the detectors and parts of the
+  model open in the viewer; inside `os.environ["`, the variables listed below.
+
+The names come from the package this viewer's scripts import, read by Python when
+the panel opens, so they match the installed version. The editor reads the script's
+text and does not run it: a variable it cannot trace back to the package gets only
+Python's own completions.
+
 Nothing needs configuring for `import srtc`: the script is given this viewer's
 engine, physics library and custom materials, and, when the viewer runs from a
 source checkout, that checkout's copy of the package.
@@ -1281,6 +1297,7 @@ Docker deployments; use the Python package on the host instead
 | POST | `/api/jobs/adjoint` | `{…, n_histories, surface_detector_id, volume_detector_id}` → `{job_id}` |
 | GET | `/api/jobs/:id` | `{status, log_tail, result, error}`; `?log_tail=<bytes>` for more of the log (default 8000) |
 | GET | `/api/script/status` | `{available, reason?, python_version, package_version}`: may this client run scripts |
+| GET | `/api/script/api` | the `srtc` package for the editor: `{version, members: {name: {kind, sig, returns, doc, members?}}}` |
 | POST | `/api/jobs/script` | `{code, deck_text?}` → `{job_id, dir}`; 403 with the reason when refused |
 | POST | `/api/jobs/:id/cancel` | stop a running script (409 for any other job, or one that has finished) |
 | POST | `/api/jobs/:id/basis` | store the run's sources and units as `run_basis.json` in its folder |

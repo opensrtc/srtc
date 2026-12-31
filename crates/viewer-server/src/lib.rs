@@ -570,6 +570,7 @@ pub fn app(state: AppState, web_dir: Option<&Path>) -> Router {
         .route("/api/jobs/:id/cancel", post(script::cancel))
         .route("/api/jobs/script", post(script::start))
         .route("/api/script/status", get(script::status))
+        .route("/api/script/api", get(script::package_api))
         .route("/api/jobs/:id/tracks", get(get_job_tracks))
         .route("/api/jobs/:id/spectrum", get(get_job_spectrum))
         .route("/api/jobs/:id/basis", post(put_job_basis))

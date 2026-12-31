@@ -273,6 +273,29 @@ pub async fn status(
     }))
 }
 
+/// `GET /api/script/api`: the `srtc` package as the editor's completions need
+/// it: each public name, how it is called and the start of its help, read from
+/// the package this server's scripts will import. `{members: {}}` with a
+/// `problem` when the package cannot be imported: the editor then completes
+/// only Python itself.
+pub async fn package_api(
+    State(state): State<AppState>,
+    user: auth::CurrentUser,
+    peer: Option<ConnectInfo<SocketAddr>>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    if let Some(reason) = refusal_for(&state, peer, &headers) {
+        return Err(ApiError(StatusCode::FORBIDDEN, reason));
+    }
+    let described = ask_python(&state, &user, &["-c", include_str!("script_api.py")])
+        .await
+        .and_then(|text| serde_json::from_str::<Value>(&text).map_err(|e| e.to_string()));
+    Ok(Json(match described {
+        Ok(api) => api,
+        Err(problem) => json!({ "members": {}, "problem": problem }),
+    }))
+}
+
 #[derive(Deserialize)]
 pub struct ScriptRequest {
     /// The script's text.

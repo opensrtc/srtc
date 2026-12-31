@@ -1375,6 +1375,18 @@ function ViewerApp({ account }: { account: Account }) {
     return "saved/viewer_geometry.mcnp";
   }, [base]);
 
+  // What the script editor offers inside quotes.
+  const scriptNames = useMemo(
+    () => ({
+      materials: materials
+        .filter((m) => m.prebuilt || m.adjoint_ready)
+        .map((m) => ({ slug: m.slug, name: m.name })),
+      detectors: resolvedDetectors.map((d) => d.name).filter((n): n is string => !!n),
+      parts: shapes.map((sh) => sh.name).filter((n): n is string => !!n),
+    }),
+    [materials, resolvedDetectors, shapes],
+  );
+
   const saveToServer = useCallback(
     async (outPath: string) => {
       setSaveBusy(true);
@@ -2855,6 +2867,7 @@ function ViewerApp({ account }: { account: Account }) {
             {dockPanel === "script" && (
               <ScriptPanel
                 hasModel={base !== null || shapes.length > 0}
+                names={scriptNames}
                 currentDeck={async () =>
                   (await saveDeck({ ...(base ?? {}), shapes, detectors: resolvedDetectors })).deck_text
                 }

@@ -1531,6 +1531,11 @@ export async function getScriptStatus(): Promise<ScriptStatus> {
   return getJson<ScriptStatus>("/api/script/status");
 }
 
+/** The srtc package as the script editor's completions need it. */
+export async function getScriptApi(): Promise<import("./scriptComplete").PackageApi> {
+  return getJson("/api/script/api", 30000);
+}
+
 /** Run a script. `dir` is its folder, relative to the user's files. */
 export async function startScript(
   code: string,

@@ -4,9 +4,10 @@
 // It is the Python package (docs/python) behind a text box. The server sets the
 // script up so `import srtc` finds this viewer's engine and physics library; the
 // model open in the viewer can be handed over as a deck file.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   cancelJob,
+  getScriptApi,
   fileDownloadUrl,
   getJobWithLog,
   getScriptStatus,
@@ -16,7 +17,13 @@ import {
   type JobSnapshot,
   type ScriptStatus,
 } from "./api";
-import { formatBytes, imageType, indentSelection, STARTER_SCRIPT } from "./scriptConsole";
+import { formatBytes, imageType, STARTER_SCRIPT } from "./scriptConsole";
+import type { PackageApi, SessionNames } from "./scriptComplete";
+
+// The editor brings CodeMirror with it, which only this panel needs.
+const ScriptEditor = lazy(() => import("./ScriptEditor"));
+
+const NO_API: PackageApi = { members: {} };
 import { usePersisted } from "./usePersisted";
 
 /** How much of the end of a script's output to ask for. */
@@ -28,6 +35,8 @@ interface Props {
   currentDeck: () => Promise<string | null>;
   /** Whether there is a model to hand over at all. */
   hasModel: boolean;
+  /** Names from the viewer's session that the editor offers inside quotes. */
+  names: SessionNames;
 }
 
 interface Run {
@@ -64,7 +73,7 @@ function Picture({ entry }: { entry: FileEntry }) {
   );
 }
 
-export function ScriptPanel({ currentDeck, hasModel }: Props) {
+export function ScriptPanel({ currentDeck, hasModel, names }: Props) {
   const [status, setStatus] = useState<ScriptStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [code, setCode] = usePersisted("srtc.script.code", STARTER_SCRIPT);
@@ -76,13 +85,17 @@ export function ScriptPanel({ currentDeck, hasModel }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const [api, setApi] = useState<PackageApi>(NO_API);
   const output = useRef<HTMLPreElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     getScriptStatus()
-      .then(setStatus)
+      .then((st) => {
+        setStatus(st);
+        // What the editor completes from. Without it the editor still works.
+        if (st.available) getScriptApi().then(setApi).catch(() => undefined);
+      })
       .catch((e) => setStatusError(e instanceof Error ? e.message : String(e)));
   }, []);
 
@@ -154,22 +167,6 @@ export function ScriptPanel({ currentDeck, hasModel }: Props) {
     }
   }, [run]);
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      start();
-      return;
-    }
-    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault();
-      const el = e.currentTarget;
-      const next = indentSelection(el.value, el.selectionStart, el.selectionEnd, e.shiftKey);
-      setCode(next.text);
-      // After React has written the new text back.
-      requestAnimationFrame(() => el.setSelectionRange(next.start, next.end));
-    }
-  };
-
   const openFile = async (file: File | undefined) => {
     if (!file) return;
     setCode(await file.text());
@@ -198,18 +195,13 @@ export function ScriptPanel({ currentDeck, hasModel }: Props) {
       </p>
       {status.package_problem && <p className="script-unavailable">{status.package_problem}</p>}
 
-      <textarea
-        ref={editor}
-        className="script-editor"
-        value={code}
-        onChange={(e) => setCode(e.target.value)}
-        onKeyDown={onKeyDown}
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        wrap="off"
-        aria-label="Python script"
-      />
+      <Suspense fallback={<div className="script-editor script-muted">Loading the editor…</div>}>
+        <ScriptEditor value={code} onChange={setCode} onRun={start} api={api} names={names} />
+      </Suspense>
+      <p className="script-muted script-hint">
+        Ctrl+Space lists what fits: after <code>srtc.</code> or a variable made from it, inside a call's brackets, and
+        inside quotes for materials and the open model's detectors and parts.
+      </p>
 
       <div className="script-actions">
         <button

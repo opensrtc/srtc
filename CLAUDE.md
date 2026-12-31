@@ -353,7 +353,11 @@ default (`SRTC_SCRIPT_CONSOLE=local`) for any client that is not a browser on th
 machine (loopback peer AND loopback `Host`/`Origin`; a request with no connection address
 counts as not local). Do not loosen either check without a per-run sandbox. Script jobs are
 the only stoppable jobs (`JobRegistry::cancel`; own process group, so their `srtc` children
-stop too). The Docker images have no Python.
+stop too). The Docker images have no Python. The editor (CodeMirror, loaded only with the
+panel) completes from `GET /api/script/api`, which is `script_api.py` run by the server's
+Python on the installed package; what is offered is decided in `web/src/scriptComplete.ts`
+from the script's text alone (nothing is executed), and `python/tests/test_script_api.py`
+holds the shape the two sides share.
 
 **Load once, run many.** `srtc worker` (`src/worker.rs`, `docs/user-manual.md` §4.5)
 stays running with `SRTC_LIBRARY_CACHE` on and runs the commands sent to it as JSON

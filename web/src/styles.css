@@ -2764,7 +2764,6 @@ div.material-gate-list {
   color: #e8c97a;
   line-height: 1.45;
 }
-.script-editor,
 .script-output {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   font-size: 12px;
@@ -2778,14 +2777,14 @@ div.material-gate-list {
   width: 100%;
   tab-size: 4;
 }
+/* The editor's box; CodeMirror fills it. Dragging the corner resizes it. */
 .script-editor {
   height: 38vh;
   min-height: 160px;
   resize: vertical;
-  white-space: pre;
-  overflow: auto;
+  overflow: hidden;
 }
-.script-editor:focus { outline: none; border-color: var(--accent); }
+.script-hint { font-size: 11px; }
 .script-actions {
   display: flex;
   gap: 6px;

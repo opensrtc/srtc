@@ -746,3 +746,66 @@ async fn script_console_stop_ends_the_script_and_what_it_started() {
     .await;
     assert_eq!(code, StatusCode::CONFLICT);
 }
+
+#[tokio::test]
+async fn script_console_describes_the_package_for_the_editor() {
+    // A stand-in package, so the test needs neither numpy nor the checkout. The
+    // real one is described in python/tests/test_script_api.py.
+    let pkg = tempfile::tempdir().unwrap();
+    std::fs::create_dir(pkg.path().join("srtc")).unwrap();
+    std::fs::write(
+        pkg.path().join("srtc/__init__.py"),
+        "from __future__ import annotations\n\
+         __version__ = '9.9'\n\
+         __all__ = ['Geometry', 'adjoint', 'Result']\n\
+         class Result:\n\
+         \x20   def dose(self, unit: str = 'rad') -> float:\n\
+         \x20       'The dose.'\n\
+         class Geometry:\n\
+         \x20   'A set of bodies.\\n\\nMore.'\n\
+         \x20   def __init__(self, title: str | None = None):\n\
+         \x20       self.title = title\n\
+         \x20   @classmethod\n\
+         \x20   def from_file(cls, path) -> Geometry: ...\n\
+         \x20   @property\n\
+         \x20   def world(self) -> float: ...\n\
+         def adjoint(geometry, *, histories: int = 2000) -> Result:\n\
+         \x20   'Run it.'\n",
+    )
+    .unwrap();
+    std::env::set_var("PYTHONPATH", pkg.path());
+    let work = tempfile::tempdir().unwrap();
+    let app = script_app(&work, "on").await;
+    let api = get_json(&app, "/api/script/api").await;
+    assert_eq!(api["version"], "9.9", "{api}");
+    let geometry = &api["members"]["Geometry"];
+    assert_eq!(geometry["kind"], "class");
+    assert_eq!(geometry["doc"], "A set of bodies.");
+    assert_eq!(geometry["sig"], "(title: str | None = None)");
+    assert_eq!(geometry["members"]["from_file"]["sig"], "(path)");
+    assert_eq!(geometry["members"]["from_file"]["returns"], "Geometry");
+    assert_eq!(geometry["members"]["world"]["kind"], "property");
+    assert_eq!(geometry["members"]["title"]["kind"], "property");
+    assert_eq!(api["members"]["adjoint"]["returns"], "Result");
+    assert_eq!(
+        api["members"]["adjoint"]["sig"],
+        "(geometry, *, histories: int = 2000)"
+    );
+    assert_eq!(
+        api["members"]["Result"]["members"]["dose"]["sig"],
+        "(unit: str = 'rad')"
+    );
+
+    // Refused like the rest of the console.
+    let local = script_app(&work, "local").await;
+    let res = local
+        .oneshot(
+            Request::builder()
+                .uri("/api/script/api")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+}
