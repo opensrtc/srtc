@@ -93,7 +93,7 @@ CODES: "dict[str, Code]" = {
     "SRTC-SRC-002": Code("A file holds no usable numbers",
                          "A spectrum file is two columns, energy [MeV] and differential flux, or an IRENE export."),
     "SRTC-SRC-003": Code("A spectrum's values are not usable",
-                         "Give two or more points with positive energy [MeV] and flux, and no energy twice."),
+                         "Give two or more points with positive energy [MeV] and flux, none negative or nan, and no energy twice."),
     "SRTC-SRC-004": Code("Unknown particle",
                          "Use proton, electron, neutron or photon."),
     "SRTC-SRC-005": Code("A spectrum does not say which particle it is",
@@ -110,7 +110,7 @@ CODES: "dict[str, Code]" = {
     "SRTC-RUN-003": Code("Two arguments exclude each other, or one of them is missing",
                          "Give exactly the arguments the message names."),
     "SRTC-RUN-004": Code("Unknown engine setting in config=",
-                         "The engine ignores a setting it does not know, so the run was not started. "
+                         "The engine refuses a setting it does not know, so the run was not started. "
                          "Correct the name, or take the setting out."),
     "SRTC-RUN-005": Code("The dose-depth curve cannot be used",
                          "Pass curve= the result of dose_depth_curve(), or a path to a curve file it wrote."),

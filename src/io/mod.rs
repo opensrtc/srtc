@@ -214,6 +214,22 @@ pub struct SpectrumPoint {
     pub value: f64,
 }
 
+/// Refuse a spectrum point that cannot be a flux at an energy. `at` says where
+/// it was read from. Such points used to be dropped, and one `nan` in four
+/// changed a dose sixfold without a word (#152). Zero is allowed: exports pad
+/// the ends of their energy grid with it, and the readers leave those out.
+pub fn check_spectrum_point(energy_mev: f64, value: f64, at: impl std::fmt::Display) -> Result<()> {
+    for (what, v) in [("energy", energy_mev), ("flux", value)] {
+        if !v.is_finite() {
+            bail!("{at}: the {what} is not a number ({v})");
+        }
+        if v < 0.0 {
+            bail!("{at}: the {what} is negative ({v})");
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct GeometryConfig {
     pub shield_material: MaterialKind,
@@ -2006,13 +2022,32 @@ impl Spectrum {
     }
 
     pub fn load(path: &Path) -> Result<Self> {
-        let mut reader = csv::Reader::from_path(path)
+        // The first line is a heading only when it is not a pair of numbers:
+        // taking it for one regardless dropped the lowest-energy point of a
+        // file without a heading.
+        let mut reader = csv::ReaderBuilder::new()
+            .has_headers(false)
+            .from_path(path)
             .with_context(|| format!("opening spectrum {}", path.display()))?;
         let mut points = Vec::new();
-        for rec in reader.records() {
-            let rec = rec?;
-            let e: f64 = rec.get(0).unwrap_or("0").trim().parse()?;
-            let f: f64 = rec.get(1).unwrap_or("0").trim().parse()?;
+        for (row, rec) in reader.records().enumerate() {
+            let rec = rec.with_context(|| format!("reading spectrum {}", path.display()))?;
+            let line = rec.position().map_or(0, |p| p.line());
+            let at = format!("{} line {line}", path.display());
+            let numeric = |i: usize| rec.get(i).is_some_and(|t| t.trim().parse::<f64>().is_ok());
+            if row == 0 && !numeric(0) && !numeric(1) {
+                continue;
+            }
+            let number = |i: usize, what: &str| -> Result<f64> {
+                let text = rec
+                    .get(i)
+                    .with_context(|| format!("{at}: no {what} column"))?
+                    .trim();
+                text.parse()
+                    .with_context(|| format!("{at}: invalid {what} {text:?}"))
+            };
+            let (e, f) = (number(0, "energy")?, number(1, "flux")?);
+            check_spectrum_point(e, f, &at)?;
             if e > 0.0 && f > 0.0 {
                 points.push((e, f));
             }
@@ -2038,6 +2073,10 @@ impl Spectrum {
     pub fn from_spec(spec: &ParticleSourceSpec) -> Result<Self> {
         let interpolation = SpectrumInterpolation::from_str(&spec.spectrum_interpolation)?;
         if !spec.inline_spectrum.is_empty() {
+            for (i, p) in spec.inline_spectrum.iter().enumerate() {
+                let at = format!("inline {} spectrum, point {}", spec.particle, i + 1);
+                check_spectrum_point(p.energy_mev, p.value, at)?;
+            }
             let mut points: Vec<(f64, f64)> = spec
                 .inline_spectrum
                 .iter()
@@ -2660,6 +2699,26 @@ TRANSPORT HISTORIES=100000 SAMPLING=POPULATION
                 cfg.transport.ion_min_energy_mev_per_nucleon, 2.5,
                 "TRANSPORT {card} should set the ion cut"
             );
+        }
+    }
+
+    #[test]
+    fn a_spectrum_file_loads_the_same_with_and_without_a_heading() {
+        let dir = tempfile::tempdir().unwrap();
+        let load = |text: &str| {
+            let path = dir.path().join("s.csv");
+            std::fs::write(&path, text).unwrap();
+            Spectrum::load(&path).map(|s| s.points)
+        };
+        let points = vec![(1.0, 1e6), (10.0, 1e5), (100.0, 1e3)];
+        let rows = "1,1e6\n10,1e5\n100,1e3\n";
+        assert_eq!(load(rows).unwrap(), points);
+        assert_eq!(load(&format!("e,flux\n{rows}")).unwrap(), points);
+        // Zeros pad the ends of an exported grid; they are left out, not refused.
+        assert_eq!(load(&format!("e,flux\n0.1,0\n{rows}")).unwrap(), points);
+        for bad in ["10,nan", "10,-1", "inf,1", "-1,1", "10,x"] {
+            let err = load(&format!("{rows}{bad}\n")).unwrap_err().to_string();
+            assert!(err.contains("s.csv line 4"), "{bad}: {err}");
         }
     }
 

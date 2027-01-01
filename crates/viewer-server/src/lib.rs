@@ -3807,7 +3807,8 @@ struct DoseDepthCurveRequest {
     /// Shield material (compendium slug, e.g. `aluminum`, `iron`). Default aluminum.
     #[serde(default)]
     material: Option<String>,
-    /// Shield material density [g/cm³] for the mm↔g/cm² depth conversion.
+    /// Shield density [g/cm³] for the mm↔g/cm² depth conversion. Omitted → the
+    /// material's own, which the CLI looks up.
     #[serde(default)]
     density: Option<f64>,
     /// Detector material (compendium slug, e.g. `silicon`). Default silicon.
@@ -3888,6 +3889,15 @@ fn sanitize_folder(folder: &str) -> String {
         .join("/")
 }
 
+/// Pass a shield density on only when the request states one: left out, the CLI
+/// uses the material's own. A default here was aluminium's for every material.
+fn push_density(args: &mut Vec<String>, density: Option<f64>) {
+    if let Some(d) = density {
+        args.push("--density".to_string());
+        args.push(d.to_string());
+    }
+}
+
 /// Run `srtc dose-depth-curve` as a job, writing the CSV straight into the
 /// curves dir so `/api/curves` (and the Raytrace tab) picks it up.
 async fn start_dose_depth_curve(
@@ -3899,7 +3909,7 @@ async fn start_dose_depth_curve(
     let sources: Vec<&CurveSource> = req
         .sources
         .iter()
-        .filter(|s| s.spectrum.len() >= 2)
+        .filter(|s| !s.spectrum.is_empty())
         .collect();
     if sources.is_empty() {
         return Err(ApiError(
@@ -3907,6 +3917,10 @@ async fn start_dose_depth_curve(
             "need at least one source with a spectrum (≥2 points) — add proton/electron sources"
                 .into(),
         ));
+    }
+    for s in &sources {
+        runspec::check_source_spectrum(&s.spectrum, &s.particle)
+            .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
     }
     let shield = req.material.as_deref().unwrap_or("aluminum");
     let detector = req.detector_material.as_deref().unwrap_or("silicon");
@@ -3929,7 +3943,6 @@ async fn start_dose_depth_curve(
         .material
         .clone()
         .unwrap_or_else(|| "aluminum".to_string());
-    let density = req.density.unwrap_or(2.699);
     let detector_material = req
         .detector_material
         .clone()
@@ -3940,19 +3953,18 @@ async fn start_dose_depth_curve(
         "dose-depth-curve".to_string(),
         "--material".to_string(),
         material,
-        "--density".to_string(),
-        density.to_string(),
         "--detector-material".to_string(),
         detector_material.clone(),
         "--data-dir".to_string(),
         data_dir.to_string_lossy().to_string(),
     ];
+    push_density(&mut args, req.density);
 
     // One spectrum CSV + matching --particle per source; the subcommand sums them.
     for (i, src) in sources.iter().enumerate() {
         let mut csv = String::from("energy_MeV,flux\n");
         for p in &src.spectrum {
-            csv.push_str(&format!("{:.6e},{:.6e}\n", p.energy_mev, p.value.max(0.0)));
+            csv.push_str(&format!("{:.6e},{:.6e}\n", p.energy_mev, p.value));
         }
         let path = dir.join(format!("spectrum_{i}.csv"));
         std::fs::write(&path, &csv).map_err(|e| {
@@ -4225,8 +4237,6 @@ async fn start_hi_depth_sweep(
         req.material
             .clone()
             .unwrap_or_else(|| "aluminum".to_string()),
-        "--density".to_string(),
-        req.density.unwrap_or(2.699).to_string(),
         "--detector-material".to_string(),
         req.detector_material
             .clone()
@@ -4238,6 +4248,7 @@ async fn start_hi_depth_sweep(
         "--out".to_string(),
         out_dir.to_string_lossy().to_string(),
     ];
+    push_density(&mut args, req.density);
     if !req.species.is_empty() {
         args.push("--species".to_string());
         args.push(req.species.join(","));

@@ -755,6 +755,9 @@ run_physics() {
     cell_materials_cli
     library_coverage_cli
     multigroup_streaming_writer
+    # Input mistakes and display options that used to change a dose silently
+    # (#148 #152 #153 #168 #171), a few seconds each.
+    silent_wrong_dose
   )
   # Heavier gates that were also unnamed: absolute forward <-> adjoint
   # consistency of 3D electron transport, and the curve-mode raytrace against

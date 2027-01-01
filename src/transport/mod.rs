@@ -457,9 +457,16 @@ impl PrimarySourceMix {
             let spectrum = Spectrum::from_spec(&spec)?;
             let weight = spectrum.integral();
             if weight <= 0.0 {
+                let from = if spec.inline_spectrum.is_empty() {
+                    spec.spectrum_csv.as_str()
+                } else {
+                    "inline"
+                };
                 bail!(
-                    "{} source spectrum integral must be positive",
-                    spec.particle
+                    "{} source spectrum integral must be positive: {from} has {} usable \
+                     point(s), and at least two with a positive energy and flux are needed",
+                    spec.particle,
+                    spectrum.points.len()
                 );
             }
             entries.push((spec.particle, spectrum, weight));

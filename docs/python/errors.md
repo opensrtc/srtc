@@ -75,7 +75,7 @@ itself, as a `TypeError` without a code.
 |---|---|---|
 | `SRTC-SRC-001` | A file was not found | Check the path. A relative path is taken from the directory the script is started in. |
 | `SRTC-SRC-002` | A file holds no usable numbers | A spectrum file is two columns, energy [MeV] and differential flux, or an IRENE export. |
-| `SRTC-SRC-003` | A spectrum's values are not usable | Give two or more points with positive energy [MeV] and flux, and no energy twice. |
+| `SRTC-SRC-003` | A spectrum's values are not usable | Give two or more points with positive energy [MeV] and flux, none negative or nan, and no energy twice. |
 | `SRTC-SRC-004` | Unknown particle | Use proton, electron, neutron or photon. |
 | `SRTC-SRC-005` | A spectrum does not say which particle it is | Pass {"proton": spectrum}, or make it with Spectrum(..., particle="proton"). |
 | `SRTC-SRC-006` | The source is missing or is the wrong kind of object | Give spectra as {"proton": spectrum_or_path}; forward() takes a Beam, a PointSource or an Environment. |
@@ -88,7 +88,7 @@ itself, as a `TypeError` without a code.
 | `SRTC-RUN-001` | An argument is not a number, or is out of range | Give a number in the range the message names. |
 | `SRTC-RUN-002` | An argument is not one of the allowed choices | Use one of the choices the message lists. |
 | `SRTC-RUN-003` | Two arguments exclude each other, or one of them is missing | Give exactly the arguments the message names. |
-| `SRTC-RUN-004` | Unknown engine setting in config= | The engine ignores a setting it does not know, so the run was not started. Correct the name, or take the setting out. |
+| `SRTC-RUN-004` | Unknown engine setting in config= | The engine refuses a setting it does not know, so the run was not started. Correct the name, or take the setting out. |
 | `SRTC-RUN-005` | The dose-depth curve cannot be used | Pass curve= the result of dose_depth_curve(), or a path to a curve file it wrote. |
 | `SRTC-RUN-006` | A value cannot be written to the engine's input file | Use plain numbers, text, lists and dictionaries in config=. |
 | `SRTC-RUN-101` | The engine attached a warning to the result | Read the message; it says what the result leaves out. |

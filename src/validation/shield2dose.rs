@@ -321,11 +321,18 @@ pub fn parse_irene_fluence(path: &Path) -> Result<Vec<SpectrumPoint>> {
         .with_context(|| format!("missing energy header in {}", path.display()))?;
     let values = last_data_values(&text)
         .with_context(|| format!("missing fluence data rows in {}", path.display()))?;
-    Ok(values
+    let points: Vec<(f64, f64)> = values
         .into_iter()
         .skip(4)
         .take(energies.len())
         .zip(energies)
+        .collect();
+    for &(value, energy_mev) in &points {
+        let at = format!("{}, value at {energy_mev} MeV", path.display());
+        crate::io::check_spectrum_point(energy_mev, value, at)?;
+    }
+    Ok(points
+        .into_iter()
         .filter_map(|(value, energy_mev)| {
             (energy_mev > 0.0 && value > 0.0).then_some(SpectrumPoint { energy_mev, value })
         })
@@ -344,15 +351,16 @@ pub fn parse_irene_fluence(path: &Path) -> Result<Vec<SpectrumPoint>> {
 /// Sniffing rather than requiring the wide format keeps a hand-written spectrum
 /// usable directly instead of failing with "missing energy header".
 pub fn parse_fluence_csv(path: &Path) -> Result<Vec<SpectrumPoint>> {
-    if let Ok(points) = parse_irene_fluence(path) {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    if parse_header_numbers(&text, "Energy levels (MeV):").is_some() {
+        let points = parse_irene_fluence(path)?;
         if !points.is_empty() {
             return Ok(points);
         }
     }
-    let text =
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     let mut points = Vec::new();
-    for line in text.lines() {
+    for (i, line) in text.lines().enumerate() {
         // Strip a UTF-8 BOM and skip comments/blank lines.
         let line = line.trim_start_matches('\u{feff}').trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with('!') {
@@ -365,6 +373,8 @@ pub fn parse_fluence_csv(path: &Path) -> Result<Vec<SpectrumPoint>> {
         let strip = |s: &str| s.trim().trim_matches('"').to_string();
         // A header row simply fails to parse and is skipped.
         if let (Ok(energy_mev), Ok(value)) = (strip(a).parse::<f64>(), strip(b).parse::<f64>()) {
+            let at = format!("{} line {}", path.display(), i + 1);
+            crate::io::check_spectrum_point(energy_mev, value, at)?;
             if energy_mev > 0.0 && value > 0.0 {
                 points.push(SpectrumPoint { energy_mev, value });
             }

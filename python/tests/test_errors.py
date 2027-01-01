@@ -78,6 +78,8 @@ MISTAKES = {
     "no such spectrum file": (lambda: srtc.Spectrum.from_file("nope.csv", "proton"), "SRTC-SRC-001"),
     "a directory as spectrum": (lambda: srtc.Spectrum.from_file(ROOT, "proton"), "SRTC-SRC-001"),
     "flux as text": (lambda: srtc.Spectrum([1, 2], ["a", "b"]), "SRTC-SRC-003"),
+    "a flux of nan": (lambda: srtc.Spectrum([1, 2, 3], [1, float("nan"), 1]), "SRTC-SRC-003"),
+    "a negative flux": (lambda: srtc.Spectrum([1, 2, 3], [1, -1, 1]), "SRTC-SRC-003"),
     "unknown particle": (lambda: srtc.Spectrum([1, 2], [1, 1], "protn"), "SRTC-SRC-004"),
     "no such deck": (lambda: srtc.DeckGeometry.from_file("nope.mcnp"), "SRTC-SRC-001"),
     "no histories": (lambda: srtc.adjoint(shell(), [PROTONS], histories=0), "SRTC-RUN-001"),
