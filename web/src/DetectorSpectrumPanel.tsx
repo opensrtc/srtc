@@ -12,6 +12,8 @@ export interface SpectrumProgress {
 interface Props {
   detectorId: number;
   detectorName: string;
+  /// A surface detector: `flux` counts particles crossing, not a fluence.
+  crossings?: boolean;
   groups?: GroupStructure;
   big?: boolean;
   fetchSpectrum: (
@@ -36,6 +38,7 @@ interface Props {
 export function DetectorSpectrumPanel({
   detectorId,
   detectorName,
+  crossings = false,
   groups,
   big,
   fetchSpectrum,
@@ -43,7 +46,7 @@ export function DetectorSpectrumPanel({
   perTime = "",
   mission,
 }: Props) {
-  const word = mission?.applied ? "mission fluence" : perTime === "/day" ? "flux" : "fluence";
+  const word = crossings ? "particles crossing" : mission?.applied ? "mission fluence" : perTime === "/day" ? "flux" : "fluence";
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +136,7 @@ export function DetectorSpectrumPanel({
                 width={big ? 540 : 300}
                 height={big ? 340 : 180}
                 xLabel="Energy [MeV]"
-                yLabel={`dN/dE [/cm²/MeV${mission?.applied ? "" : perTime}]`}
+                yLabel={`dN/dE [${crossings ? "" : "/cm²"}/MeV${mission?.applied ? "" : perTime}]`}
                 series={plotSeries}
               />
             </>
@@ -149,6 +152,7 @@ export function DetectorSpectrumPanel({
           series={mission?.applied && groups && flux ? fluxBySpecies(flux, groups) : speciesSeries}
           perTime={perTime}
           mission={mission}
+          crossings={crossings}
           onClose={() => setViewer(false)}
         />
       )}

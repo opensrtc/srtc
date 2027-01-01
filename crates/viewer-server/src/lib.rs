@@ -3035,6 +3035,9 @@ struct DetectorSpectrumRow {
     #[serde(rename = "bin_high_MeV")]
     bin_high_mev: f64,
     fluence: f64,
+    /// `fluence` is a surface detector's count of crossings, not per cm².
+    #[serde(default)]
+    crossings: bool,
 }
 
 /// Request for `/api/export/detector-outputs`: the Raytrace or Adjoint MC tab's
@@ -3062,8 +3065,37 @@ fn export_header(notes: &[String]) -> String {
         .collect()
 }
 
+/// The spectrum files of an export, name and text. A surface detector's rows
+/// count particles, so they get a file and a column of their own rather than
+/// being written as `PerCm2InBin` (#170).
+fn spectrum_files(notes: &[String], rows: &[DetectorSpectrumRow]) -> Vec<(&'static str, String)> {
+    let tables = [
+        ("DetectorSpectrum.txt", "PerCm2InBin", false),
+        ("SurfaceCrossings.txt", "CountInBin", true),
+    ];
+    let mut files = Vec::new();
+    for (name, column, crossings) in tables {
+        let mut rows = rows.iter().filter(|r| r.crossings == crossings).peekable();
+        if rows.peek().is_none() {
+            continue;
+        }
+        let mut s = export_header(notes);
+        s.push_str(&format!(
+            "Detector\tParticle\tBinLow_MeV\tBinHigh_MeV\t{column}\n"
+        ));
+        for r in rows {
+            s.push_str(&format!(
+                "{}\t{}\t{:.6e}\t{:.6e}\t{:.6e}\n",
+                r.detector, r.particle, r.bin_low_mev, r.bin_high_mev, r.fluence,
+            ));
+        }
+        files.push((name, s));
+    }
+    files
+}
+
 /// Writes a completed run's per-detector results into `<outputs_dir>/<folder>/`
-/// under standardized filenames (`DetectorDose.txt`, `DetectorSpectrum.txt`) —
+/// under standardized filenames (`DetectorDose.txt` and those of [`spectrum_files`]) —
 /// a persistent, script-friendly counterpart to the in-browser results table.
 /// Returns the written paths so the GUI can show the user exactly where to find
 /// them (the folder name is theirs to choose; the filenames inside it are not).
@@ -3137,16 +3169,8 @@ async fn export_detector_outputs(
         files.push(path.to_string_lossy().to_string());
     }
 
-    if !req.spectrum.is_empty() {
-        let mut s = export_header(&req.notes);
-        s.push_str("Detector\tParticle\tBinLow_MeV\tBinHigh_MeV\tPerCm2InBin\n");
-        for r in &req.spectrum {
-            s.push_str(&format!(
-                "{}\t{}\t{:.6e}\t{:.6e}\t{:.6e}\n",
-                r.detector, r.particle, r.bin_low_mev, r.bin_high_mev, r.fluence,
-            ));
-        }
-        let path = dir_abs.join("DetectorSpectrum.txt");
+    for (name, s) in spectrum_files(&req.notes, &req.spectrum) {
+        let path = dir_abs.join(name);
         std::fs::write(&path, &s).map_err(|e| {
             ApiError(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -6570,6 +6594,30 @@ mod project_tests {
             "# mission profile: GEO\n# a b  c\n"
         );
         assert_eq!(super::export_header(&[]), "");
+    }
+
+    /// A surface detector counts crossings: never under a per-cm² column (#170).
+    #[test]
+    fn surface_crossings_are_not_exported_per_cm2() {
+        let row = |detector: &str, extra: &str| -> super::DetectorSpectrumRow {
+            serde_json::from_str(&format!(
+                r#"{{"detector": "{detector}", "particle": "proton",
+                    "bin_low_MeV": 1, "bin_high_MeV": 2, "fluence": 3{extra}}}"#
+            ))
+            .expect("row")
+        };
+        let rows = [
+            row("chip", ""),
+            row("chip_surface", r#", "crossings": true"#),
+        ];
+        let files = super::spectrum_files(&[], &rows);
+        let names: Vec<_> = files.iter().map(|f| f.0).collect();
+        assert_eq!(names, ["DetectorSpectrum.txt", "SurfaceCrossings.txt"]);
+        let (fluence, count) = (&files[0].1, &files[1].1);
+        assert!(fluence.contains("PerCm2InBin") && !fluence.contains("chip_surface"));
+        assert!(count.contains("CountInBin") && count.contains("chip_surface"));
+        assert!(!count.contains("PerCm2"));
+        assert!(super::spectrum_files(&[], &[]).is_empty());
     }
 
     use super::*;

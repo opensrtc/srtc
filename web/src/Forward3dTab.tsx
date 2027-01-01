@@ -10,6 +10,7 @@
 // Everything it needs about the geometry arrives as props — `base`, `shapes`,
 // `scene` — and goes back out with the request, exactly like every other run
 // tab. There is no separate geometry state to keep in sync.
+import { countsCrossings } from "./detectorTally";
 import { newBatchId, recordRun } from "./runRecord";
 import { useEffect, useMemo, useState } from "react";
 
@@ -512,6 +513,7 @@ function Forward3dResult({ result }: { result: unknown }) {
         detectors?: {
           detector_id: number;
           detector_name: string;
+          detector_type?: string;
           flux_total?: number;
           flux_total_unc?: number;
           dose?: number;
@@ -551,6 +553,7 @@ function Forward3dResult({ result }: { result: unknown }) {
                 <td>{d.region_mass_g?.toPrecision(4) ?? "—"}</td>
                 <td>
                   {d.flux_total?.toExponential(3) ?? "—"}
+                  {d.flux_total != null && countsCrossings(d) && " particles crossing/source (not per cm²)"}
                   {d.flux_total_unc != null && d.flux_total != null && d.flux_total > 0 && (
                     <span className="dim">
                       {" "}

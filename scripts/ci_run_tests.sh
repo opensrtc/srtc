@@ -470,6 +470,7 @@ NEUTRON_TESTS=(
   adjoint_secondary_hadrons:hard_proton_dose_matches_geant4
   reference_damage_curve:adjoint_damage_behind_deep_shields_matches_geant4
   adjoint_neutron_switch:a_forward_pass_can_leave_neutrons_out
+  adjoint_neutron_switch:a_reused_boundary_flux_without_its_neutrons_keeps_the_scale
   neutron_adjoint:forward_neutron_source_produces_protons
   neutron_adjoint:neutron_response_is_the_kerma_factor
   neutron_adjoint:neutron_source_adjoint_folds_dose

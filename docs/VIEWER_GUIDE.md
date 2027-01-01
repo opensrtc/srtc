@@ -829,11 +829,12 @@ Controls:
   collect the flux on and is not offered.
 - **histories**: leg 1's budget, **spread over (energy group × angle bin) cells** and
   allocated by variance after a short pilot. This is not a count of histories through the
-  problem, and the difference matters: a coupled library gives 600 groups × 10 bins =
-  6000 cells, so 60 000 histories is ten per cell. Below roughly twenty per cell the
-  collected boundary flux is still drifting and the run says so, naming the number to
-  raise it to. The default is 60 000; a run left at the old 200 was off by 28% on a real
-  geometry and reported nothing.
+  problem, and the difference matters: the standard library gives 500 groups × 10 bins =
+  5000 cells, or 7600 with neutrons. Below twenty per cell the collected boundary
+  flux is still drifting, and the results, the run opened again later and the HTML report
+  say so, naming the number to raise it to. The default, 160 000, is above that
+  in both cases.
+  The stated errors include leg 1's.
 - **forward / adjoint**: leg 2 histories per leg 1 history. This changes the uncertainty,
   not the answer (`coupled_transport_reproduces_the_direct_adjoint_answer` pins that).
 - An **environment** must be loaded on the Environment tab: leg 1 folds against it, and
@@ -1154,6 +1155,11 @@ another tool can be in Gy) and is multiplied by the mission only when the curve'
 column says `/day`. Raytrace spectra are stored per energy bin and plotted as dN/dE
 (divided by the bin width); the exported `DetectorSpectrum.txt` keeps them per bin
 in a column named `PerCm2InBin`.
+
+A **surface** detector counts the particles that cross it. Its total and spectrum are
+numbers of particles over the whole surface, not per cm², and are exported to
+`SurfaceCrossings.txt` (column `CountInBin`). In a surface-coupled run the particles that
+enter are started just inside the surface, so the count is of those that leave.
 
 ---
 

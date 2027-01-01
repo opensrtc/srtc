@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import type { DetectorDoseRow, DetectorSpectrumRow } from "./api";
 import { getJobSpectrum } from "./api";
+import { countsCrossings, fluxTotalLabel, isAdjointWeight } from "./detectorTally";
 import { DetectorSpectrumPanel, SpectrumProgress } from "./DetectorSpectrumPanel";
 import { OutputExport } from "./OutputExport";
 import { fluxBySpecies } from "./spectra";
@@ -15,10 +16,12 @@ interface Detector {
   dose: number | null;
   dose_unc: number | null;
   /// Group-summed track-length flux [1/cm^2/source] and its combined SEM — the
-  /// F4 half of a volumetric tally, reported next to the F6 dose. Absent for run
+  /// F4 half of a volumetric tally, reported next to the F6 dose. For a surface
+  /// detector, the number of particles crossing it instead. Absent for run
   /// kinds that produce no flux tally (Geant4, adjoint point-detector dose).
   flux_total?: number | null;
   flux_total_unc?: number | null;
+  units?: { flux?: string } | null;
   /// Whether this detector's spectrum can be fetched on demand (via `jobId` +
   /// `GET /api/jobs/:id/spectrum`, or `pointSpectrumFetcher`) — the spectrum
   /// itself is never embedded in `result` (see DetectorSpectrumPanel).
@@ -101,7 +104,7 @@ export function ResultsPopup({
     [pointSpectrumFetcher, jobId],
   );
   const spectrumDetectors = useMemo(
-    () => detectors.filter((d) => d.spectrum_available),
+    () => detectors.filter((d) => d.spectrum_available && !isAdjointWeight(d)),
     [detectors],
   );
 
@@ -121,6 +124,8 @@ export function ResultsPopup({
   // result is already a total or no basis came with it.
   const k = basis?.scale.factor ?? 1;
   const perTime = basis ? basis.scale.perTime : perSource ? "/source" : unrecorded ? "" : "/day";
+  const fluxLabel = (d: Detector) =>
+    fluxTotalLabel(d, basis?.scale.spectrumWord ?? "flux", basis || countsCrossings(d) ? perTime : "/source");
   const doseUnit = useMemo(
     () =>
       basis
@@ -193,6 +198,7 @@ export function ResultsPopup({
             bin_low_MeV: e - halfWidth,
             bin_high_MeV: e + halfWidth,
             fluence: s.value[i] * k,
+            crossings: countsCrossings(d),
           });
         });
       }
@@ -264,18 +270,10 @@ export function ResultsPopup({
                 ))}
               {/* A point detector has no track-length flux: a tally read back from
                   history carries a zero there, which is not a measured zero. */}
-              {d.flux_total != null && d.detector_type !== "point" && (
-                <div
-                  className="info-row"
-                  title={
-                    basis
-                      ? "Track-length flux summed over every energy group (the F4 analogue), absolute in the environment's units."
-                      : "Track-length flux summed over every energy group (the F4 analogue), per source particle."
-                  }
-                >
+              {d.flux_total != null && d.detector_type !== "point" && !isAdjointWeight(d) && (
+                <div className="info-row" title={fluxLabel(d).title}>
                   <span className="k">
-                    {d.detector_name} ({d.detector_type}){" "}
-                    {basis ? `${basis.scale.spectrumWord} [/cm²${perTime}]` : "flux [1/cm²/source]"}
+                    {d.detector_name} ({d.detector_type}) {fluxLabel(d).text}
                   </span>
                   <span className="v">
                     {(Number(d.flux_total) * k).toExponential(3)}
@@ -395,6 +393,7 @@ export function ResultsPopup({
                 key={d.detector_id}
                 detectorId={d.detector_id}
                 detectorName={d.detector_name}
+                crossings={countsCrossings(d)}
                 groups={groups}
                 big={big}
                 fetchSpectrum={fetchSpectrum}
@@ -412,7 +411,13 @@ export function ResultsPopup({
             spectrum={exportSpectrum}
             hasSpectrum={!!fetchSpectrum && spectrumDetectors.length > 0}
             defaultFolder="adjoint_run"
-            notes={[...(basis?.lines ?? []), `spectrum column PerCm2InBin: particles per cm² in each energy bin${perTime} (not per MeV)`]}
+            notes={[
+              ...(basis?.lines ?? []),
+              `spectrum column PerCm2InBin: particles per cm² in each energy bin${perTime} (not per MeV)`,
+              ...(spectrumDetectors.some(countsCrossings)
+                ? [`spectrum column CountInBin: particles crossing the whole surface in each energy bin${perTime} (not per cm², not per MeV)`]
+                : []),
+            ]}
           />
         </>
       )}

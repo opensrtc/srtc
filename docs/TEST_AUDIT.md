@@ -71,7 +71,7 @@ fault, not scatter.
 | `electron_sphere_brems.rs` | PRODUCTION | 3D MC brems flag via sphere exit harness |
 | `spherical_adjoint_debug.rs` | PRODUCTION | `MultigroupXs`, `spherical_adjoint_dose_g_cm2` |
 | `scatter_angular_validation.rs` | PRODUCTION | `MultigroupXs::sample_collision`, HDF5 Legendre survey; P₀/self-scatter unit tests live in `mgxs.rs` |
-| `adjoint_surface_coupling.rs` | PRODUCTION-HELPER | real `track_particle_3d` + `WorkflowRunner` with `AnalyticXs`; two ABSOLUTE gates against closed forms (Lambertian sphere `I/(pi R^2)`, vacuum `A*J/4`) rather than against another estimator, plus surface-placement invariance and volume→point convergence |
+| `adjoint_surface_coupling.rs` | PRODUCTION-HELPER | real `track_particle_3d` + `WorkflowRunner` with `AnalyticXs`; two ABSOLUTE gates against closed forms (Lambertian sphere `I/(pi R^2)`, vacuum `A*J/4`) rather than against another estimator, plus surface-placement invariance, volume→point convergence and the stated error against the scatter of 400 seeds |
 | `adjoint_verification.rs` | PRODUCTION-HELPER | `track_particle_3d`, `AnalyticXs`, detector banks; `test_workflow_b_consistency` uses manual loops (not `WorkflowRunner`) |
 | `adjoint_rustino_conservation.rs` | PRODUCTION-HELPER + UNIT-HELPER | `track_particle_3d` weight conservation; the tracker's isotropic scatter cosine; also `gauss_legendre` checks (UNIT-HELPER) |
 | `rustino_gate.rs` | PRODUCTION-HELPER | `validation::rustino_gate::run_rustino_weighting_check` |

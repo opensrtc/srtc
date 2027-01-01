@@ -274,7 +274,8 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [changes, unit]
     if: ${{ !cancelled() && needs.unit.result == 'success' && needs.changes.outputs.physics != 'false' }}
-    timeout-minutes: 45
+    # Shard 3 takes 36 to 42 minutes, and a slow machine pushed it past 45.
+    timeout-minutes: 60
     strategy:
       # A failure in one shard says nothing about the others; let them report.
       fail-fast: false

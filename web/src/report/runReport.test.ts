@@ -197,6 +197,37 @@ describe("summarizeLaunch, point adjoint", () => {
   });
 });
 
+describe("summarizeLaunch, surface-coupled", () => {
+  const det = (id: number, name: string, type: string) => ({
+    detector_id: id,
+    detector_name: name,
+    detector_type: type,
+    dose: null,
+    spectrum_available: true,
+  });
+  const member: LaunchMember = {
+    run: run("s", 100),
+    record: rec("adjoint_mc", "surface-coupled · chip"),
+    result: {
+      groups,
+      warnings: ["only 12 histories per (group × angle) cell"],
+      detectors: [det(1, "volume", "volumetric"), det(2, "surface", "surface")],
+    },
+  };
+  const spectra = new Map([["s", new Map([1, 2].map((id) => [id, [0, 0, 0, 0, 5, 5]]))]]);
+
+  it("gives the surface's spectrum as a count, and shows the run's warnings", () => {
+    const { summary } = summarizeLaunch([member], spectra, { value: 10, unit: "days" });
+    expect(summary.spectrumUnit).toBe("dN/dE [/cm²/MeV over 10 days]");
+    expect(summary.detectors.map((d) => d.spectrumUnit)).toEqual([
+      undefined,
+      "crossings dN/dE [/MeV over 10 days]",
+    ]);
+    expect(summary.detectors[1].spectrum!.length).toBeGreaterThan(0);
+    expect(summary.warnings).toEqual(["only 12 histories per (group × angle) cell"]);
+  });
+});
+
 describe("summarizeLaunch, raytrace", () => {
   const bins = { bin_low_MeV: [1, 10], bin_high_MeV: [10, 100], fluence: [9, 90] };
   const members: LaunchMember[] = [

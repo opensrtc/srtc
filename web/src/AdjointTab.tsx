@@ -158,11 +158,12 @@ export function AdjointTab({
   const [mode, setMode] = usePersisted<Mode>("srtc.adjoint.mode", "surface");
 
   // --- surface→forward (volume detector) mode ---
-  // Leg 1's budget is SPREAD over (energy group x angle bin) cells — 600 x 10
+  // Leg 1's budget is SPREAD over (energy group x angle bin) cells — 760 x 10
   // with a coupled library — so this is not a count of histories through the
-  // problem. The old default of 200 gave two per cell and returned noise that
-  // looked like an answer; the run now warns below ~20 per cell.
-  const [nHistories, setNHistories] = usePersisted("srtc.adjoint.nHistories", 60000);
+  // problem. The run warns below 20 per cell, which is what this default is for
+  // with neutrons on (152000; 100000 without). Stored under a new key: a browser that only
+  // ever had the old, undersampled default of 60000 kept it in the old one.
+  const [nHistories, setNHistories] = usePersisted("srtc.adjoint.boundaryHistories", 160000);
   const [surfId, setSurfId] = useState<number | "">("");
   const [volId, setVolId] = useState<number | "">("");
   // Two-step coupling: the ONE part to score in. Its own boundary is the
@@ -900,7 +901,7 @@ export function AdjointTab({
               type="number"
               step={1000}
               value={nHistories}
-              title="stage-1 budget, SPREAD over (energy group x angle bin) cells — 600 x 10 with a coupled library, so this is not a count of histories through the problem. Below ~20 per cell the collected flux is still moving and the run warns."
+              title="stage-1 budget, SPREAD over (energy group x angle bin) cells — 500 x 10, or 760 x 10 with neutrons, so this is not a count of histories through the problem. Below ~20 per cell the collected flux is still moving and the run warns."
               onChange={(e) => setNHistories(parseInt(e.target.value || "0", 10))}
             />
           </label>

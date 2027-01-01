@@ -411,20 +411,10 @@ impl SurfaceDetector {
     pub fn finish_history(&mut self) -> f64 {
         // Fold the combined two-side delta straight into the batch stats
         // (identical math to the former temporary `delta_combined` Vec).
-        let stats = &mut self.history_current;
-        stats.n_histories += 1;
-        let (mut outward, mut total) = (0.0, 0.0);
-        for i in 0..self.energy_groups {
-            let d_in = self.current_tally[0][i] - self.snap_current[0][i];
-            let d_out = self.current_tally[1][i] - self.snap_current[1][i];
-            let d = d_in + d_out;
-            stats.sum[i] += d;
-            stats.sum_sq[i] += d * d;
-            outward += d_out;
-            total += d;
-        }
-        stats.total_sum_sq += total * total;
-        outward
+        let (now, then) = (&self.current_tally, &self.snap_current);
+        let side = |s: usize, i: usize| now[s][i] - then[s][i];
+        self.history_current.record(|i| side(0, i) + side(1, i));
+        (0..self.energy_groups).map(|i| side(1, i)).sum()
     }
 
     /// Export the accumulated angular spectrum as a normalised surface source.
@@ -446,6 +436,7 @@ impl SurfaceDetector {
             total_weight: total,
             particle_type: self.particle_type,
             emit_inward: false,
+            stats: None,
         }
     }
 }
@@ -564,9 +555,62 @@ pub struct SurfaceSource {
     /// re-emitting a boundary flux into the part it encloses — has to fire
     /// inward, or every history leaves immediately and the volume tally is zero.
     pub emit_inward: bool,
+    /// How well the currents are known. `None`: not recorded (an exit spectrum,
+    /// or a file written before 2027-01-01).
+    pub stats: Option<SurfaceSourceStats>,
+}
+
+/// Statistics of the run that measured a [`SurfaceSource`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct SurfaceSourceStats {
+    /// Variance of each `spectrum[angle][group]` entry's current over its
+    /// square, flattened like [`SurfaceSource::cell_index`]. The entries are
+    /// independent: every history was born in one of them and scored only there.
+    pub rel_var: Vec<f64>,
+    /// Histories run, and the (group × angle) cells they were spread over.
+    pub histories: u64,
+    pub cells: u64,
 }
 
 impl SurfaceSource {
+    /// Position of an (angle, group) entry in [`SurfaceSourceStats::rel_var`].
+    pub fn cell_index(&self, angle: usize, group: usize) -> usize {
+        angle * self.energy_groups + group
+    }
+
+    /// Leave `groups` out. `spectrum` holds shares of `total_weight` and is
+    /// sampled as summing to 1, so the rest is scaled back up to that and
+    /// `total_weight` down by the same factor.
+    pub fn drop_groups(&mut self, groups: &[usize]) {
+        let sum = |s: &[Vec<f64>]| s.iter().flatten().sum::<f64>();
+        let before = sum(&self.spectrum);
+        for row in &mut self.spectrum {
+            for &g in groups {
+                if let Some(v) = row.get_mut(g) {
+                    *v = 0.0;
+                }
+            }
+        }
+        let kept = sum(&self.spectrum);
+        if before <= 0.0 || kept <= 0.0 {
+            self.total_weight = 0.0;
+            return;
+        }
+        self.total_weight *= kept / before;
+        for v in self.spectrum.iter_mut().flatten() {
+            *v /= kept;
+        }
+    }
+
+    /// Relative standard error of `total_weight`, when it was recorded.
+    pub fn total_rel_err(&self) -> Option<f64> {
+        let stats = self.stats.as_ref()?;
+        let entries = self.spectrum.iter().flatten();
+        let total: f64 = entries.clone().sum();
+        let var: f64 = entries.zip(&stats.rel_var).map(|(p, r)| p * p * r).sum();
+        Some(if total > 0.0 { var.sqrt() / total } else { 0.0 })
+    }
+
     /// Sample an `(angle_bin, energy_group)` from the joint spectrum and build a
     /// source particle on `surface`.
     ///
@@ -678,6 +722,11 @@ impl SurfaceSource {
             .flat_map(|r| r.iter().copied())
             .collect();
         write_vec(&file, "spectrum", &flat)?;
+        if let Some(stats) = &self.stats {
+            write_vec(&file, "rel_var", &stats.rel_var)?;
+            write_u64(&file, "histories", stats.histories)?;
+            write_u64(&file, "cells", stats.cells)?;
+        }
         Ok(())
     }
 
@@ -712,6 +761,24 @@ impl SurfaceSource {
                 }
             }
         }
+        // Absent in files written before the error was kept.
+        let count = |name: &str| -> Option<u64> {
+            let v = file.dataset(name).ok()?.read_raw::<u64>().ok()?;
+            v.first().copied()
+        };
+        let rel_var = file.dataset("rel_var").and_then(|d| d.read_raw::<f64>());
+        let stats = match (rel_var.ok(), count("histories"), count("cells")) {
+            (Some(rel_var), Some(histories), Some(cells))
+                if rel_var.len() == angle_bins * energy_groups =>
+            {
+                Some(SurfaceSourceStats {
+                    rel_var,
+                    histories,
+                    cells,
+                })
+            }
+            _ => None,
+        };
         Ok(Self {
             surface_id,
             energy_groups,
@@ -720,6 +787,7 @@ impl SurfaceSource {
             total_weight,
             particle_type,
             emit_inward,
+            stats,
         })
     }
 }
@@ -1052,6 +1120,31 @@ impl DetectorBank {
         }
     }
 
+    fn history_stats_mut(&mut self) -> impl Iterator<Item = &mut HistoryBatchStats> {
+        let points = self.point_detectors.iter_mut();
+        let surfaces = self.surface_detectors.iter_mut();
+        let volumes = self.volumetric_detectors.iter_mut();
+        points
+            .map(|d| &mut d.history_fluence)
+            .chain(surfaces.map(|d| &mut d.history_current))
+            .chain(volumes.flat_map(|d| [&mut d.history_flux, &mut d.history_dose]))
+    }
+
+    /// Include the error of a measured source in every detector's error; see
+    /// [`HistoryBatchStats::track_source`]. Cleared by [`Self::reset_all`].
+    pub fn track_source(&mut self, rel_var: &std::sync::Arc<[f64]>) {
+        for h in self.history_stats_mut() {
+            h.track_source(rel_var.clone());
+        }
+    }
+
+    /// Source cell of the history about to run.
+    pub fn set_source_cell(&mut self, cell: usize) {
+        for h in self.history_stats_mut() {
+            h.set_source_cell(cell);
+        }
+    }
+
     /// Snapshot tallies at the start of a primary history (for per-history variance).
     pub fn begin_history(&mut self) {
         for d in &mut self.point_detectors {
@@ -1353,7 +1446,31 @@ mod tests {
             total_weight: 1.0,
             particle_type: ParticleType::Photon,
             emit_inward,
+            stats: None,
         }
+    }
+
+    /// Leaving one of two groups out of a current of 80 (30 and 50) leaves 30,
+    /// all of it born in the group that is left.
+    #[test]
+    fn dropping_groups_keeps_the_absolute_current_of_the_rest() {
+        use rand::SeedableRng;
+        let mut src = SurfaceSource {
+            energy_groups: 2,
+            spectrum: vec![vec![0.0, 0.0], vec![0.375, 0.625]],
+            total_weight: 80.0,
+            ..lambertian_source(1, true)
+        };
+        src.drop_groups(&[1]);
+        assert!((src.total_weight - 30.0).abs() < 1e-12);
+        let geom = geometry::Geometry::new(vec![Surface::Pz(f64::INFINITY)], vec![], vec![]);
+        let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(3);
+        for _ in 0..200 {
+            let p = src.sample(&Surface::So(5.0), &geom, &mut rng);
+            assert_eq!((p.angle_bin, p.energy_group), (1, 0));
+        }
+        src.drop_groups(&[0]);
+        assert_eq!(src.total_weight, 0.0);
     }
 
     /// A coupling source has to fire INTO the body its surface bounds. Firing
