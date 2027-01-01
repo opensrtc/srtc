@@ -23,6 +23,8 @@ interface Props {
   /// Name of the plotted quantity when it is neither a plain flux nor a plain
   /// fluence — a plot that mixes the two, say. Default: from the time base.
   quantityWord?: string;
+  /// The values count particles crossing a surface: no "/cm²", not a fluence.
+  crossings?: boolean;
 }
 
 // Large modal for inspecting spectra: log–log plot with labelled axes/units, a
@@ -36,6 +38,7 @@ export function SpectrumViewer({
   perTime,
   mission,
   quantityWord,
+  crossings = false,
 }: Props) {
   const [rate, setRate] = useState(false);
   const scaled = !!mission?.applied;
@@ -46,11 +49,14 @@ export function SpectrumViewer({
 
   const grouped = series[0]?.grouped ?? false;
   const time = scaled ? (rate ? "/day" : mission!.perTime) : (perTime ?? (grouped ? "" : "/day"));
-  const unit = form === "differential" ? `[/cm²/${xUnit}${time}]` : `[/cm²${time}]`;
+  const area = crossings ? "" : "/cm²";
+  const unit = form === "differential" ? `[${area}/${xUnit}${time}]` : `[${area || "count"}${time}]`;
   const axisSymbol = xUnit === "MeV" ? "E" : "x";
   // Name the quantity as well as its unit: "/cm²/MeV" alone does not say
   // whether the curve is a rate or a total over the mission.
-  const word = quantityWord ?? (scaled ? (rate ? "average flux" : "mission fluence") : time === "/day" ? "flux" : "fluence");
+  const total = crossings ? "particles crossing" : "mission fluence";
+  const average = crossings ? "average crossings" : "average flux";
+  const word = quantityWord ?? (scaled ? (rate ? average : total) : crossings ? total : time === "/day" ? "flux" : "fluence");
   const yLabel =
     (form === "differential" ? `${word} dN/d${axisSymbol} ` : `${word} (>${axisSymbol}) `) + unit;
   const mul = (pts: [number, number][]): [number, number][] =>
@@ -84,14 +90,14 @@ export function SpectrumViewer({
                   title={mission!.title}
                   onClick={() => setRate(false)}
                 >
-                  mission fluence ({mission!.span})
+                  {total} ({mission!.span})
                 </button>
                 <button
                   className={rate ? "chip active" : "chip"}
-                  title="the average flux per day over the mission, as the engine transported it"
+                  title={`the ${average} per day over the mission, as the engine transported it`}
                   onClick={() => setRate(true)}
                 >
-                  average flux (/day)
+                  {average} (/day)
                 </button>
               </>
             )}
@@ -116,7 +122,7 @@ export function SpectrumViewer({
           </div>
         </div>
 
-        {scaled && <MissionNote mission={mission!} what="mission fluence" rate="average flux per day" />}
+        {scaled && <MissionNote mission={mission!} what={total} rate={`${average} per day`} />}
 
         {series.length === 0 ? (
           <div className="rayhint">No spectrum to show.</div>

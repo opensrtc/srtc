@@ -1176,6 +1176,8 @@ export interface DetectorSpectrumRow {
   bin_low_MeV: number;
   bin_high_MeV: number;
   fluence: number;
+  /// `fluence` is a surface detector's count of particles crossing (not per cm²).
+  crossings?: boolean;
 }
 
 export interface ExportDetectorOutputsResult {

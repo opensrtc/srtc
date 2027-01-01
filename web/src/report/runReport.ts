@@ -12,6 +12,7 @@
 import type { RunSummary } from "../api";
 import { basisFromSummaries, type SourceSummary } from "../runBasis";
 import { sourceLines, type RunRecord } from "../runRecord";
+import { countsCrossings, isAdjointWeight, spectrumUnit } from "../detectorTally";
 import { depositedBySpecies, differential, fluxBySpecies, type GroupStructure } from "../spectra";
 import type { SpectrumTimeUnit } from "../spectrumUnits";
 import { UNRECORDED_DOSE_UNIT, UNRECORDED_NOTE } from "../unrecorded";
@@ -38,6 +39,8 @@ export interface ReportDetector {
   /** Displacement-damage dose, MeV/g in the summary's time base. */
   ddd?: number | null;
   spectrum?: ReportSeries[];
+  /** The spectrum's unit where it is not the summary's: a surface detector's. */
+  spectrumUnit?: string;
   /** Why there is no spectrum, or what it leaves out. */
   spectrumNote?: string;
 }
@@ -389,6 +392,7 @@ function tallyDetectors(
   members: LaunchMember[],
   spectra: Map<string, Map<number, number[]>>,
   k: number,
+  perTime: string,
 ): { detectors: ReportDetector[]; warnings: string[] } {
   const warnings = new Set<string>();
   const out: ReportDetector[] = [];
@@ -404,8 +408,15 @@ function tallyDetectors(
         dose: d.dose == null ? null : Number(d.dose) * k,
         unc: d.dose_unc == null ? null : Number(d.dose_unc) * k,
         byDeposit: scaleMap(d.per_species, k),
-        spectrum: fluxSeries(f, r.groups, k),
-        spectrumNote: f ? undefined : d.spectrum_available ? "Spectrum not loaded." : "This detector scores no spectrum.",
+        spectrum: isAdjointWeight(d) ? [] : fluxSeries(f, r.groups, k),
+        spectrumUnit: countsCrossings(d) ? spectrumUnit(d, perTime) : undefined,
+        spectrumNote: isAdjointWeight(d)
+          ? "A surface detector scores no spectrum in an adjoint run."
+          : f
+            ? undefined
+            : d.spectrum_available
+              ? "Spectrum not loaded."
+              : "This detector scores no spectrum.",
       });
     }
   }
@@ -489,7 +500,7 @@ export function summarizeLaunch(
   } else if (kind === "raytrace") {
     detectors = raytraceDetectors(members, u.k);
   } else {
-    const t = tallyDetectors(members, spectra, u.k);
+    const t = tallyDetectors(members, spectra, u.k, u.perTime);
     detectors = t.detectors;
     warnings.push(...t.warnings);
   }
@@ -580,6 +591,7 @@ export function summaryFromResult(
         byDeposit: d.per_species ?? undefined,
         ddd: d.niel ? Number(d.niel.total) : undefined,
         spectrum,
+        spectrumUnit: countsCrossings(d) ? spectrumUnit(d, perTime) : undefined,
         spectrumNote:
           spectrum.length > 0
             ? undefined

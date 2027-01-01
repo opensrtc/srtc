@@ -479,6 +479,7 @@ fn pinned_adjoint_birth_weight_ignores_the_detector_response() {
 use srtc_rs::mc3d::config::{TransportConfig, WorkflowMode};
 use srtc_rs::mc3d::detector::{SurfaceDetector, SurfaceSource, VolumetricDetector};
 use srtc_rs::mc3d::mgxs::CrossSections;
+use srtc_rs::mc3d::workflow::WorkflowResult;
 use srtc_rs::mc3d::TransportMode;
 use std::path::PathBuf;
 
@@ -632,6 +633,111 @@ fn run_direct_adjoint(det_r: f64, n: usize, seed: u64) -> f64 {
     res.adjoint_spectrum.iter().sum::<f64>() / n as f64
 }
 
+/// A coupled run in the same fixture, collecting its boundary flux into `path`
+/// or reusing the one there.
+fn run_coupled_at(path: &std::path::Path, reuse: bool, n: usize, seed: u64) -> WorkflowResult {
+    let det_r = 2.0;
+    let geom = two_surface_fixture(det_r);
+    let mut bank = DetectorBank::new();
+    bank.surface_detectors
+        .push(SurfaceDetector::new(SURF_DET_OUTER, "s_outer", 3, 1));
+    let mut vol = VolumetricDetector::new(VOL_DET, "ball", 0, 1);
+    vol.region_volume = 4.0 / 3.0 * std::f64::consts::PI * det_r.powi(3);
+    vol.region_mass = vol.region_volume;
+    bank.volumetric_detectors.push(vol);
+    let cfg = coupling_config(
+        WorkflowMode::SurfaceCoupled {
+            surface_detector_id: SURF_DET_OUTER,
+            volume_detector_id: VOL_DET,
+            surface_source_path: path.to_path_buf(),
+            forward_per_adjoint: 10,
+            reuse_surface_source: reuse,
+        },
+        n,
+    );
+    let xs: Box<dyn CrossSections> = Box::new(analytic());
+    let mut runner = srtc_rs::mc3d::workflow::WorkflowRunner::new(cfg, geom, xs, None, bank);
+    runner.source_spectrum = Some(SourceSpectrum::uniform_single_group(
+        SOURCE_J,
+        1.0,
+        Some(TWO_SURF_SOURCE_REGION),
+    ));
+    runner.run(&mut ChaCha8Rng::seed_from_u64(seed))
+}
+
+/// Flux in the ball and its stated error.
+fn ball_flux(r: &WorkflowResult) -> (f64, f64) {
+    let mut dets = r.detector_results.iter();
+    let d = dets.find(|d| d.detector_id == VOL_DET).expect("ball");
+    (d.flux_total, d.flux_total_unc)
+}
+
+/// The stated error has to be the scatter between runs that differ only in
+/// seed (#169). Stage 1 dominates here: with stage 2's error alone the ratio
+/// reads 0.47.
+#[test]
+fn the_stated_error_is_the_scatter_between_seeds() {
+    const RUNS: usize = 400;
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let runs: Vec<(f64, f64)> = (0..RUNS as u64)
+        .map(|seed| {
+            let path = tmp.path().join("boundary.h5");
+            ball_flux(&run_coupled_at(&path, false, 400, 500 + seed))
+        })
+        .collect();
+    let n = RUNS as f64;
+    let mean = runs.iter().map(|r| r.0).sum::<f64>() / n;
+    let scatter = (runs.iter().map(|r| (r.0 - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt();
+    let stated = (runs.iter().map(|r| r.1 * r.1).sum::<f64>() / n).sqrt();
+    // 4σ of a standard deviation taken from 400 runs: 4/√(2·399) = 0.14.
+    let ratio = stated / scatter;
+    eprintln!(
+        "stated {:.3}%, scatter {:.3}%, ratio {ratio:.3}",
+        100.0 * stated / mean,
+        100.0 * scatter / mean
+    );
+    assert!(
+        (0.86..1.14).contains(&ratio),
+        "stated error {stated:.4e} is {ratio:.2} of the scatter {scatter:.4e} over {RUNS} seeds"
+    );
+}
+
+/// A reused boundary flux brings its error and its warning with it. A file from
+/// before the error was kept still loads, and the result says it is unknown.
+#[test]
+fn a_reused_boundary_flux_keeps_its_error_or_says_it_is_unknown() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let path = tmp.path().join("boundary.h5");
+    // 10 cells, so 100 histories are half of what the run asks for.
+    let fresh = run_coupled_at(&path, false, 100, 3);
+    let collected = fresh.boundary_flux.as_ref().expect("boundary flux");
+    let rel_err = collected.rel_err.expect("error of a fresh boundary flux");
+    assert!(rel_err > 0.0 && !collected.reused);
+    assert!(fresh.warnings.iter().any(|w| w.contains("undersampled")));
+
+    let reused = run_coupled_at(&path, true, 100, 4);
+    let b = reused.boundary_flux.as_ref().expect("boundary flux");
+    assert!(b.reused);
+    assert_eq!(b.rel_err, Some(rel_err));
+    assert_eq!(reused.warnings, fresh.warnings);
+
+    hdf5::File::open_rw(&path)
+        .and_then(|f| f.unlink("rel_var"))
+        .expect("strip the error");
+    let old = run_coupled_at(&path, true, 100, 4);
+    assert_eq!(old.boundary_flux.as_ref().expect("old").rel_err, None);
+    assert!(old.warnings.iter().any(|w| w.contains("unknown")));
+    let ((flux, unc), (old_flux, old_unc)) = (ball_flux(&reused), ball_flux(&old));
+    assert_eq!(flux, old_flux, "the error must not change the answer");
+    assert!(
+        unc > old_unc,
+        "{unc:.3e} leaves out stage 1 ({old_unc:.3e})"
+    );
+
+    let enough = run_coupled_at(&path, false, 200, 3);
+    assert!(enough.warnings.is_empty(), "{:?}", enough.warnings);
+}
+
 /// Moving the coupling surface must not move the answer.
 ///
 /// The two surfaces sit at r = 3 and r = 6 in the same uniform medium, so the
@@ -772,6 +878,7 @@ fn stage_two_reproduces_the_analytic_vacuum_flux() {
         total_weight: CURRENT,
         particle_type: ParticleType::Photon,
         emit_inward: true,
+        stats: None,
     };
     let tmp = tempfile::tempdir().expect("tempdir");
     let path = tmp.path().join("boundary.h5");
@@ -1069,6 +1176,7 @@ fn stage_two_is_exact_across_scoring_ball_sizes() {
             total_weight: CURRENT,
             particle_type: ParticleType::Photon,
             emit_inward: true,
+            stats: None,
         };
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("b.h5");

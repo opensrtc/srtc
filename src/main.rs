@@ -5933,6 +5933,8 @@ fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result
             fom: 0.0,
             adjoint_spectrum: Vec::new(),
             adjoint_spectrum_var: Vec::new(),
+            boundary_flux: None,
+            warnings: Vec::new(),
         }
     } else {
         runner.run(&mut rng)
@@ -6352,6 +6354,8 @@ fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result
     for w in &run_warnings {
         eprintln!("[mc3d] WARNING: {w}");
     }
+    // The workflow printed its own as they arose.
+    run_warnings.extend(result.warnings.iter().cloned());
 
     // Tally JSON (defaults next to the track output when given). Attach the coupled
     // group structure (per-group energy + width + block sizes) so the viewer can plot
@@ -6369,6 +6373,26 @@ fn run_mc3d_shared(opts: Mc3dOptions, shared: &mut Option<Mc3dInputs>) -> Result
                     }
                     if !run_warnings.is_empty() {
                         v["warnings"] = serde_json::json!(run_warnings);
+                    }
+                    // A pure adjoint's surfaces were crossed by adjoint histories.
+                    if matches!(
+                        config.workflow,
+                        srtc_rs::mc3d::workflow::WorkflowMode::PureAdjoint
+                    ) {
+                        for d in v["detectors"].as_array_mut().into_iter().flatten() {
+                            if d["detector_type"] == "surface" {
+                                d["units"]["flux"] =
+                                    serde_json::json!("adjoint weight crossing the surface");
+                            }
+                        }
+                    }
+                    if let Some(b) = &result.boundary_flux {
+                        // `rel_err` is part of every detector's error; null: unknown.
+                        v["boundary_flux"] = serde_json::json!({
+                            "current": b.current,
+                            "rel_err": b.rel_err,
+                            "reused": b.reused,
+                        });
                     }
                 } else if !neutrons {
                     v["forward_neutrons"] = serde_json::json!(false);

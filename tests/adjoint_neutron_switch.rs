@@ -53,6 +53,11 @@ struct Case<'a> {
 
 /// Run `srtc mc3d`; returns the process output and the tally, if one was written.
 fn run(lib: &Path, case: &Case) -> (Output, Option<serde_json::Value>) {
+    run_with(lib, case, "")
+}
+
+/// [`run`] with extra `[workflow_params]` lines for a coupled run.
+fn run_with(lib: &Path, case: &Case, extra: &str) -> (Output, Option<serde_json::Value>) {
     let dir = std::env::temp_dir().join(format!("srtc-neutron-switch-{}", std::process::id()));
     let dir = dir.join(case.name);
     std::fs::create_dir_all(&dir).unwrap();
@@ -65,8 +70,10 @@ fn run(lib: &Path, case: &Case) -> (Output, Option<serde_json::Value>) {
     let params = if coupled {
         "[workflow_params]\nsurface_detector_id = 2\nvolume_detector_id = 3\n\
          surface_source_path = \"boundary.h5\"\nforward_per_adjoint = 1\n"
+            .to_string()
+            + extra
     } else {
-        ""
+        String::new()
     };
     std::fs::write(
         dir.join("config.toml"),
@@ -118,7 +125,11 @@ fn run(lib: &Path, case: &Case) -> (Output, Option<serde_json::Value>) {
 }
 
 fn ok(lib: &Path, case: &Case) -> serde_json::Value {
-    let (out, json) = run(lib, case);
+    ok_with(lib, case, "")
+}
+
+fn ok_with(lib: &Path, case: &Case, extra: &str) -> serde_json::Value {
+    let (out, json) = run_with(lib, case, extra);
     assert!(
         out.status.success(),
         "{}: {}",
@@ -211,6 +222,38 @@ fn a_surface_coupled_run_leaves_neutrons_out_of_both_legs() {
     assert!(
         flux[block].iter().all(|x| *x == 0.0),
         "the scoring volume saw neutrons"
+    );
+}
+
+/// A boundary flux collected with neutrons on and reused with them off gives
+/// the dose of a run that never had them. It lost its absolute scale: the dose
+/// came out divided by the whole inward current.
+#[test]
+fn a_reused_boundary_flux_without_its_neutrons_keeps_the_scale() {
+    let Some(lib) = library() else { return };
+    let case = |weight, args| Case {
+        name: "coupled_reuse",
+        workflow: "surface_coupled",
+        particle: "proton",
+        outer: 2.5,
+        weight,
+        args,
+    };
+    let dose = |v: serde_json::Value| -> f64 {
+        let dets = v["detectors"].as_array().unwrap();
+        let ball = dets.iter().find(|d| d["detector_name"] == "ball").unwrap();
+        ball["dose"].as_f64().unwrap()
+    };
+    let on = case("adjoint_neutrons = true", &[]);
+    let with = dose(ok_with(&lib, &on, "reuse_surface_source = false\n"));
+    let without = dose(ok_with(
+        &lib,
+        &case("", &[]),
+        "reuse_surface_source = true\n",
+    ));
+    assert!(
+        (without / with - 1.0).abs() < 0.3,
+        "reused without neutrons {without:e}, with them {with:e}"
     );
 }
 

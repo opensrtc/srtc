@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MaterialEntry } from "./api";
+import { searchMaterials } from "./materialSearch";
 import { VOID_ENTRY } from "./voidMaterial";
 
 interface Props {
@@ -66,22 +67,7 @@ export function MaterialSelect({
     return () => window.removeEventListener("mousedown", close);
   }, [open]);
 
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = q
-      ? choices.filter(
-          (m) => m.name.toLowerCase().includes(q) || m.slug.toLowerCase().includes(q),
-        )
-      : choices;
-    // Fidelity-first ordering, then name.
-    return [...list]
-      .sort((a, b) => {
-        const rank = (m: MaterialEntry) =>
-          m === VOID_ENTRY ? -1 : m.prebuilt ? 0 : m.adjoint_ready ? 1 : 2;
-        return rank(a) - rank(b) || a.name.localeCompare(b.name);
-      })
-      .slice(0, 60);
-  }, [choices, query]);
+  const matches = useMemo(() => searchMaterials(choices, query), [choices, query]);
 
   return (
     <div className="matselect" ref={rootRef} title={title}>

@@ -29,7 +29,9 @@ use crate::io::HistorySamplingMode;
 use super::config::TransportConfig;
 pub use super::config::WorkflowMode;
 use super::coupled::species_of_group;
-use super::detector::{DetectorBank, DetectorType, SurfaceSource, N_ANGLE_BINS};
+use super::detector::{
+    DetectorBank, DetectorType, SurfaceSource, SurfaceSourceStats, N_ANGLE_BINS,
+};
 use super::diagnostics::WeightDiagnostics;
 use super::forward_source::{
     nonzero_groups_in_range, stratified_group_weight, stratified_history_count,
@@ -52,6 +54,9 @@ pub struct DetectorResult {
     pub detector_id: usize,
     pub detector_name: String,
     pub detector_type: DetectorType,
+    /// Per energy group: track-length flux [1/cm²] of a volume detector, and
+    /// for a surface detector the NUMBER of particles crossing it, both ways
+    /// and not divided by its area.
     pub flux: Vec<f64>,
     pub flux_unc: Vec<f64>,
     /// `flux` summed over every energy group — the scalar total that pairs with
@@ -92,6 +97,22 @@ pub struct WorkflowResult {
     /// over groups slightly over-states the variance of the total), so the
     /// variance of any re-weighted fold Σ c_g·spectrum[g]/n is Σ c_g²·var[g].
     pub adjoint_spectrum_var: Vec<f64>,
+    /// Surface-coupled only: what stage 2 was launched from.
+    pub boundary_flux: Option<BoundaryFlux>,
+    /// Caveats of the run that belong with its numbers (`tally.json` `warnings`).
+    pub warnings: Vec<String>,
+}
+
+/// The inward current a surface-coupled run launched stage 2 from.
+#[derive(Debug, Clone)]
+pub struct BoundaryFlux {
+    /// Particles entering through the surface, in the environment's units.
+    pub current: f64,
+    /// Relative standard error of `current`, which the detector errors include;
+    /// `None` when it was read from a file that does not hold it.
+    pub rel_err: Option<f64>,
+    /// Read from a cached file rather than collected by this run.
+    pub reused: bool,
 }
 
 /// A recorded particle track for debug/viewer output.
@@ -240,6 +261,9 @@ pub struct WorkflowRunner {
     pub n_jobs: usize,
     /// Reusable per-history particle stack for the sequential path.
     history_stack: Vec<Particle>,
+    /// See [`WorkflowResult::boundary_flux`] and [`WorkflowResult::warnings`].
+    boundary_flux: Option<BoundaryFlux>,
+    warnings: Vec<String>,
 }
 
 impl WorkflowRunner {
@@ -306,13 +330,23 @@ impl WorkflowRunner {
             adjoint_stratified: false,
             n_jobs: 1,
             history_stack: Vec::new(),
+            boundary_flux: None,
+            warnings: Vec::new(),
         }
+    }
+
+    /// Print a surface-coupling warning and keep it with the result.
+    fn warn_coupled(&mut self, text: String) {
+        eprintln!("[surface-coupled] warning: {text}");
+        self.warnings.push(text);
     }
 
     fn reset_memory_counters(&mut self) {
         self.secondary_stack_max_depth = 0;
         self.secondaries_dropped = 0;
         self.born_outside_geometry = 0;
+        self.boundary_flux = None;
+        self.warnings.clear();
     }
 
     /// Enable track recording for debug/viewer output.
@@ -1422,6 +1456,7 @@ impl WorkflowRunner {
         let cached = reuse_surface_source
             .then(|| SurfaceSource::from_hdf5(&surface_source_path).ok())
             .flatten();
+        let reused = cached.is_some();
         let surface_source = match cached {
             Some(mut src) => {
                 println!(
@@ -1444,14 +1479,7 @@ impl WorkflowRunner {
                     .flat_map(|bin| neutron_groups.iter().filter_map(|&g| bin.get(g)))
                     .sum();
                 if !self.neutrons_live() && carried > 0.0 {
-                    for bin in src.spectrum.iter_mut() {
-                        for &g in &neutron_groups {
-                            if let Some(v) = bin.get_mut(g) {
-                                *v = 0.0;
-                            }
-                        }
-                    }
-                    src.total_weight = src.spectrum.iter().flatten().sum();
+                    src.drop_groups(&neutron_groups);
                     println!(
                         "[surface-coupled] neutrons are off: dropped the neutron part of the \
                          cached boundary flux"
@@ -1479,6 +1507,25 @@ impl WorkflowRunner {
                 src
             }
         };
+
+        self.boundary_flux = Some(BoundaryFlux {
+            current: surface_source.total_weight,
+            rel_err: surface_source.total_rel_err(),
+            reused,
+        });
+        match &surface_source.stats {
+            Some(stats) => {
+                if let Some(text) = undersampled_warning(stats) {
+                    self.warn_coupled(text);
+                }
+            }
+            None => self.warn_coupled(format!(
+                "the statistical error of the boundary flux is unknown: {} was written without \
+                 it. The stated errors cover the forward stage only, and the true ones may be \
+                 much larger. Set reuse_surface_source = false to collect it again.",
+                surface_source_path.display()
+            )),
+        }
 
         // Stage 2 gets the rest of the track budget.
         self.max_recorded_tracks = full_track_cap;
@@ -1543,6 +1590,12 @@ impl WorkflowRunner {
         // units (per day for AP9/AE9), not the per-source-particle convention
         // the pure-forward modes report.
         let per_history = surface_source.total_weight;
+        // The stated errors are those of both stages: stage 2's own, plus what
+        // stage 1's error in each cell does to the answer (`variance::SourceCells`).
+        if let Some(stats) = &surface_source.stats {
+            self.detectors
+                .track_source(&std::sync::Arc::from(stats.rel_var.as_slice()));
+        }
         for i in 0..n_forward {
             let sampled = surface_source.sample(&surface, &self.geometry, rng);
             // Species comes from the coupled group, not from the source's single
@@ -1563,6 +1616,8 @@ impl WorkflowRunner {
             p.surface_source_bin = Some((sampled.angle_bin, sampled.energy_group));
             p.track_species = Some(species);
             diag.record_weight(p.weight);
+            let cell = surface_source.cell_index(sampled.angle_bin, sampled.energy_group);
+            self.detectors.set_source_cell(cell);
             self.run_history(p, rng, &mut diag);
             maybe_progress(i, n_forward, "forward");
             maybe_tally_checkpoint(self, i, n_forward);
@@ -1660,6 +1715,7 @@ impl WorkflowRunner {
         let n_pilot = (uniform / 5).max(2);
 
         let mut sum = vec![0.0f64; cells.len()];
+        let mut sum_sq = vec![0.0f64; cells.len()];
         let mut count = vec![0usize; cells.len()];
         let mut pilot_sum = vec![0.0f64; cells.len()];
         let mut pilot_sq = vec![0.0f64; cells.len()];
@@ -1700,6 +1756,7 @@ impl WorkflowRunner {
             pilot_sum[idx] = acc;
             pilot_sq[idx] = sq;
             sum[idx] += acc;
+            sum_sq[idx] += sq;
             count[idx] += n_pilot;
         }
         let remaining = budget.saturating_sub(n_pilot * cells.len());
@@ -1708,8 +1765,9 @@ impl WorkflowRunner {
             let counts =
                 Self::adaptive_group_counts(&all, &pilot_sum, &pilot_sq, n_pilot, remaining);
             for (&idx, &n) in all.iter().zip(counts.iter()) {
-                let (acc, _) = run_cell(self, idx, n, rng, diag);
+                let (acc, sq) = run_cell(self, idx, n, rng, diag);
                 sum[idx] += acc;
+                sum_sq[idx] += sq;
                 count[idx] += n;
             }
         }
@@ -1730,6 +1788,9 @@ impl WorkflowRunner {
         //     = A * phi_scalar * (mu_hi^2 - mu_lo^2) / 4,
         // whose sum over a full hemisphere is the familiar A * phi / 4.
         let mut spectrum = vec![vec![0.0f64; n_groups]; N_ANGLE_BINS];
+        // Var(mean)/mean² of each cell from its own histories' whole scores; the
+        // geometric factors below are exact, so the current has the same.
+        let mut rel_var = vec![0.0f64; n_groups * N_ANGLE_BINS];
         let mut total = 0.0;
         for (idx, &(g, a)) in cells.iter().enumerate() {
             if count[idx] == 0 {
@@ -1740,6 +1801,11 @@ impl WorkflowRunner {
             let current = area * phi_scalar.max(0.0) * projected;
             spectrum[a][g] = current;
             total += current;
+            let n = count[idx] as f64;
+            if sum[idx] > 0.0 && n > 1.0 {
+                let spread = (n * sum_sq[idx] / (sum[idx] * sum[idx]) - 1.0).max(0.0);
+                rel_var[a * n_groups + g] = spread / (n - 1.0);
+            }
         }
 
         let spent: usize = count.iter().sum();
@@ -1750,26 +1816,6 @@ impl WorkflowRunner {
             groups.len(),
             if groups.len() == 1 { "" } else { "s" },
         );
-        // Say so when the budget cannot support the cell count. `n_histories`
-        // is a stage-1 budget SPREAD over (group x angle) cells, not a count of
-        // histories through the problem, and the difference is easy to miss: a
-        // run left at a default of 200 gets two histories per cell and returns
-        // noise that looks like an answer. Seen in the field — 200 vs 20000 on
-        // the same geometry moved the dose 28%.
-        let per_cell = spent as f64 / cells.len() as f64;
-        if per_cell < 20.0 {
-            eprintln!(
-                "[surface-coupled] warning: only {per_cell:.0} histories per (group × angle) \
-                 cell ({spent} over {} cells). `n_histories` is stage 1's budget SPREAD over \
-                 those cells, so this is undersampled and the boundary flux — and every \
-                 number downstream of it — is unreliable. Raise n_histories to at least \
-                 {} for ~20 per cell.",
-                cells.len(),
-                20 * cells.len(),
-            );
-        }
-        println!("[surface-coupled] inward current collected: {total:.4e}");
-
         if total > 0.0 {
             for row in &mut spectrum {
                 for v in row.iter_mut() {
@@ -1777,7 +1823,7 @@ impl WorkflowRunner {
                 }
             }
         }
-        SurfaceSource {
+        let source = SurfaceSource {
             surface_id,
             energy_groups: n_groups,
             angle_bins: N_ANGLE_BINS,
@@ -1788,7 +1834,17 @@ impl WorkflowRunner {
             // (`adjoint_ptype`), never from this field.
             particle_type: ParticleType::Photon,
             emit_inward: true,
-        }
+            stats: Some(SurfaceSourceStats {
+                rel_var,
+                histories: spent as u64,
+                cells: cells.len() as u64,
+            }),
+        };
+        println!(
+            "[surface-coupled] inward current collected: {total:.4e} (±{:.2}%)",
+            100.0 * source.total_rel_err().unwrap_or(0.0)
+        );
+        source
     }
 
     /// How many worker chunks a parallel forward run of `planned` histories
@@ -2322,6 +2378,8 @@ impl WorkflowRunner {
             fom,
             adjoint_spectrum: self.adjoint_spectrum.clone(),
             adjoint_spectrum_var: self.adjoint_spectrum_variance(),
+            boundary_flux: self.boundary_flux.clone(),
+            warnings: self.warnings.clone(),
         }
     }
 
@@ -2361,7 +2419,7 @@ impl WorkflowRunner {
         for d in &self.detectors.point_detectors {
             let n = d.history_fluence.n_histories;
             let (flux, flux_unc) = if n > 0 {
-                crate::variance::mean_and_sem(&d.history_fluence.sum, &d.history_fluence.sum_sq, n)
+                d.history_fluence.mean_and_sem()
             } else {
                 fallback_mean_unc(&d.fluence, &d.fluence_sq, self.config.n_histories)
             };
@@ -2385,7 +2443,7 @@ impl WorkflowRunner {
         for d in &self.detectors.surface_detectors {
             let n = d.history_current.n_histories;
             let (flux, flux_unc) = if n > 0 {
-                crate::variance::mean_and_sem(&d.history_current.sum, &d.history_current.sum_sq, n)
+                d.history_current.mean_and_sem()
             } else {
                 let combined: Vec<f64> = d.current_tally[0]
                     .iter()
@@ -2419,12 +2477,12 @@ impl WorkflowRunner {
         for d in &self.detectors.volumetric_detectors {
             let n = d.history_flux.n_histories;
             let (flux, flux_unc) = if n > 0 {
-                crate::variance::mean_and_sem(&d.history_flux.sum, &d.history_flux.sum_sq, n)
+                d.history_flux.mean_and_sem()
             } else {
                 fallback_mean_unc(&d.flux, &d.flux_sq, self.config.n_histories)
             };
             let (dose_per_hist, dose_sem) = if n > 0 {
-                crate::variance::mean_and_sem(&d.history_dose.sum, &d.history_dose.sum_sq, n)
+                d.history_dose.mean_and_sem()
             } else {
                 fallback_mean_unc(&d.dose, &d.dose_sq, self.config.n_histories)
             };
@@ -2667,7 +2725,34 @@ fn empty_surface_source(surface_id: usize, energy_groups: usize) -> SurfaceSourc
         total_weight: 0.0,
         particle_type: ParticleType::Photon,
         emit_inward: true,
+        stats: Some(SurfaceSourceStats {
+            rel_var: vec![0.0; energy_groups * N_ANGLE_BINS],
+            histories: 0,
+            cells: 0,
+        }),
     }
+}
+
+/// Says so when stage 1's budget could not support its cell count.
+///
+/// `n_histories` is a stage-1 budget SPREAD over (group x angle) cells, not a
+/// count of histories through the problem, and the difference is easy to miss: a
+/// run left at a default of 200 gets two histories per cell and returns noise
+/// that looks like an answer. Seen in the field — 200 vs 20000 on the same
+/// geometry moved the dose 28%.
+fn undersampled_warning(stats: &SurfaceSourceStats) -> Option<String> {
+    let (spent, cells) = (stats.histories, stats.cells);
+    if spent >= 20 * cells {
+        return None;
+    }
+    let per_cell = spent as f64 / cells as f64;
+    Some(format!(
+        "only {per_cell:.0} histories per (group × angle) cell ({spent} over {cells} cells). \
+         `n_histories` is stage 1's budget SPREAD over those cells, so this is undersampled and \
+         the boundary flux — and every number downstream of it — is unreliable. Raise \
+         n_histories to at least {} for ~20 per cell.",
+        20 * cells,
+    ))
 }
 
 fn sample_group_from_response(response: &[f64], rng: &mut impl Rng) -> usize {
@@ -2718,14 +2803,19 @@ pub fn export_tally_json(results: &[DetectorResult]) -> String {
                 "let_spectrum": r.let_spectrum,
                 // Normalization the tally was divided by, so a consumer can
                 // tell a transport result from a badly-resolved cell, and the
-                // units are not left to be inferred.
+                // units are not left to be inferred. A surface's `flux` is a
+                // count of crossings: no area, and not a flux.
                 "region_volume_cm3": r.region_volume_cm3,
                 "region_mass_g": r.region_mass_g,
                 "region_volume_rel_err": r.region_volume_rel_err,
-                "units": if r.detector_type == DetectorType::Volumetric {
-                    json!({ "flux": "1/cm^2/source", "dose": "MeV/g/source" })
-                } else {
-                    Value::Null
+                "units": match r.detector_type {
+                    DetectorType::Volumetric => {
+                        json!({ "flux": "1/cm^2/source", "dose": "MeV/g/source" })
+                    }
+                    DetectorType::Surface => {
+                        json!({ "flux": "particles crossing the surface" })
+                    }
+                    DetectorType::Point => Value::Null,
                 },
             })
         })

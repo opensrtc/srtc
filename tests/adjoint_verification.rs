@@ -412,6 +412,7 @@ fn test_surface_detector_export_import() {
         total_weight: total_raw,
         particle_type: ParticleType::Proton,
         emit_inward: false,
+        stats: None,
     };
 
     let dir = tempfile::tempdir().expect("tempdir");

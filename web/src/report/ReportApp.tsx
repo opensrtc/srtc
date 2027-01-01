@@ -3,6 +3,7 @@ import type { SceneModel } from "../api";
 import type { RenderMode } from "../ShapeContextMenu";
 import { materialColor } from "../color";
 import { SpectrumPlot } from "../SpectrumPlot";
+import { spectrumUnit } from "../detectorTally";
 import { differential, fluxBySpecies, GroupStructure, RawSpectrum } from "../spectra";
 import { ReportScene } from "./ReportScene";
 import type { ReportDetector, ReportRunInfo, ReportSummary } from "./runReport";
@@ -342,7 +343,7 @@ function Spectra({ data }: { data: ReportData }) {
                 width={420}
                 height={260}
                 xLabel="Energy [MeV]"
-                yLabel={`dN/dE [/cm²/MeV${data.adjointShown ? data.adjointShown.perTime : "/day"}]`}
+                yLabel={spectrumUnit(d, data.adjointShown ? data.adjointShown.perTime : "/day")}
                 series={plot}
               />
             </div>
@@ -438,7 +439,7 @@ function DetectorSpectrum({ s, d }: { s: ReportSummary; d: ReportDetector }) {
         </span>
       </div>
       {d.spectrum && d.spectrum.length > 0 ? (
-        <SpectrumPlot width={420} height={240} xLabel="Energy [MeV]" yLabel={s.spectrumUnit} series={d.spectrum} />
+        <SpectrumPlot width={420} height={240} xLabel="Energy [MeV]" yLabel={d.spectrumUnit ?? s.spectrumUnit} series={d.spectrum} />
       ) : (
         <div className="nospectrum">{d.spectrumNote ?? "No spectrum."}</div>
       )}
