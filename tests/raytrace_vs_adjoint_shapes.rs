@@ -327,7 +327,7 @@ fn raytrace_matches_3d_adjoint_on_cubes_and_spheres() {
                 c.lo,
                 c.hi
             );
-            srtc_rs::testsupport::record_comparison(
+            let (lo, hi) = srtc_rs::testsupport::record_comparison(
                 &format!(
                     "raytrace vs 3D adjoint, {particle}, Al {:?} {} mm",
                     c.shape, c.size_mm
@@ -348,10 +348,10 @@ fn raytrace_matches_3d_adjoint_on_cubes_and_spheres() {
                     ));
                 }
             }
-            if !(c.lo..=c.hi).contains(&ratio) {
+            if !(lo..=hi).contains(&ratio) {
                 failures.push(format!(
                     "{particle} {:?} {} mm: raytrace/adjoint {ratio:.3} outside [{:.2}, {:.2}]",
-                    c.shape, c.size_mm, c.lo, c.hi
+                    c.shape, c.size_mm, lo, hi
                 ));
             }
         }

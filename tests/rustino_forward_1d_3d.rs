@@ -107,9 +107,15 @@ fn rustino_track_length_and_transmission_match_the_closed_form() {
             track / expected
         );
         // 0.07% of scatter: see `DEFAULT_TOL_1D_TRANSMISSION_PCT`.
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
+            &format!("no interactions, {mm} mm Al: 1D transmission / 1"),
+            t_1d,
+            0.995,
+            1.005,
+        );
         assert!(
-            (t_1d - 1.0).abs() < 0.005,
-            "{mm} mm: 1D transmission {t_1d}"
+            (lo..=hi).contains(&t_1d),
+            "{mm} mm: 1D transmission {t_1d} outside [{lo}, {hi}]"
         );
         assert!(
             (track / expected - 1.0).abs() < 4.0 * sigma,

@@ -126,14 +126,14 @@ fn every_detector_resolves_to_its_own_part() {
     // by the voided cab shell (cell 2) or the chassis (cell 1), and two the
     // tessellation parity placed outside every part.
     let frac_ok = 1.0 - wrong.len() as f64 / rows.len() as f64;
-    srtc_rs::testsupport::record_ratio(
+    let (lo, _) = srtc_rs::testsupport::record_ratio(
         "fraction of sited detectors inside their own part",
         frac_ok,
         0.88,
         1.0,
     );
     assert!(
-        frac_ok >= 0.88,
+        frac_ok >= lo,
         "only {frac_ok:.3} resolve to their own part: {wrong:?}"
     );
 }
@@ -178,7 +178,7 @@ fn raytrace_and_adjoint_agree_on_a_stratified_subset() {
             .unwrap_or_else(|| panic!("{id} missing from dose_compare.csv"));
         let ratio: f64 = got["raytrace_over_adjoint"].parse().unwrap();
         let (lo, hi): (f64, f64) = (want["lo"].parse().unwrap(), want["hi"].parse().unwrap());
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!(
                 "Scania {id} (min {} g/cm2) raytrace/adjoint",
                 want["min_depth_g_cm2"]

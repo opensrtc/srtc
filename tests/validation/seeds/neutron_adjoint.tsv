@@ -1,0 +1,5 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.5433	1.105	0.7745	0.063	8	30 MeV neutrons through 10 mm Fe: proton fluence / equilibrium with the library's production
+0.000242	0.0004188	0.0003184	1.9e-05	8	AP9 protons, 5 mm Fe adjoint: neutron share of the proton + neutron dose
+0.8272	1.228	1.015	0.041	8	neutron source, 5 mm Fe adjoint: neutron dose / unshielded fold

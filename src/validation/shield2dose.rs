@@ -820,9 +820,11 @@ mod tests {
             crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
-        let tasks = synthetic_depth_tasks(6, 500);
+        // Seconds of work: one thread finished 6 depths of 500 histories before the
+        // other had started, on a busy machine.
+        let tasks = synthetic_depth_tasks(24, 20_000);
         let (results, meta) = run_depth_tasks_parallel(&tasks, 2).expect("parallel comparison");
-        assert_eq!(meta.task_count, 6);
+        assert_eq!(meta.task_count, 24);
         assert!(meta.worker_count >= 2);
         assert!(meta.used_parallel);
         assert!(
@@ -830,7 +832,7 @@ mod tests {
             "expected work on multiple rayon threads, got {:?}",
             meta.worker_threads
         );
-        assert_eq!(results.len(), 6);
+        assert_eq!(results.len(), 24);
     }
 
     #[test]

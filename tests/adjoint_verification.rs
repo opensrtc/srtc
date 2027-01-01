@@ -375,11 +375,18 @@ fn test_workflow_b_consistency() {
     };
 
     assert!(d_ref > 0.0, "pure-forward shell flux must be positive");
-    let rel = (d_wb - d_ref).abs() / d_ref;
+    let ratio = d_wb / d_ref;
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "shell flux, restart from a surface source vs pure forward",
+        d_wb,
+        d_ref,
+        0.95,
+        1.05,
+    );
     assert!(
-        rel < 0.05,
-        "Workflow B shell flux {d_wb:.6e} vs pure-forward {d_ref:.6e} disagree by {:.2}% (> 5%)",
-        rel * 100.0
+        lo < ratio && ratio < hi,
+        "Workflow B shell flux {d_wb:.6e} vs pure-forward {d_ref:.6e}: ratio {ratio:.4} \
+         outside [{lo}, {hi}]"
     );
 }
 
@@ -576,7 +583,7 @@ fn mean_se(sum: f64, sumsq: f64, n: usize) -> (f64, f64) {
 /// not the core MC. Multi-group companion to `test_adjoint_forward_reciprocity_3d`.
 #[test]
 fn test_reciprocity_multigroup_volumetric() {
-    check_volumetric_reciprocity([1.0, 1.0], [[0.3, 0.4], [0.0, 0.5]]);
+    check_volumetric_reciprocity("equal totals", [1.0, 1.0], [[0.3, 0.4], [0.0, 0.5]]);
 }
 
 /// The same with the within-group correction of `sigma_transport` applied (μ̄ =
@@ -584,10 +591,10 @@ fn test_reciprocity_multigroup_volumetric() {
 /// different σ_t, so dividing by the other group's fails here.
 #[test]
 fn test_reciprocity_multigroup_volumetric_unequal_totals() {
-    check_volumetric_reciprocity([0.73, 0.55], [[0.03, 0.4], [0.0, 0.05]]);
+    check_volumetric_reciprocity("unequal totals", [0.73, 0.55], [[0.03, 0.4], [0.0, 0.05]]);
 }
 
-fn check_volumetric_reciprocity(sigma_t: [f64; 2], scatter: [[f64; 2]; 2]) {
+fn check_volumetric_reciprocity(label: &str, sigma_t: [f64; 2], scatter: [[f64; 2]; 2]) {
     use std::f64::consts::PI;
     let geom = shells();
     let xs = AnalyticXs {
@@ -679,9 +686,17 @@ fn check_volumetric_reciprocity(sigma_t: [f64; 2], scatter: [[f64; 2]; 2]) {
     // The ratio's own σ is ≈0.55% (printed ± values); 4 seeds (2026-11-28) gave
     // 0.998–1.002. 2.5% ≈ 4.5σ, matching the `sigmas` test written as a
     // ratio; 5% was 9σ.
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        &format!("two-group volume reciprocity, forward vs adjoint, {label}"),
+        fwd,
+        adj,
+        0.975,
+        1.025,
+    );
     assert!(
-        sigmas <= 4.0 && (ratio - 1.0).abs() < 0.025,
-        "multi-group MC transpose reciprocity violated: fwd={fwd:.5e} adj={adj:.5e} ratio={ratio:.4}"
+        sigmas <= 4.0 && lo < ratio && ratio < hi,
+        "multi-group MC transpose reciprocity violated: fwd={fwd:.5e} adj={adj:.5e} \
+         ratio={ratio:.4} (limits [{lo}, {hi}]), {sigmas:.1}σ (limit 4)"
     );
 }
 

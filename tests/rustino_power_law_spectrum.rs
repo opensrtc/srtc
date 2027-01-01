@@ -4,6 +4,9 @@
 //! and the 3D forward fluence are the source's group integral J, and the 1D tally is
 //! the source's bin integral. Groups are
 //! compared one by one and absolutely. See `docs/TEST_AUDIT.md`.
+//!
+//! At another seed this can lose exactly one history: a particle launched within about
+//! 1e-7 of parallel to a flat face can be lost by the tracker, roughly one in 1e7 launches.
 
 #![cfg(feature = "geometry_3d")]
 

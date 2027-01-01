@@ -82,7 +82,7 @@ fn transmitted(depth_g_cm2: f64) -> (f64, f64) {
     let result = engine(&csv)
         .run(RunRequest {
             shield_depth_g_cm2: depth_g_cm2,
-            history_count: 20_000,
+            history_count: 200_000,
             sampling: Default::default(),
             // SRTC_REF_SEED (default 1): the bands below are seed-scatter pins.
             seed: std::env::var("SRTC_REF_SEED")
@@ -119,17 +119,18 @@ fn secondary_electrons_survive_beyond_the_primary_range() {
          anything about the electrons they should be producing"
     );
     let ratio = electrons / photons;
-    // Before the fix this ratio was 3.9e-5 (1.7 electrons against 4.4e4
-    // photons). Measured 2026-11-28 with Klein–Nishina Compton: 0.0135–0.0144
-    // over seeds 1–4 (mean 0.0140, sd 0.0004, 3%); pinned at ±~4σ. Still 0.0140–
-    // 0.0149 (mean 0.0144) after the 2026-12-02 radiative-share change. With the old
-    // isotropic-cosθ Compton it was 0.0174–0.0187: isotropic scattering handed
-    // the recoil electron 1.3× too much energy, so more Compton electrons
-    // cleared the 0.1 MeV cut. The old floor (> 1e-3) caught only a collapse.
+    // 3.9e-5 before the fix (1.7 electrons against 4.4e4 photons).
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "transmitted electrons / photons behind 10 g/cm2 Al, over the recorded 0.0140",
+        ratio,
+        0.0140,
+        0.88,
+        1.12,
+    );
     assert!(
-        (0.0123..=0.0157).contains(&ratio),
+        (lo..=hi).contains(&(ratio / 0.0140)),
         "transmitted electron/photon ratio {ratio:.3e} at {DEEP_G_CM2} g/cm² Al, \
-         outside the measured 0.0123–0.0157. Far below it (~4e-5) the secondary \
+         outside {lo}–{hi} of 0.0140. Far below it (~4e-5) the secondary \
          electron field has collapsed: the geometry exit correction is charging \
          secondaries for shield they were born behind."
     );
@@ -151,20 +152,19 @@ fn shallow_shield_transmission_is_primary_dominated() {
     );
     // 1 g/cm² is inside the 2.6 g/cm² range and 10 g/cm² is far outside it, so
     // the primary-dominated depth must still be far brighter. A fix that simply
-    // stopped applying the correction would flatten this. Measured
-    // shallow/deep = 732–775 over seeds 1–4 (2026-11-28, Klein–Nishina Compton;
-    // mean 755, sd 21, 3%, set by the deep secondary field); held to 670–840
-    // (±~4σ) rather than the old "> 50". It was 577–618 with isotropic Compton,
-    // which over-fed the deep secondary electrons (see the test above).
-    // 2026-12-02: 815–862 over seeds 1–4 (mean 841, sd 24) with the
-    // bremsstrahlung share from aluminium's own radiative/total stopping; the
-    // 800 rule made ~5–20% too much bremsstrahlung at 1–5 MeV in Al, and so too
-    // many photons feeding the deep secondary electrons. Held to 745–935 (±4σ).
+    // stopped applying the correction would flatten this.
     let ratio = shallow_e / deep_e;
     eprintln!("shallow/deep electron ratio {ratio:.1}");
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "electrons behind 1 / 10 g/cm2 Al, over the recorded 840",
+        ratio,
+        840.0,
+        0.887,
+        1.113,
+    );
     assert!(
-        (745.0..=935.0).contains(&ratio),
+        (lo..=hi).contains(&(ratio / 840.0)),
         "electrons at 1 g/cm² ({shallow_e:.3e}) vs {DEEP_G_CM2} g/cm² ({deep_e:.3e}): \
-         ratio {ratio:.0} outside the measured 745–935"
+         ratio {ratio:.0} outside {lo}–{hi} of 840"
     );
 }

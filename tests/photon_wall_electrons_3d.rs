@@ -197,7 +197,7 @@ fn photon_dose_through_a_high_z_wall_matches_geant4() {
             b.lo,
             b.hi
         );
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!(
                 "3D forward photons {} MeV, {} {} mm wall, vs Geant4",
                 b.energy_mev, b.material, shield_mm
@@ -206,10 +206,10 @@ fn photon_dose_through_a_high_z_wall_matches_geant4() {
             b.lo,
             b.hi,
         );
-        if !(b.lo..=b.hi).contains(&ratio) {
+        if !(lo..=hi).contains(&ratio) {
             failures.push(format!(
                 "{} {} MeV: SRTC/Geant4 {ratio:.3} outside {:.2}–{:.2}",
-                b.material, b.energy_mev, b.lo, b.hi
+                b.material, b.energy_mev, lo, hi
             ));
         }
     }

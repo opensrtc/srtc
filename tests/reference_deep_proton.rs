@@ -122,7 +122,7 @@ fn check(mm: f64, histories: usize, lo: f64, hi: f64, label: &str) {
     };
     let ratio = srtc / g4;
     eprintln!("AP9 adjoint at {mm} mm: SRTC {srtc:.4e} / Geant4 {g4:.4e} = {ratio:.3}");
-    srtc_rs::testsupport::record_comparison(
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
         &format!("3D adjoint AP9 proton dose, Al sphere {mm} mm{label}, vs Geant4"),
         srtc,
         g4,

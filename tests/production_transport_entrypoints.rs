@@ -37,7 +37,7 @@ fn transport_engine_dose_is_stopping_power_times_fluence() {
     let run = engine
         .run(RunRequest::new(
             0.27, // 1 mm Al areal
-            500,
+            50_000,
             HistorySamplingMode::Population,
             1,
         ))
@@ -45,12 +45,21 @@ fn transport_engine_dose_is_stopping_power_times_fluence() {
 
     // One 100 MeV proton per cm² leaves 1 mm of Al (5.68 MeV cm²/g) with 98.5 MeV,
     // where PSTAR gives silicon 5.90 MeV cm²/g: 5.90 × 1.602e-8 rad. Secondaries
-    // add about 1%; the rest of the 5% is the scatter of 500 histories.
+    // add about 1%.
     let expected = 5.90 * 1.602_177e-8;
     let ratio = run.dose_rad_day / expected;
     println!(
         "dose {:.4e} rad, {ratio:.4} of S × fluence",
         run.dose_rad_day
     );
-    assert!((ratio - 1.0).abs() < 0.05, "{ratio}");
+    let (lo, hi) = srtc_rs::testsupport::record_ratio(
+        "1D 100 MeV protons through 1 mm Al: Si dose / (S x fluence)",
+        ratio,
+        0.95,
+        1.05,
+    );
+    assert!(
+        (lo..=hi).contains(&ratio),
+        "{ratio:.4} outside [{lo}, {hi}]"
+    );
 }

@@ -1,0 +1,16 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9068	0.9435	0.925	0.0026	8	effect of the order, Electron dose, Al 1 + W 0.1 mm over W 0.1 + Al 1 mm: raytrace / 1D [PINNED low]
+0.98	1.045	1.017	0.0053	8	effect of the order, Electron dose, Al 2 + PE 3 mm over PE 3 + Al 2 mm: raytrace / 1D
+0.9797	1.02	0.9994	0.00062	8	effect of the order, Proton dose, Al 1 + W 0.1 mm over W 0.1 + Al 1 mm: raytrace / 1D
+1.02	1.05	1.035	0.0012	8	effect of the order, Proton dose, Al 2 + PE 3 mm over PE 3 + Al 2 mm: raytrace / 1D [PINNED high]
+0.9803	1.045	1.024	0.0034	8	raytrace ELECTRON behind Al 1 + Cu 0.2 + PE 2 mm, vs 1D through the layers
+0.9803	1.024	1.004	0.0035	8	raytrace ELECTRON behind Al 1 + W 0.1 mm, vs 1D through the layers
+0.9803	1.023	1.002	0.0025	8	raytrace ELECTRON behind Al 2 + PE 3 mm, vs 1D through the layers
+0.9609	1.026	0.9858	0.0049	8	raytrace ELECTRON behind PE 3 + Al 2 mm, vs 1D through the layers
+0.9803	1.107	1.085	0.0027	8	raytrace ELECTRON behind W 0.1 + Al 1 mm, vs 1D through the layers
+0.9709	1.02	0.9903	0.0021	8	raytrace PROTON behind Al 1 + Cu 0.2 + PE 2 mm, vs 1D through the layers
+0.9724	1.02	0.9919	0.0012	8	raytrace PROTON behind Al 1 + W 0.1 mm, vs 1D through the layers
+0.9803	1.033	1.013	0.0021	8	raytrace PROTON behind Al 2 + PE 3 mm, vs 1D through the layers
+0.9588	1.02	0.978	0.0015	8	raytrace PROTON behind PE 3 + Al 2 mm, vs 1D through the layers
+0.973	1.02	0.9925	0.00097	8	raytrace PROTON behind W 0.1 + Al 1 mm, vs 1D through the layers

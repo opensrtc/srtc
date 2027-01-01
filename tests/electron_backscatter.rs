@@ -58,6 +58,12 @@ fn production_electron_backscatter_is_physical() {
         eprintln!("{e0:.1} MeV: η={eta:.3}, stop%={:.0}%", stop * 100.0);
         // The matrix_csd=true artifact was 0.46 (caught by the ceiling); the
         // floor rules out the "too straight" failure.
+        let (eta_lo, eta_hi) = srtc_rs::testsupport::record_ratio(
+            &format!("{e0} MeV electrons on Al, backscattered fraction"),
+            eta,
+            eta_lo,
+            eta_hi,
+        );
         assert!(
             (eta_lo..=eta_hi).contains(&eta),
             "{e0} MeV production backscatter η={eta} outside [{eta_lo}, {eta_hi}] \

@@ -141,7 +141,7 @@ fn assert_adjoint_bands_with_hist(bands: &[AdjBand], hist: usize) {
             "{} {:>5.1} mm Al: srtc_adj {:.4e} vs geant4 {:.4e} rad (ratio {:.3}, band {:.3}-{:.3})",
             band.species, band.depth_mm, row.adj_3d_rad, g4, ratio, band.lo, band.hi
         );
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!(
                 "3D adjoint {} dose, Al sphere {} mm, {hist} histories, vs Geant4 adjoint",
                 band.species, band.depth_mm
@@ -151,10 +151,10 @@ fn assert_adjoint_bands_with_hist(bands: &[AdjBand], hist: usize) {
             band.lo,
             band.hi,
         );
-        if !(band.lo..=band.hi).contains(&ratio) {
+        if !(lo..=hi).contains(&ratio) {
             failures.push(format!(
                 "{} at {} mm: ratio {:.3} outside [{:.3}, {:.3}]",
-                band.species, band.depth_mm, ratio, band.lo, band.hi
+                band.species, band.depth_mm, ratio, lo, hi
             ));
         }
     }

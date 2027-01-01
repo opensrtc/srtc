@@ -242,7 +242,7 @@ fn run_case(dir: &str) {
                 let Some((lo, hi, kind)) = band(dir, mm, &what) else {
                     continue;
                 };
-                srtc_rs::testsupport::record_ratio(
+                let (lo, hi) = srtc_rs::testsupport::record_ratio(
                     &format!("Geant4 slab {dir} {mm} mm: {what} [{kind}]"),
                     value,
                     lo,

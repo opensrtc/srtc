@@ -109,9 +109,15 @@ fn irene_proton_dose_decreases_with_spherical_shield() {
     // shield proton dose went from 0.90–0.97 to 0.98–1.06
     // (tests/reference_thin_cell_ddd.rs).
     let att = thick.dose_rad_day / thin.dose_rad_day;
+    let (lo, hi) = srtc_rs::testsupport::record_ratio(
+        "IRENE proton dose behind Al, 10 g/cm2 over 0.1 g/cm2",
+        att,
+        0.026,
+        0.032,
+    );
     assert!(
-        (0.026..=0.032).contains(&att),
-        "10 g/cm2 / 0.1 g/cm2 dose = {att:.4}, pinned at 0.0290 ± 0.0007"
+        (lo..=hi).contains(&att),
+        "10 g/cm2 / 0.1 g/cm2 dose = {att:.4}, limits [{lo}, {hi}]"
     );
 }
 
@@ -208,8 +214,15 @@ fn penetrating_proton_dose_follows_the_stopping_power() {
         expected(8.0) / expected(0.1)
     );
     // Five seeds: 1.055, sd 0.032. Undegraded protons would give 0.68.
+    let (lo, hi) = srtc_rs::testsupport::record_ratio(
+        "95-127 MeV proton dose, 8 over 0.1 g/cm2 Al, vs stopping times survival",
+        ratio,
+        0.92,
+        1.18,
+    );
     assert!(
-        (0.92..=1.18).contains(&ratio),
-        "protons behind 8 g/cm² Al: dose ratio over stopping × survival = {ratio:.3}"
+        (lo..=hi).contains(&ratio),
+        "protons behind 8 g/cm² Al: dose ratio over stopping × survival = {ratio:.3}, \
+         limits [{lo}, {hi}]"
     );
 }

@@ -323,7 +323,7 @@ fn thin_cell_displacement_damage_matches_geant4() {
             row.material, row.det_radius_um, row.shell_um, row.particle
         );
         let (lo, hi) = ddd_band(row.shell_um);
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!("{label}: displacement damage, adjoint / Geant4"),
             s.ddd,
             row.ddd,
@@ -336,7 +336,7 @@ fn thin_cell_displacement_damage_matches_geant4() {
         }
         if row.particle == "proton" {
             let (lo, hi) = proton_tid_band(row.shell_um);
-            srtc_rs::testsupport::record_comparison(
+            let (lo, hi) = srtc_rs::testsupport::record_comparison(
                 &format!("{label}: ionising dose, adjoint / Geant4"),
                 s.tid,
                 row.tid,

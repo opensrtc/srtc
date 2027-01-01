@@ -137,13 +137,13 @@ fn neutron_group_totals_are_the_collapse_of_the_pointwise_evaluation() {
         println!(
             "{name:<9} 2–150 MeV: mean MG/pointwise {mean:.4}, worst {worst:.3} at {at:.2} MeV, 20 MeV seam group {seam:.3}"
         );
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!("{name} neutron group σ_t vs collapsed pointwise total, 2-150 MeV mean"),
             mean,
             0.98,
             1.02,
         );
-        if (mean - 1.0).abs() > 0.02 {
+        if !(lo..=hi).contains(&mean) {
             failures.push(format!("{name} 2–150 MeV: mean {mean:.4}"));
         }
         if (worst - 1.0).abs() > 0.10 {

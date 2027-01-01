@@ -426,7 +426,7 @@ fn secondary_emission_angles_match_phits_or_known_gaps() {
             } else {
                 format!(" [PINNED {gap}]")
             };
-            srtc_rs::testsupport::record_ratio(
+            let (blo, bhi) = srtc_rs::testsupport::record_ratio(
                 &format!("{c} {sp} band from {lo} MeV at {angle}°: SRTC / {code}{tag}"),
                 r,
                 blo,

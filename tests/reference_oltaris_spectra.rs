@@ -169,7 +169,7 @@ fn assert_neutron_bands(bands: &[NeutronBand]) {
             "Fe {:>4} mm ({:.2} g/cm2): fast(>1MeV) SRTC/OLTARIS = {:.3} (band {:.2}-{:.2})",
             band.radius_mm, depth_g_cm2, ratio_fast, band.fast.0, band.fast.1
         );
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!(
                 "1D secondary fast-neutron flux (>1 MeV), Fe sphere {} mm, vs OLTARIS",
                 band.radius_mm
@@ -178,10 +178,10 @@ fn assert_neutron_bands(bands: &[NeutronBand]) {
             band.fast.0,
             band.fast.1,
         );
-        if !(band.fast.0..=band.fast.1).contains(&ratio_fast) {
+        if !(lo..=hi).contains(&ratio_fast) {
             failures.push(format!(
                 "Fe {} mm: fast-neutron ratio {:.3} outside [{:.2},{:.2}]",
-                band.radius_mm, ratio_fast, band.fast.0, band.fast.1
+                band.radius_mm, ratio_fast, lo, hi
             ));
         }
     }
@@ -332,7 +332,7 @@ fn assert_tungsten_bands(bands: &[(u32, f64, f64)]) {
         eprintln!(
             "W {radius_mm:>4} mm ({depth_g_cm2:.2} g/cm2): fast(>1MeV) SRTC/OLTARIS = {ratio_fast:.3} (band {lo:.2}-{hi:.2})"
         );
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!(
                 "1D secondary fast-neutron flux (>1 MeV), W sphere {radius_mm} mm, vs OLTARIS"
             ),
@@ -340,7 +340,7 @@ fn assert_tungsten_bands(bands: &[(u32, f64, f64)]) {
             *lo,
             *hi,
         );
-        if !(*lo..=*hi).contains(&ratio_fast) {
+        if !(lo..=hi).contains(&ratio_fast) {
             failures.push(format!(
                 "W {radius_mm} mm: fast-neutron ratio {ratio_fast:.3} outside [{lo:.2},{hi:.2}]"
             ));

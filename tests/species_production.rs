@@ -256,7 +256,7 @@ impl<'a> Gate<'a> {
             }
             return;
         };
-        srtc_rs::testsupport::record_comparison(what, srtc, reference, lo, hi);
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(what, srtc, reference, lo, hi);
         if !measuring() && !(lo..=hi).contains(&ratio) {
             self.failures.push(format!(
                 "{key}: SRTC {srtc:.4e} / reference {reference:.4e} = {ratio:.3} outside [{lo}, {hi}]"

@@ -126,7 +126,7 @@ fn check(cases: &[(&str, f64, f64, Option<(f64, f64)>)]) {
             "{name:<9} thermal absorption ⟨σ⟩ {maxwell_b:.4} b → σ(2200) {sigma0:.4} b vs {sigma_2200} b: {ratio:.3}{note}"
         );
         if let Some((lo, hi)) = band {
-            srtc_rs::testsupport::record_comparison(
+            let (lo, hi) = srtc_rs::testsupport::record_comparison(
                 &format!("{name}{note} thermal neutron absorption vs the 2200 m/s value"),
                 sigma0,
                 sigma_2200,

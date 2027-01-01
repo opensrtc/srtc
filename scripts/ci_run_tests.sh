@@ -211,7 +211,9 @@ run_cad_tests() {
   fi
   echo "==> [fast] srtc-cad tests (STEP import, CSG-vs-STEP ray parity)"
   echo "    first run builds static OpenCASCADE (~15 min); cached in target/OCCT after"
-  checked srtc-cad $CARGO test "${RELEASE[@]}" -p srtc-cad -- --show-output
+  # Read on Apple silicon only; the script says why.
+  CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$PWD/scripts/cad_test_runner.sh" \
+    checked srtc-cad $CARGO test "${RELEASE[@]}" -p srtc-cad -- --show-output
 
   # The production thickness report over an imported cube and sphere. It needs the
   # srtc-cad binary, which only this tier builds: in the physics tier it printed

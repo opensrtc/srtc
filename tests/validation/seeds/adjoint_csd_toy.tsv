@@ -1,0 +1,12 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9731	1.024	0.996	0.0045	8	channel A adjoint/forward with the width factor, drift 0.05
+0.9727	1.039	1.01	0.0054	8	channel A adjoint/forward with the width factor, drift 0.2
+0.9478	1.053	0.9989	0.01	8	channel A adjoint/forward with the width factor, drift 0.4
+0.9698	1.03	0.9991	0.0058	8	channel A adjoint/forward, no drift
+1.209	1.292	1.25	0.008	8	channel B adjoint/forward with the measure factor, 120 steps
+1.209	1.405	1.303	0.02	8	channel B adjoint/forward with the measure factor, 240 steps
+1.156	1.238	1.196	0.008	8	channel B adjoint/forward with the measure factor, 60 steps
+0.9186	1.057	0.9854	0.014	8	two-species chain adjoint/forward, asymmetric kernels
+0.9538	1.04	0.9929	0.0078	8	two-species chain adjoint/forward, baseline kernels/meshes
+0.9306	1.04	0.9816	0.01	8	two-species chain adjoint/forward, coarse gamma mesh

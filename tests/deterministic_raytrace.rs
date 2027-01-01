@@ -635,7 +635,7 @@ fn assert_ae9_rows(what: &str, rows: &[(String, f64, f64, f64, f64)], bands: &[(
             .find(|r| r.0 == label)
             .unwrap_or_else(|| panic!("no Geant4 row '{label}'"));
         let ratio = det / geant4;
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!("deterministic e- {label}, {what}"),
             *det,
             *geant4,

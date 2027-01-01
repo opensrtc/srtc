@@ -129,7 +129,7 @@ fn compare(
             .dose_rad_day;
         let ratio = traced / mc;
         eprintln!("{name} {label}: raytrace {traced:.4e} / 1D {mc:.4e} = {ratio:.3}");
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!("raytrace {name} behind {label}, vs 1D through the layers"),
             traced,
             mc,
@@ -146,7 +146,7 @@ fn compare(
             "{label}: raytrace {ray:.3} / 1D {one_d:.3} = {:.3}",
             ray / one_d
         );
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!("effect of the order, {label}: raytrace / 1D{tag}"),
             ray,
             one_d,

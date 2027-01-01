@@ -158,7 +158,7 @@ fn srtc_3d_forward_ae9_electron_fe_vs_geant4() {
             "fwd3d {:?} {} mm: SRTC {:.4e} ± {:.1e} rad/day, Geant4 {:.4e}, ratio {:.3} (band {:.3}–{:.3})",
             b.material, b.mm, r.dose_rad_day, r.dose_std_rad, g4, ratio, b.lo, b.hi
         );
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!(
                 "3D forward AE9 e-, {:?} {} mm (solid), vs Geant4",
                 b.material, b.mm
@@ -167,10 +167,10 @@ fn srtc_3d_forward_ae9_electron_fe_vs_geant4() {
             b.lo,
             b.hi,
         );
-        if !(b.lo..=b.hi).contains(&ratio) {
+        if !(lo..=hi).contains(&ratio) {
             failures.push(format!(
                 "{:?} {} mm: SRTC/Geant4 {ratio:.3} outside {:.3}–{:.3}",
-                b.material, b.mm, b.lo, b.hi
+                b.material, b.mm, lo, hi
             ));
         }
     }

@@ -153,7 +153,7 @@ fn assert_slab_bands(case: &str, particle: ParticleKind, e0_mev: f64, bands: &[S
             band.shield_mm, srtc_edep, g4_edep, edep_ratio, band.edep.0, band.edep.1,
             srtc_emean, g4_emean, emean_ratio, band.emean.0, band.emean.1
         );
-        srtc_rs::testsupport::record_comparison(
+        let (edep_lo, edep_hi) = srtc_rs::testsupport::record_comparison(
             &format!(
                 "3D forward slab {case}, Si energy deposit behind {} mm Al, vs Geant4",
                 band.shield_mm
@@ -163,7 +163,7 @@ fn assert_slab_bands(case: &str, particle: ParticleKind, e0_mev: f64, bands: &[S
             band.edep.0,
             band.edep.1,
         );
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!(
                 "3D forward slab {case}, mean energy behind {} mm Al, vs Geant4",
                 band.shield_mm
@@ -173,16 +173,16 @@ fn assert_slab_bands(case: &str, particle: ParticleKind, e0_mev: f64, bands: &[S
             band.emean.0,
             band.emean.1,
         );
-        if !(band.edep.0..=band.edep.1).contains(&edep_ratio) {
+        if !(edep_lo..=edep_hi).contains(&edep_ratio) {
             failures.push(format!(
                 "{case} {} mm edep ratio {:.3} outside [{:.2},{:.2}]",
-                band.shield_mm, edep_ratio, band.edep.0, band.edep.1
+                band.shield_mm, edep_ratio, edep_lo, edep_hi
             ));
         }
-        if !(band.emean.0..=band.emean.1).contains(&emean_ratio) {
+        if !(lo..=hi).contains(&emean_ratio) {
             failures.push(format!(
                 "{case} {} mm mean-energy ratio {:.3} outside [{:.2},{:.2}]",
-                band.shield_mm, emean_ratio, band.emean.0, band.emean.1
+                band.shield_mm, emean_ratio, lo, hi
             ));
         }
         if let Some((sp, lo, hi)) = band.secondary {
@@ -202,7 +202,7 @@ fn assert_slab_bands(case: &str, particle: ParticleKind, e0_mev: f64, bands: &[S
                 "{case} {:>5.1} mm {sp}: intensity SRTC/G4 = {:.3} (band {:.2}-{:.2})",
                 band.shield_mm, r, lo, hi
             );
-            srtc_rs::testsupport::record_ratio(
+            let (lo, hi) = srtc_rs::testsupport::record_ratio(
                 &format!(
                     "3D forward slab {case}, {sp} intensity behind {} mm Al, vs Geant4",
                     band.shield_mm

@@ -332,7 +332,7 @@ fn assert_fe_w_bands(
                 100.0 * MAX_RSD
             ));
         }
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!(
                 "3D adjoint {particle_label} dose, {} sphere {} mm, vs Geant4",
                 material.name(),
@@ -343,10 +343,10 @@ fn assert_fe_w_bands(
             band.lo,
             band.hi,
         );
-        if !(band.lo..=band.hi).contains(&ratio) {
+        if !(lo..=hi).contains(&ratio) {
             failures.push(format!(
                 "{material:?} {particle_label} at {} mm: ratio {:.3} outside [{:.2}, {:.2}]",
-                r.shield_mm, ratio, band.lo, band.hi
+                r.shield_mm, ratio, lo, hi
             ));
         }
     }

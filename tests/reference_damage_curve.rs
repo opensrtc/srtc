@@ -106,7 +106,7 @@ struct Gate(Vec<String>);
 impl Gate {
     fn check(&mut self, case: String, srtc: f64, geant4: f64, (lo, hi): (f64, f64)) {
         println!("{case}: {:.3}", srtc / geant4);
-        srtc_rs::testsupport::record_comparison(&case, srtc, geant4, lo, hi);
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(&case, srtc, geant4, lo, hi);
         if !(lo..=hi).contains(&(srtc / geant4)) {
             self.0
                 .push(format!("{case}: {:.3} outside [{lo}, {hi}]", srtc / geant4));

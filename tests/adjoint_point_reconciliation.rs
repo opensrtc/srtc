@@ -141,8 +141,16 @@ fn viewer_point_adjoint_matches_validated_spherical() {
     );
     // After the XS fix both paths use the proton block, so they agree within MC noise.
     // 4 seeds (2026-11-28): 1.007 ± 0.016 (sd of the ratio). ±7% ≈ 4σ.
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "proton dose behind 0.2 g/cm2 Al, srtc mc3d point adjoint vs spherical harness",
+        viewer,
+        validated,
+        0.93,
+        1.07,
+    );
     assert!(
-        (0.93..1.07).contains(&ratio),
-        "viewer pure-adjoint should match the validated spherical dose (ratio {ratio:.3})"
+        (lo..hi).contains(&ratio),
+        "viewer pure-adjoint should match the validated spherical dose (ratio {ratio:.3}, \
+         limits [{lo}, {hi}])"
     );
 }

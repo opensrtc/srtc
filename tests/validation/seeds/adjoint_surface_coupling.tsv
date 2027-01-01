@@ -1,0 +1,27 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9309	1.101	1.012	0.017	8	0.5 cm detector ball vs point detector, adjoint response
+0.8977	1.099	0.9864	0.019	8	coupled flux in a 1 cm ball, coupling surface at 3 cm vs its own surface
+0.9165	1.096	1.004	0.018	8	coupled flux in a 1 cm ball, coupling surface at 6 cm vs 3 cm
+0.96	1.044	1.001	0.0082	8	coupled flux in vacuum vs the environment
+0.8993	1.103	0.9917	0.02	8	flux in a 0.8 cm ball, coupled at 6 cm vs direct adjoint
+0.8817	1.127	0.9966	0.025	8	flux in a 0.8 cm ball, coupled on its own surface vs direct adjoint
+0.9008	1.092	0.9831	0.017	8	flux in a 1.2 cm ball, coupled at 6 cm vs direct adjoint
+0.8837	1.132	1	0.025	8	flux in a 1.5 cm ball, coupled on its own surface vs direct adjoint
+0.9048	1.088	0.9842	0.017	8	flux in a 1.8 cm ball, coupled at 6 cm vs direct adjoint
+0.9753	1.025	0.9995	0.0047	8	forward leg in vacuum vs I/(pi R^2)
+0.9128	1.109	1.006	0.02	8	forward leg in vacuum vs I/(pi R^2), 0.5 cm ball in a 4 cm surface
+0.9538	1.052	1.002	0.0097	8	forward leg in vacuum vs I/(pi R^2), 1 cm ball in a 4 cm surface
+0.9737	1.03	1.002	0.0054	8	forward leg in vacuum vs I/(pi R^2), 1.333 cm ball in a 4 cm surface
+0.9825	1.018	1.001	0.0028	8	forward leg in vacuum vs I/(pi R^2), 2 cm ball in a 4 cm surface
+0.9883	1.012	1.001	0.0019	8	forward leg in vacuum vs I/(pi R^2), 3 cm ball in a 4 cm surface
+0.99	1.01	1.001	0.0013	8	forward leg in vacuum vs I/(pi R^2), 3.5 cm ball in a 4 cm surface
+0.8782	1.138	0.9992	0.026	8	surface births in equal-area band 0 of 8 vs uniform
+0.891	1.127	1.004	0.024	8	surface births in equal-area band 1 of 8 vs uniform
+0.9084	1.109	1.007	0.02	8	surface births in equal-area band 2 of 8 vs uniform
+0.8903	1.105	0.9836	0.02	8	surface births in equal-area band 3 of 8 vs uniform
+0.8362	1.179	0.9929	0.036	8	surface births in equal-area band 4 of 8 vs uniform
+0.9089	1.111	1.01	0.019	8	surface births in equal-area band 5 of 8 vs uniform
+0.8221	1.17	0.9805	0.036	8	surface births in equal-area band 6 of 8 vs uniform
+0.9256	1.106	1.023	0.016	8	surface births in equal-area band 7 of 8 vs uniform
+0.9687	1.037	1.004	0.0062	8	volume births, mean cubed relative radius vs 1/2

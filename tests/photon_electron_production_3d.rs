@@ -360,7 +360,7 @@ fn photon_energy_goes_to_electrons_once() {
             x / e0,
             st / e0
         );
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!("{mat:?} {e0} MeV photon energy budget (local + e⁻ born + escaped) / E0"),
             ratio,
             0.95,
@@ -369,7 +369,7 @@ fn photon_energy_goes_to_electrons_once() {
         // Group-representative energies (the electron at its group's energy,
         // not the kernel's exact recoil) are the only non-statistical slack.
         assert!(
-            (ratio - 1.0).abs() < 0.05,
+            (lo..=hi).contains(&ratio),
             "{mat:?} {e0} MeV: photon energy budget {ratio:.4} of E0 \
              (local {d:.4e}, electrons {b:.4e}, escaped {x:.4e})"
         );
@@ -433,14 +433,14 @@ fn forward_photon_electron_yield_matches_track_length() {
              ratio {ratio:.4}, difference {:.1}σ",
             d / sd
         );
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!("{mat:?} {e0} MeV forward γ→e banked / Σ cross·TL"),
             ratio,
             0.97,
             1.03,
         );
         assert!(
-            d.abs() <= 4.0 * sd && (ratio - 1.0).abs() < 0.03,
+            d.abs() <= 4.0 * sd && (lo..=hi).contains(&ratio),
             "{mat:?} {e0} MeV: banked γ→e weight {b:.5e} ≠ Σ cross·ρ·TL {t:.5e} \
              (ratio {ratio:.4}, {:.1}σ)",
             d / sd
@@ -508,14 +508,14 @@ fn adjoint_forced_conversion_is_the_transposed_rate() {
              Σ cross_adj·TL {t:.5e}, ratio {ratio:.4}, difference {:.1}σ",
             d / sd
         );
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!("adjoint {primary:?} {mat:?} {e0} MeV conversion banked / Σ cross·TL{est}"),
             ratio,
             0.97,
             1.03,
         );
         assert!(
-            d.abs() <= 4.0 * sd && (ratio - 1.0).abs() < 0.03,
+            d.abs() <= 4.0 * sd && (lo..=hi).contains(&ratio),
             "adjoint {primary:?} {mat:?} {e0} MeV: banked {b:.5e} ≠ Σ cross_adj·TL {t:.5e} \
              (ratio {ratio:.4}, {:.1}σ)",
             d / sd
@@ -565,20 +565,20 @@ fn coupled_transport_conserves_energy() {
             total / e0
         );
         let ratio = total / e0;
-        srtc_rs::testsupport::record_ratio(
-            &format!("{sp:?} {mat:?} {e0} MeV full-transport energy (deposit + escape) / E0"),
-            ratio,
-            0.93,
-            1.07,
-        );
         // Electrons close to 0.4% or better. Photons carry the group-
         // representative slack of their secondaries: over five seeds Al 1 and
         // 0.1 MeV read 0.970, W 1 MeV 0.976 and W 6 MeV 1.030, one run
         // scattering by 0.010 (2026-12-31). 3% + 4σ. At 0.1 MeV most of the
         // 3% is `slow_electrons_deposit_all_their_energy`.
         let tol = if sp == e { 0.01 } else { 0.07 };
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
+            &format!("{sp:?} {mat:?} {e0} MeV full-transport energy (deposit + escape) / E0"),
+            ratio,
+            1.0 - tol,
+            1.0 + tol,
+        );
         assert!(
-            (ratio - 1.0).abs() < tol,
+            (lo..=hi).contains(&ratio),
             "{sp:?} {mat:?} {e0} MeV: deposited + escaped = {ratio:.4} of E0"
         );
     }
@@ -632,14 +632,14 @@ fn stopped_protons_and_ions_conserve_energy() {
         let ratio = (b.dep_photon + b.dep_electron) / e0;
         let largest = b.largest_history / e0;
         eprintln!("{sp:?} {e0} MeV in Al: deposits {ratio:.4} of E0, largest history {largest:.2}");
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!("{sp:?} Al {e0} MeV stopped: deposit / E0"),
             ratio,
             low,
             1.0005,
         );
         assert!(
-            (low..=1.0005).contains(&ratio),
+            (lo..=hi).contains(&ratio),
             "{sp:?} {e0} MeV: {ratio:.4} of E0"
         );
         assert!(

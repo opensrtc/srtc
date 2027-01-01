@@ -192,9 +192,17 @@ fn a_matrix_built_from_one_spectrum_answers_for_another() {
         "harder spectrum, 1 g/cm2: folded {folded:.4e}, direct {direct:.4e} (+/- {sd:.1e}), ratio {:.4}; the build spectrum's dose {own:.4e}",
         folded / direct
     );
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "harder proton spectrum, 1 g/cm2 Al: folded dose / transported dose",
+        folded,
+        direct,
+        0.98,
+        1.02,
+    );
     assert!(
-        (folded / direct - 1.0).abs() < 0.02,
-        "fold {folded:e} vs transport {direct:e} of a spectrum the matrix was not built from"
+        (lo..=hi).contains(&(folded / direct)),
+        "fold {folded:e} vs transport {direct:e} of a spectrum the matrix was not built from: \
+         ratio outside [{lo}, {hi}]"
     );
     assert!(
         (own / direct - 1.0).abs() > 0.2,

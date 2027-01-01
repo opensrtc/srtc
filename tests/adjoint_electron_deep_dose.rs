@@ -274,15 +274,15 @@ fn deep_electron_dose_matches_geant4_for_thin_and_thick_detectors() {
 
         let ratio = dose / geant4(row);
         println!("{what}: dose / Geant4 {ratio:.3}, reported ± {spread:.3}");
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!("{what}: production 3D adjoint / Geant4"),
             dose,
             geant4(row),
             row.band.0,
             row.band.1,
         );
-        if !(row.band.0..=row.band.1).contains(&ratio) {
-            failures.push(format!("{what}: {ratio:.3} outside {:?}", row.band));
+        if !(lo..=hi).contains(&ratio) {
+            failures.push(format!("{what}: {ratio:.3} outside [{lo}, {hi}]"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

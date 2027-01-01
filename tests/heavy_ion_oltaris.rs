@@ -355,7 +355,7 @@ fn fragment_deficit_grows_with_depth() {
             .and_then(|(_, rows)| rows.iter().find(|(k, _, _)| *k == ParticleKind::Alpha))
             .unwrap_or_else(|| panic!("no helium at {depth} g/cm²"));
         let (lo, hi) = (expected - 0.015, expected + 0.015);
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!("raytrace engine, helium flux behind {depth} g/cm2 Al: SRTC / OLTARIS [PINNED, no fragments]"),
             *srtc,
             *oltaris,
@@ -451,7 +451,7 @@ fn gcr_silicon_dose_and_let_flux_match_oltaris() {
                 "flux above LET 1 MeV cm2/mg"
             }
         );
-        srtc_rs::testsupport::record_comparison(&what, srtc, oltaris, lo, hi);
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(&what, srtc, oltaris, lo, hi);
         if !(lo..=hi).contains(&ratio) {
             failures.push(format!("{what}: {ratio:.3} outside {lo}-{hi}"));
         }

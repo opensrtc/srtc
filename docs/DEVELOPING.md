@@ -133,6 +133,10 @@ sources or a reference file:
 git add tests/validation/ledger.json    # commit it with the change
 ```
 
+A suite's limits are measured over seeds and kept beside the ledger
+([TEST_AUDIT.md](TEST_AUDIT.md), "Limits measured over seeds"). A change that moves a
+comparison on purpose needs them measured again: `./scripts/seed_bands.py run <suite>`.
+
 The hosted check `Validation ledger is current` fails a pull request whose ledger
 is stale, so this step is not optional. The ledger diff in the pull request shows
 reviewers which numbers moved. Run it on the **full** library: the neutron suites

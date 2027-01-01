@@ -181,7 +181,7 @@ fn forward_neutron_source_produces_protons() {
             30.0,
             10.0,
             ParticleType::Neutron,
-            20_000,
+            1_000_000,
             &mg,
             &tables,
             MaterialKind::Iron,
@@ -221,9 +221,17 @@ fn forward_neutron_source_produces_protons() {
     );
     assert!(n > 0.0, "primary neutron flux must be positive");
     assert!(g > 0.0, "iron makes photons from 30 MeV neutrons");
+    // Few neutrons react in 10 mm: 20 000 histories read 0.17 to 1.49 over 8 seeds.
+    let (lo, hi) = srtc_rs::testsupport::record_ratio(
+        "30 MeV neutrons through 10 mm Fe: proton fluence / equilibrium with the library's production",
+        ratio,
+        0.45,
+        1.05,
+    );
     assert!(
-        (0.45..=1.05).contains(&ratio),
-        "proton fluence {p:.3e} is {ratio:.3} of the library's equilibrium value {equilibrium:.3e}"
+        (lo..=hi).contains(&ratio),
+        "proton fluence {p:.3e} is {ratio:.3} of the library's equilibrium value \
+         {equilibrium:.3e}, outside [{lo}, {hi}]"
     );
 }
 
@@ -316,9 +324,16 @@ fn neutron_source_adjoint_folds_dose() {
         "Fe 5 mm, neutron-source adjoint: total {total:.3e} · neutron-block {n_direct:.3e} \
          ({ratio:.3} of unshielded) · proton-block {protons:.3e}"
     );
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "neutron source, 5 mm Fe adjoint: neutron dose / unshielded fold",
+        n_direct,
+        bare,
+        0.8,
+        1.2,
+    );
     assert!(
-        (0.8..=1.2).contains(&ratio),
-        "neutron dose behind 5 mm Fe is {ratio:.3} of the unshielded fold"
+        (lo..=hi).contains(&ratio),
+        "neutron dose behind 5 mm Fe is {ratio:.3} of the unshielded fold, outside [{lo}, {hi}]"
     );
     assert!(protons > 0.0, "the n→p pass folded nothing");
 }
@@ -446,9 +461,15 @@ fn proton_source_adjoint_has_nonzero_neutron_dose() {
     // hadron collisions of #122 / #123 and the neutron windows of #141.
     if mat == MaterialKind::Iron && (thick_cm - 0.5).abs() < 1e-9 && hist == 64_000 {
         let share = n / (p + n);
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
+            "AP9 protons, 5 mm Fe adjoint: neutron share of the proton + neutron dose",
+            share,
+            2.5e-4,
+            4.5e-4,
+        );
         assert!(
-            (2.5e-4..=4.5e-4).contains(&share),
-            "Fe 5 mm neutron share {share:.2e} left its pinned band [2.5e-4, 4.5e-4]"
+            (lo..=hi).contains(&share),
+            "Fe 5 mm neutron share {share:.2e} left its pinned band [{lo:e}, {hi:e}]"
         );
     }
 }

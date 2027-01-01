@@ -448,7 +448,7 @@ fn trapped_spectra_match_geant4_behind_thin_aluminium() {
                 "{} behind {} um Al, Si dose: {name} / Geant4",
                 row.source, row.shell_um
             );
-            srtc_rs::testsupport::record_comparison(&label, value, row.dose, lo, hi);
+            let (lo, hi) = srtc_rs::testsupport::record_comparison(&label, value, row.dose, lo, hi);
             let r = value / row.dose;
             println!("{label}: {r:.3}");
             if !(lo..=hi).contains(&r) {
@@ -611,7 +611,7 @@ fn raytrace_trapped_spectra_match_geant4_behind_thin_aluminium() {
             "{} behind {} um Al, Si dose: raytrace / Geant4",
             row.source, row.shell_um
         );
-        srtc_rs::testsupport::record_comparison(&label, value, row.dose, lo, hi);
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(&label, value, row.dose, lo, hi);
         let r = value / row.dose;
         println!("{label}: {r:.3}");
         if !(lo..=hi).contains(&r) {
@@ -660,7 +660,7 @@ fn plasma_legs(
     let (pk, pt, adj_hist) = if row.particle == "proton" {
         (ParticleKind::Proton, ParticleType::Proton, 30_000)
     } else {
-        (ParticleKind::Electron, ParticleType::Electron, 2_000)
+        (ParticleKind::Electron, ParticleType::Electron, 16_000)
     };
     let chord_um = 4.0 / 3.0 * row.det_radius_um;
     let paths = shell_paths_um(row.shell_um, row.det_radius_um, PATHS);
@@ -803,7 +803,7 @@ fn plasma_matches_geant4_behind_thin_aluminium() {
                 "{} behind {} um Al, Si dose: {name} / Geant4",
                 row.source, row.shell_um
             );
-            srtc_rs::testsupport::record_comparison(&label, value, row.dose, lo, hi);
+            let (lo, hi) = srtc_rs::testsupport::record_comparison(&label, value, row.dose, lo, hi);
             let r = value / row.dose;
             println!("{label}: {r:.3}");
             if !(lo..=hi).contains(&r) {
@@ -977,7 +977,7 @@ fn raytrace_matches_geant4_behind_a_flat_thin_sheet() {
                 "{} behind a flat {} um Al sheet, Si dose: raytrace ({name}) / Geant4",
                 row.source, row.shell_um
             );
-            srtc_rs::testsupport::record_comparison(&label, value, row.dose, lo, hi);
+            let (lo, hi) = srtc_rs::testsupport::record_comparison(&label, value, row.dose, lo, hi);
             let r = value / row.dose;
             println!("{label}: {r:.3}");
             if !(lo..=hi).contains(&r) {
@@ -1100,10 +1100,11 @@ fn slab_1d_matches_geant4_behind_a_flat_thin_sheet() {
             "1D infinite slab, {} behind {} um Al sheet: SRTC / Geant4",
             row.source, row.shell_um
         );
-        srtc_rs::testsupport::record_comparison(&label, dose, row.dose, lo - slack, hi + slack);
+        let (lo, hi) =
+            srtc_rs::testsupport::record_comparison(&label, dose, row.dose, lo - slack, hi + slack);
         let r = dose / row.dose;
         println!("{label}: {r:.4}");
-        if !(lo - slack..=hi + slack).contains(&r) {
+        if !(lo..=hi).contains(&r) {
             failures.push(format!("{label}: {r:.4} outside [{lo}, {hi}]"));
         }
         checked += 1;
@@ -1166,9 +1167,10 @@ fn slab_1d_crossing_protons_match_the_closed_form() {
         ] {
             let d = forward_dose_in(ParticleKind::Proton, &spectrum, 1.0, 10.0, n, 1, 0.1, geom);
             let label = format!("1D {name}, {e} MeV protons through 1 um Al: dose / closed form");
-            srtc_rs::testsupport::record_comparison(&label, d, expect, band.0, band.1);
+            let (lo, hi) =
+                srtc_rs::testsupport::record_comparison(&label, d, expect, band.0, band.1);
             println!("{label}: {:.4}", d / expect);
-            if !(band.0..=band.1).contains(&(d / expect)) {
+            if !(lo..=hi).contains(&(d / expect)) {
                 failures.push(format!("{label}: {:.4}", d / expect));
             }
         }

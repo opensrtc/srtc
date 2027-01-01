@@ -254,7 +254,7 @@ fn electron_forward_adjoint_absolute_reciprocity() {
             "recip {:?} {} MeV {} mm: forward fold {:.4e} ± {:.1e}, adjoint {:.4e} ± {:.1e}, adj/fwd {:.3} ± {:.3} (band {:.2}-{:.2})",
             c.material, c.e0_mev, c.shield_mm, fwd, fwd_se, adj, adj_se, ratio, sigma, c.lo, c.hi
         );
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!(
                 "3D electron adjoint vs forward fold, {} {} MeV, {} mm sphere",
                 c.material.name(),
@@ -266,10 +266,10 @@ fn electron_forward_adjoint_absolute_reciprocity() {
             c.lo,
             c.hi,
         );
-        if !(c.lo..=c.hi).contains(&ratio) {
+        if !(lo..=hi).contains(&ratio) {
             failures.push(format!(
                 "{:?} {} MeV {} mm: adj/fwd {ratio:.3} outside [{:.2}, {:.2}]",
-                c.material, c.e0_mev, c.shield_mm, c.lo, c.hi
+                c.material, c.e0_mev, c.shield_mm, lo, hi
             ));
         }
     }
@@ -454,7 +454,7 @@ fn point_vs_ball_geometry_factor_ae9() {
             "point/ball {:?} {} mm: point {:.4e} ± {:.1e}, ball {:.4e} ± {:.1e}, factor {:.3} ± {:.3} (band {:.2}-{:.2})",
             c.material, c.shield_mm, point, point_se, ball, ball_se, f, sigma, c.lo, c.hi
         );
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!(
                 "3D adjoint AE9 electron dose, point ÷ 0.1 mm Si ball, {} {} mm",
                 c.material.name(),
@@ -465,10 +465,10 @@ fn point_vs_ball_geometry_factor_ae9() {
             c.lo,
             c.hi,
         );
-        if !(c.lo..=c.hi).contains(&f) {
+        if !(lo..=hi).contains(&f) {
             failures.push(format!(
                 "{:?} {} mm: point/ball {f:.3} outside [{:.2}, {:.2}]",
-                c.material, c.shield_mm, c.lo, c.hi
+                c.material, c.shield_mm, lo, hi
             ));
         }
     }

@@ -24,6 +24,28 @@ Last updated: 2026-12-31 — every test's inputs, bounds and conditions were rev
 `./scripts/ci_run_tests.sh gaps` runs the tests of known faults; the nightly run warns
 about each that passes, so that it is switched on.
 
+### Limits measured over seeds
+
+A suite that records its comparisons (`testsupport::record_ratio` and
+`record_comparison`) asserts the limits that call returns. They come from
+`tests/validation/seeds/<suite>.tsv`: each comparison's mean and standard deviation over
+eight independent seeds, and the limits set from them, mean ± 4σ and at least 2%. A
+comparison that claims agreement may always move closer to its reference; a known gap
+is held on both sides. `scripts/seed_bands.py` measures them and states the whole rule.
+The limits written in the test are the ones a reviewer allowed before any seed was run.
+They hold for a comparison that has no statistics, and for checks of stored data.
+
+After a change that moves a comparison on purpose, measure the suites that moved and
+commit their tables with it:
+
+```bash
+./scripts/seed_bands.py run reference_deep_proton dose_depth_materials
+```
+
+A limit wider than the test's own is listed when the table is written. Look for the
+reason first: more histories are better than a wider limit, and a lost particle is a
+fault, not scatter.
+
 ## Categories
 
 | Category | Meaning |

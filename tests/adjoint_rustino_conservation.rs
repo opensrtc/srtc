@@ -193,7 +193,18 @@ fn isotropic_scatter_cosine_has_the_isotropic_moments() {
     let (m1, m2) = (sum_mu / n as f64, sum_mu2 / n as f64);
     // σ = √(1/3/n) = 0.0026 and √((1/5 − 1/9)/n) = 0.0013: 4.5σ.
     assert!(m1.abs() < 0.0117, "E[μ] = {m1}, expected 0");
-    assert!((m2 - 1.0 / 3.0).abs() < 0.006, "E[μ²] = {m2}, expected 1/3");
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "isotropic scatter, mean squared cosine vs 1/3",
+        m2,
+        1.0 / 3.0,
+        0.982,
+        1.018,
+    );
+    let r = m2 * 3.0;
+    assert!(
+        lo < r && r < hi,
+        "E[μ²] = {m2}, expected 1/3 (ratio {r:.4}, limits [{lo}, {hi}])"
+    );
 }
 
 #[test]
@@ -219,11 +230,23 @@ fn rustino_adjoint_1d_vs_3d_tight_at_thin_depths() {
         srtc_rs::validation::rustino_gate::run_rustino_weighting_check(&config).expect("gate");
     report.print_summary();
 
+    let mut limits = Vec::new();
     for d in &report.depths {
         eprintln!(
             "rustino adjoint Al {:.1} mm: 1D={:.4e} 3D={:.4e} Δ={:+.2}%",
             d.shield_mm, d.adj_1d_ref_rad, d.adj_3d_rad, d.rel_adjoint_3d_vs_1d_pct
         );
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
+            &format!(
+                "100 MeV rustino adjoint dose, {} mm Al, 3D vs 1D",
+                d.shield_mm
+            ),
+            d.adj_3d_rad,
+            d.adj_1d_ref_rad,
+            1.0 - TIGHT_ADJOINT_REL_TOL_PCT / 100.0,
+            1.0 + TIGHT_ADJOINT_REL_TOL_PCT / 100.0,
+        );
+        limits.push((d, lo, hi));
     }
 
     assert!(
@@ -231,6 +254,16 @@ fn rustino_adjoint_1d_vs_3d_tight_at_thin_depths() {
         "rustino 1D vs 3D adjoint should agree within ±{TIGHT_ADJOINT_REL_TOL_PCT}%: {:?}",
         report.failures
     );
+    for (d, lo, hi) in limits {
+        let ratio = d.adj_3d_rad / d.adj_1d_ref_rad;
+        assert!(
+            (lo..=hi).contains(&ratio),
+            "Al {} mm: 3D adjoint {:.4e} vs 1D {:.4e} (ratio {ratio:.5}, limits [{lo}, {hi}])",
+            d.shield_mm,
+            d.adj_3d_rad,
+            d.adj_1d_ref_rad
+        );
+    }
 }
 
 #[test]
@@ -257,11 +290,23 @@ fn electron_adjoint_1d_vs_3d_tight_at_thin_depths() {
         srtc_rs::validation::rustino_gate::run_rustino_weighting_check(&config).expect("gate");
     report.print_summary();
 
+    let mut limits = Vec::new();
     for d in &report.depths {
         eprintln!(
             "electron adjoint Al {:.1} mm: 1D={:.4e} 3D={:.4e} Δ={:+.2}%",
             d.shield_mm, d.adj_1d_ref_rad, d.adj_3d_rad, d.rel_adjoint_3d_vs_1d_pct
         );
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
+            &format!(
+                "10 MeV electron adjoint dose, {} mm Al, 3D vs 1D",
+                d.shield_mm
+            ),
+            d.adj_3d_rad,
+            d.adj_1d_ref_rad,
+            1.0 - TIGHT_ADJOINT_REL_TOL_PCT / 100.0,
+            1.0 + TIGHT_ADJOINT_REL_TOL_PCT / 100.0,
+        );
+        limits.push((d, lo, hi));
     }
 
     assert!(
@@ -269,4 +314,14 @@ fn electron_adjoint_1d_vs_3d_tight_at_thin_depths() {
         "electron 1D vs 3D adjoint should agree within ±{TIGHT_ADJOINT_REL_TOL_PCT}%: {:?}",
         report.failures
     );
+    for (d, lo, hi) in limits {
+        let ratio = d.adj_3d_rad / d.adj_1d_ref_rad;
+        assert!(
+            (lo..=hi).contains(&ratio),
+            "Al {} mm: 3D adjoint {:.4e} vs 1D {:.4e} (ratio {ratio:.5}, limits [{lo}, {hi}])",
+            d.shield_mm,
+            d.adj_3d_rad,
+            d.adj_1d_ref_rad
+        );
+    }
 }

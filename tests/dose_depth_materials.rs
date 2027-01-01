@@ -467,7 +467,8 @@ fn forward_electron_dose(shield: &Shield, spectrum: &[SpectrumPoint], shield_mm:
 
 fn assert_band(label: &str, srtc: f64, g4: f64, lo: f64, hi: f64) {
     let ratio = srtc / g4;
-    srtc_rs::testsupport::record_comparison(&format!("{label}, vs Geant4"), srtc, g4, lo, hi);
+    let (lo, hi) =
+        srtc_rs::testsupport::record_comparison(&format!("{label}, vs Geant4"), srtc, g4, lo, hi);
     eprintln!("{label}: SRTC {srtc:.4e} / Geant4 {g4:.4e} = {ratio:.3} (band {lo}-{hi})");
     assert!(
         ratio >= lo && ratio <= hi,

@@ -349,7 +349,7 @@ fn check_case(case: Case) {
             100.0 * p_err,
         );
         if band_hi.is_finite() {
-            srtc_rs::testsupport::record_ratio(
+            let (lo, hi) = srtc_rs::testsupport::record_ratio(
                 &format!(
                     "{} 100 MeV neutrons, 10 cm Fe: {label} neutron flux, SRTC / PHITS{tag}",
                     case.name()
@@ -358,11 +358,8 @@ fn check_case(case: Case) {
                 band_lo,
                 band_hi,
             );
-            if !(band_lo..=band_hi).contains(&r) {
-                failures.push(format!(
-                    "{} {label} {r:.3} outside {band_lo}-{band_hi}",
-                    case.name()
-                ));
+            if !(lo..=hi).contains(&r) {
+                failures.push(format!("{} {label} {r:.3} outside {lo}-{hi}", case.name()));
             }
         }
     };
@@ -381,7 +378,7 @@ fn check_case(case: Case) {
         // 1.05 (2026-12-31). One seed of the isotropic protons moved 0.75–0.89.
         let (lo, hi) = (0.75, 1.35);
         eprintln!("{} {species:>7} total: SRTC/PHITS {r:.3}", case.name());
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!(
                 "{} 100 MeV neutrons, 10 cm Fe: secondary {species} flux, SRTC / PHITS",
                 case.name()

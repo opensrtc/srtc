@@ -513,7 +513,7 @@ fn run_case(dir: &str) {
             continue;
         };
         gated += 1;
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!("Geant4 mono sphere {d} {mm} mm: {what} [{kind}]"),
             row.value,
             lo,

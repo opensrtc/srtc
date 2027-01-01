@@ -1,0 +1,11 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.802	1.112	0.8915	0.019	8	Al, 0.5 MeV photon downscatter, mean cosine: sampled / Klein-Nishina
+0.9653	1.035	0.9986	0.0066	8	Al, 10 MeV photon downscatter, mean cosine: sampled / Klein-Nishina
+0.9158	1.056	0.9668	0.01	8	Al, 2 MeV photon downscatter, mean cosine: sampled / Klein-Nishina
+0.9325	1.031	0.9609	0.0056	8	Al, 5 MeV photon downscatter, mean cosine: sampled / Klein-Nishina
+0.9802	1.02	0.9999	0.00059	8	Proton in Al, 100 MeV downscatter, mean cosine: sampled / stored in the library
+0.9803	1.02	0.9999	0.0003	8	Proton in Al, 20 MeV downscatter, mean cosine: sampled / stored in the library
+0.98	1.02	0.9997	0.0022	8	Proton in Al, 400 MeV downscatter, mean cosine: sampled / stored in the library
+0.9803	1.021	1	0.00074	8	Proton in Fe, 100 MeV downscatter, mean cosine: sampled / stored in the library
+0.9803	1.021	1	0.00042	8	Proton in W, 100 MeV downscatter, mean cosine: sampled / stored in the library

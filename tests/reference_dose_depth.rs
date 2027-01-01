@@ -130,7 +130,7 @@ fn assert_dose_depth_bands_in(detector_cm: f64, particle_label: &str, bands: &[D
             "{particle_label} {:>6.2} mm Al: srtc {:.4e} vs s2d {:.4e} rad/day (ratio {:.3}, band {:.2}-{:.2})",
             r.shield_mm, r.run.dose_rad_day, r.shield2dose_rad, ratio, band.lo, band.hi
         );
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!(
                 "1D forward {particle_label} dose, Al {} mm, vs Shield2Dose",
                 r.shield_mm
@@ -140,10 +140,10 @@ fn assert_dose_depth_bands_in(detector_cm: f64, particle_label: &str, bands: &[D
             band.lo,
             band.hi,
         );
-        if !(band.lo..=band.hi).contains(&ratio) {
+        if !(lo..=hi).contains(&ratio) {
             failures.push(format!(
                 "{particle_label} at {} mm Al: ratio {:.3} outside [{:.2}, {:.2}]",
-                r.shield_mm, ratio, band.lo, band.hi
+                r.shield_mm, ratio, lo, hi
             ));
         }
     }

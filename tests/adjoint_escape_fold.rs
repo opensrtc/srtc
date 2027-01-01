@@ -144,8 +144,16 @@ fn shielding_beyond_a_void_gap_is_counted() {
     // 4 seeds (2026-11-28): 0.9989 / 0.9999 / 1.0002 / 1.0000 (sd 0.0006);
     // ±2% leaves room for the shells' different lateral scatter.
     let r = assembly / one;
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "AP9 proton dose, two 5 mm Al shells vs one 10 mm shell",
+        assembly,
+        one,
+        0.98,
+        1.02,
+    );
     assert!(
-        (0.98..=1.02).contains(&r),
-        "two 5 mm shells {assembly:.4} vs one 10 mm shell {one:.4} (ratio {r:.3})"
+        (lo..=hi).contains(&r),
+        "two 5 mm shells {assembly:.4} vs one 10 mm shell {one:.4} (ratio {r:.3}, \
+         limits [{lo}, {hi}])"
     );
 }
