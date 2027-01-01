@@ -86,7 +86,7 @@ fn workdir(tag: &str) -> PathBuf {
 #[test]
 fn spectrum_mode_slows_protons_through_each_materials_own_table() {
     if !have_data() {
-        eprintln!("skip: {DATA} unavailable");
+        srtc_rs::testsupport::note_skip(&format!("{DATA} unavailable"));
         return;
     }
     let dir = workdir("multi");
@@ -119,28 +119,27 @@ fn spectrum_mode_slows_protons_through_each_materials_own_table() {
         .energy_after_g_cm2(p, MaterialKind::Al, 150.0, 15.0)
         .unwrap();
 
-    // Mean energy of the transmitted primaries (secondaries sit well below).
-    let (mut wsum, mut esum) = (0.0, 0.0);
-    for (_, lo, hi, f) in &spec {
-        let e = (lo * hi).sqrt();
-        if e > 0.6 * expected {
-            wsum += f;
-            esum += f * e;
-        }
-    }
-    assert!(wsum > 0.0, "no primaries transmitted");
-    let mean = esum / wsum;
-    assert!(
-        (mean / expected - 1.0).abs() < 0.03,
-        "exit {mean:.2} MeV vs per-material {expected:.2} (all-W {all_w:.2}, all-Al {all_al:.2})"
+    // Every ray of a sphere crosses the same path, so the primaries leave at one
+    // energy and fill the bin that holds it.
+    let peak = spec.iter().max_by(|a, b| a.3.total_cmp(&b.3)).unwrap();
+    // 0.5% of slack: the exit energy here lies 0.03% from a bin edge.
+    let at = |e: f64| peak.1 * 0.995 <= e && e < peak.2 * 1.005;
+    println!(
+        "peak bin {:.2}-{:.2} MeV; per-material {expected:.2}, all-W {all_w:.2}, all-Al {all_al:.2}",
+        peak.1, peak.2
     );
-    // Measured 2026-11-28 (deterministic): mean/expected 0.9735 (inside the
-    // 3% above with 0.35% to spare — a systematic of the >0.6·E window, not
-    // noise), mean/all-Al 1.294, mean/all-W 0.882. The all-Al separation
-    // bound was 0.05 against a measured 0.29; 0.15 keeps a 2× margin.
+    assert!(peak.3 > 0.0, "no primaries transmitted");
     assert!(
-        (mean / all_al - 1.0).abs() > 0.15,
-        "indistinguishable from all-aluminium"
+        at(expected),
+        "peak bin {:.2}-{:.2} MeV does not hold the per-material exit energy {expected:.2}",
+        peak.1,
+        peak.2
+    );
+    assert!(
+        !at(all_w) && !at(all_al),
+        "peak bin {:.2}-{:.2} MeV cannot tell the materials apart (all-W {all_w:.2}, all-Al {all_al:.2})",
+        peak.1,
+        peak.2
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -148,7 +147,7 @@ fn spectrum_mode_slows_protons_through_each_materials_own_table() {
 #[test]
 fn spectrum_mode_writes_the_same_spectra_as_dose_mode() {
     if !have_data() {
-        eprintln!("skip: {DATA} unavailable");
+        srtc_rs::testsupport::note_skip(&format!("{DATA} unavailable"));
         return;
     }
     let dir = workdir("same");
@@ -166,6 +165,7 @@ fn spectrum_mode_writes_the_same_spectra_as_dose_mode() {
     run(&dose_deck, &dir.join("dose.csv"));
     let a = rows(&dir.join("spec.csv"));
     let b = rows(&dir.join("dose.spectra.csv"));
+    assert!(a.iter().any(|r| r.3 > 0.0), "an empty spectrum");
     assert_eq!(a.len(), b.len(), "same species and bins");
     for (x, y) in a.iter().zip(&b) {
         assert_eq!(x, y);

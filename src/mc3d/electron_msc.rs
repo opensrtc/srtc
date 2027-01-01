@@ -696,61 +696,114 @@ mod tests {
         assert!((p2 - e2).abs() < 0.005, "⟨P2⟩ {p2} vs exp(−G2 s) {e2}");
     }
 
+    /// The split against a direct integral of the screened-Rutherford law: the
+    /// fitted screening returns the mean cosine, the hard rate is the law's
+    /// share beyond the cut, and soft plus hard turn by G₁.
     #[test]
     fn transport_xs_splits_consistently() {
-        // The soft transport XS must be a positive fraction of the total, and for
-        // a realistically forward-peaked electron group (μ̄ ≈ 0.99) the hard tail
-        // is a small fraction of the elastic collisions → cheap analog sampling.
-        let mu_bar = 0.99;
-        let g1_total = 50.0; // 1/cm  (= N σ_el (1−μ̄))
-        let split = msc_split(mu_bar, g1_total, 0.9);
-        assert!(split.g1_soft_cm1 > 0.0 && split.g1_soft_cm1 < g1_total);
-        assert!(split.sigma_hard_cm1 > 0.0);
-        let n_sigma_el = g1_total / (1.0 - mu_bar);
-        assert!(
-            split.sigma_hard_cm1 < 0.05 * n_sigma_el,
-            "hard fraction {} of elastic too large",
-            split.sigma_hard_cm1 / n_sigma_el
-        );
+        for (mu_bar, g1_total, cut) in [(0.99, 50.0, 0.9), (0.9, 50.0, 0.9), (0.95, 40.0, 0.99)] {
+            let split = msc_split(mu_bar, g1_total, cut);
+            let eta = split.eta;
+            let density = |x: f64| 2.0 * eta * (1.0 + eta) / (x + 2.0 * eta).powi(2);
+            // ∫ xᵏ p dx over x = 1 − μ, in steps of log x.
+            let integral = |k: i32, lo: f64, hi: f64| {
+                let n = 200_000;
+                let h = (hi / lo).ln() / n as f64;
+                (0..n)
+                    .map(|i| {
+                        let x = lo * ((i as f64 + 0.5) * h).exp();
+                        x.powi(k + 1) * density(x) * h
+                    })
+                    .sum::<f64>()
+            };
+            let (tiny, edge) = (1e-12, 1.0 - cut);
+            let mean = integral(1, tiny, 2.0);
+            assert!((mean / (1.0 - mu_bar) - 1.0).abs() < 1e-5, "1 − μ̄: {mean}");
+            let n_sigma = g1_total / (1.0 - mu_bar);
+            let hard = n_sigma * integral(0, edge, 2.0);
+            let soft = n_sigma * integral(1, tiny, edge);
+            assert!(
+                (split.sigma_hard_cm1 / hard - 1.0).abs() < 1e-5,
+                "hard rate {} vs {hard}",
+                split.sigma_hard_cm1
+            );
+            assert!(
+                (split.g1_soft_cm1 / soft - 1.0).abs() < 1e-5,
+                "soft G1 {} vs {soft}",
+                split.g1_soft_cm1
+            );
+            let turned = split.g1_soft_cm1 + n_sigma * integral(1, edge, 2.0);
+            assert!(
+                (turned / g1_total - 1.0).abs() < 1e-5,
+                "{turned} of {g1_total}"
+            );
+        }
     }
 
+    /// Hard scatters follow 1/(1 − μ + 2η)² below the cut: their backward
+    /// share and mean against the closed forms.
     #[test]
-    fn hard_mu_in_range_and_backward_tail() {
+    fn hard_mu_follows_screened_rutherford() {
         let split = msc_split(0.90, 50.0, 0.9);
         let mut rng = ChaCha8Rng::seed_from_u64(1);
-        let mut n_back = 0;
-        let n = 20_000;
+        let n = 200_000;
+        let (mut back, mut turned, mut sq) = (0, 0.0, 0.0);
         for _ in 0..n {
             let mu = sample_hard_mu(&split, &mut rng);
-            assert!(
-                mu >= -1.0 - 1e-9 && mu <= split.mu_cut + 1e-9,
-                "μ={mu} out of range"
-            );
-            if mu < 0.0 {
-                n_back += 1;
-            }
+            assert!((-1.0..=split.mu_cut).contains(&mu), "μ={mu} out of range");
+            back += usize::from(mu < 0.0);
+            turned += 1.0 - mu;
+            sq += (1.0 - mu).powi(2);
         }
-        // The hard tail is the only source of backward scatter; it must produce some.
-        assert!(n_back > 0, "hard tail produced no backward scatters");
+        let two_eta = 2.0 * split.eta;
+        let (u_cut, u_side, u_back) = (0.1 + two_eta, 1.0 + two_eta, 2.0 + two_eta);
+        let norm = 1.0 / u_cut - 1.0 / u_back;
+        // 0.0667 here.
+        let share = (1.0 / u_side - 1.0 / u_back) / norm;
+        let got = back as f64 / n as f64;
+        let sigma = (share * (1.0 - share) / n as f64).sqrt();
+        assert!(
+            (got - share).abs() < 4.5 * sigma,
+            "backward {got} vs {share}"
+        );
+        let mean = (u_back / u_cut).ln() / norm - two_eta;
+        let got = turned / n as f64;
+        let sigma = ((sq / n as f64 - got * got) / n as f64).sqrt();
+        assert!((got - mean).abs() < 4.5 * sigma, "⟨1−μ⟩ {got} vs {mean}");
     }
 
+    /// θ² is exponential with mean 2·G₁·s, so ⟨μ⟩ = ∫ e⁻ᵗ cos √(2G₁s·t) dt:
+    /// the exact exp(−G₁s) for a short step and 1.7% below it at G₁s = 0.3.
     #[test]
-    fn soft_mu_mean_matches_exp_decay() {
-        // ⟨μ⟩ over a soft step must approach exp(-G₁_soft·s) for small steps.
+    fn soft_mu_mean_is_the_gaussian_laws() {
         let split = msc_split(0.95, 40.0, 0.9);
-        let s = 0.3 / split.g1_soft_cm1; // G₁_soft·s = 0.3
         let mut rng = ChaCha8Rng::seed_from_u64(7);
-        let n = 1_000_000;
-        let mut sum = 0.0;
-        for _ in 0..n {
-            sum += sample_soft_mu(&split, s, &mut rng);
+        for (g1s, exact_within) in [(0.3, 0.018), (0.01, 1e-4)] {
+            let n = 1_000_000;
+            let (mut sum, mut sq) = (0.0, 0.0);
+            for _ in 0..n {
+                let mu = sample_soft_mu(&split, g1s / split.g1_soft_cm1, &mut rng);
+                sum += mu;
+                sq += mu * mu;
+            }
+            let mean = sum / n as f64;
+            let sigma = ((sq / n as f64 - mean * mean) / n as f64).sqrt();
+            // Past t = 40 the weight is 4e-18.
+            let steps = 400_000;
+            let h = 40.0 / steps as f64;
+            let law = (0..steps)
+                .map(|i| {
+                    let t = (i as f64 + 0.5) * h;
+                    (-t).exp() * (2.0 * g1s * t).sqrt().min(std::f64::consts::PI).cos() * h
+                })
+                .sum::<f64>();
+            assert!(
+                (mean - law).abs() < 4.5 * sigma,
+                "G₁s {g1s}: ⟨μ⟩ {mean} vs {law} ± {sigma}"
+            );
+            let exact = (-g1s).exp();
+            assert!((law / exact - 1.0).abs() < exact_within, "{law} vs {exact}");
         }
-        let mean = sum / n as f64;
-        let expected = (-split.g1_soft_cm1 * s).exp();
-        assert!(
-            (mean - expected).abs() < 0.02,
-            "⟨μ⟩={mean} vs exp={expected}"
-        );
     }
 
     /// First transport cross section per atom [b]: the published partial-wave
@@ -802,8 +855,6 @@ mod tests {
         }
     }
 
-    /// Two electrons of the same mass: at most 45° at rest-energy speeds, and
-    /// the transport they lose is a few units of the log, rising slowly.
     /// The growing strength against a direct sum of `(1/βp)²` along the path.
     #[test]
     fn strength_grows_as_the_electron_slows() {
@@ -833,6 +884,8 @@ mod tests {
         assert_eq!(path_for_depth(1.0, 2.0, 0.0), 0.5);
     }
 
+    /// Two electrons of the same mass: at most 45° at rest-energy speeds, and
+    /// the transport they lose is a few units of the log, rising slowly.
     #[test]
     fn electron_recoil_limits_the_angle() {
         assert!((one_minus_cos(1.0e-6, 0.5) - (1.0 - 0.5f64.sqrt())).abs() < 1.0e-5);

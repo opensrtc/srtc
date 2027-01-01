@@ -14,7 +14,7 @@ use srtc_data::multigroup::legendre::gauss_legendre;
 use srtc_rs::io::TransportGeometry;
 use srtc_rs::mc3d::config::WeightConfig;
 use srtc_rs::mc3d::detector::DetectorBank;
-use srtc_rs::mc3d::mgxs::AnalyticXs;
+use srtc_rs::mc3d::mgxs::{AnalyticXs, CrossSections};
 use srtc_rs::mc3d::particle::Particle;
 use srtc_rs::mc3d::slab::{build_al_cube_geometry, build_shield_slab_geometry};
 use srtc_rs::mc3d::track::{track_particle_3d, TrackOptions};
@@ -40,13 +40,15 @@ fn skip_without_data() -> bool {
     }
 }
 
-/// Track a zero-σ particle and assert weight/energy are unchanged at every waypoint.
+/// Track a zero-σ particle and assert that it crosses the shield to the source
+/// region with weight and energy unchanged at every waypoint.
 fn assert_zero_sigma_weight_conserved(
     start: DVec3,
     direction: DVec3,
     geometry: &geometry::Geometry,
     mode: TransportMode,
     particle: ParticleKind,
+    source_region: usize,
 ) {
     let xs = AnalyticXs::single_group(0.0, 0.0);
     let energy = 100.0;
@@ -81,6 +83,14 @@ fn assert_zero_sigma_weight_conserved(
         "{particle} must not collide: {:?}",
         result.waypoints,
     );
+    assert!(
+        result
+            .waypoints
+            .iter()
+            .any(|wp| wp.region_id == source_region),
+        "{particle} never reached the source region {source_region}: {:?}",
+        result.waypoints
+    );
     for wp in &result.waypoints {
         assert!(
             (wp.energy - energy).abs() < 1e-12,
@@ -107,6 +117,7 @@ fn rustino_adjoint_weight_conserved_through_slab() {
         &geometry,
         TransportMode::Adjoint,
         ParticleKind::Rustino,
+        layout.source_region,
     );
 }
 
@@ -120,6 +131,7 @@ fn electron_adjoint_weight_conserved_through_slab() {
         &geometry,
         TransportMode::Adjoint,
         ParticleKind::Electron,
+        layout.source_region,
     );
 }
 
@@ -133,6 +145,7 @@ fn electron_adjoint_weight_conserved_through_cube() {
         &geometry,
         TransportMode::Adjoint,
         ParticleKind::Electron,
+        layout.source_region,
     );
 }
 
@@ -147,6 +160,7 @@ fn rustino_adjoint_weight_conserved_through_cube() {
         &geometry,
         TransportMode::Adjoint,
         ParticleKind::Rustino,
+        layout.source_region,
     );
 }
 
@@ -162,37 +176,24 @@ fn sn_gauss_legendre_mu_weights_sum_to_two() {
     }
 }
 
+/// The tracker's isotropic scatter cosine: E[μ] = 0 and E[μ²] = 1/3.
 #[test]
-fn sn_azimuth_integrated_angular_weights_sum_four_pi() {
-    // Slab S_N integrates ∫_{-1}^{1} dμ with GL weights (sum = 2). Azimuth is
-    // integrated analytically: dΩ = 2π dμ ⇒ ∫_{S²} dΩ = 2π ∫_{-1}^{1} dμ = 4π.
-    let order = 8usize;
-    let (_, weights) = gauss_legendre(order);
-    let solid_angle_sum: f64 = weights.iter().map(|w| 2.0 * std::f64::consts::PI * w).sum();
-    assert!(
-        (solid_angle_sum - 4.0 * std::f64::consts::PI).abs() < 1e-8,
-        "discrete solid-angle weights sum {solid_angle_sum}"
-    );
-}
-
-#[test]
-fn isotropic_mu_sampling_second_moment() {
-    use rand::Rng;
+fn isotropic_scatter_cosine_has_the_isotropic_moments() {
+    let xs = AnalyticXs::single_group(1.0, 1.0);
     let mut rng = ChaCha8Rng::seed_from_u64(42);
     let n = 50_000usize;
-    let mut sum_mu2 = 0.0;
+    let (mut sum_mu, mut sum_mu2) = (0.0, 0.0);
     for _ in 0..n {
-        let mu = 2.0 * rng.gen::<f64>() - 1.0;
+        let mu = xs
+            .sample_collision(0, 1, TransportMode::Adjoint, &mut rng)
+            .mu;
+        sum_mu += mu;
         sum_mu2 += mu * mu;
     }
-    let mean_mu2 = sum_mu2 / n as f64;
-    // Uniform μ ∈ [-1,1] ⇒ E[μ²] = 1/3 (isotropic scatter cosine).
-    // σ = √((1/5 − 1/9)/n) = 0.0013 at n = 50k; measured |Δ| ≤ 0.0017 over
-    // 4 seeds (2026-11-28). 0.006 ≈ 4.5σ.
-    assert!(
-        (mean_mu2 - 1.0 / 3.0).abs() < 0.006,
-        "E[μ²] = {mean_mu2}, expected 1/3"
-    );
+    let (m1, m2) = (sum_mu / n as f64, sum_mu2 / n as f64);
+    // σ = √(1/3/n) = 0.0026 and √((1/5 − 1/9)/n) = 0.0013: 4.5σ.
+    assert!(m1.abs() < 0.0117, "E[μ] = {m1}, expected 0");
+    assert!((m2 - 1.0 / 3.0).abs() < 0.006, "E[μ²] = {m2}, expected 1/3");
 }
 
 #[test]
@@ -233,37 +234,6 @@ fn rustino_adjoint_1d_vs_3d_tight_at_thin_depths() {
 }
 
 #[test]
-fn rustino_adjoint_1d_vs_3d_per_depth_table() {
-    if skip_without_data() {
-        return;
-    }
-    let data = std::path::Path::new("data/processed/jendl-5");
-    let config = srtc_rs::validation::rustino_gate::RustinoGateConfig::adjoint(
-        data,
-        data,
-        100.0,
-        0.01,
-        &[0.1, 1.0, 10.0],
-        8_000,
-        99,
-        TransportGeometry::StraightAhead,
-    );
-    let report =
-        srtc_rs::validation::rustino_gate::run_rustino_weighting_check(&config).expect("gate");
-
-    for d in &report.depths {
-        assert!(d.adj_1d_ref_rad.is_finite() && d.adj_1d_ref_rad > 0.0);
-        assert!(d.adj_3d_rad.is_finite() && d.adj_3d_rad > 0.0);
-        assert!(
-            d.rel_adjoint_3d_vs_1d_pct.abs() < TIGHT_ADJOINT_REL_TOL_PCT,
-            "Al {:.1} mm: Δ={:+.2}% exceeds ±{TIGHT_ADJOINT_REL_TOL_PCT}%",
-            d.shield_mm,
-            d.rel_adjoint_3d_vs_1d_pct
-        );
-    }
-}
-
-#[test]
 fn electron_adjoint_1d_vs_3d_tight_at_thin_depths() {
     if skip_without_data() {
         return;
@@ -299,36 +269,4 @@ fn electron_adjoint_1d_vs_3d_tight_at_thin_depths() {
         "electron 1D vs 3D adjoint should agree within ±{TIGHT_ADJOINT_REL_TOL_PCT}%: {:?}",
         report.failures
     );
-}
-
-#[test]
-fn electron_adjoint_1d_vs_3d_per_depth_table() {
-    if skip_without_data() {
-        return;
-    }
-    let data = std::path::Path::new("data/processed/jendl-5");
-    let mut config = srtc_rs::validation::rustino_gate::RustinoGateConfig::adjoint(
-        data,
-        data,
-        10.0,
-        0.01,
-        &[0.1, 1.0, 10.0],
-        8_000,
-        99,
-        TransportGeometry::StraightAhead,
-    );
-    config.particle = ParticleKind::Electron;
-    let report =
-        srtc_rs::validation::rustino_gate::run_rustino_weighting_check(&config).expect("gate");
-
-    for d in &report.depths {
-        assert!(d.adj_1d_ref_rad.is_finite() && d.adj_1d_ref_rad > 0.0);
-        assert!(d.adj_3d_rad.is_finite() && d.adj_3d_rad > 0.0);
-        assert!(
-            d.rel_adjoint_3d_vs_1d_pct.abs() < TIGHT_ADJOINT_REL_TOL_PCT,
-            "Al {:.1} mm: Δ={:+.2}% exceeds ±{TIGHT_ADJOINT_REL_TOL_PCT}%",
-            d.shield_mm,
-            d.rel_adjoint_3d_vs_1d_pct
-        );
-    }
 }

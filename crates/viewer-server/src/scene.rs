@@ -1111,7 +1111,7 @@ FC3 TYPE VOLUME region_id=1
         let mut worst_origin_offset = 0.0_f64;
         let mut checked = 0;
         for r in &scene.regions {
-            let RenderShape::MeshInstance { transform, .. } = r.render else {
+            let RenderShape::MeshInstance { proto, transform } = r.render else {
                 continue;
             };
             checked += 1;
@@ -1125,10 +1125,20 @@ FC3 TYPE VOLUME region_id=1
                 (b[0][1] + b[1][1]) / 2.0,
                 (b[0][2] + b[1][2]) / 2.0,
             ];
+            // The box is the one around the part's own vertices, placed.
+            let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+            for p in scene.mesh_protos[proto].positions.chunks(3) {
+                for k in 0..3 {
+                    let row = &transform[4 * k..4 * k + 4];
+                    let x = row[3] + (0..3).map(|j| row[j] * p[j] as f64).sum::<f64>();
+                    lo[k] = lo[k].min(x);
+                    hi[k] = hi[k].max(x);
+                }
+            }
             for k in 0..3 {
                 assert!(
-                    centre[k] >= b[0][k] && centre[k] <= b[1][k],
-                    "anchor outside the part on {}",
+                    (lo[k] - b[0][k]).abs() < 0.02 && (hi[k] - b[1][k]).abs() < 0.02,
+                    "{}: bounds {b:?}, vertices {lo:?} to {hi:?} cm",
                     r.name
                 );
             }

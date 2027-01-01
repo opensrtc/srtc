@@ -523,6 +523,14 @@ fn adjoint_forced_conversion_is_the_transposed_rate() {
     }
 }
 
+/// The test's own seed, or `SRTC_REF_SEED`.
+fn ref_seed(default: u64) -> u64 {
+    std::env::var("SRTC_REF_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
 /// Gate 4: full coupled transport conserves energy. A monoenergetic photon or
 /// electron point source in a ball (escape small): volumetric dose + escaping
 /// energy = E0. Before 2026-11-28 a 1 MeV photon in 30 cm of Al deposited 2.05×
@@ -545,7 +553,7 @@ fn coupled_transport_conserves_energy() {
         (MaterialKind::Al, 30.0, 0.1, e),
         (tungsten(), 5.0, 1.0, e),
     ] {
-        let b = energy_balance(&data, &tables, mat, r, e0, sp, 4000, 99);
+        let b = energy_balance(&data, &tables, mat, r, e0, sp, 4000, ref_seed(99));
         let total = b.dep_photon + b.dep_electron + b.escaped + b.stuck;
         eprintln!(
             "{sp:?} {mat:?} r={r} cm, {e0} MeV: photon-local {:.4} + electron {:.4} + escaped {:.4} \
@@ -560,15 +568,44 @@ fn coupled_transport_conserves_energy() {
         srtc_rs::testsupport::record_ratio(
             &format!("{sp:?} {mat:?} {e0} MeV full-transport energy (deposit + escape) / E0"),
             ratio,
-            0.95,
-            1.05,
+            0.93,
+            1.07,
         );
-        // Electrons close to 0.1% (measured); photons carry the group-
-        // representative slack of their secondaries (≤ 3.5% measured, W 6 MeV).
-        let tol = if sp == e { 0.02 } else { 0.05 };
+        // Electrons close to 0.4% or better. Photons carry the group-
+        // representative slack of their secondaries: over five seeds Al 1 and
+        // 0.1 MeV read 0.970, W 1 MeV 0.976 and W 6 MeV 1.030, one run
+        // scattering by 0.010 (2026-12-31). 3% + 4σ. At 0.1 MeV most of the
+        // 3% is `slow_electrons_deposit_all_their_energy`.
+        let tol = if sp == e { 0.01 } else { 0.07 };
         assert!(
             (ratio - 1.0).abs() < tol,
             "{sp:?} {mat:?} {e0} MeV: deposited + escaped = {ratio:.4} of E0"
+        );
+    }
+}
+
+/// Electrons of 5 and 10 keV stop in Al and leave all their energy there.
+#[test]
+#[ignore = "known fault: a stopping electron loses ~0.43 keV (5 keV: 0.917 of E0, 10 keV: 0.957, right value 1): in the lowest group csda_neighbor_element (src/mc3d/mgxs.rs) has no neighbour to exclude, so slowing down counts as absorption and its energy is not deposited"]
+fn slow_electrons_deposit_all_their_energy() {
+    let Some(data) = library() else { return };
+    let tables = PhysicsTables::load(std::path::Path::new(LIB)).expect("pointwise tables");
+    for e0 in [0.005, 0.01] {
+        let b = energy_balance(
+            &data,
+            &tables,
+            MaterialKind::Al,
+            30.0,
+            e0,
+            ParticleType::Electron,
+            4000,
+            ref_seed(5),
+        );
+        let ratio = (b.dep_photon + b.dep_electron + b.escaped + b.stuck) / e0;
+        eprintln!("electron {e0} MeV in Al: {ratio:.4} of E0");
+        assert!(
+            (ratio - 1.0).abs() < 0.01,
+            "electron {e0} MeV: {ratio:.4} of E0"
         );
     }
 }

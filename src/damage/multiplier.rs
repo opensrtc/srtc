@@ -180,10 +180,17 @@ mod tests {
     }
 
     #[test]
-    fn bio_dose_neutron_peaks_near_1_mev() {
+    fn bio_dose_neutron_curve_rises_through_its_anchors() {
+        // The steep rise is between 1 keV and 1 MeV; the curve has no peak.
         let c = bio_dose_curve(ParticleKind::Neutron).unwrap();
-        assert!(c.eval(1.0) > c.eval(1.0e-4), "1 MeV > thermal");
-        assert!(c.eval(1.0) > c.eval(0.01), "peak region above 10 keV");
+        for (e, want) in [(1.0e-3, 12.0), (1.0, 350.0), (100.0, 400.0)] {
+            assert!(
+                (c.eval(e) / want - 1.0).abs() < 1e-9,
+                "{e} MeV: {}",
+                c.eval(e)
+            );
+        }
+        assert!(c.points().windows(2).all(|w| w[1].1 > w[0].1));
     }
 
     #[test]

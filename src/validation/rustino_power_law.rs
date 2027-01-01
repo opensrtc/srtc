@@ -22,9 +22,7 @@ mod inner {
     use crate::mc3d::config::{TransportConfig as Mc3dConfig, WeightConfig, WorkflowMode};
     use crate::mc3d::detector::{DetectorBank, PointDetector, VolumetricDetector};
     use crate::mc3d::forward_source::sample_position_in_region;
-    use crate::mc3d::forward_source::{
-        nonzero_groups_in_range, stratified_group_weight, stratified_history_count,
-    };
+    use crate::mc3d::forward_source::{nonzero_groups_in_range, stratified_group_weight};
     use crate::mc3d::mgxs::{AnalyticXs, CrossSections};
     use crate::mc3d::particle::Particle;
     use crate::mc3d::slab::{build_shield_slab_geometry_with_mode, SiDetectorMode};
@@ -43,10 +41,12 @@ mod inner {
     pub const DEFAULT_AMPLITUDE: f64 = 1.0;
     pub const DEFAULT_TABULATION_POINTS: usize = 48;
 
-    /// Max relative deviation from the mean (flatness / shape gate).
-    pub const DEFAULT_FLAT_REL_TOL: f64 = 0.20;
-    /// Max relative error on normalized power-law shape.
-    pub const DEFAULT_SHAPE_REL_TOL: f64 = 0.25;
+    /// Largest relative error allowed on any group of a zero-σ adjoint score
+    /// against its closed form. Every history scores the same: round-off only.
+    pub const ADJOINT_REL_TOL: f64 = 1.0e-9;
+    /// The same for the 3D forward track length, whose 1 µm detector cell also
+    /// feels the tracker's surface nudge.
+    pub const FORWARD_3D_REL_TOL: f64 = 1.0e-4;
 
     #[derive(Debug, Clone)]
     pub struct PowerLawSpectrumConfig {
@@ -71,64 +71,36 @@ mod inner {
 
     #[derive(Debug, Clone)]
     pub struct RustinoPowerLawReport {
-        pub adjoint_pre_norm_max_rel_dev: f64,
-        pub adjoint_post_norm_shape_rel_err: f64,
-        pub forward_3d_shape_rel_err: f64,
-        pub forward_1d_pre_norm_max_rel_dev: f64,
-        pub forward_1d_post_norm_shape_rel_err: f64,
+        /// Adjoint scores against a source of 1 in every group.
+        pub adjoint_flat_rel_err: f64,
+        /// Adjoint scores against the power-law group integrals J.
+        pub adjoint_power_law_rel_err: f64,
+        /// 3D forward fluence per group against J.
+        pub forward_3d_rel_err: f64,
+        /// 1D forward tally against the source's bin integrals. `None` for the
+        /// electron block: the 1D engine has no zero-σ electron.
+        pub forward_1d_rel_err: Option<f64>,
         pub passed: bool,
         pub failures: Vec<String>,
     }
 
-    pub fn max_rel_deviation_from_mean(values: &[f64]) -> f64 {
-        let active: Vec<f64> = values
-            .iter()
-            .copied()
-            .filter(|v| v.is_finite() && *v > 0.0)
-            .collect();
-        if active.len() < 2 {
+    /// Worst `|got/expected − 1|` over groups. Absolute, so a wrong overall
+    /// factor counts. Infinite when the lengths differ, a value is not finite,
+    /// nothing is expected anywhere, or a group expected empty has a score; a
+    /// group that should score and does not reads 1.
+    pub fn max_group_rel_err(got: &[f64], expected: &[f64]) -> f64 {
+        if got.len() != expected.len() || !expected.iter().any(|&e| e > 0.0) {
             return f64::INFINITY;
         }
-        let mean = active.iter().sum::<f64>() / active.len() as f64;
-        if mean <= 0.0 {
-            return f64::INFINITY;
-        }
-        active
-            .iter()
-            .map(|v| (v - mean).abs() / mean)
-            .fold(0.0_f64, f64::max)
-    }
-
-    /// Worst relative difference between normalized shapes `a/Σa` and `b/Σb`
-    /// over indices where both values are positive.
-    pub fn normalized_shape_max_rel_err(a: &[f64], b: &[f64]) -> f64 {
-        let n = a.len().min(b.len());
-        if n == 0 {
-            return f64::INFINITY;
-        }
-        let mut active = Vec::new();
-        for i in 0..n {
-            if a[i].is_finite() && b[i].is_finite() && a[i] > 0.0 && b[i] > 0.0 {
-                active.push(i);
-            }
-        }
-        if active.len() < 2 {
-            return f64::INFINITY;
-        }
-        let sum_a: f64 = active.iter().map(|&i| a[i]).sum();
-        let sum_b: f64 = active.iter().map(|&i| b[i]).sum();
-        if sum_a <= 0.0 || sum_b <= 0.0 {
-            return f64::INFINITY;
-        }
-        active
-            .into_iter()
-            .map(|i| {
-                let na = a[i] / sum_a;
-                let nb = b[i] / sum_b;
-                let denom = nb.abs().max(1e-30);
-                (na - nb).abs() / denom
+        got.iter()
+            .zip(expected)
+            .map(|(&g, &e)| match (g, e) {
+                _ if !g.is_finite() || !e.is_finite() => f64::INFINITY,
+                (g, e) if e > 0.0 => (g / e - 1.0).abs(),
+                (0.0, _) => 0.0,
+                _ => f64::INFINITY,
             })
-            .fold(0.0_f64, f64::max)
+            .fold(0.0, f64::max)
     }
 
     fn particle_block(m: &MultigroupMatrices, particle: ParticleType) -> (usize, usize) {
@@ -266,7 +238,8 @@ mod inner {
         Ok(scores)
     }
 
-    /// Forward 3D rustino slab: stratified white-boundary source, point-detector flux per group.
+    /// Forward 3D rustino slab: a stratified beam along the normal, so the fluence in
+    /// the detector is the source's J in every group.
     pub fn run_forward_3d_stratified(
         m: &MultigroupMatrices,
         shield_mm: f64,
@@ -291,7 +264,9 @@ mod inner {
         let mut bank = DetectorBank::new();
         let mut vol =
             VolumetricDetector::new(1, "detector_void", layout.detector_region, xs.n_groups());
-        vol.region_volume = 1.0;
+        // The thin detector is a void slab around `detector_position`. Per cm² of
+        // it, track length over thickness is the fluence.
+        vol.region_volume = 2.0 * (layout.detector_position.z - shield_cm);
         bank.volumetric_detectors.push(vol);
 
         let config = Mc3dConfig {
@@ -356,9 +331,8 @@ mod inner {
             .volumetric_detectors
             .first()
             .context("volumetric detector missing")?;
-        let n_hist =
-            stratified_history_count(&source.current, (lo, hi), histories_per_group).max(1) as f64;
-        Ok(det.flux.iter().map(|v| v / n_hist).collect())
+        // The birth weights already carry 1/histories_per_group.
+        Ok(det.flux.clone())
     }
 
     pub fn zero_sigma_1d_config(
@@ -408,7 +382,8 @@ mod inner {
                 geometry: TransportGeometry::StraightAhead,
                 spectrum_tally_emin_mev: Some(spec.e_min_mev),
                 spectrum_tally_emax_mev: Some(spec.e_max_mev),
-                spectrum_tally_bins: Some(spec.tabulation_points),
+                // One tally bin per source interval, on the same edges.
+                spectrum_tally_bins: Some(spec.tabulation_points - 1),
                 ..TransportConfig::default()
             },
             energy_groups: Default::default(),
@@ -455,7 +430,7 @@ mod inner {
     fn particle_rows(run: &RunResult, particle: ParticleKind) -> Vec<f64> {
         run.spectrum_rows
             .iter()
-            .filter(|row| row.particle == Some(particle))
+            .filter(|row| row.particle == Some(particle) && !row.hi_secondary)
             .map(|row| row.weighted_counts)
             .collect()
     }
@@ -518,8 +493,8 @@ mod inner {
             particle,
         )?;
 
-        let adj_pre_dev = max_rel_deviation_from_mean(&adj_pre);
-        let adj_post_shape = normalized_shape_max_rel_err(&adj_post, &expected);
+        let adj_pre_err = max_group_rel_err(&adj_pre, &uniform_source.current[lo..hi]);
+        let adj_post_err = max_group_rel_err(&adj_post, &expected);
 
         let fwd_3d = run_forward_3d_stratified(
             al_m,
@@ -531,61 +506,50 @@ mod inner {
             &stub,
             particle,
         )?;
-        let fwd_3d_shape = normalized_shape_max_rel_err(&fwd_3d, &expected);
+        let fwd_3d_err = max_group_rel_err(&fwd_3d, &expected);
 
-        let sim =
-            zero_sigma_1d_config(ParticleKind::Rustino, spec, data_dir, detector_thickness_cm);
-        let shield_g_cm2 = shield_mm * 2.7 / 10.0;
-        let run_1d = run_forward_1d(
-            &sim,
-            shield_g_cm2,
-            histories_per_bin_1d,
-            seed.wrapping_add(3),
-            HistorySamplingMode::FixedPerBin,
-        )?;
-        let rows = rustino_rows(&run_1d);
-        let bin_integrals = spectrum_bin_integrals(&sim)?;
-        let n = rows.len().min(bin_integrals.len());
-        let pre_norm: Vec<f64> = (0..n)
-            .filter(|&i| bin_integrals[i] > 0.0 && rows[i] > 0.0)
-            .map(|i| rows[i] / bin_integrals[i])
-            .collect();
-        let fwd_1d_pre = max_rel_deviation_from_mean(&pre_norm);
-        let fwd_1d_post = normalized_shape_max_rel_err(&rows, &bin_integrals);
+        let fwd_1d_err = if particle == ParticleType::Rustino {
+            let sim = rustino_1d_config(spec, data_dir, detector_thickness_cm);
+            let run_1d = run_forward_1d(
+                &sim,
+                shield_mm * 2.7 / 10.0,
+                histories_per_bin_1d,
+                seed.wrapping_add(3),
+                HistorySamplingMode::FixedPerBin,
+            )?;
+            Some(max_group_rel_err(
+                &rustino_rows(&run_1d),
+                &spectrum_bin_integrals(&sim)?,
+            ))
+        } else {
+            None
+        };
+
+        // A 1D history's weight is E·φ(E) ∝ E^(1−α) at a log-uniform energy in its
+        // interval: 5 standard errors of that mean.
+        let step = (spec.e_max_mev / spec.e_min_mev).ln() / (spec.tabulation_points - 1) as f64;
+        let tol_1d = 5.0 * step * (spec.spectral_index - 1.0).abs()
+            / (12.0 * histories_per_bin_1d.max(1) as f64).sqrt();
 
         let mut failures = Vec::new();
-        if !adj_pre_dev.is_finite() || adj_pre_dev > DEFAULT_FLAT_REL_TOL {
-            failures.push(format!(
-                "adjoint pre-norm flatness {adj_pre_dev:.3} exceeds {DEFAULT_FLAT_REL_TOL:.3}"
-            ));
-        }
-        if !adj_post_shape.is_finite() || adj_post_shape > DEFAULT_SHAPE_REL_TOL {
-            failures.push(format!(
-                "adjoint post-norm shape err {adj_post_shape:.3} exceeds {DEFAULT_SHAPE_REL_TOL:.3}"
-            ));
-        }
-        if !fwd_3d_shape.is_finite() || fwd_3d_shape > DEFAULT_SHAPE_REL_TOL {
-            failures.push(format!(
-                "forward 3D shape err {fwd_3d_shape:.3} exceeds {DEFAULT_SHAPE_REL_TOL:.3}"
-            ));
-        }
-        if !fwd_1d_pre.is_finite() || fwd_1d_pre > DEFAULT_FLAT_REL_TOL {
-            failures.push(format!(
-                "forward 1D pre-norm flatness {fwd_1d_pre:.3} exceeds {DEFAULT_FLAT_REL_TOL:.3}"
-            ));
-        }
-        if !fwd_1d_post.is_finite() || fwd_1d_post > DEFAULT_SHAPE_REL_TOL {
-            failures.push(format!(
-                "forward 1D post-norm shape err {fwd_1d_post:.3} exceeds {DEFAULT_SHAPE_REL_TOL:.3}"
-            ));
+        for (what, err, tol) in [
+            ("adjoint, flat source", Some(adj_pre_err), ADJOINT_REL_TOL),
+            ("adjoint, power law", Some(adj_post_err), ADJOINT_REL_TOL),
+            ("forward 3D", Some(fwd_3d_err), FORWARD_3D_REL_TOL),
+            ("forward 1D", fwd_1d_err, tol_1d),
+        ] {
+            if let Some(err) = err.filter(|e| !(*e <= tol)) {
+                failures.push(format!(
+                    "{what}: a group is off by {err:.3e} (limit {tol:.0e})"
+                ));
+            }
         }
 
         Ok(RustinoPowerLawReport {
-            adjoint_pre_norm_max_rel_dev: adj_pre_dev,
-            adjoint_post_norm_shape_rel_err: adj_post_shape,
-            forward_3d_shape_rel_err: fwd_3d_shape,
-            forward_1d_pre_norm_max_rel_dev: fwd_1d_pre,
-            forward_1d_post_norm_shape_rel_err: fwd_1d_post,
+            adjoint_flat_rel_err: adj_pre_err,
+            adjoint_power_law_rel_err: adj_post_err,
+            forward_3d_rel_err: fwd_3d_err,
+            forward_1d_rel_err: fwd_1d_err,
             passed: failures.is_empty(),
             failures,
         })
@@ -620,7 +584,6 @@ mod inner {
         shield_mm: f64,
         detector_thickness_cm: f64,
         histories_per_group: usize,
-        histories_per_bin_1d: u64,
         seed: u64,
     ) -> Result<RustinoPowerLawReport> {
         run_zero_sigma_power_law_checks(
@@ -629,7 +592,7 @@ mod inner {
             shield_mm,
             detector_thickness_cm,
             histories_per_group,
-            histories_per_bin_1d,
+            0, // no 1D arm
             seed,
             ParticleType::Electron,
         )
@@ -638,9 +601,9 @@ mod inner {
 
 #[cfg(feature = "geometry_3d")]
 pub use inner::{
-    max_rel_deviation_from_mean, normalized_shape_max_rel_err, run_adjoint_stratified_per_group,
-    run_electron_power_law_checks, run_forward_3d_stratified, run_rustino_power_law_checks,
-    rustino_1d_config, zero_sigma_1d_config, PowerLawSpectrumConfig, RustinoPowerLawReport,
-    DEFAULT_AMPLITUDE, DEFAULT_E_MAX_MEV, DEFAULT_E_MIN_MEV, DEFAULT_FLAT_REL_TOL,
-    DEFAULT_SHAPE_REL_TOL, DEFAULT_SPECTRAL_INDEX, DEFAULT_TABULATION_POINTS,
+    max_group_rel_err, run_adjoint_stratified_per_group, run_electron_power_law_checks,
+    run_forward_3d_stratified, run_rustino_power_law_checks, rustino_1d_config,
+    zero_sigma_1d_config, PowerLawSpectrumConfig, RustinoPowerLawReport, ADJOINT_REL_TOL,
+    DEFAULT_AMPLITUDE, DEFAULT_E_MAX_MEV, DEFAULT_E_MIN_MEV, DEFAULT_SPECTRAL_INDEX,
+    DEFAULT_TABULATION_POINTS, FORWARD_3D_REL_TOL,
 };

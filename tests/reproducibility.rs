@@ -18,8 +18,9 @@
 //!    divergence is many orders of magnitude larger than float-merge noise, so the
 //!    tolerance separates the two cleanly.
 //!
-//! Everything runs inside ONE `#[test]`: it drives `SRTC_JOBS`, which is
-//! process-global, so a second test in this binary could race it.
+//! Everything that runs by default is inside ONE `#[test]`: it drives `SRTC_JOBS`,
+//! which is process-global. Run the ignored one with `--ignored`, not
+//! `--include-ignored`, or the two race.
 
 #![cfg(feature = "geometry_3d")]
 

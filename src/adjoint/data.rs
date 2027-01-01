@@ -636,7 +636,7 @@ mod tests {
         use crate::physics::MaterialKind;
         let data = Path::new("data/processed/jendl-5");
         if !data.join("multigroup_coupled.h5").is_file() {
-            eprintln!("skip: multigroup libraries unavailable");
+            crate::testsupport::note_skip("multigroup libraries unavailable");
             return;
         }
         let (al, si) = (MaterialKind::Al.id(), MaterialKind::Si.id());
@@ -666,7 +666,7 @@ mod tests {
         use std::str::FromStr;
         let data = Path::new("data/processed/jendl-5");
         if !data.join("multigroup_coupled.h5").is_file() {
-            eprintln!("skip: multigroup libraries unavailable");
+            crate::testsupport::note_skip("multigroup libraries unavailable");
             return;
         }
         let mg = MultigroupData::load(data).expect("mg");
@@ -677,14 +677,25 @@ mod tests {
         let r_gaas = MultigroupData::detector_response(m, &tables, gaas, 1.0e-3);
         let r_w = MultigroupData::detector_response(m, &tables, MaterialKind::Tungsten, 1.0e-3);
         assert_eq!(r_si.len(), r_gaas.len());
-        // Electron block: all three positive, GaAs distinct from Si.
         let e0 = m.electron_base();
         assert!(r_si[e0] > 0.0 && r_gaas[e0] > 0.0 && r_w[e0] > 0.0);
-        assert!(
-            (r_gaas[e0] / r_si[e0] - 1.0).abs() > 1e-3,
-            "GaAs electron response identical to Si: {}",
-            r_gaas[e0]
-        );
+        // Proton stopping at 10 MeV (Geant4's PSTAR): GaAs 25.41, W 18.44 and
+        // Si 34.55 MeV cm²/g. Silicon scaled by Z/A would give GaAs 0.888. The
+        // group's own midpoint is within 18% of 10 MeV, which moves the ratios
+        // by up to 2%.
+        let mesh = MultigroupData::hadron_structure(m);
+        let off_10 = |g: &usize| (mesh.midpoint_energy(*g) / 1.0e7).ln().abs();
+        let p = m.hadron_base()
+            + (0..m.n_h())
+                .min_by(|a, b| off_10(a).total_cmp(&off_10(b)))
+                .expect("proton groups");
+        for (r, want) in [(&r_gaas, 25.41 / 34.55), (&r_w, 18.44 / 34.55)] {
+            let ratio = r[p] / r_si[p];
+            assert!(
+                (ratio / want - 1.0).abs() < 0.03,
+                "proton response over silicon's {ratio:.4}, stopping {want:.4}"
+            );
+        }
         // Photon block: Si and W have photon data of their own in every library
         // this test runs on. GaAs depends on which one: the installed standard
         // set (79 materials) has it, the Al/Si/Fe/W library CI builds does not.

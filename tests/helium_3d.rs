@@ -718,12 +718,12 @@ fn deuteron_and_triton_bragg_peaks_match_pstar_scaled_csda_and_1d() {
 /// sites. Before schema 3 deuterons and tritons had no block and their energy
 /// left the problem: the 3D tail read 0.1–0.3 of the 1D MC's.
 ///
-/// Measured 2026-11-28 (3D 12 000 histories, 1D 20 000, seeds 13 / 14 / 15):
-/// 3D/1D 0.64 / 0.68 / 0.66 over 1.05–1.32 R, flat in depth within the noise.
-/// The remaining third is open (product angles are the ion tables'
-/// kinematic approximation; the 3D drops light-ion reactions below
-/// 10 MeV/n, ~0.5–1% of reactions). The band catches a return to the
-/// pre-schema-3 0.1–0.3.
+/// Measured 2026-12-31 (3D 12 000 histories, 1D 20 000): 3D/1D 0.811 ± 0.036 (sd) over
+/// 1.05–1.32 R for 3D seeds 13–18 against one 1D run. It was 0.64–0.68 on
+/// 2026-11-28 and moved with #116 / #122 (collision angles, secondary hadrons).
+/// The rest is open (product angles are the ion tables' kinematic
+/// approximation; the 3D drops light-ion reactions below 10 MeV/n, ~0.5–1% of
+/// reactions). The lower edge is 4σ of one seed under the mean.
 #[test]
 fn alpha_distal_tail_follows_the_1d_with_deuteron_and_triton_blocks() {
     let Some((mg, tables)) = libraries_schema3() else {
@@ -780,10 +780,10 @@ fn alpha_distal_tail_follows_the_1d_with_deuteron_and_triton_blocks() {
     srtc_rs::testsupport::record_ratio(
         "alpha 400 MeV Al distal tail 3D/1D (1.05-1.32 R)",
         ratio,
-        0.5,
-        1.2,
+        0.67,
+        1.1,
     );
-    assert!((0.5..1.2).contains(&ratio), "tail 3D/1D {ratio}");
+    assert!((0.67..1.1).contains(&ratio), "tail 3D/1D {ratio}");
 }
 
 /// Track `n` mono `particle`s of `e0` through an Al slab `t_cm` thick (normal

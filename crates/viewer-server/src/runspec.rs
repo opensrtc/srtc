@@ -1840,6 +1840,21 @@ mod tests {
             "{}",
             default_areal()
         );
+        // ...and that is what reaches the engine when the request names none.
+        let spec: PureAdjointSpec = serde_json::from_value(serde_json::json!({
+            "particle": "electron", "shield_mm": 1.0, "n_histories": 10,
+            "spectrum": [{"energy_mev": 1.0, "value": 1.0}, {"energy_mev": 2.0, "value": 0.5}]
+        }))
+        .unwrap();
+        build_pure_adjoint_config(&dir, Some(DECK), &[], &[], "/data", &spec, false).unwrap();
+        let config = std::fs::read_to_string(dir.join("config.toml")).unwrap();
+        let areal: f64 = config
+            .lines()
+            .find_map(|l| l.strip_prefix("detector_areal_g_cm2 = "))
+            .expect("adjoint config names the detector")
+            .parse()
+            .unwrap();
+        assert!((areal - 0.0233).abs() < 1e-9, "{areal}");
     }
 
     #[test]

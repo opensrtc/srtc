@@ -161,6 +161,12 @@ struct RecipCase {
 //   W  2 MeV 0.25 mm  0.977 ± 0.009      W  2 MeV 0.5 mm   0.901 ± 0.051
 //   W  4 MeV 0.5 mm   0.988 ± 0.018      Cu 2 MeV 0.5 mm   0.997 ± 0.011
 //
+// 2026-12-31, same statistics: Al 0.984 ± 0.017 and 1.016 ± 0.041, Fe 1.024 ±
+// 0.011, W 0.25 mm 1.066 ± 0.012. The tungsten shift is real and open: the
+// ledger's value went from 0.984 to 1.050 with #141 (random hinge and per-step
+// soft/hard boundary of the electron scattering) and 1.060 with #143. The band
+// is not widened for it.
+//
 // Until then two rows were open gaps, pinned: tungsten at a third of the
 // range read 1.30–1.35 and aluminium at two thirds 0.85. Three differences
 // between the adjoint and the forward electron operators made them (see
@@ -282,6 +288,7 @@ fn shell_references_declare_ball_geometry_and_harnesses_match() {
     let mut checked = 0;
     let mut failures = Vec::new();
     for dir in ["shell_ae9", "shell_ap9"] {
+        let before = checked;
         let Ok(entries) = std::fs::read_dir(refs.join(dir)) else {
             srtc_rs::testsupport::note_skip(&format!("{dir} unavailable"));
             continue;
@@ -329,19 +336,27 @@ fn shell_references_declare_ball_geometry_and_harnesses_match() {
                 checked += 1;
             }
         }
+        assert!(checked > before, "{dir}: no reference row read");
     }
 
     // A 3D harness that reads shell rows must use the ball adjoint (or a
-    // forward with the ball modelled), never the point adjoint. The 1D engine
-    // computes the point and is listed separately: its comparison against the
-    // ball rows is a known, documented mismatch until a point reference exists.
-    const KNOWN_POINT_VS_BALL: [&str; 3] = [
-        // 1D Spherical4Pi (a point behind R) pinned against the shell rows.
-        "dose_depth_materials.rs",
-        "reference_dose_depth.rs",
+    // forward with the ball modelled), never a point adjoint.
+    const POINT_ADJOINTS: [&str; 4] = [
+        "spherical_adjoint_dose_material_cm(",
+        "spherical_adjoint_dose_mm(",
+        "spherical_adjoint_dose_g_cm2(",
+        "run_adjoint_multilayer(",
+    ];
+    const ALLOWED: [&str; 3] = [
+        // Protons through 100-300 mm: the dose varies slowly over the ball.
+        "reference_deep_proton.rs",
+        // Its adjoint runs against the raytrace; the shell rows meet only the
+        // raytrace, in tests labelled as another detector.
+        "deterministic_raytrace.rs",
         // This file: the point-vs-ball factor test reads no reference rows.
         "reciprocity_absolute_3d.rs",
     ];
+    let mut readers = 0;
     for e in std::fs::read_dir("tests").expect("tests dir").flatten() {
         let path = e.path();
         let name = path
@@ -349,19 +364,25 @@ fn shell_references_declare_ball_geometry_and_harnesses_match() {
             .and_then(|n| n.to_str())
             .unwrap_or_default()
             .to_string();
-        if !name.ends_with(".rs") || KNOWN_POINT_VS_BALL.contains(&name.as_str()) {
+        if !name.ends_with(".rs") || ALLOWED.contains(&name.as_str()) {
             continue;
         }
-        let src = std::fs::read_to_string(&path).unwrap_or_default();
-        let reads_shell = src.contains("shell_ae9") || src.contains("shell_ap9");
-        let point_adjoint = src.contains("spherical_adjoint_dose_material_cm(");
-        if reads_shell && point_adjoint {
+        let src = std::fs::read_to_string(&path).expect("read test source");
+        if !(src.contains("shell_ae9") || src.contains("shell_ap9")) {
+            continue;
+        }
+        readers += 1;
+        for call in POINT_ADJOINTS.iter().filter(|c| src.contains(**c)) {
             failures.push(format!(
                 "tests/{name}: reads shell_* Geant4 rows (a ball average) with the POINT adjoint \
-                 spherical_adjoint_dose_material_cm; use spherical_adjoint_dose_ball_cm"
+                 {call}...); use spherical_adjoint_dose_ball_cm"
             ));
         }
     }
+    assert!(
+        readers > 0,
+        "no test reads the shell rows: the scan found nothing"
+    );
     eprintln!("checked {checked} shell reference rows");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

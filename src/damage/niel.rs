@@ -880,7 +880,23 @@ mod element_table_tests {
     /// An element with no column is reported, not silently dropped.
     #[test]
     fn uncovered_elements_are_named() {
-        assert!(proton_nuclear_niel_element(14, 100.0).unwrap() > 0.0);
-        assert!(proton_nuclear_niel_element(85, 100.0).is_none());
+        let coulomb = NielCurve::from_points(vec![(10.0, 1.0), (100.0, 1.0)], "c").unwrap();
+        let mut odd = crate::physics::MaterialKind::from_str("gallium_arsenide")
+            .unwrap()
+            .elements()
+            .to_vec();
+        odd[0].z = 85;
+        odd[0].element = "At".into();
+        let (curve, missing) = add_proton_nuclear_term(&coulomb, &odd).unwrap();
+        assert_eq!(missing, ["At"]);
+        assert!(
+            curve.label().contains("coulomb-only for At"),
+            "{}",
+            curve.label()
+        );
+        // The covered element still adds its share.
+        let want =
+            1.0 + odd[1].weight_fraction * proton_nuclear_niel_element(odd[1].z, 100.0).unwrap();
+        assert!(want > 1.0 && (curve.eval(100.0) / want - 1.0).abs() < 1e-12);
     }
 }

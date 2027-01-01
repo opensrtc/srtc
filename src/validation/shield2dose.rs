@@ -715,6 +715,7 @@ fn percent(numerator: f64, denominator: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::io::TransportGeometry;
+    use crate::physics::PhysicsTables;
     use std::collections::HashMap;
     use std::str::FromStr;
 
@@ -816,7 +817,7 @@ mod tests {
         if !crate::processed_libraries_present()
             && !Path::new(EVALUATED_LIB).join("hadronic.h5").is_file()
         {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         let tasks = synthetic_depth_tasks(6, 500);
@@ -853,56 +854,58 @@ mod tests {
         // which only the evaluated library carries (the seed library has seven
         // placeholder materials, and nothing is scaled from aluminium any more).
         if !Path::new(EVALUATED_LIB).join("hadronic.h5").is_file() {
-            eprintln!("skip: evaluated library ({EVALUATED_LIB}) unavailable");
+            crate::testsupport::note_skip(&format!(
+                "evaluated library ({EVALUATED_LIB}) unavailable"
+            ));
             return;
         }
-        let shields = [
-            (MaterialKind::StainlessSteel, "SS304L"),
-            (MaterialKind::Graphite, "graphite"),
-            (MaterialKind::Polyethylene, "polyethylene"),
-        ];
-        for (shield, label) in shields {
-            let config = shield2dose_config(
-                SHIELD2DOSE_CASES[0],
-                &[
-                    SpectrumPoint {
-                        energy_mev: 50.0,
-                        value: 1.0,
-                    },
-                    SpectrumPoint {
-                        energy_mev: 50.1,
-                        value: 1.0,
-                    },
-                ],
-                Path::new(EVALUATED_LIB),
-                0.01,
-                0.1,
-                TransportGeometry::default(),
-            );
-            let mut geometry = config.geometry.clone();
-            geometry.shield_material = shield;
-            let mut sim = config;
-            sim.geometry = geometry;
-            let engine = TransportEngine::new(sim).expect("transport engine");
-            let result = engine
-                .run(RunRequest::new(
-                    1.0,
-                    4_000,
-                    HistorySamplingMode::FixedPerBin,
-                    100,
-                ))
-                .unwrap_or_else(|err| panic!("{label} shield run failed: {err}"));
+        let tables = PhysicsTables::load(EVALUATED_LIB).expect("tables");
+        let dose = |shield: MaterialKind| run_mono_si_dose(shield, 1.0, 50.0, 8_000, 100);
+        let al = dose(MaterialKind::Al);
+        let al_want = slowing_down_dose(&tables, MaterialKind::Al, 1.0, 50.0);
+        for shield in [
+            MaterialKind::StainlessSteel,
+            MaterialKind::Graphite,
+            MaterialKind::Polyethylene,
+        ] {
+            let got = dose(shield) / al;
+            let want = slowing_down_dose(&tables, shield, 1.0, 50.0) / al_want;
+            eprintln!("50 MeV {shield:?} / Al: dose {got:.4}, slowing down {want:.4}");
             assert!(
-                result.dose_rad_day.is_finite(),
-                "{label} dose should be finite"
+                (got / want - 1.0).abs() < 0.03,
+                "{shield:?}: {got} vs {want}"
             );
-            if shield != MaterialKind::StainlessSteel {
-                assert!(
-                    result.dose_rad_day > 0.0,
-                    "{label} should score non-zero Si detector dose"
-                );
-            }
         }
+    }
+
+    /// What a cosine-law proton current leaves in 0.1 mm of silicon behind a
+    /// flat shield by slowing down alone: ∫ 2μ [E' − E''] dμ, with the shield
+    /// and the silicon both crossed at 1/μ. Up to a constant factor.
+    fn slowing_down_dose(
+        tables: &PhysicsTables,
+        shield: MaterialKind,
+        depth_g_cm2: f64,
+        energy_mev: f64,
+    ) -> f64 {
+        let after = |material, e, t| {
+            tables
+                .energy_after_g_cm2(ParticleKind::Proton, material, e, t)
+                .expect("range table")
+        };
+        let silicon = 0.01 * MaterialKind::Si.density_g_cm3();
+        let n = 20_000;
+        (0..n)
+            .map(|i| {
+                let mu = (i as f64 + 0.5) / n as f64;
+                let exit = after(shield, energy_mev, depth_g_cm2 / mu);
+                let left = if exit > 0.0 {
+                    exit - after(MaterialKind::Si, exit, silicon / mu)
+                } else {
+                    0.0
+                };
+                2.0 * mu * left / n as f64
+            })
+            .sum()
     }
 
     #[test]
@@ -911,55 +914,32 @@ mod tests {
         // which only the evaluated library carries (the seed library has seven
         // placeholder materials, and nothing is scaled from aluminium any more).
         if !Path::new(EVALUATED_LIB).join("hadronic.h5").is_file() {
-            eprintln!("skip: evaluated library ({EVALUATED_LIB}) unavailable");
+            crate::testsupport::note_skip(&format!(
+                "evaluated library ({EVALUATED_LIB}) unavailable"
+            ));
             return;
         }
-        let depth_g_cm2 = 1.0;
-        let energy_mev = 100.0;
-        let histories = 8_000;
-        let seeds = [7_u64, 8, 9];
-        let mut ratios = Vec::new();
-        for seed in seeds {
-            let ss = run_mono_si_dose(
-                MaterialKind::StainlessSteel,
-                depth_g_cm2,
-                energy_mev,
-                histories,
-                seed,
-            );
-            let pe = run_mono_si_dose(
-                MaterialKind::Polyethylene,
-                depth_g_cm2,
-                energy_mev,
-                histories,
-                seed,
-            );
-            assert!(ss.is_finite() && pe.is_finite());
+        // Measured 2026-12-31. SS304L / PE read 0.960 until 2026-12-12, when the
+        // slab mode stopped dropping every history steeper than 60°.
+        let tables = PhysicsTables::load(EVALUATED_LIB).expect("tables");
+        let pe_want = slowing_down_dose(&tables, MaterialKind::Polyethylene, 1.0, 100.0);
+        for shield in [MaterialKind::StainlessSteel, MaterialKind::Graphite] {
+            let seeds = [7_u64, 8, 9];
+            let got = seeds
+                .iter()
+                .map(|&seed| {
+                    let dose = |m| run_mono_si_dose(m, 1.0, 100.0, 8_000, seed);
+                    dose(shield) / dose(MaterialKind::Polyethylene)
+                })
+                .sum::<f64>()
+                / seeds.len() as f64;
+            let want = slowing_down_dose(&tables, shield, 1.0, 100.0) / pe_want;
+            eprintln!("100 MeV {shield:?} / PE: dose {got:.4}, slowing down {want:.4}");
             assert!(
-                ss > 0.0 || pe > 0.0,
-                "expected at least one non-zero Si dose"
+                (got / want - 1.0).abs() < 0.03,
+                "{shield:?}: {got} vs {want}"
             );
-            if pe > 0.0 {
-                ratios.push(ss / pe);
-            }
         }
-        let mean_ratio = ratios.iter().sum::<f64>() / ratios.len() as f64;
-        // Measured 0.959–0.961 over 4 seed sets (per-seed sd 0.2%, 2026-11-28).
-        // Pinned two-sided at ±3%: the old one-sided ≥ 0.5 could not see SS304L
-        // and polyethylene trade places.
-        assert!(
-            (0.93..=0.99).contains(&mean_ratio),
-            "SS304L Si dose should not be dramatically lower than polyethylene at equal g/cm2; mean ratio={mean_ratio:.3}"
-        );
-
-        let graphite = run_mono_si_dose(
-            MaterialKind::Graphite,
-            depth_g_cm2,
-            energy_mev,
-            histories,
-            7,
-        );
-        assert!(graphite.is_finite());
     }
 
     fn run_mono_si_dose(

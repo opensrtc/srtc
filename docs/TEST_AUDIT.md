@@ -4,9 +4,25 @@ This document maps automated tests to the production code they exercise. Use it 
 distinguish **production transport tests** from **helper math**, **geometry-only**
 checks, or **standalone duplicates** that should not replace real entry points.
 
-Last updated: 2026-11-23, open-source preparation — added the response-kernel
-gate and the two GATE-INTEGRITY targets, and recorded the `SRTC_REQUIRE_DATA`
-policy below.
+Last updated: 2026-12-31 — every test's inputs, bounds and conditions were reviewed
+(PR #179); see "What a test must do" below.
+
+## What a test must do
+
+- **Compare with something SRTC did not compute**: a closed form, an evaluation, a
+  measurement or another code. A test that repeats the formula it checks passes when
+  both are wrong: the bremsstrahlung angle test did.
+- **Have a limit that comes from a source**: the sampling error (4σ, σ measured over
+  seeds), the reference's own error, or a stated model difference. Not "what it read
+  last time, and some room".
+- **Fail if the code is broken**: count what was compared, and fail on zero. No
+  `return` on missing data without `note_skip`.
+- **Say when it holds a known error**: a test that pins a wrong value has `pinned` in
+  its name or `PINNED` in its text. The right answer is a second test, with
+  `#[ignore = "known fault: …"]`.
+
+`./scripts/ci_run_tests.sh gaps` runs the tests of known faults; the nightly run warns
+about each that passes, so that it is switched on.
 
 ## Categories
 
@@ -35,7 +51,7 @@ policy below.
 | `scatter_angular_validation.rs` | PRODUCTION | `MultigroupXs::sample_collision`, HDF5 Legendre survey; P₀/self-scatter unit tests live in `mgxs.rs` |
 | `adjoint_surface_coupling.rs` | PRODUCTION-HELPER | real `track_particle_3d` + `WorkflowRunner` with `AnalyticXs`; two ABSOLUTE gates against closed forms (Lambertian sphere `I/(pi R^2)`, vacuum `A*J/4`) rather than against another estimator, plus surface-placement invariance and volume→point convergence |
 | `adjoint_verification.rs` | PRODUCTION-HELPER | `track_particle_3d`, `AnalyticXs`, detector banks; `test_workflow_b_consistency` uses manual loops (not `WorkflowRunner`) |
-| `adjoint_rustino_conservation.rs` | PRODUCTION-HELPER + UNIT-HELPER | `track_particle_3d` weight conservation; also `gauss_legendre` / isotropic μ moment checks (UNIT-HELPER) |
+| `adjoint_rustino_conservation.rs` | PRODUCTION-HELPER + UNIT-HELPER | `track_particle_3d` weight conservation; the tracker's isotropic scatter cosine; also `gauss_legendre` checks (UNIT-HELPER) |
 | `rustino_gate.rs` | PRODUCTION-HELPER | `validation::rustino_gate::run_rustino_weighting_check` |
 | `rustino_forward_1d_3d.rs` | PRODUCTION-HELPER | `validation::rustino_forward_1d_3d_compare`; PHITS deck writer smoke |
 | `rustino_power_law_spectrum.rs` | PRODUCTION-HELPER | `validation::rustino_power_law::run_rustino_power_law_checks` |
@@ -152,7 +168,7 @@ Both removed. Coverage now:
 ## Known follow-ups (not regressions)
 
 - `adjoint_verification::test_workflow_b_consistency` — manual track loops instead of `WorkflowRunner` for Workflow B.
-- `adjoint_rustino_conservation` — `sn_gauss_legendre_*` and `isotropic_mu_sampling_second_moment` are UNIT-HELPER; acceptable but not transport regression.
+- `adjoint_rustino_conservation` — `sn_gauss_legendre_*` is UNIT-HELPER; acceptable but not transport regression.
 
 ## CLI-only validation (no dedicated `cargo test`)
 

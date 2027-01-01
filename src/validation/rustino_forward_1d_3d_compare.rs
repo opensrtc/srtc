@@ -26,6 +26,7 @@ mod inner {
         mono_spherical4pi_config, monoenergetic_fluence,
     };
     use crate::validation::phits_compare::run_phits_deck;
+    use crate::validation::rustino_gate::sphere_track_length_closed_form;
     use crate::validation::shield2dose::scaled_mc3d_histories;
 
     const AL_DENSITY_G_CM3: f64 = 2.7;
@@ -54,21 +55,6 @@ mod inner {
             .context("1-D rustino Spherical4Pi transport")
     }
 
-    fn mono_differential_bin_weight(energy_mev: f64) -> f64 {
-        let e = energy_mev.max(1e-6);
-        // Matches `monoenergetic_fluence` log-linear interval [E, E×1.001].
-        e * (1.001_f64.ln())
-    }
-
-    fn fluence_1d_source_corrected(raw: f64, energy_mev: f64) -> f64 {
-        let w = mono_differential_bin_weight(energy_mev);
-        if w > 0.0 {
-            raw / w
-        } else {
-            f64::NAN
-        }
-    }
-
     fn fluence_1d_per_history(raw: f64, histories: u64) -> f64 {
         if histories > 0 {
             raw / histories as f64
@@ -87,19 +73,6 @@ mod inner {
 
     fn track_length_3d_per_history(flux_by_group: &[f64], si_volume_cm3: f64) -> f64 {
         flux_by_group.iter().sum::<f64>() * si_volume_cm3
-    }
-
-    fn si_chord_length_cm(si_radius_cm: f64) -> f64 {
-        2.0 * si_radius_cm
-    }
-
-    fn transmission_3d_estimate(track_length: f64, si_radius_cm: f64) -> f64 {
-        let chord = si_chord_length_cm(si_radius_cm);
-        if chord > 0.0 {
-            track_length / chord
-        } else {
-            f64::NAN
-        }
     }
 
     fn primary_particle_block(m: &MultigroupMatrices) -> (GroupStructure, usize, usize) {
@@ -164,34 +137,34 @@ mod inner {
         na.iter().zip(nb.iter()).map(|(x, y)| (x - y).abs()).sum()
     }
 
-    /// Integrated track fluence [#/cm²/source] from PHITS `[T-Track]` output (`axis=eng`).
+    /// Integrated track fluence [#/cm²/source] from PHITS `[T-Track]` output
+    /// (`axis=eng`, flux per MeV). A missing file, a file without the energy
+    /// table and an unreadable number are errors, not a fluence of zero.
     pub fn parse_track_fluence_per_source(path: &Path) -> Result<f64> {
-        if !path.is_file() {
-            return Ok(0.0);
-        }
         let text =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        let mut in_table = false;
+        let mut rows = text
+            .lines()
+            .map(str::trim)
+            .skip_while(|t| !t.starts_with("#  e-lower"))
+            .skip(1)
+            .take_while(|t| t.starts_with(|c: char| c.is_ascii_digit()))
+            .peekable();
+        anyhow::ensure!(
+            rows.peek().is_some(),
+            "no energy table in {}",
+            path.display()
+        );
         let mut total = 0.0;
-        for line in text.lines() {
-            let t = line.trim();
-            if t.starts_with("#  e-lower") {
-                in_table = true;
-                continue;
-            }
-            if !in_table || t.is_empty() || t.starts_with('#') {
-                continue;
-            }
-            if t.starts_with("---") {
-                break;
-            }
-            let parts: Vec<_> = t.split_whitespace().collect();
-            if parts.len() >= 3 {
-                let elo: f64 = parts[0].parse().unwrap_or(0.0);
-                let ehi: f64 = parts[1].parse().unwrap_or(0.0);
-                let flux: f64 = parts[2].parse().unwrap_or(0.0);
-                total += flux * (ehi - elo).max(0.0);
-            }
+        for row in rows {
+            let v: Vec<f64> = row
+                .split_whitespace()
+                .take(3)
+                .map(str::parse)
+                .collect::<Result<_, _>>()
+                .with_context(|| format!("{}: bad row {row:?}", path.display()))?;
+            anyhow::ensure!(v.len() == 3, "{}: short row {row:?}", path.display());
+            total += v[2] * (v[1] - v[0]);
         }
         Ok(total)
     }
@@ -469,10 +442,8 @@ m1  H  1.0
 
         let tables = PhysicsTables::load(data_dir)?;
         let si_radius_cm = default_si_sphere_radius_cm(detector_thickness_cm);
-        let (_, si_volume_cm3) = {
-            let (v, _m) = sphere_volume_and_mass(si_radius_cm, MaterialKind::Si.density_g_cm3());
-            (v, _m)
-        };
+        let (si_volume_cm3, _) =
+            sphere_volume_and_mass(si_radius_cm, MaterialKind::Si.density_g_cm3());
         let fluence = monoenergetic_fluence(energy_mev);
 
         let phits_available = phits_sh.map(|p| p.exists()).unwrap_or(false);
@@ -506,10 +477,12 @@ m1  H  1.0
             )?;
 
             let fluence_1d_raw = fluence_1d_from_run(&run_1d);
-            let fluence_1d_corrected = fluence_1d_source_corrected(fluence_1d_raw, energy_mev);
+            // The source is 1 per cm² (`monoenergetic_fluence`).
+            let fluence_1d_corrected = fluence_1d_raw;
             let fluence_1d_ph = fluence_1d_per_history(fluence_1d_raw, histories_1d);
             let track_length_3d = track_length_3d_per_history(&fwd_3d.flux_by_group, si_volume_cm3);
-            let transmission_3d = transmission_3d_estimate(track_length_3d, si_radius_cm);
+            let transmission_3d = track_length_3d
+                / sphere_track_length_closed_form(si_radius_cm, si_radius_cm + shield_mm / 10.0);
 
             let rel = if fluence_1d_corrected.abs() > 0.0 {
                 100.0 * (transmission_3d - fluence_1d_corrected) / fluence_1d_corrected
@@ -714,7 +687,7 @@ m1  H  1.0
         )?;
         writeln!(
             md,
-            "| Metrics | 1D: spectrum sum (source-corrected ≈ transmission); 3D: track-length/chord ≈ hit fraction; dose ~0 |"
+            "| Metrics | 1D: spectrum sum for a source of 1 per cm²; 3D: track length / closed form V/(πR²); both are 1 for a correct source and tally; dose ~0 |"
         )?;
         writeln!(
             md,

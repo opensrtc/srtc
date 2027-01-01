@@ -95,7 +95,7 @@ mod tests {
     #[test]
     fn forward_and_adjoint_crossings_are_reciprocal() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         let corr = SphericalExitCorrection {
@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn electron_transmission_reduces_with_depth() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         let tables = PhysicsTables::load("data/processed/jendl-5").expect("tables");

@@ -1448,6 +1448,12 @@ mod tests {
             let back = SurfaceSource::from_hdf5(&path).expect("read");
             assert_eq!(back.emit_inward, emit_inward);
             assert_eq!(back.surface_id, 2);
+
+            let file = hdf5::File::open_rw(&path).expect("reopen");
+            file.unlink("emit_inward").expect("remove emit_inward");
+            drop(file);
+            let old = SurfaceSource::from_hdf5(&path).expect("read an old file");
+            assert!(!old.emit_inward, "a file without emit_inward is outward");
         }
     }
 
@@ -1455,11 +1461,11 @@ mod tests {
     fn let_binning_spans_range() {
         assert_eq!(let_bin(0.005), None);
         assert_eq!(let_bin(2000.0), None);
-        assert!(let_bin(0.01).is_some());
-        assert!(let_bin(1000.0).is_some());
-        let lo = let_bin(0.02).unwrap();
-        let hi = let_bin(500.0).unwrap();
-        assert!(hi > lo);
+        // 100 log bins over the five decades 0.01–1000, twenty a decade.
+        assert_eq!(let_bin(0.01), Some(0));
+        assert_eq!(let_bin(0.02), Some(6)); // 20·log10(2) = 6.02
+        assert_eq!(let_bin(500.0), Some(93)); // 20·log10(5e4) = 93.98
+        assert_eq!(let_bin(1000.0), Some(99));
     }
 
     #[test]
@@ -1545,11 +1551,11 @@ mod tests {
         }];
         let geometry = Geometry::new(surfaces, regions, Vec::new());
         let mut det = VolumetricDetector::new(1, "box", 0, 3);
-        det.configure_spatial(&geometry, 2, 2, 2);
+        det.configure_spatial(&geometry, 2, 3, 4);
         det.region_volume = 1000.0;
         det.region_mass = 1.0;
         let p = Particle::new(
-            DVec3::new(8.0, 8.0, 8.0),
+            DVec3::new(8.0, 2.0, 6.0),
             DVec3::Z,
             1.0,
             ParticleType::Proton,
@@ -1596,8 +1602,11 @@ mod tests {
         }
         let xs = MockXs { groups: 3 };
         det.score(&p, &geometry, &xs, &event);
-        assert!(det.spatial_tally.iter().any(|v| *v > 0.0));
-        assert_eq!(det.spatial_tally[0], 0.0);
+        // Bin (1, 0, 2) of 2 × 3 × 4, x fastest: 1 + 2·(0 + 3·2) = 13, holding
+        // weight × track length.
+        let mut want = vec![0.0; 24];
+        want[13] = 1.0;
+        assert_eq!(det.spatial_tally, want);
     }
 
     #[test]

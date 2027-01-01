@@ -14,7 +14,7 @@ fn skip_without_data() -> bool {
     let data = std::path::Path::new("data/processed/jendl-5");
     if !data.join("multigroup_coupled.h5").is_file() {
         srtc_rs::testsupport::note_skip(&format!(
-            "skip production_transport_entrypoints: missing {}",
+            "production_transport_entrypoints: missing {}",
             data.display()
         ));
         true
@@ -25,7 +25,7 @@ fn skip_without_data() -> bool {
 
 /// `TransportEngine::run` — continuous 1D forward MC (separate from MG adjoint path).
 #[test]
-fn transport_engine_continuous_forward_smoke() {
+fn transport_engine_dose_is_stopping_power_times_fluence() {
     if skip_without_data() {
         return;
     }
@@ -43,5 +43,14 @@ fn transport_engine_continuous_forward_smoke() {
         ))
         .expect("TransportEngine::run");
 
-    assert!(run.dose_rad_day.is_finite() && run.dose_rad_day > 0.0);
+    // One 100 MeV proton per cm² leaves 1 mm of Al (5.68 MeV cm²/g) with 98.5 MeV,
+    // where PSTAR gives silicon 5.90 MeV cm²/g: 5.90 × 1.602e-8 rad. Secondaries
+    // add about 1%; the rest of the 5% is the scatter of 500 histories.
+    let expected = 5.90 * 1.602_177e-8;
+    let ratio = run.dose_rad_day / expected;
+    println!(
+        "dose {:.4e} rad, {ratio:.4} of S × fluence",
+        run.dose_rad_day
+    );
+    assert!((ratio - 1.0).abs() < 0.05, "{ratio}");
 }

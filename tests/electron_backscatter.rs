@@ -39,7 +39,7 @@ fn production_electron_backscatter_is_physical() {
     }
     let mg = MultigroupData::load(dir).expect("mg");
     let tables = PhysicsTables::load(dir).expect("tables");
-    // Ensure production angular model: no CH-MS override (isotropic within-group).
+    // Ensure production angular model: whatever CH-MS the engine defaults to, no override.
     std::env::remove_var("SRTC_E_CHMS");
     std::env::remove_var("SRTC_E_MSC_GS");
     let n = 4000usize;

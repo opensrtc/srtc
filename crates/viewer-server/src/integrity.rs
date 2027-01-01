@@ -288,9 +288,20 @@ mod tests {
         .unwrap();
         assert!(m.has_overlaps, "box inside core must overlap");
         assert!(
-            m.overlaps.iter().any(|o| o.overlap_cm3 > 1.0),
-            "expected a non-trivial overlap volume: {:?}",
             m.overlaps
+                .iter()
+                .any(|o| (o.overlap_cm3 - 64.0).abs() < 4.0),
+            "the 4 cm cube lies wholly inside the core: {:?}",
+            m.overlaps
+        );
+        // Core less the cube, shell, cube: 7476 g. Counting the cube's volume
+        // twice would give 7980 g.
+        let ball = |r: f64| 4.0 / 3.0 * std::f64::consts::PI * r.powi(3);
+        let want = (ball(5.0) - 64.0) * 7.874 + (ball(10.0) - ball(5.0)) + 64.0 * 3.0;
+        assert!(
+            (m.total_mass_g / want - 1.0).abs() < 0.03,
+            "mass {} g, expected {want}",
+            m.total_mass_g
         );
     }
 

@@ -26,6 +26,11 @@ use std::process::Command;
 
 const REFERENCE: &str = "geant4/sphere_dose/reference";
 
+/// Seed of every run; `SRTC_DAMAGE_SEED` overrides.
+fn seed() -> String {
+    std::env::var("SRTC_DAMAGE_SEED").unwrap_or_else(|_| "1".into())
+}
+
 /// (proton, electron, neutron) damage [MeV/g/day] in silicon behind each depth.
 fn curve(lib: &Path, particle: &str, um: f64, args: &[&str], neutrons: bool) -> Vec<[f64; 3]> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -53,7 +58,7 @@ fn curve(lib: &Path, particle: &str, um: f64, args: &[&str], neutrons: bool) -> 
         .args(["dose-depth-curve", "--spectrum-csv", "s.csv"])
         .args(["--particle", particle, "--damage-material", "si"])
         .args(["--damage-thickness-um", &um.to_string()])
-        .args(["--histories-per-bin", "1500", "--seed", "1"])
+        .args(["--histories-per-bin", "1500", "--seed", &seed()])
         .args(["--transport-geometry", "spherical_4pi", "--out", "c.csv"])
         .arg("--data-dir")
         .arg(lib)
@@ -173,8 +178,8 @@ fn damage_against_depth_matches_geant4() {
         let (slug, rho) = match shield {
             "al" => ("aluminum", 2.6989),
             "fe" => ("iron", 7.874),
-            // Not in the minimal library.
-            _ => continue,
+            "pe" => ("polyethylene", 0.94),
+            other => panic!("no slug for {other}"),
         };
         if particle == "electron" {
             continue;
@@ -192,12 +197,30 @@ fn damage_against_depth_matches_geant4() {
         let d = curve(&lib, particle, 100.0, &args, neutrons)[0];
         let geant4 = |i: usize| r[i].parse::<f64>().unwrap();
         let name = |p: &str| format!("{p} damage, 100 um Si behind {mm} mm {shield}: 1D / Geant4");
-        let deep = mm * rho / 10.0 > 25.0;
-        let band = if deep { (0.90, 1.35) } else { (0.92, 1.15) };
+        // Polyethylene reads 0.90 (sd 0.02) and 200 mm of Al
+        // 1.18 (0.07) over seeds 1–4 (2026-12-31).
+        let band = match (shield, mm * rho / 10.0 > 25.0) {
+            ("pe", _) => (0.81, 1.10),
+            (_, true) => (0.90, 1.46),
+            _ => (0.92, 1.15),
+        };
         gate.check(name("proton"), d[0], geant4(7), band);
         // Neutrons that matter: a few percent of the damage and up.
         if neutrons && mm >= 10.0 {
-            gate.check(name("neutron"), d[2], geant4(11), (1.05, 2.0));
+            // PINNED high (module doc), each row at its mean ± max(4 sd, 10%):
+            // 1.81 / 1.71 / 1.59 / 1.62 behind 10 / 30 / 100 / 200 mm Al, 1.21
+            // behind Fe, 1.63 behind polyethylene (seeds 1–4, 2026-12-31).
+            let band = match (shield, mm as u32) {
+                ("al", 10) => (1.38, 2.23),
+                ("al", 30) => (1.50, 1.92),
+                ("al", 100) => (1.43, 1.76),
+                ("al", 200) => (1.45, 1.79),
+                ("fe", 50) => (1.09, 1.33),
+                ("pe", 200) => (1.46, 1.79),
+                _ => panic!("no neutron band behind {mm} mm {shield}"),
+            };
+            let label = name("neutron") + " [PINNED high]";
+            gate.check(label, d[2], geant4(11), band);
         }
     }
     assert!(gate.0.is_empty(), "{}", gate.0.join("\n"));
@@ -290,7 +313,7 @@ fn adjoint_damage_behind_deep_shields_matches_geant4() {
         .unwrap();
         let out = Command::new(env!("CARGO_BIN_EXE_srtc"))
             .current_dir(&dir)
-            .args(["mc3d", "--config", "c.toml", "--seed", "1"])
+            .args(["mc3d", "--config", "c.toml", "--seed", &seed()])
             .args(["--tally-output", "t.json"])
             .output()
             .expect("run srtc mc3d");

@@ -52,17 +52,16 @@ convention that every 3D forward number in this paper uses.
 == Self-consistency <sec-val-self>
 
 *The adjoint is the transpose.* The adjoint transfer operator is not derived
-separately; it is the forward one transposed, and the library is checked for it
-element by element (`adjoint_regression::matrix_t_adjoint_is_exact_transpose`).
+separately; it is the forward one transposed, and the tracker is checked for it
+group by group (`adjoint_regression::adjoint_operator_is_the_transpose_of_the_forward_matrix`).
 That makes forward--adjoint reciprocity a measurable property rather than an
 assertion: on the same geometry and environment the two must agree, and where
 they do not, the disagreement locates a fault in whichever estimator departs
 from an independent reference. The transpose is exact for the matrix only.
 Continuous slowing-down is carried outside it, as an operator-split step with an
 energy-measure weight in the adjoint (@sec-phys-charged), and measured
-reciprocity in production is about 0.90 for both electrons and protons; the test
-that would hold it flat is `#[ignore]`d as an open defect
-(`adjoint_regression::electron_reciprocity_shape_ratio_is_flat`).
+reciprocity in production is about 0.90 for both electrons and protons;
+`reciprocity_absolute_3d` gates it for electrons, with one detector in both legs.
 
 The deep-proton episode of 2026-11-25 shows why that matters. The 3D adjoint
 read AP9 dose behind a solid aluminium sphere at 1.13, 1.54 and 1.81 of Geant4 at

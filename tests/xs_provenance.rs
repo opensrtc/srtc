@@ -25,24 +25,6 @@ fn endf_available() -> bool {
     repo().join("data/reference/endf/jendl-5/n").is_dir()
 }
 
-/// The two whole-compendium pins below count over every element in the
-/// compendium across the full four-library cascade (JENDL-5, then ENDF/B-VIII.1,
-/// JEFF-4.0, TENDL-2025). The hosted physics job has only the CI materials'
-/// elements (scripts/ci_data.sh), on which every other element
-/// resolves to MISSING and the counts mean nothing, so those pins need the whole
-/// store. A plain skip, not `note_skip`: SRTC_REQUIRE_DATA guarantees the built
-/// physics library, not the ~32 GB raw ENDF store.
-fn full_endf_store() -> bool {
-    let root = repo().join("data/reference/endf");
-    let present = ["jendl-5", "endf-b-viii.1", "jeff-4.0", "tendl-2025"]
-        .iter()
-        .all(|lib| root.join(lib).join("n").is_dir());
-    if !present {
-        eprintln!("skip: full four-library ENDF store not on disk (minimal subset only)");
-    }
-    present
-}
-
 fn rows_for(materials: &[&str]) -> Vec<srtc_data::provenance::ProvenanceRow> {
     let ids = srtc_data::resolve_run_material_ids(repo(), materials).expect("resolving materials");
     srtc_data::material_provenance(repo(), &ids, LibrarySelection::default())
@@ -121,50 +103,71 @@ fn iron_and_tungsten_resolve_their_dominant_natural_isotopes() {
     }
 }
 
-/// Pins how far the unified resolver departs from the legacy rounded-mass hint
-/// across the whole compendium. Every one of these is the legacy hint landing on
-/// a radioactive or minor isotope while the resolver takes the dominant natural
-/// one — Ni-58 not Ni-59, Pb-208 not Pb-207, Tl-205 not Tl-204, Zr-90 not Zr-91.
-/// The count is pinned so a regression in the abundance table shows up here.
+/// The nuclide an element resolves to first is its most abundant natural isotope
+/// (IUPAC), in both hadron sublibraries: not the rounded atomic mass the old hint
+/// used (Ni-59, Pb-207, Tl-204, Zr-91) nor the lowest mass on disk.
+///
+/// Over every element of the compendium that the store on disk covers in full:
+/// what a store leaves out depends on which materials it was fetched for. Until
+/// 2026-12-31 this pinned the NUMBER of elements on which the two rules differ,
+/// behind a check for a JEFF-4.0 store the cascade never reads, so it ran
+/// nowhere; the number (22 neutron then, 14 on a fetched store) counts files on
+/// disk.
 #[test]
-fn pinned_unified_resolver_departs_from_the_legacy_hint() {
+fn elements_resolve_to_their_most_abundant_isotope() {
+    const DOMINANT: [(&str, u32); 20] = [
+        ("B", 11),
+        ("S", 32),
+        ("Ti", 48),
+        ("Cr", 52),
+        ("Ni", 58),
+        ("Cu", 63),
+        ("Zn", 64),
+        ("Ge", 74),
+        ("Zr", 90),
+        ("Mo", 98),
+        ("Ag", 107),
+        ("Cd", 114),
+        ("Sn", 120),
+        ("Te", 130),
+        ("Ba", 138),
+        ("Gd", 158),
+        ("Pt", 195),
+        ("Tl", 205),
+        ("Pb", 208),
+        ("U", 238),
+    ];
     if !endf_available() {
         srtc_rs::testsupport::note_skip("no ENDF tree on disk; skipping");
         return;
     }
-    if !full_endf_store() {
-        return;
-    }
     let rows = srtc_data::material_provenance(repo(), &[], LibrarySelection::default())
         .expect("resolving provenance");
-
-    // p: 11 -> 17 in 2026-12, when TENDL-2025 closed the cascade. B, Ba and Te
-    // gained their dominant isotope (B-11, Ba-138, Te-130), and Eu, Gd and Tl,
-    // previously MISSING on both paths, now resolve: in all six the resolver
-    // takes the dominant nuclide and the hint a minor one (B-10, Ba-137, Te-128,
-    // Eu-152, Gd-157, Tl-204).
-    for (sublibrary, expected) in [("n", 22usize), ("p", 17)] {
-        let mut seen = std::collections::BTreeSet::new();
-        let mut differ = std::collections::BTreeSet::new();
-        for r in rows.iter().filter(|r| r.sublibrary == sublibrary) {
-            seen.insert(r.z);
-            if r.paths_disagree {
-                differ.insert(r.z);
-            }
+    let mut wrong = std::collections::BTreeSet::new();
+    let mut checked = std::collections::BTreeSet::new();
+    for r in &rows {
+        let Some(&(element, a)) = DOMINANT.iter().find(|(e, _)| *e == r.element) else {
+            continue;
+        };
+        if !["n", "p"].contains(&r.sublibrary.as_str()) || r.abundance_coverage < 1.0 - 1e-9 {
+            continue;
         }
-        assert_eq!(
-            differ.len(),
-            expected,
-            "sublibrary {sublibrary}: {} of {} elements resolve differently from the legacy \
-             rounded-mass hint (pinned at {expected}). Re-pin deliberately.",
-            differ.len(),
-            seen.len()
-        );
+        checked.insert((r.sublibrary.clone(), element));
+        if r.resolved_mass_number != Some(a) {
+            wrong.insert(format!(
+                "{} {element}: {:?}, not {a}",
+                r.sublibrary, r.resolved_mass_number
+            ));
+        }
     }
+    eprintln!("{} element / sublibrary pairs checked", checked.len());
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert!(!checked.is_empty(), "no element of the list resolves");
 }
 
-/// Every element of every compendium material resolves to its COMPLETE natural
-/// isotopic mixture in every sublibrary: nothing dropped, nothing renormalized.
+/// Every element of every material in the built library resolves to its COMPLETE
+/// natural isotopic mixture in every sublibrary: nothing dropped, nothing
+/// renormalized.
 ///
 /// Until 2026-12 the default cascade (JENDL-5, ENDF/B-VIII.1) had no proton
 /// evaluation for Ce, Eu, Gd, La, Lu, Ne, Pt, S, Th or Tl, so those elements
@@ -172,16 +175,27 @@ fn pinned_unified_resolver_departs_from_the_legacy_hint() {
 /// among them), and B, Cd, Ba and Te were renormalized over 20-59% of their
 /// natural abundance. TENDL-2025, now the last resort of every cascade,
 /// evaluates every stable nuclide.
+///
+/// The library's materials, not the compendium's: a store holds the files of the
+/// materials it was fetched for, and the rest of the compendium resolves to
+/// MISSING on it.
 #[test]
 fn every_element_resolves_its_full_natural_mixture() {
     if !endf_available() {
         srtc_rs::testsupport::note_skip("no ENDF tree on disk; skipping");
         return;
     }
-    if !full_endf_store() {
+    let list = repo().join("data/processed/jendl-5/run_materials.txt");
+    let Ok(text) = std::fs::read_to_string(&list) else {
+        srtc_rs::testsupport::note_skip(&format!("{} unavailable", list.display()));
         return;
-    }
-    let rows = srtc_data::material_provenance(repo(), &[], LibrarySelection::default())
+    };
+    let ids: Vec<u16> = text
+        .split(',')
+        .filter_map(|t| t.trim().parse().ok())
+        .collect();
+    assert!(!ids.is_empty(), "no material in {}", list.display());
+    let rows = srtc_data::material_provenance(repo(), &ids, LibrarySelection::default())
         .expect("resolving provenance");
     let mut incomplete = std::collections::BTreeSet::new();
     for r in &rows {
@@ -192,6 +206,7 @@ fn every_element_resolves_its_full_natural_mixture() {
             ));
         }
     }
+    eprintln!("{} materials, {} rows", ids.len(), rows.len());
     assert!(
         incomplete.is_empty(),
         "elements resolved without their full natural mixture: {incomplete:?}"

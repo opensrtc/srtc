@@ -164,9 +164,8 @@ fn srtc_case(
         source_sampling: HistorySamplingMode::FixedPerBin,
         weight: WeightConfig::default(),
     };
-    let jobs = std::thread::available_parallelism()
-        .map(|n| n.get().min(16))
-        .unwrap_or(4);
+    // Fixed: the worker count decides the random streams.
+    let jobs = 16;
     let n = POINT_RADII.len() as f64;
     let (mut tid, mut tid_var, mut ddd, mut ddd_var) = (0.0, 0.0, 0.0, 0.0);
     for i in 0..POINT_RADII.len() {

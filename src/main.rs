@@ -8361,7 +8361,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "slow AE9 electron depth probe; run with cargo test probe_shield2dose_ae9 -- --ignored --nocapture"]
+    #[ignore = "diagnostic: prints AE9 electron doses, asserts nothing; run with cargo test probe_shield2dose_ae9 -- --ignored --nocapture"]
     fn probe_shield2dose_ae9_electron_depths() {
         let export_dir = Path::new("test_spectrums/350x350x53_export");
         let fluence = srtc_rs::validation::shield2dose::parse_irene_fluence(

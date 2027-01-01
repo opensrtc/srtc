@@ -8,7 +8,11 @@
 //! down-shift with depth is the key electron slowing-down check feeding the forward
 //! over-diffusion / MS-shape work (`docs/ELECTRON_BACKSCATTER_DIAG.md`).
 //!
-//!   cargo test --release --features geometry_3d --test mono_e5_forward_spectrum -- --nocapture
+//!   cargo test --release --features geometry_3d --test mono_e5_forward_spectrum -- \
+//!       --ignored --nocapture --test-threads=1
+//!
+//! Diagnostics: they print and gate nothing. One thread, because
+//! `matrix_vs_opsplit_slab_dose_depth` sets a process-wide variable the others read.
 //!
 //! Writes per-depth overlays to tests/comparisons/mono_e5_forward_spectrum/ (gitignored).
 
@@ -89,7 +93,7 @@ fn rebin_normalized(spec: &[(f64, f64)], emin: f64, emax: f64, nb: usize) -> Vec
 fn electron_end_of_range_penetration() {
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: multigroup unavailable");
+        srtc_rs::testsupport::note_skip("multigroup unavailable");
         return;
     }
     let mg = MultigroupData::load(dir).expect("mg");
@@ -160,7 +164,7 @@ fn matrix_vs_opsplit_slab_dose_depth() {
     use srtc_rs::validation::electron_range_diag::slab_depth_dose_per_electron;
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: multigroup unavailable");
+        srtc_rs::testsupport::note_skip("multigroup unavailable");
         return;
     }
     let mg = MultigroupData::load(dir).expect("mg");
@@ -201,7 +205,7 @@ fn matrix_vs_opsplit_slab_dose_depth() {
 fn sphere_estimator_brems_localization() {
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: multigroup unavailable");
+        srtc_rs::testsupport::note_skip("multigroup unavailable");
         return;
     }
     let tables = PhysicsTables::load(dir).expect("tables");
@@ -284,7 +288,7 @@ fn sphere_estimator_brems_localization() {
 fn chord_length_correction_feasibility() {
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: multigroup unavailable");
+        srtc_rs::testsupport::note_skip("multigroup unavailable");
         return;
     }
     let mg = MultigroupData::load(dir).expect("mg");
@@ -377,7 +381,7 @@ fn chord_length_correction_feasibility() {
 fn sphere_convention_factor_vs_slab() {
     let dir = Path::new("data/processed/jendl-5");
     if !dir.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: multigroup unavailable");
+        srtc_rs::testsupport::note_skip("multigroup unavailable");
         return;
     }
     let mg = MultigroupData::load(dir).expect("mg");
@@ -435,11 +439,11 @@ fn mono_e5_forward_spectrum_vs_geant4() {
     let dir = Path::new("data/processed/jendl-5");
     let ref_dir = Path::new("geant4/sphere_dose/reference/mono_e5");
     if !dir.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: multigroup unavailable");
+        srtc_rs::testsupport::note_skip("multigroup unavailable");
         return;
     }
     if !ref_dir.join("spectrum_1mm.csv").is_file() {
-        eprintln!("skip: Geant4 mono_e5 reference unavailable");
+        srtc_rs::testsupport::note_skip("Geant4 mono_e5 reference unavailable");
         return;
     }
     let mg = MultigroupData::load(dir).expect("mg");

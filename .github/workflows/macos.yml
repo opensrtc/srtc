@@ -87,4 +87,4 @@ jobs:
           SRTC_REQUIRE_CAD: "1"
         run: |
           python -m pip install "./python[test]"
-          python -m pytest python/tests
+          python -m pytest -rs python/tests

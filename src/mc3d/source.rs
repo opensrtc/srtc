@@ -1331,21 +1331,42 @@ mod tests {
             1.0,
         );
         assert_eq!(adjoint_score_at_source(&photon, &source, &geom), 0.0);
+        // The same place and energy as an electron: weight × current.
+        let electron = Particle {
+            particle_type: ParticleType::Electron,
+            weight: 0.25,
+            ..photon
+        };
+        assert_eq!(adjoint_score_at_source(&electron, &source, &geom), 25.0);
     }
 
+    /// A source in the vacuum gap (region 2) scores weight × the current of the
+    /// particle's group there, and nothing elsewhere.
     #[test]
-    fn source_score_stub_is_zero() {
+    fn source_score_is_weight_times_current_in_the_source_region() {
         let geom = build_test_geometry();
-        let p = Particle::new(
-            DVec3::ZERO,
-            DVec3::Z,
-            1.0,
-            ParticleType::Photon,
-            TransportMode::Adjoint,
-            1.0,
+        let source = SourceSpectrum {
+            current: vec![3.0, 7.0],
+            group_energies: vec![10.0, 1.0],
+            region_id: Some(2),
+            ..SourceSpectrum::new(2)
+        };
+        let at = |r: f64, energy: f64| {
+            Particle::new(
+                DVec3::new(0.0, 0.0, r),
+                DVec3::Z,
+                energy,
+                ParticleType::Photon,
+                TransportMode::Adjoint,
+                0.5,
+            )
+        };
+        assert_eq!(adjoint_score_at_source(&at(15.0, 1.0), &source, &geom), 3.5);
+        assert_eq!(
+            adjoint_score_at_source(&at(15.0, 10.0), &source, &geom),
+            1.5
         );
-        let s = SourceSpectrum::new(4);
-        assert_eq!(adjoint_score_at_source(&p, &s, &geom), 0.0);
+        assert_eq!(adjoint_score_at_source(&at(0.0, 1.0), &source, &geom), 0.0);
     }
 }
 

@@ -898,6 +898,7 @@ mod tests {
         // Nothing to compare against means nothing to refuse on, and the whole
         // gate is inert — including these assertions, so skip rather than lie.
         if matches!(xs_source_version(), "unknown" | "") {
+            crate::testsupport::note_skip("this build has no cross-section source version");
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -981,6 +982,7 @@ mod tests {
     #[test]
     fn the_gate_allows_a_library_that_was_never_stamped() {
         if matches!(xs_source_version(), "unknown" | "") {
+            crate::testsupport::note_skip("this build has no cross-section source version");
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -996,6 +998,7 @@ mod tests {
     #[test]
     fn the_gate_blocks_a_library_that_no_longer_matches_its_digest() {
         if matches!(xs_source_version(), "unknown" | "") {
+            crate::testsupport::note_skip("this build has no cross-section source version");
             return;
         }
         let dir = tempfile::tempdir().unwrap();

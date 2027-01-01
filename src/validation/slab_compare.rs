@@ -593,18 +593,39 @@ mod tests {
         assert!(err.contains("no finite- or semi-infinite-slab"));
     }
 
+    /// The report is rebuilt from a CSV by column name: the two geometries side
+    /// by side at one depth, with their doses and errors.
     #[test]
-    fn regenerate_markdown_from_existing_csv() {
-        let csv = Path::new("tests/comparisons/slab_geometries/slab_compare.csv");
-        if !csv.is_file() {
-            return;
-        }
-        let md = std::env::temp_dir().join("slab_compare_test.md");
-        regenerate_markdown_from_csv(csv, &md, None, None, Path::new("test_spectrums"))
+    fn markdown_is_rebuilt_from_a_csv() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (csv, md) = (dir.path().join("slab.csv"), dir.path().join("slab.md"));
+        std::fs::write(
+            &csv,
+            "particle,model,shield2dose_geometry,srtc_transport_geometry,retired,shield_mm_al,\
+             shield2dose_rad,srtc_forward_rad,rel_err_fwd_vs_s2d_pct\n\
+             proton,AP9,FiniteSlab,infinite_slab,9,2.5,40,30,-25\n\
+             proton,AP9,SemiInfiniteSlab,straight_ahead,9,2.5,80,100,25\n",
+        )
+        .expect("write csv");
+        regenerate_markdown_from_csv(&csv, &md, None, None, Path::new("test_spectrums"))
             .expect("regenerate markdown");
         let text = std::fs::read_to_string(&md).expect("read md");
         assert!(text.contains("Side-by-side: finite slab vs semi-infinite"));
-        assert!(text.contains("Shield2Dose finite"));
+        let row = text
+            .lines()
+            .skip_while(|line| !line.contains("Shield2Dose finite"))
+            .nth(2)
+            .expect("a row under the side-by-side header");
+        let want = [
+            format_shield_mm(2.5),
+            format_dose_rad(40.0),
+            format_dose_rad(30.0),
+            format_pct(-25.0),
+            format_dose_rad(80.0),
+            format_dose_rad(100.0),
+            format_pct(25.0),
+        ];
+        assert_eq!(row, format!("| {} |", want.join(" | ")));
     }
 
     #[test]
@@ -629,14 +650,13 @@ mod tests {
     }
 
     #[test]
-    fn resolve_slab_references_finds_local_exports_when_present() {
-        let refs = resolve_slab_references(None, None, Path::new("test_spectrums"));
-        if refs.is_err() {
-            return;
-        }
-        let refs = refs.unwrap();
-        assert!(!refs.is_empty());
-        assert!(refs.iter().any(|r| r.shield2dose_geometry == FINITE_GEOM));
-        assert!(refs.iter().any(|r| r.shield2dose_geometry == SEMI_GEOM));
+    fn resolve_slab_references_finds_the_committed_exports() {
+        let refs = resolve_slab_references(None, None, Path::new("test_spectrums"))
+            .expect("the slab exports in test_spectrums");
+        let found: Vec<&str> = refs
+            .iter()
+            .map(|r| r.shield2dose_geometry.as_str())
+            .collect();
+        assert_eq!(found, [FINITE_GEOM, SEMI_GEOM]);
     }
 }

@@ -570,8 +570,23 @@ Z = 26
         let env = parse_creme96(WIDE).unwrap();
         let names: Vec<&str> = env.species.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, vec!["proton", "alpha", "Fe56"]);
-        for s in &env.species {
+        // Each species must read its own column, scaled by its own mass.
+        let to_srtc = 4.0 * std::f64::consts::PI * 1.0e-4 * 86400.0;
+        for (s, (a, flux)) in env
+            .species
+            .iter()
+            .zip([(1.0, 1.0e-1), (4.0, 1.0e-2), (56.0, 1.0e-6)])
+        {
             assert_eq!(s.points.len(), 2, "{} lost a row", s.name);
+            for (p, decade) in s.points.iter().zip([1.0, 10.0]) {
+                let (energy, value) = (10.0 * decade * a, flux / decade * to_srtc / a);
+                assert!(
+                    (p.energy_mev / energy - 1.0).abs() < 1e-9,
+                    "{}: {p:?}",
+                    s.name
+                );
+                assert!((p.value / value - 1.0).abs() < 1e-9, "{}: {p:?}", s.name);
+            }
         }
     }
 

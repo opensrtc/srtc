@@ -618,16 +618,20 @@ fn srtc_3d_adjoint_proton_w_vs_geant4() {
 // step (S at the pre-step energy) under the stopping-power tally, not the
 // adjoint: a 2–5% energy-fraction step cap closes the fold to the deposit
 // (0.99–1.03) and moves the ball adjoint by under its noise.
+//
+// 2026-12-31: partial-wave electron scattering (#142) moved Fe 0.5 / 1 mm up to
+// 1.058 / 1.030 / 1.041 and 1.055 / 1.009 / 1.056 over base seeds 1–3, 1.043
+// (0.014) and 1.040 (0.027). Bands: the larger of the two sds, mean ± 4σ.
 const BANDS_ELECTRON_FE: [Band; 2] = [
     Band {
         shield_mm: 0.5,
-        lo: 0.92,
-        hi: 1.10,
+        lo: 0.94,
+        hi: 1.15,
     },
     Band {
         shield_mm: 1.0,
-        lo: 0.91,
-        hi: 1.09,
+        lo: 0.93,
+        hi: 1.15,
     },
 ];
 
@@ -669,6 +673,7 @@ const BANDS_ELECTRON_FE: [Band; 2] = [
 // 1.38 at 300 keV, now 1.04). Photon-carried share of this row 0.44 → 0.28 of
 // Geant4's total; the electron-carried 0.90 did not move. Band ± 12% about the
 // new value; what is left is the sub-200 keV photon residual of that test.
+// 2026-12-31: 1.049 / 1.089 / 1.107 over base seeds 1–3; the band stands.
 const BANDS_ELECTRON_W: [Band; 1] = [Band {
     shield_mm: 0.5,
     lo: 0.98,
@@ -707,7 +712,7 @@ fn pinned_srtc_3d_adjoint_electron_w_vs_geant4() {
 /// bremsstrahlung buildup lands (same family as the missing positron
 /// annihilation gamma, also first-order in tungsten).
 #[test]
-#[ignore = "W reads 1.40 at 0.5 mm and 0.4–0.6 at 1–2 mm against the variance-reduced reference (2026-12-04); flips green when the high-Z electron adjoint closes"]
+#[ignore = "W 0.5 mm reads 1.05 (2026-12-31) and passes; W 2 mm last read 0.42 (2026-12-04) and is too slow to gate"]
 fn srtc_3d_adjoint_electron_w_target_vs_geant4() {
     let bands: Vec<Band> = [0.5, 2.0]
         .into_iter()

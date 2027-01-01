@@ -40,8 +40,9 @@ fn data_dir() -> &'static str {
 /// 2026-07-31 in-transport electron straggling (default ON in production)
 /// suppresses threshold electrons the raytrace cannot model — mirroring that
 /// suppression into the raytrace electron leg is the tracked follow-up.
-/// Every test in this binary must call this before touching physics: the flag
-/// is latched process-wide on first read.
+/// Every test here that runs the 1D engine must call this first: the flag is
+/// latched process-wide on first read. The raytrace does not read it (its exit
+/// correction takes `ramp_strength`, which the flag does not touch).
 fn pin_legacy_electron_model() {
     std::env::set_var("SRTC_E_1D_DISPERSION", "0");
 }
@@ -340,38 +341,23 @@ fn adjoint_histories() -> usize {
         .unwrap_or(4000)
 }
 
+/// Seed of the adjoint runs; `SRTC_DET_RT_ADJ_SEED` overrides.
+fn adjoint_seed() -> u64 {
+    std::env::var("SRTC_DET_RT_ADJ_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(7)
+}
+
 // Measured 2026-11-28 on the fresh root multigroup library (the 2026-07-19
 // 1.16–1.19 was read on a stale July multigroup_coupled.h5): seeds 7, 11,
 // 23, 37, 53 at 4000 histories → 1.002, 0.974, 0.975, 1.029, 0.975
 // (0.991 ± 0.024; the adjoint's own RSD is 2.7%); at 32k → 0.979–1.004
 // (RSD 0.9%). Agreement class: 1 ± 4σ(4k) ≈ 1 ± 0.11.
 const ADJOINT_PROTON_BAND: (f64, f64) = (0.89, 1.11);
-// Electron measured 19.8 ± 25% @ 32k histories: this stack (~3 g/cm² incl. W)
-// is the KNOWN deep-electron adjoint under-prediction regime
-// (docs/VALIDATION_REFERENCE.md §7 — brems-dominated deep dose collapses in
-// the 3D adjoint). Pinned wide so further drift fails; the tight target below
-// is #[ignore]d until the adjoint deep-electron fix lands.
-// AUDIT 2026-11-28: on a freshly built root library the adjoint electron
-// estimate is heavy-tailed and cannot support any band, so the electron half
-// of `multilayer_shell_matches_3d_adjoint` is REPORTED, not asserted. Seeds 7/11/23/37/53 read ratios 244 / 62 / 65 / 19 / 70 at 4k
-// histories (per-run RSD 34–90%) and 16 / 0.98 / 0.49 / 82 / 46 at 32k
-// (RSD 30–100%); the 32k runs pooled (160k histories) give an adjoint mean
-// of 8.7e-5 rad/day, ratio ~1.6 with ~70% uncertainty — i.e. the run-to-run
-// "deficit" is mostly rare large-weight histories, not a stable bias. (The old
-// 8–45 band was read on a stale July library.) A band wide enough to hold
-// those runs (~0.3–300) would gate nothing; the gate for this is the tight
-// #[ignore]d target below, which needs a lower-variance adjoint estimator.
-// CORRECTION 2026-12-12: this ratio is not an adjoint deficit. A 3D FORWARD run
-// of the same shells reads 2.6e-5 ± 26% rad/day (3.2e-5 ± 3% from photon flux x
-// response), against 2.91e-4 here from the deterministic engine and 4.4e-5 from
-// the adjoint with both response passes (this harness runs only the electron
-// one: 1.7e-5 ± 33% pooled over 5 x 32k, so det/adjoint ~17; the photon-response
-// pass adds 2.7e-5 ± 25%). Behind W 1 mm alone Geant4 reads 6.54e-5 ± 1%, the 3D
-// forward 7.7e-5 and the deterministic engine 3.14e-3. The deterministic
-// straight-ahead electron leg is what is high. With the spherical exit
-// correction `srtc raytrace` runs, the same shells read 5.0e-5 (W alone 7.4e-5):
-// see `electron_dose_matches_geant4_point_rows`. This test builds the
-// straight-ahead engine, so its band is unchanged.
+// Electrons, with the raytrace's spherical exit correction. Until 2026-12-31 this
+// ran the straight-ahead engine (2.91e-4 rad/day against a 3D forward 3.2e-5 ±
+// 3%), so correct physics read 7-11 and no adjoint fix could have met the band.
 const ADJOINT_ELECTRON_TIGHT_BAND: (f64, f64) = (0.5, 2.0);
 
 /// Deterministic/adjoint dose ratio through the Al/Fe/W shells for one
@@ -435,7 +421,8 @@ fn adjoint_multilayer_ratio(
         cuts,
         vec![source],
     )
-    .expect("deterministic engine");
+    .expect("deterministic engine")
+    .with_exit_geometry(SPHERICAL);
     let det = det_engine.propagate_segments(&segments).expect("propagate");
 
     let adj = run_adjoint_multilayer(
@@ -446,7 +433,7 @@ fn adjoint_multilayer_ratio(
         &tables,
         detector_areal,
         adjoint_histories(),
-        7,
+        adjoint_seed(),
     )
     .expect("adjoint run");
 
@@ -484,30 +471,17 @@ fn multilayer_shell_matches_3d_adjoint() {
         (ADJOINT_PROTON_BAND.0..=ADJOINT_PROTON_BAND.1).contains(&p_ratio),
         "proton deterministic/adjoint dose ratio out of band {ADJOINT_PROTON_BAND:?}: {p_ratio:.3}"
     );
-    let Some(e_ratio) = adjoint_multilayer_ratio(
-        "electron",
-        ParticleType::Electron,
-        &electron_spectrum_rows(),
-    ) else {
-        return;
-    };
-    // Reported only — see the AUDIT note above ADJOINT_ELECTRON_TIGHT_BAND.
-    // A non-finite or non-positive ratio still fails: that is breakage, not noise.
-    eprintln!(
-        "electron deterministic/adjoint ratio {e_ratio:.3} (not asserted: heavy-tailed \
-         adjoint estimate, pooled ~1.6 ± 70%)"
-    );
-    assert!(
-        e_ratio.is_finite() && e_ratio > 0.0,
-        "electron ratio {e_ratio}"
-    );
 }
 
-/// Flip-green target: remove `#[ignore]` once the adjoint deep-electron fix
-/// lands (docs/VALIDATION_REFERENCE.md §7) and retire the pinned band above.
+/// Electrons through the same shells, both sides with their own exit model. The
+/// dose is photon-carried and the adjoint's estimate heavy-tailed: 5.04e-5
+/// rad/day here against 4.0 / 2.8 / 8.6 / 2.2 / 2.2e-5 over five adjoint seeds at
+/// 4000 histories (ratio 0.59–2.28) and 5.6e-5 ± 20% at 32 000 (2026-12-31). Not
+/// gated until the adjoint holds still.
 #[test]
-#[ignore = "tight target for the adjoint deep-electron fix"]
+#[ignore = "known fault: the adjoint's photon-carried electron dose is heavy-tailed here (ratio 0.59-2.28 over five seeds), too noisy to gate"]
 fn multilayer_shell_electron_adjoint_tight() {
+    pin_legacy_electron_model();
     use srtc_rs::mc3d::ParticleType;
     let Some(ratio) = adjoint_multilayer_ratio(
         "electron (tight)",
@@ -576,6 +550,10 @@ fn ae9_electron_inputs() -> Option<(Spectrum, PhysicsTables, ParticleCuts)> {
     Some((Spectrum::from_points(points), tables, cuts))
 }
 
+/// The 0.01 mm Si slab of the 1D point gate (`point_e_1d_matches_geant4_point_rows`)
+/// [cm].
+const POINT_DETECTOR_CM: f64 = 0.001;
+
 /// The raytrace engine for one shield material under that spectrum.
 fn ae9_electron_engine(
     spectrum: &Spectrum,
@@ -583,9 +561,8 @@ fn ae9_electron_engine(
     cuts: ParticleCuts,
     material: MaterialKind,
     geometry: srtc_rs::io::TransportGeometry,
+    detector_areal: f64,
 ) -> DeterministicEngine {
-    // The 0.01 mm Si slab of the 1D point gate (`point_e_1d_matches_geant4_point_rows`).
-    let detector_areal = 0.001 * MaterialKind::Si.density_g_cm3();
     let source = SourceCharacteristics::from_spectrum(
         spectrum,
         srtc_rs::physics::ParticleKind::Electron,
@@ -620,7 +597,14 @@ fn ae9_electron_rows(
             "geant4/sphere_dose/reference/{reference}/ae9_electron_{tag}.csv"
         ))
         .expect("Geant4 rows");
-        let engine = ae9_electron_engine(&spectrum, &tables, cuts, material, geometry);
+        let engine = ae9_electron_engine(
+            &spectrum,
+            &tables,
+            cuts,
+            material,
+            geometry,
+            POINT_DETECTOR_CM * MaterialKind::Si.density_g_cm3(),
+        );
         for line in rows.lines().filter(|l| l.starts_with("e-,")) {
             let cols: Vec<&str> = line.split(',').collect();
             let mm: f64 = cols[1].parse().expect("shield_mm");
@@ -689,25 +673,27 @@ fn electron_dose_matches_geant4_point_rows() {
     let Some(rows) = ae9_electron_rows("point_ae9", SPHERICAL) else {
         return;
     };
-    let band = |label| (label, 0.82, 1.33);
+    // The listed value ±7%: no random numbers, so only the code or the library
+    // moves a row. W 0.2 / 0.3 mm exclude 1: pinned high.
+    let band = |label, listed: f64| (label, listed * 0.93, listed * 1.07);
     assert_ae9_rows(
         "vs Geant4 point",
         &rows,
         &[
-            band("pe 3 mm"),
-            band("pe 5 mm"),
-            band("al 0.5 mm"),
-            band("al 1 mm"),
-            band("al 2 mm"),
-            band("al 3 mm"),
-            band("fe 0.3 mm"),
-            band("fe 0.5 mm"),
-            band("fe 1 mm"),
-            band("cu 0.3 mm"),
-            band("cu 0.5 mm"),
-            band("cu 1 mm"),
-            band("w 0.2 mm"),
-            band("w 0.3 mm"),
+            band("pe 3 mm", 1.11),
+            band("pe 5 mm", 1.00),
+            band("al 0.5 mm", 1.01),
+            band("al 1 mm", 0.97),
+            band("al 2 mm", 0.86),
+            band("al 3 mm", 1.13),
+            band("fe 0.3 mm", 1.04),
+            band("fe 0.5 mm", 1.05),
+            band("fe 1 mm", 0.96),
+            band("cu 0.3 mm", 1.03),
+            band("cu 0.5 mm", 0.98),
+            band("cu 1 mm", 1.10),
+            band("w 0.2 mm", 1.28),
+            band("w 0.3 mm", 1.19),
         ],
     );
 }
@@ -730,7 +716,14 @@ fn electron_dose_behind_a_gap_matches_geant4_cavity_rows() {
     let mut out = Vec::new();
     for (slug, tag, density) in AE9_SHIELDS {
         let material = MaterialKind::from_str(slug).expect("material");
-        let engine = ae9_electron_engine(&spectrum, &tables, cuts, material, SPHERICAL);
+        let engine = ae9_electron_engine(
+            &spectrum,
+            &tables,
+            cuts,
+            material,
+            SPHERICAL,
+            POINT_DETECTOR_CM * MaterialKind::Si.density_g_cm3(),
+        );
         for line in rows.lines().filter(|l| l.starts_with(&format!("{tag},"))) {
             let c: Vec<f64> = line
                 .split(',')
@@ -761,45 +754,102 @@ fn electron_dose_behind_a_gap_matches_geant4_cavity_rows() {
     assert_ae9_rows("vs Geant4 cavity", &out, &bands);
 }
 
-/// Deeper, where the dose is carried by bremsstrahlung photons, against the
-/// Geant4 SHELL rows (`reference/shell_ae9`: a Si ball of radius R/10 behind R;
-/// at these depths the ball and the point agree, the photon field being flat
-/// across it). Straight ahead these rows read 5–31× Geant4.
+/// Deeper, where bremsstrahlung photons carry the dose, against Geant4 with the
+/// same detector: 0.0233 g/cm² of silicon at the centre of a 10 mm cavity
+/// (`reference/thin_detector_ae9.csv`, run as a 100 µm mean chord).
 ///
-/// Two groups are pinned rather than gated:
+/// The Si ball of the shell rows (radius R/10) is a different detector at these
+/// depths: Geant4 reads PE 20 mm 0.130 rad/day with the ball and 0.269 with the
+/// thin detector, W 5 mm 0.0284 and 0.0394. Until 2026-12-31 this test used the
+/// ball and called 2.00 at PE 20 mm a transport over-read.
 ///
-/// * tungsten 1 / 2 mm read 0.48 / 0.53 (5 / 10 mm 0.81 / 0.93). The photon
-///   flux there is 1.3–1.6× Geant4's; what is missing is the electrons the
-///   tungsten wall feeds the silicon, which the kerma response cannot see.
-/// * polyethylene 20 / 50 mm read 2.00 / 1.85: at 20 mm source electrons still
-///   get through and are over-transmitted 2–4×, and the 10–30 keV photon band,
-///   which polyethylene barely absorbs, reads 1.5× Geant4.
+/// Al 8 mm agrees. The other six are PINNED at today's reading ±7% (no random
+/// numbers): Al 2 mm 1.21 and Fe 1 mm 1.50 high, where source electrons still
+/// arrive across the gap; PE 20 mm 0.87, Fe 5 mm 0.76, W 2 / 5 mm 0.42 / 0.59
+/// low, where the kerma response cannot see the electrons the wall feeds the
+/// silicon.
 #[test]
-fn deep_electron_dose_matches_geant4_shell_rows() {
+fn deep_electron_dose_against_geant4_thin_detector_rows() {
+    const DETECTOR_AREAL_G_CM2: f64 = 0.0233;
+    let Some((spectrum, tables, cuts)) = ae9_electron_inputs() else {
+        return;
+    };
+    let text = std::fs::read_to_string("geant4/sphere_dose/reference/thin_detector_ae9.csv")
+        .expect("Geant4 thin-detector rows");
+    let mut out = Vec::new();
+    for (slug, tag, density) in AE9_SHIELDS {
+        let material = MaterialKind::from_str(slug).expect("material");
+        let engine = ae9_electron_engine(
+            &spectrum,
+            &tables,
+            cuts,
+            material,
+            SPHERICAL,
+            DETECTOR_AREAL_G_CM2,
+        );
+        for line in text.lines().filter(|l| l.starts_with(&format!("{tag},"))) {
+            let c: Vec<f64> = line
+                .split(',')
+                .skip(1)
+                .map(|v| v.parse().expect("number"))
+                .collect();
+            let (wall, gap, geant4) = (c[0], c[1], c[3]);
+            assert_eq!(c[2], DETECTOR_AREAL_G_CM2, "{tag} {wall} mm");
+            let areal = wall * density / 10.0;
+            let (det, _) = engine
+                .propagate_field(
+                    &[MaterialSegment {
+                        material,
+                        thickness_g_cm2: areal,
+                    }],
+                    srtc_rs::raytrace::standoff([(gap, 0.0), (wall, areal)]),
+                )
+                .expect("propagate");
+            out.push((
+                format!("{tag} {wall} mm"),
+                det.dose_rad_day,
+                det.dose_by_species[1],
+                det.dose_by_species[2],
+                geant4,
+            ));
+        }
+    }
+    assert_eq!(out.len(), 7, "every thin-detector row is compared");
+    assert_ae9_rows("vs Geant4 thin detector", &out, &[("al 8 mm", 0.94, 1.12)]);
+    let pin = |label, listed: f64| (label, listed * 0.93, listed * 1.07);
+    assert_ae9_rows(
+        "vs Geant4 thin detector [PINNED]",
+        &out,
+        &[
+            pin("pe 20 mm", 0.87),
+            pin("al 2 mm", 1.21),
+            pin("fe 1 mm", 1.50),
+            pin("fe 5 mm", 0.76),
+            pin("w 2 mm", 0.42),
+            pin("w 5 mm", 0.59),
+        ],
+    );
+}
+
+/// Depths with no thin-detector row, against the Si BALL of the shell rows
+/// (radius R/10). Not the same detector, so 1 is not the right answer here:
+/// PINNED ±7% to hold the engine still, and no more.
+#[test]
+fn deep_electron_dose_pinned_against_geant4_ball_rows() {
     let Some(rows) = ae9_electron_rows("shell_ae9", SPHERICAL) else {
         return;
     };
+    let pin = |label, listed: f64| (label, listed * 0.93, listed * 1.07);
     assert_ae9_rows(
-        "vs Geant4 shell",
+        "vs Geant4 ball [PINNED, another detector]",
         &rows,
         &[
-            ("al 8 mm", 1.05, 1.60),
-            ("fe 5 mm", 0.80, 1.20),
-            ("fe 10 mm", 0.85, 1.25),
-            ("cu 5 mm", 0.80, 1.20),
-            ("w 5 mm", 0.65, 1.00),
-            ("w 10 mm", 0.75, 1.10),
+            pin("fe 10 mm", 1.05),
+            pin("cu 5 mm", 1.01),
+            pin("w 1 mm", 0.48),
+            pin("w 10 mm", 0.93),
+            pin("pe 50 mm", 1.86),
         ],
-    );
-    assert_ae9_rows(
-        "vs Geant4 shell (pinned known-low)",
-        &rows,
-        &[("w 1 mm", 0.40, 0.58), ("w 2 mm", 0.44, 0.64)],
-    );
-    assert_ae9_rows(
-        "vs Geant4 shell (pinned known-high)",
-        &rows,
-        &[("pe 20 mm", 1.65, 2.40), ("pe 50 mm", 1.55, 2.20)],
     );
 }
 

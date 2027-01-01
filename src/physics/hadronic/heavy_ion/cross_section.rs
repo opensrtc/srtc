@@ -44,12 +44,20 @@ mod tests {
     use super::*;
     use crate::physics::hadronic::heavy_ion::Ion;
 
+    /// C-12 on Al-27 by hand at 100 MeV/n: 1.1·(12^⅓ + 27^⅓) = 5.818 fm, plus
+    /// δ = −0.15 + 0.02·(78/39)/(1 + √½) = −0.127 (Tripathi) or
+    /// −0.25 + 0.75/3 = 0 (Kox). Geant4's `_g4ion` table has 1.40 b here, so
+    /// this fallback is about 30% low.
     #[test]
-    fn total_cross_section_is_positive() {
+    fn carbon_on_aluminium_is_the_geometric_formula() {
         let c12 = Ion { z: 6, a: 12 };
         let al27 = Ion { z: 13, a: 27 };
-        let sigma =
-            total_reaction_cross_section_barn(c12, al27, 100.0, TotalReactionModel::Tripathi);
-        assert!(sigma > 0.0);
+        for (model, want) in [
+            (TotalReactionModel::Tripathi, 1.0177),
+            (TotalReactionModel::Kox, 1.0635),
+        ] {
+            let sigma = total_reaction_cross_section_barn(c12, al27, 100.0, model);
+            assert!((sigma / want - 1.0).abs() < 1e-3, "{model:?}: {sigma} b");
+        }
     }
 }

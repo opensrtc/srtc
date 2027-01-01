@@ -249,6 +249,7 @@ fn volume_adjoint_births_stay_inside_the_detector_region() {
     };
     let mut rng = ChaCha8Rng::seed_from_u64(5);
     let mut max_radius: f64 = 0.0;
+    let mut cube = 0.0;
     for _ in 0..5_000 {
         let p = source.sample_particle(0, &wcfg, &geom, &xs, ParticleType::Photon, None, &mut rng);
         assert_eq!(
@@ -258,7 +259,14 @@ fn volume_adjoint_births_stay_inside_the_detector_region() {
             p.position
         );
         max_radius = max_radius.max(p.position.length());
+        cube += (p.position.length() / r).powi(3) / 5_000.0;
     }
+    // Uniform in volume: (ρ/r)³ is uniform on [0, 1], mean 1/2 with σ =
+    // 1/√(12·5000) = 0.0041. Births uniform in radius give 1/4.
+    assert!(
+        (cube - 0.5).abs() < 0.0165,
+        "mean (ρ/r)³ = {cube:.4}, not 1/2"
+    );
     // Fills the ball, rather than hugging the middle: 5000 uniform points reach
     // within a fraction of a percent of the boundary — P(max < 0.998 r) =
     // 0.998^15000 ≈ e^-30. Measured 0.9999 r (4 seeds, 2026-11-28).

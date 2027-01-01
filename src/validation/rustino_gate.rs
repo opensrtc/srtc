@@ -1,7 +1,8 @@
 //! Reusable rustino (zero-σ) weighting validation gate for 1D vs 3D compare harnesses.
 //!
 //! Run before real-particle experiments to verify source normalization and geometry
-//! weighting. Forward checks 1D corrected transmission and 3D track length; adjoint
+//! weighting. Forward checks the 1D transmission against 1 and the 3D track length
+//! against its closed form; adjoint
 //! checks 1D forward exit response vs 3D adjoint MC with [`AnalyticXs`] (zero σ).
 
 #[cfg(feature = "geometry_3d")]
@@ -40,12 +41,31 @@ mod inner {
     const G_PER_KG: f64 = 1.0e3;
     const AL_DENSITY_G_CM3: f64 = 2.7;
 
-    /// Default relative tolerance on 1D corrected transmission (|T−1|).
-    pub const DEFAULT_TOL_1D_TRANSMISSION_PCT: f64 = 5.0;
+    /// Default relative tolerance on 1D transmission (|T−1|). Nothing interacts;
+    /// what is left is the source line's two zero edges, which draw 1 history in
+    /// 1000 and score nothing (sd 0.07% at 2,000 histories).
+    pub const DEFAULT_TOL_1D_TRANSMISSION_PCT: f64 = 0.5;
     /// Default relative tolerance for adjoint 1D reference vs 3D AnalyticXs MC.
-    pub const DEFAULT_TOL_ADJOINT_REL_PCT: f64 = 35.0;
-    /// Minimum 3D track length per history to accept forward gate.
-    pub const DEFAULT_MIN_TRACK_LENGTH_3D: f64 = 1.0e-10;
+    /// A straight-ahead zero-σ problem has no scatter to allow for.
+    pub const DEFAULT_TOL_ADJOINT_REL_PCT: f64 = 0.5;
+    /// Allowed distance of the 3D track length from its closed form, in standard
+    /// errors of [`sphere_track_length_rel_sigma`].
+    pub const DEFAULT_TOL_TRACK_SIGMAS: f64 = 5.0;
+
+    /// Mean track length [cm per source particle] in a sphere of radius `r_cm`
+    /// under an isotropic exterior source on a concentric sphere of radius
+    /// `r_source_cm`, with nothing in the way: V/(πR²).
+    pub fn sphere_track_length_closed_form(r_cm: f64, r_source_cm: f64) -> f64 {
+        4.0 / 3.0 * r_cm.powi(3) / r_source_cm.powi(2)
+    }
+
+    /// Relative standard error of that mean over `n` histories. A history hits
+    /// with probability p = (r/R)² and then has chord moments ⟨c⟩ = 4r/3,
+    /// ⟨c²⟩ = 2r², so the variance is ⟨c²⟩/(p⟨c⟩²) − 1 = 9/(8p) − 1.
+    pub fn sphere_track_length_rel_sigma(r_cm: f64, r_source_cm: f64, n: usize) -> f64 {
+        let p = (r_cm / r_source_cm).powi(2);
+        ((1.125 / p - 1.0) / n.max(1) as f64).sqrt()
+    }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum RustinoGateMode {
@@ -70,7 +90,7 @@ mod inner {
         pub transport_geometry: TransportGeometry,
         pub tol_1d_transmission_pct: f64,
         pub tol_adjoint_rel_pct: f64,
-        pub min_track_length_3d: f64,
+        pub tol_track_sigmas: f64,
     }
 
     impl RustinoGateConfig {
@@ -98,7 +118,7 @@ mod inner {
                 transport_geometry: TransportGeometry::Spherical4Pi,
                 tol_1d_transmission_pct: DEFAULT_TOL_1D_TRANSMISSION_PCT,
                 tol_adjoint_rel_pct: DEFAULT_TOL_ADJOINT_REL_PCT,
-                min_track_length_3d: DEFAULT_MIN_TRACK_LENGTH_3D,
+                tol_track_sigmas: DEFAULT_TOL_TRACK_SIGMAS,
             }
         }
 
@@ -126,7 +146,7 @@ mod inner {
                 transport_geometry,
                 tol_1d_transmission_pct: DEFAULT_TOL_1D_TRANSMISSION_PCT,
                 tol_adjoint_rel_pct: DEFAULT_TOL_ADJOINT_REL_PCT,
-                min_track_length_3d: DEFAULT_MIN_TRACK_LENGTH_3D,
+                tol_track_sigmas: DEFAULT_TOL_TRACK_SIGMAS,
             }
         }
     }
@@ -136,7 +156,10 @@ mod inner {
         pub shield_mm: f64,
         pub fluence_1d_corrected: f64,
         pub track_length_3d: f64,
+        /// Track length over its closed form; 1 for a correct source and tally.
         pub transmission_3d_est: f64,
+        /// Relative standard error expected of `transmission_3d_est`.
+        pub transmission_3d_sigma: f64,
         pub rel_transmission_3d_vs_1d_pct: f64,
         pub adj_1d_ref_rad: f64,
         pub adj_3d_rad: f64,
@@ -160,11 +183,12 @@ mod inner {
                     for d in &self.depths {
                         let status = if d.passed { "PASS" } else { "FAIL" };
                         println!(
-                            "  Al {:>6.1} mm  1D T={:.4e}  3D track={:.4e}  T_est={:.4e}  [{status}]",
+                            "  Al {:>6.1} mm  1D T={:.4e}  3D track={:.4e}  T={:.4} ± {:.4}  [{status}]",
                             d.shield_mm,
                             d.fluence_1d_corrected,
                             d.track_length_3d,
                             d.transmission_3d_est,
+                            d.transmission_3d_sigma,
                         );
                     }
                 }
@@ -441,12 +465,10 @@ mod inner {
 
                     let fluence_1d_corrected = fluence_1d_from_run(&run_1d, ParticleKind::Rustino);
                     let track_length_3d = fwd_3d.flux_by_group.iter().sum::<f64>() * si_volume_cm3;
-                    let chord = 2.0 * si_radius_cm;
-                    let transmission_3d_est = if chord > 0.0 {
-                        track_length_3d / chord
-                    } else {
-                        f64::NAN
-                    };
+                    let r_source_cm = si_radius_cm + thickness_cm_from_mm(shield_mm);
+                    let transmission_3d_est = track_length_3d
+                        / sphere_track_length_closed_form(si_radius_cm, r_source_cm);
+                    let sigma = sphere_track_length_rel_sigma(si_radius_cm, r_source_cm, n_3d);
                     let rel_trans = rel_err_pct(transmission_3d_est, fluence_1d_corrected);
 
                     let mut depth_passed = true;
@@ -460,12 +482,12 @@ mod inner {
                             config.tol_1d_transmission_pct
                         ));
                     }
-                    if track_length_3d < config.min_track_length_3d {
+                    // Negated so that a NaN fails.
+                    if !((transmission_3d_est - 1.0).abs() <= config.tol_track_sigmas * sigma) {
                         depth_passed = false;
                         failures.push(format!(
-                            "Al {shield_mm:.1} mm: 3D track length {track_length_3d:.4e} \
-                             below minimum {:.4e}",
-                            config.min_track_length_3d
+                            "Al {shield_mm:.1} mm: 3D track length {track_length_3d:.4e} cm is \
+                             {transmission_3d_est:.4} ± {sigma:.4} of V/(πR²)"
                         ));
                     }
 
@@ -474,6 +496,7 @@ mod inner {
                         fluence_1d_corrected,
                         track_length_3d,
                         transmission_3d_est,
+                        transmission_3d_sigma: sigma,
                         rel_transmission_3d_vs_1d_pct: rel_trans,
                         adj_1d_ref_rad: f64::NAN,
                         adj_3d_rad: f64::NAN,
@@ -556,6 +579,7 @@ mod inner {
                         fluence_1d_corrected,
                         track_length_3d: f64::NAN,
                         transmission_3d_est: f64::NAN,
+                        transmission_3d_sigma: f64::NAN,
                         rel_transmission_3d_vs_1d_pct: f64::NAN,
                         adj_1d_ref_rad: adj_1d_ref,
                         adj_3d_rad: adj_3d,
@@ -591,9 +615,10 @@ mod inner {
 
 #[cfg(feature = "geometry_3d")]
 pub use inner::{
-    enforce_rustino_preflight, run_rustino_weighting_check, RustinoGateConfig,
-    RustinoGateDepthResult, RustinoGateMode, RustinoGateReport, DEFAULT_MIN_TRACK_LENGTH_3D,
-    DEFAULT_TOL_1D_TRANSMISSION_PCT, DEFAULT_TOL_ADJOINT_REL_PCT,
+    enforce_rustino_preflight, run_rustino_weighting_check, sphere_track_length_closed_form,
+    sphere_track_length_rel_sigma, RustinoGateConfig, RustinoGateDepthResult, RustinoGateMode,
+    RustinoGateReport, DEFAULT_TOL_1D_TRANSMISSION_PCT, DEFAULT_TOL_ADJOINT_REL_PCT,
+    DEFAULT_TOL_TRACK_SIGMAS,
 };
 
 #[cfg(not(feature = "geometry_3d"))]

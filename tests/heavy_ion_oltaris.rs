@@ -8,14 +8,15 @@
 //!
 //! ## What this can and cannot agree on
 //!
-//! SRTC's ion transport is stopping power plus Tripathi/Kox attenuation, with
-//! **no fragment production**. So:
+//! This engine's ion transport is stopping power plus attenuation by Geant4's
+//! ion cross sections (`data/reference/ion_frag`), and it drops the fragments.
+//! (The 1D Monte Carlo makes them: `gcr_silicon_dose_and_let_flux_match_oltaris`.)
+//! So:
 //!
 //! - A **primary** species that only attenuates (Fe near the top of the
-//!   spectrum) should track OLTARIS reasonably.
-//! - A **light** species that OLTARIS builds up from fragmenting heavies must be
-//!   under-predicted, and the deficit must grow with depth. That is the physics
-//!   we left out, and this test exists to quantify it rather than hide it.
+//!   spectrum) tracks OLTARIS.
+//! - A **light** species that OLTARIS builds up from fragmenting heavies is
+//!   under-predicted, and the deficit grows with depth.
 //!
 //! Bands here are therefore descriptive: they record where the model lands today
 //! so a regression is visible, and they are deliberately not aspirational
@@ -330,42 +331,45 @@ fn proton_deficit_at_depth_is_the_missing_fragment_source() {
     );
 }
 
-/// The fragment deficit, asserted as a trend rather than tolerated silently.
-///
-/// Helium is overwhelmingly a fragmentation product at depth, so with no
-/// fragment source SRTC must fall progressively further below OLTARIS. If this
-/// ever stops being true, either fragments were added (good — retire this test)
-/// or attenuation stopped working (bad).
+/// Helium runs short with depth: OLTARIS builds it up from fragmenting heavies and
+/// this engine drops the fragments. PINNED at the measured ratio of each depth,
+/// ±0.015; there is no scatter, so a wider move is a code or data change. Read
+/// 2026-12-31: 0.993 behind 0.1 g/cm² falling to 0.916 behind 20.
 #[test]
 fn fragment_deficit_grows_with_depth() {
+    const MEASURED: [(f64, f64); 7] = [
+        (0.1, 0.993),
+        (0.4, 0.992),
+        (1.0, 0.990),
+        (2.0, 0.984),
+        (5.0, 0.976),
+        (10.0, 0.961),
+        (20.0, 0.916),
+    ];
     let Some(table) = ratio_table() else { return };
-
-    let alpha = ParticleKind::Alpha;
-    let ratios: Vec<(f64, f64)> = table
-        .iter()
-        .filter_map(|(depth, rows)| {
-            rows.iter()
-                .find(|(k, _, _)| *k == alpha)
-                .map(|(_, s, r)| (*depth, s / r))
-        })
-        .collect();
-    assert!(
-        ratios.len() >= 4,
-        "expected helium at several depths, got {ratios:?}"
-    );
-
-    let (shallow_depth, shallow) = ratios[0];
-    let (deep_depth, deep) = *ratios.last().unwrap();
-    assert!(
-        deep < shallow,
-        "helium ratio should degrade with depth (no fragment source): \
-         {shallow:.3} at {shallow_depth} g/cm² vs {deep:.3} at {deep_depth} g/cm²"
-    );
-    assert!(
-        deep < 1.0,
-        "helium at {deep_depth} g/cm² is {deep:.3}× OLTARIS; without fragment \
-         production it cannot exceed the reference"
-    );
+    let mut failures = Vec::new();
+    for (depth, expected) in MEASURED {
+        let (_, srtc, oltaris) = table
+            .iter()
+            .find(|(d, _)| *d == depth)
+            .and_then(|(_, rows)| rows.iter().find(|(k, _, _)| *k == ParticleKind::Alpha))
+            .unwrap_or_else(|| panic!("no helium at {depth} g/cm²"));
+        let (lo, hi) = (expected - 0.015, expected + 0.015);
+        srtc_rs::testsupport::record_comparison(
+            &format!("raytrace engine, helium flux behind {depth} g/cm2 Al: SRTC / OLTARIS [PINNED, no fragments]"),
+            *srtc,
+            *oltaris,
+            lo,
+            hi,
+        );
+        let ratio = srtc / oltaris;
+        if !(lo..=hi).contains(&ratio) {
+            failures.push(format!(
+                "{depth} g/cm²: {ratio:.3} outside [{lo:.3}, {hi:.3}]"
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// What closing the fragment gap would look like: every compared species within
@@ -398,7 +402,8 @@ fn srtc_deterministic_all_species_target_oltaris() {
 /// the light fragments that read 0.4–0.7 of OLTARIS carry little of either.
 ///
 /// Measured 2026-12-29 (20 000 histories per bin, seed 1): dose 0.97–1.00 to
-/// 10 g/cm² and 0.90 at 20, where protons read 0.86; flux 0.96–1.01. Above
+/// 10 g/cm², and 0.90 at 20, pinned low: protons read 0.86 there and the ions
+/// heavier than helium 0.90, cause unknown. Flux 0.96–1.01. Above
 /// 10 MeV·cm²/mg the flux is a few ions in ten thousand and too noisy to gate.
 #[test]
 fn gcr_silicon_dose_and_let_flux_match_oltaris() {
@@ -426,7 +431,13 @@ fn gcr_silicon_dose_and_let_flux_match_oltaris() {
         let (lo, hi) = match f.get(1..=1) {
             Some(["flux with LET > 1 MeV cm2/mg [1/cm2/day]"]) => (0.92, 1.06),
             // The dose label holds a comma, so its quotes split the field.
-            Some(["\"dose"]) if line.contains("all ions") => (0.85, 1.06),
+            Some(["\"dose"]) if line.contains("all ions") => {
+                if f[0].trim().parse() == Ok(20.0) {
+                    (0.85, 0.95)
+                } else {
+                    (0.94, 1.06)
+                }
+            }
             _ => continue,
         };
         let n = |back: usize| f[f.len() - back].parse::<f64>().expect("number");

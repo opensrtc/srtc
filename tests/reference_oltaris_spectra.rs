@@ -209,18 +209,19 @@ fn srtc_1d_fast_neutron_production_matches_oltaris_fe() {
     ]);
 }
 
-/// Physics target: fast-neutron agreement to ±25% everywhere (currently ~0.75).
+/// Physics target: fast-neutron agreement to ±10%. Was ±25%, which 0.80 and 0.84
+/// already met.
 #[test]
-#[ignore = "SRTC fast-neutron production ~0.75x OLTARIS at shallow-mid Fe depths; unignore when closed"]
+#[ignore = "known gap: fast neutrons in Fe read 0.80 / 0.84 of OLTARIS at 5 / 50 mm, cause unknown; unignore when closed"]
 fn srtc_1d_fast_neutron_production_target_oltaris_fe() {
     assert_neutron_bands(&[
         NeutronBand {
             radius_mm: 5,
-            fast: (0.75, 1.25),
+            fast: (0.90, 1.10),
         },
         NeutronBand {
             radius_mm: 50,
-            fast: (0.75, 1.25),
+            fast: (0.90, 1.10),
         },
     ]);
 }
@@ -243,6 +244,16 @@ fn srtc_1d_fast_neutron_production_target_oltaris_fe() {
 /// below.
 #[test]
 fn srtc_1d_fast_neutron_production_matches_oltaris_tungsten() {
+    // Re-pinned 2026-12-02 at ± max(4σ, 5%) over SRTC_REF_SEED 1–4, after the
+    // proton data became every tungsten isotope (was W-184 alone): 0.948
+    // (0.019) / 0.553 (0.004) / 0.448 (0.005); 2026-12-31, seeds 1–3: 0.942 /
+    // 0.546 / 0.440.
+    assert_tungsten_bands(&[(5, 0.87, 1.03), (20, 0.515, 0.58), (50, 0.425, 0.47)]);
+}
+
+/// Fast-neutron flux at the centre of the tungsten spheres, each `(radius [mm],
+/// lo, hi)` band on SRTC / OLTARIS.
+fn assert_tungsten_bands(bands: &[(u32, f64, f64)]) {
     if !Path::new(OLTARIS_W).is_dir() {
         srtc_rs::testsupport::note_skip(&format!("{OLTARIS_W} unavailable"));
         return;
@@ -278,18 +289,6 @@ fn srtc_1d_fast_neutron_production_matches_oltaris_tungsten() {
     let density = MaterialKind::Tungsten.density_g_cm3();
 
     let mut failures = Vec::new();
-    // The target test re-runs this with the physics goal instead of the pins.
-    let target = std::env::var("SRTC_OLTARIS_W_TARGET").is_ok();
-    let bands: [(u32, f64, f64); 3] = if target {
-        [(5, 0.75, 1.25), (20, 0.75, 1.25), (50, 0.75, 1.25)]
-    } else {
-        // Re-pinned 2026-12-02 at ± max(4σ, 5%) over SRTC_REF_SEED 1–4, after
-        // the proton data became every tungsten isotope (was W-184 alone):
-        // 0.948 (0.019) / 0.553 (0.004) / 0.448 (0.005). Were 0.82–1.04 /
-        // 0.48–0.55 / 0.37–0.42 (2026-11-28), 0.55–1.05 / 0.25–0.55 /
-        // 0.15–0.45 before that.
-        [(5, 0.87, 1.03), (20, 0.525, 0.58), (50, 0.425, 0.47)]
-    };
     for (i, (radius_mm, lo, hi)) in bands.iter().enumerate() {
         let Some(dir) = w_case_dir(*radius_mm) else {
             // A missing radius would otherwise drop its band without a word.
@@ -354,18 +353,9 @@ fn srtc_1d_fast_neutron_production_matches_oltaris_tungsten() {
     );
 }
 
-/// Physics target for the tungsten arm: the same ±25% agreement the iron test
-/// aims at. Currently 0.72 / 0.36 / 0.25 with depth, so this stays ignored until
-/// the high-Z secondary-neutron falloff is understood.
+/// Physics target for the tungsten arm: the ±10% the iron target aims at.
 #[test]
-#[ignore = "SRTC fast-neutron production falls to 0.25x OLTARIS in deep tungsten; unignore when closed"]
+#[ignore = "known gap: fast neutrons in W fall to 0.54 / 0.44 of OLTARIS at 20 / 50 mm, cause unknown; unignore when closed"]
 fn srtc_1d_fast_neutron_production_target_oltaris_tungsten() {
-    if !Path::new(OLTARIS_W).is_dir() {
-        srtc_rs::testsupport::note_skip(&format!("{OLTARIS_W} unavailable"));
-        return;
-    }
-    // Same harness, target bands. Kept as a separate test so the pinned one above
-    // stays green and this one flips when the physics closes.
-    std::env::set_var("SRTC_OLTARIS_W_TARGET", "1");
-    srtc_1d_fast_neutron_production_matches_oltaris_tungsten();
+    assert_tungsten_bands(&[(5, 0.90, 1.10), (20, 0.90, 1.10), (50, 0.90, 1.10)]);
 }

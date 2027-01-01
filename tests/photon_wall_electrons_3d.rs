@@ -29,7 +29,7 @@
 //! reads 1.19 (1.95 without it, K X-rays included, issue #28), and the others
 //! 0.92–1.00.
 //!
-//! Gated: every row. Tungsten at 150 keV still sits high; what is left may be
+//! Gated: six of the ten rows (`BANDS`). Tungsten at 150 keV still sits high; what is left may be
 //! the photo-electron's direction, one fixed cosine. The
 //! 100 keV rows are in the reference file and not run here (the tungsten one
 //! costs twice the others for a number that is not gated).

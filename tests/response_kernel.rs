@@ -8,13 +8,13 @@
 //! Two properties are being asserted, and they fail differently:
 //!
 //! * **Fold-back.** Folding the source the matrix was built from must give the
-//!   dose a direct run gives. This catches a normalisation slip -- the columns
-//!   are divided by their bin's flux integral, and getting that backwards
-//!   scales the answer by the spectrum rather than removing it.
-//! * **Linearity.** Two spectra folded separately and summed must equal their
-//!   sum folded once. This is the property that makes a matrix meaningful at
-//!   all, and it is what would break if a per-run cut or normalisation were
-//!   ever baked into a column.
+//!   dose and the proton spectrum a direct run gives. This catches a
+//!   normalisation slip -- the columns are divided by their bin's flux
+//!   integral, and getting that backwards scales the answer by the spectrum
+//!   rather than removing it.
+//! * **Independence of the build spectrum.** The columns do not move when the
+//!   source is scaled, and the matrix answers for a spectrum it was not built
+//!   from.
 //!
 //! The heavy-ion half is deterministic and asserted to round-off in
 //! `src/raytrace/deterministic.rs`; only the proton half needs statistics.
@@ -159,54 +159,81 @@ fn folding_the_source_back_reproduces_the_direct_run() {
     }
 }
 
+/// A matrix built from one spectrum answers for another: fold a spectrum harder
+/// by √E through it and compare with transporting that spectrum. Same seeds, so
+/// what is left is the two spectra's different shape inside a source bin.
 #[test]
-fn the_fold_is_linear_in_the_source() {
+fn a_matrix_built_from_one_spectrum_answers_for_another() {
     if !prerequisites_present() {
         return;
     }
-    let kernel = response(&engine(), 1.0);
-    let n = kernel.source_bin_integral.len();
-    assert!(n > 4, "expected a multi-bin source, got {n}");
-
-    // split the source in two, fold each half, and compare against the whole
-    let mut low = kernel.source_bin_integral.clone();
-    let mut high = kernel.source_bin_integral.clone();
-    low[n / 2..].fill(0.0);
-    high[..n / 2].fill(0.0);
-
-    let whole = kernel.fold_dose(&kernel.source_bin_integral);
-    let parts = kernel.fold_dose(&low) + kernel.fold_dose(&high);
-    assert!(
-        (whole - parts).abs() <= 1e-12 * whole.abs().max(1.0),
-        "folding in two pieces gave {parts:e}, in one {whole:e}"
-    );
-
-    // and the spectrum fold, which is the operation SPAR actually uses for SEE
-    let whole_spectrum = kernel.fold_proton_spectrum(&kernel.source_bin_integral);
-    let low_spectrum = kernel.fold_proton_spectrum(&low);
-    let high_spectrum = kernel.fold_proton_spectrum(&high);
-    for (bin, w) in whole_spectrum.iter().enumerate() {
-        let p = low_spectrum[bin] + high_spectrum[bin];
-        assert!(
-            (w - p).abs() <= 1e-12 * w.abs().max(1.0),
-            "bin {bin}: {w:e} whole, {p:e} in pieces"
-        );
+    let dir = tempfile::tempdir().expect("tempdir");
+    let harder = dir.path().join("harder.csv");
+    let text = std::fs::read_to_string(SPECTRUM).expect("source spectrum");
+    let mut out = String::new();
+    for line in text.lines() {
+        let mut cells = line.splitn(2, ',');
+        let (e, f) = (cells.next().unwrap_or(""), cells.next().unwrap_or(""));
+        match (e.trim().parse::<f64>(), f.trim().parse::<f64>()) {
+            (Ok(e), Ok(f)) => out.push_str(&format!("{e},{:e}\n", f * (e / 10.0).sqrt())),
+            _ => out.push_str(&format!("{line}\n")),
+        }
     }
+    std::fs::write(&harder, out).expect("write spectrum");
+
+    let base = response(&engine(), 1.0);
+    let other = engine_from(harder.to_str().expect("utf-8 path"));
+    let source = response(&other, 1.0).source_bin_integral;
+    assert_eq!(source.len(), base.source_bin_integral.len());
+    let folded = base.fold_dose(&source);
+    let (direct, sd) = direct_dose(&other, 1.0);
+    let own = base.fold_dose(&base.source_bin_integral);
+    eprintln!(
+        "harder spectrum, 1 g/cm2: folded {folded:.4e}, direct {direct:.4e} (+/- {sd:.1e}), ratio {:.4}; the build spectrum's dose {own:.4e}",
+        folded / direct
+    );
+    assert!(
+        (folded / direct - 1.0).abs() < 0.02,
+        "fold {folded:e} vs transport {direct:e} of a spectrum the matrix was not built from"
+    );
+    assert!(
+        (own / direct - 1.0).abs() > 0.2,
+        "the two spectra give the same dose, so nothing was tested"
+    );
 }
 
+/// The transmitted proton spectrum folded back is the direct run's, bin by bin.
 #[test]
-fn doubling_the_source_doubles_the_answer() {
+fn folding_the_source_back_reproduces_the_transmitted_spectrum() {
     if !prerequisites_present() {
         return;
     }
-    let kernel = response(&engine(), 1.0);
-    let doubled: Vec<f64> = kernel.source_bin_integral.iter().map(|s| s * 2.0).collect();
-    let once = kernel.fold_dose(&kernel.source_bin_integral);
-    let twice = kernel.fold_dose(&doubled);
-    assert!(
-        (twice - 2.0 * once).abs() <= 1e-12 * twice.abs().max(1.0),
-        "{once:e} folded once, {twice:e} at double the source"
-    );
+    let engine = engine();
+    let kernel = response(&engine, 1.0);
+    let folded = kernel.fold_proton_spectrum(&kernel.source_bin_integral);
+    let direct: Vec<(f64, f64, f64)> = engine
+        .run(RunRequest::new(
+            1.0,
+            histories(),
+            HistorySamplingMode::FixedPerBin,
+            SEED,
+        ))
+        .expect("direct run")
+        .spectrum_rows
+        .iter()
+        .filter(|r| r.particle == Some(ParticleKind::Proton) && !r.hi_secondary)
+        .map(|r| (r.bin_low_mev, r.bin_high_mev, r.weighted_counts))
+        .collect();
+    assert_eq!(folded.len(), direct.len());
+    let total: f64 = direct.iter().map(|d| d.2).sum();
+    assert!(total > 0.0, "no protons transmitted");
+    for (i, (f, (lo, hi, d))) in folded.iter().zip(&direct).enumerate() {
+        assert!(
+            (kernel.energy_out_edges_mev[i] - lo).abs() <= 1e-12 * lo.abs()
+                && (f - d).abs() <= 1e-9 * total,
+            "{lo}-{hi} MeV: folded {f:e}, direct {d:e}"
+        );
+    }
 }
 
 #[test]

@@ -73,8 +73,8 @@ against the same walk.
 SRTC's adjoint transfer operator is the exact transpose of its forward operator,
 built from the same multigroup matrices. That is more than an implementation
 convenience: it turns forward--adjoint reciprocity into a property that can be
-tested numerically. `adjoint_regression::matrix_t_adjoint_is_exact_transpose`
-asserts the matrix identity, and
+tested numerically. `adjoint_regression::adjoint_operator_is_the_transpose_of_the_forward_matrix`
+asserts the identity, and
 `adjoint_verification::test_reciprocity_multigroup_volumetric` asserts that
 forward and adjoint Monte Carlo agree on the same multigroup problem. The
 transpose covers the matrix, not everything around it: continuous slowing-down

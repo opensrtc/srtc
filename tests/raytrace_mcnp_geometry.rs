@@ -9,10 +9,7 @@ use srtc_rs::io::{
     parse_novice_deck, GeometryConfig, McnpGeometryConfig, RaytraceGeometry, ShieldLayer,
 };
 use srtc_rs::physics::MaterialKind;
-use srtc_rs::raytrace::{
-    cube_face_normal_thickness_g_cm2, cube_slant_thickness_from_direction, DoseDepthCurve,
-    McnpRaytraceModel, RaytraceRunner,
-};
+use srtc_rs::raytrace::{DoseDepthCurve, McnpRaytraceModel, RaytraceRunner};
 
 const CUBE_DECK: &str = r#"
 SPECTRUM PARTICLE=PROTON
@@ -89,32 +86,32 @@ fn mcnp_rpp_cube_matches_analytic_runner() {
     .unwrap();
     let result = runner.run().unwrap();
 
+    // Every traced chord against the closed form, h/max|nᵢ|, which shares no
+    // code with the tracer. The tracer's surface nudge leaves ~3e-10 g/cm².
     let rho = MaterialKind::Al.density_g_cm3();
-    let half = 0.5;
     let model = McnpRaytraceModel::from_config(cfg.mcnp_geometry.as_ref().unwrap(), None).unwrap();
-    let dirs = runner.grid.weighted_directions();
-    let (w, t): (f64, f64) = dirs.iter().fold((0.0, 0.0), |(w, t), ray| {
-        let tau = model
+    let rays = runner.grid.weighted_directions();
+    assert_eq!(rays.len(), 72 * 36);
+    let (mut weight, mut sum) = (0.0, 0.0);
+    for ray in &rays {
+        let n = ray.direction.abs();
+        let expected = 0.5 * rho / n.x.max(n.y).max(n.z);
+        let traced = model
             .path_depth(DVec3::ZERO, ray.direction, &cfg.geometry)
             .total_g_cm2;
-        (w + ray.solid_angle_weight, t + ray.solid_angle_weight * tau)
-    });
-    let mean_analytic = t / w;
+        assert!(
+            (traced - expected).abs() < 1e-8,
+            "direction {n}: traced {traced} g/cm², chord {expected}"
+        );
+        weight += ray.solid_angle_weight;
+        sum += ray.solid_angle_weight * expected;
+    }
     assert!(
-        (result.mean_depth_g_cm2 - mean_analytic).abs() < 1e-9,
-        "runner {:.6} vs grid {:.6}",
+        (result.mean_depth_g_cm2 - sum / weight).abs() < 1e-8,
+        "runner mean {} g/cm², {} from the chords",
         result.mean_depth_g_cm2,
-        mean_analytic
+        sum / weight
     );
-
-    let tau_face = cube_face_normal_thickness_g_cm2(half, rho);
-    let dir = DVec3::Z;
-    let tau_mcnp = model
-        .path_depth(DVec3::ZERO, dir, &cfg.geometry)
-        .total_g_cm2;
-    let tau_analytic = cube_slant_thickness_from_direction(dir, half, rho);
-    assert!((tau_mcnp - tau_analytic).abs() < 1e-9);
-    assert!((tau_mcnp - tau_face).abs() < 1e-9);
 }
 
 #[test]
@@ -161,9 +158,9 @@ fn mcnp_layered_al_cu_two_segments() {
         MaterialKind::from_str("copper").unwrap()
     );
     // Hand calculation along +z from z = −0.01: 0.01 cm of Al to the PZ 0
-    // plane, then 0.5 cm of Cu to the RPP face, each at the density the engine
-    // resolves for the material (the compendium's — see
-    // `mcnp_cell_density_overrides_the_compendium` for the cell card's).
+    // plane, then 0.5 cm of Cu to the RPP face. The cell cards carry the
+    // compendium densities; `mcnp_cell_density_overrides_the_compendium` has
+    // one that does not.
     let rho = |m: MaterialKind| cfg.geometry.density_g_cm3(&m.to_string(), m);
     let copper = MaterialKind::from_str("copper").unwrap();
     let (al, cu) = (0.01 * rho(MaterialKind::Al), 0.5 * rho(copper));

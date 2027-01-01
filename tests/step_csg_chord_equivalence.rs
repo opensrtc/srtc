@@ -135,30 +135,48 @@ fn cube_distribution_matches_the_analytic_chord_histogram() {
     let got = distribution_for(&artifact, half_cm * 10.0, grid);
 
     let density = MaterialKind::Al.density_g_cm3();
-    let analytic_mm_al = weighted_mean(&cube_thickness_histogram(
-        grid.n_azimuth,
-        grid.n_polar,
-        half_cm,
-        density,
-    )) / (density * 0.1);
+    let analytic: Vec<(f64, f64)> =
+        cube_thickness_histogram(grid.n_azimuth, grid.n_polar, half_cm, density)
+            .into_iter()
+            .map(|(tau, w)| (tau / (density * 0.1), w))
+            .collect();
+    let total: f64 = analytic.iter().map(|(_, w)| w).sum();
 
-    let rel = (got.mean_al_equiv_mm - analytic_mm_al).abs() / analytic_mm_al;
-    assert!(
-        rel < 0.02,
-        "mean chord: mesh {:.4} mm Al-eq vs analytic {analytic_mm_al:.4} ({:+.2}%)",
-        got.mean_al_equiv_mm,
-        rel * 100.0
-    );
+    // Flat faces tessellate exactly, so only the tracer's surface nudge and the
+    // f32 mesh are left.
+    const TOL_MM: f64 = 1e-4;
+    let extreme = |pick: fn(f64, f64) -> f64| analytic.iter().map(|p| p.0).reduce(pick).unwrap();
+    for (what, mesh, expected) in [
+        ("mean", got.mean_al_equiv_mm, weighted_mean(&analytic)),
+        ("minimum", got.min_al_equiv_mm, extreme(f64::min)),
+        ("maximum", got.max_al_equiv_mm, extreme(f64::max)),
+    ] {
+        println!("cube {what} chord: mesh {mesh:.6} mm, closed form {expected:.6}");
+        assert!(
+            (mesh - expected).abs() < TOL_MM,
+            "{what} chord: mesh {mesh:.6} mm Al-eq, closed form {expected:.6}"
+        );
+    }
 
-    // The face-normal chord is the shortest way out of a cube from its centre:
-    // exactly the half-extent, which in mm of aluminum equivalent is that same
-    // number again, since the material *is* aluminum. Nothing may be thinner —
-    // anything less means a leak through the mesh.
-    assert!(
-        got.min_al_equiv_mm > 0.9 * half_mm,
-        "minimum chord {:.4} mm undershoots the {half_mm:.1} mm half-extent",
-        got.min_al_equiv_mm
-    );
+    // The histogram itself: at each bin edge, the solid angle below it, allowing
+    // a chord within TOL_MM of the edge to fall on either side.
+    assert!(got.bins.len() > 100, "{} bins", got.bins.len());
+    let below = |mm: f64| -> f64 {
+        let w: f64 = analytic.iter().filter(|p| p.0 <= mm).map(|p| p.1).sum();
+        w / total
+    };
+    for bin in &got.bins {
+        let (lo, hi) = (
+            below(bin.al_equiv_mm_high - TOL_MM),
+            below(bin.al_equiv_mm_high + TOL_MM),
+        );
+        assert!(
+            bin.cumulative_frac > lo - 1e-9 && bin.cumulative_frac < hi + 1e-9,
+            "{:.4} of the sky below {:.4} mm, closed form {lo:.4}-{hi:.4}",
+            bin.cumulative_frac,
+            bin.al_equiv_mm_high
+        );
+    }
 }
 
 #[test]
@@ -173,23 +191,20 @@ fn sphere_distribution_collapses_onto_its_radius() {
 
     let got = distribution_for(&artifact, radius_mm * 0.1 * 10.0, RayGrid::new(64, 32));
 
-    let spread = (got.max_al_equiv_mm - got.min_al_equiv_mm) / radius_mm;
+    // Facets inscribe the sphere: no chord is longer than the radius, and the
+    // shortest is short by the sagitta, 0.02 mm at most (`--lin-defl-mm`).
+    println!(
+        "sphere chords: {:.6}-{:.6} mm, mean {:.6}",
+        got.min_al_equiv_mm, got.max_al_equiv_mm, got.mean_al_equiv_mm
+    );
     assert!(
-        spread < 0.02,
-        "chord spread {:.3}% of the radius (min {:.4}, max {:.4} mm) — \
-         a sphere's chords from the centre are all equal",
-        spread * 100.0,
-        got.min_al_equiv_mm,
+        got.max_al_equiv_mm < radius_mm + 1e-4,
+        "longest chord {:.6} mm leaves a sphere of {radius_mm} mm",
         got.max_al_equiv_mm
     );
-
-    // Tessellation inscribes the true surface, so the mesh may only undershoot.
-    let rel = (got.mean_al_equiv_mm - radius_mm) / radius_mm;
     assert!(
-        rel <= 0.002 && rel > -0.02,
-        "mean chord {:.4} mm vs radius {radius_mm:.1} mm ({:+.3}%) — \
-         tessellation should inscribe, not circumscribe",
-        got.mean_al_equiv_mm,
-        rel * 100.0
+        got.min_al_equiv_mm > radius_mm - 0.02 - 1e-4,
+        "shortest chord {:.6} mm of a {radius_mm} mm sphere meshed to 0.02 mm",
+        got.min_al_equiv_mm
     );
 }

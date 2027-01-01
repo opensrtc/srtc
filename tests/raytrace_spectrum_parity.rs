@@ -1,4 +1,4 @@
-//! Spectrum ray-trace parity: uniform shell depth → 1D spectrum at that depth.
+//! Spectrum ray-trace parity: each ray reads the table at its own depth.
 
 use std::path::Path;
 
@@ -49,53 +49,49 @@ fn rt_cfg() -> RaytraceConfig {
     }
 }
 
-#[test]
-fn uniform_depth_sphere_matches_1d_spectrum_synthetic() {
-    let depth = 2.0;
-    let table = SpectrumDepthTable::linear_depth_test(ParticleKind::Proton, &[depth], 4);
-    let geom = test_geometry(depth);
-    let runner =
-        RaytraceSpectrumRunner::from_config(&rt_cfg(), &geom, &geom.layers, &table, None, None)
-            .unwrap();
-    let result = runner.run().unwrap();
-    let expected = table.spectrum_at(depth);
-    for (got, exp) in result.fluence.iter().zip(expected.iter()) {
-        let rel = (got - exp).abs() / exp.max(1e-30);
-        assert!(rel < 1e-10, "bin {got} vs {exp} (rel {rel:.2e})");
-    }
-}
-
-#[test]
-fn uniform_depth_cube_single_material_spectrum_parity() {
-    let rho = MaterialKind::Al.density_g_cm3();
-    let half_width = 0.5;
-    let depth = half_width * rho;
-    let table = SpectrumDepthTable::linear_depth_test(ParticleKind::Proton, &[depth], 3);
-    let geom = test_geometry(depth);
+/// A table whose bin `b` holds depth × (b + 1), tabulated either side of every
+/// depth used, so the result is the solid-angle mean depth × (b + 1). (It was
+/// tabulated at the expected depth alone, where any ray depth read the same.)
+fn check_depth_linear_spectrum(geometry: RaytraceGeometry, layer: f64, mean: f64, tol: f64) {
+    let table = SpectrumDepthTable::linear_depth_test(ParticleKind::Proton, &[0.5, 1.5, 6.0], 4);
+    let geom = test_geometry(layer);
     let mut cfg = rt_cfg();
-    cfg.geometry = RaytraceGeometry::Cube;
-    cfg.n_azimuth = 1;
-    cfg.n_polar = 1;
-    let runner =
-        RaytraceSpectrumRunner::from_config(&cfg, &geom, &geom.layers, &table, None, None).unwrap();
-    let result = runner.run().unwrap();
-    let expected = table.spectrum_at(depth);
-    for (got, exp) in result.fluence.iter().zip(expected.iter()) {
+    cfg.geometry = geometry;
+    let result = RaytraceSpectrumRunner::from_config(&cfg, &geom, &geom.layers, &table, None, None)
+        .unwrap()
+        .run()
+        .unwrap();
+    assert!(
+        (result.mean_depth_g_cm2 / mean - 1.0).abs() < tol,
+        "mean depth {} g/cm², expected {mean}",
+        result.mean_depth_g_cm2
+    );
+    assert_eq!(result.fluence.len(), 4);
+    for (b, got) in result.fluence.iter().enumerate() {
+        let expected = mean * (b as f64 + 1.0);
         assert!(
-            (got - exp).abs() < 1e-10,
-            "cube face-normal bin {got} vs {exp}"
+            (got / expected - 1.0).abs() < tol,
+            "bin {b}: {got}, expected {expected}"
         );
     }
 }
 
 #[test]
+fn sphere_spectrum_is_the_table_at_the_shell_depth() {
+    check_depth_linear_spectrum(RaytraceGeometry::Sphere, 2.0, 2.0, 1e-10);
+}
+
+/// The mean chord from a cube's centre is 1.2213748 half-widths (quadrature of
+/// 1/max|nᵢ|); the 180 × 90 grid is 1.1e-4 off it.
+#[test]
+fn cube_spectrum_is_the_table_at_the_mean_chord() {
+    let depth = 0.5 * MaterialKind::Al.density_g_cm3();
+    check_depth_linear_spectrum(RaytraceGeometry::Cube, depth, depth * 1.221_374_8, 2e-4);
+}
+
+#[test]
 fn proton_spectrum_depth_files_load_and_sphere_parity() {
     let dir = Path::new("test_spectrums");
-    if !dir.is_dir() {
-        eprintln!("skip: missing test_spectrums/");
-        return;
-    }
-
     let mut entries: Vec<(f64, std::path::PathBuf)> = std::fs::read_dir(dir)
         .unwrap()
         .filter_map(|e| e.ok())
@@ -104,10 +100,11 @@ fn proton_spectrum_depth_files_load_and_sphere_parity() {
             depth_from_proton_filename(&name).map(|d| (d, e.path()))
         })
         .collect();
-    if entries.len() < 2 {
-        eprintln!("skip: need ≥2 proton depth CSVs in test_spectrums/");
-        return;
-    }
+    assert!(
+        entries.len() >= 4,
+        "only {} of the committed proton depth CSVs found in test_spectrums/",
+        entries.len()
+    );
     entries.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
     entries.truncate(4);
 

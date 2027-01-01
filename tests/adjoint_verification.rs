@@ -478,15 +478,17 @@ fn test_adjoint_source_region_scoring() {
     );
 }
 
-/// Spherical shell adjoint scores must decrease as the Al thickness grows
-/// (analytic uniform cross sections, no HDF5 dependency).
+/// Adjoint particles born at the centre of an Al shell, folded with a unit source
+/// outside: the score per birth is the escape probability.
+///
+/// Without scatter it is exp(−Σ_t·t). With scatter (c = 0.9) the reference is an
+/// independent Monte Carlo of the same sphere (numpy, 4×10⁶ histories, implicit
+/// capture): 0.78183 ± 0.00009 for 1.6 mean free paths, 0.99596 for 0.04.
 #[test]
 fn test_spherical_adjoint_attenuates_with_thickness() {
     use srtc_rs::mc3d::slab::build_spherical_al_shell_geometry;
 
     let sigma_t = 0.8_f64;
-    let sigma_s = 0.72_f64;
-    let xs = AnalyticXs::single_group(sigma_t, sigma_s);
     let wcfg = WeightConfig {
         detector_response: vec![1.0],
         ..WeightConfig::default()
@@ -497,14 +499,14 @@ fn test_spherical_adjoint_attenuates_with_thickness() {
         max_collisions: 256,
         ..Default::default()
     };
-    let source = SourceSpectrum::uniform_single_group(1.0, 1.0, None);
     let n = 30_000usize;
 
-    let run = |thick_cm: f64, seed: u64| -> f64 {
+    let run = |thick_cm: f64, sigma_s: f64, seed: u64| -> (f64, f64) {
+        let xs = AnalyticXs::single_group(sigma_t, sigma_s);
         let (geom, layout) = build_spherical_al_shell_geometry(thick_cm, 50.0);
         let src = SourceSpectrum::uniform_single_group(1.0, 1.0, Some(layout.source_region));
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        let mut sum = 0.0;
+        let (mut sum, mut sumsq) = (0.0, 0.0);
         for _ in 0..n {
             let dir = isotropic(&mut rng);
             let mut p = Particle::new(
@@ -530,19 +532,26 @@ fn test_spherical_adjoint_attenuates_with_thickness() {
                 &mut rng,
             );
             sum += res.score;
+            sumsq += res.score * res.score;
         }
-        sum / n as f64
+        mean_se(sum, sumsq, n)
     };
 
-    let thin = run(0.05, 11);
-    let thick = run(2.0, 22);
-    let ratio = thick / thin.max(1e-30);
-    assert!(
-        ratio < 0.85,
-        "spherical adjoint must attenuate with shield thickness: thin={thin:.6e}, \
-         thick={thick:.6e}, ratio={ratio:.4} (expected clearly below 1)"
-    );
-    let _ = source; // silence unused in case layout changes
+    for (thick_cm, sigma_s, expected, seed) in [
+        (0.05, 0.0, (-sigma_t * 0.05_f64).exp(), 11),
+        (2.0, 0.0, (-sigma_t * 2.0_f64).exp(), 22),
+        (0.05, 0.72, 0.99596, 33),
+        (2.0, 0.72, 0.78183, 44),
+    ] {
+        let (score, se) = run(thick_cm, sigma_s, seed);
+        eprintln!(
+            "shell {thick_cm} cm, Σ_s {sigma_s}: {score:.5} ± {se:.5}, expected {expected:.5}"
+        );
+        assert!(
+            (score - expected).abs() <= 4.0 * se && se < 0.02 * expected,
+            "shell {thick_cm} cm, Σ_s {sigma_s}: score {score:.5} ± {se:.5}, expected {expected:.5}"
+        );
+    }
 }
 
 /// Sample mean and standard error of the mean from running sums.
@@ -551,99 +560,6 @@ fn mean_se(sum: f64, sumsq: f64, n: usize) -> (f64, f64) {
     let mean = sum / nf;
     let var = (sumsq / nf - mean * mean).max(0.0);
     (mean, (var / nf).sqrt())
-}
-
-/// Multi-group forward↔adjoint reciprocity on a 2-group AnalyticXs (no transport
-/// correction, no CSD). Forward: group-0 source at A, read the group-1 flux at B
-/// (from 0→1 downscatter). Adjoint: group-1 birth at B, read the group-0 flux at A
-/// (1→0 upscatter via the transposed matrix). If these match, the multi-group MC
-/// transpose (survival biasing + transposed sampling) is correct and the electron
-/// reciprocity break is MultigroupXs-specific (transport correction); if not, the MC
-/// multi-group transpose itself is the bug.
-#[test]
-#[ignore = "point-flux next-event estimator is heavy-tailed (1/r^2 singular) -> \
-           unstable mean; inconclusive as-is. Needs a volumetric/track-length estimator \
-           to reliably compare the 2-group MC transpose. Diagnostic scaffold only."]
-fn test_adjoint_forward_reciprocity_multigroup() {
-    let geom = shells();
-    // 2 groups: g0 (10 MeV) within 0.3 + downscatter 0.4 (out 0.7, abs 0.3);
-    //           g1 (1 MeV)  within 0.5, no upscatter (out 0.5, abs 0.5).
-    let xs = AnalyticXs {
-        sigma_t: vec![1.0, 1.0],
-        scatter: vec![vec![0.3, 0.4], vec![0.0, 0.5]],
-        group_energies: vec![10.0, 1.0],
-    };
-    let wcfg = WeightConfig::default();
-    let opts = TrackOptions {
-        record_tracks: false,
-        max_track_points: 0,
-        max_collisions: 200,
-        // Isolate the pure matrix transpose: no proton CH-MS/CSD (Photon anyway), no
-        // electron CSD. Defaults are fine (species is Photon here).
-        ..Default::default()
-    };
-    let n: usize = 200_000;
-    let a = DVec3::ZERO; // core
-    let b = DVec3::new(0.0, 0.0, 7.0); // shell
-
-    // Forward: group-0 source at A → group-1 flux at B.
-    let fwd = {
-        let mut rng = ChaCha8Rng::seed_from_u64(2_468);
-        let mut bank = DetectorBank::new();
-        bank.point_detectors.push(PointDetector::new(1, "B", b, 2));
-        for _ in 0..n {
-            let dir = isotropic(&mut rng);
-            let mut p = Particle::new(
-                a,
-                dir,
-                10.0,
-                ParticleType::Photon,
-                TransportMode::Forward,
-                1.0,
-            );
-            track_particle_3d(
-                &mut p, &geom, &xs, None, &wcfg, &mut bank, None, None, &opts, &mut rng,
-            );
-        }
-        let d = &bank.point_detectors[0];
-        mean_se(d.fluence[1], d.fluence_sq[1], n)
-    };
-
-    // Adjoint: group-1 birth at B → group-0 flux at A.
-    let adj = {
-        let mut rng = ChaCha8Rng::seed_from_u64(1_357);
-        let mut bank = DetectorBank::new();
-        bank.point_detectors.push(PointDetector::new(2, "A", a, 2));
-        for _ in 0..n {
-            let dir = isotropic(&mut rng);
-            let mut p = Particle::new(
-                b,
-                dir,
-                1.0,
-                ParticleType::Photon,
-                TransportMode::Adjoint,
-                1.0,
-            );
-            p.adjoint_detector_id = Some(2);
-            track_particle_3d(
-                &mut p, &geom, &xs, None, &wcfg, &mut bank, None, None, &opts, &mut rng,
-            );
-        }
-        let d = &bank.point_detectors[0];
-        mean_se(d.fluence[0], d.fluence_sq[0], n)
-    };
-
-    let (mf, sf) = fwd;
-    let (ma, sa) = adj;
-    let cse = (sf * sf + sa * sa).sqrt();
-    let ratio = if ma != 0.0 { mf / ma } else { f64::NAN };
-    eprintln!(
-        "2-group reciprocity: fwd flux(B,g1)={mf:.5e}±{sf:.2e}  adj flux(A,g0)={ma:.5e}±{sa:.2e}  ratio={ratio:.4}"
-    );
-    assert!(
-        (mf - ma).abs() <= 4.0 * cse.max(1e-12),
-        "multi-group reciprocity violated: fwd={mf:.5e}±{sf:.2e} adj={ma:.5e}±{sa:.2e} ratio={ratio:.4}"
-    );
 }
 
 /// STABLE multi-group forward↔adjoint reciprocity: 2-group AnalyticXs with volumetric
@@ -660,11 +576,23 @@ fn test_adjoint_forward_reciprocity_multigroup() {
 /// not the core MC. Multi-group companion to `test_adjoint_forward_reciprocity_3d`.
 #[test]
 fn test_reciprocity_multigroup_volumetric() {
+    check_volumetric_reciprocity([1.0, 1.0], [[0.3, 0.4], [0.0, 0.5]]);
+}
+
+/// The same with the within-group correction of `sigma_transport` applied (μ̄ =
+/// 0.9 taken off σ_t and the within-group scatter alike): the two groups have
+/// different σ_t, so dividing by the other group's fails here.
+#[test]
+fn test_reciprocity_multigroup_volumetric_unequal_totals() {
+    check_volumetric_reciprocity([0.73, 0.55], [[0.03, 0.4], [0.0, 0.05]]);
+}
+
+fn check_volumetric_reciprocity(sigma_t: [f64; 2], scatter: [[f64; 2]; 2]) {
     use std::f64::consts::PI;
     let geom = shells();
     let xs = AnalyticXs {
-        sigma_t: vec![1.0, 1.0],
-        scatter: vec![vec![0.3, 0.4], vec![0.0, 0.5]],
+        sigma_t: sigma_t.to_vec(),
+        scatter: scatter.iter().map(|r| r.to_vec()).collect(),
         group_energies: vec![10.0, 1.0],
     };
     let wcfg = WeightConfig::default();
@@ -757,99 +685,7 @@ fn test_reciprocity_multigroup_volumetric() {
     );
 }
 
-/// Diagnostic 1: t_adjoint == t_forwardᵀ in the BUILT multigroup matrices (electron
-/// block). Guaranteed by construction (t.transpose() + build verification), confirmed
-/// here directly on the loaded h5.
-#[test]
-#[ignore = "needs data/processed/jendl-5"]
-fn diag_t_adjoint_is_transpose() {
-    use srtc_rs::adjoint::MultigroupData;
-    let dir = std::path::Path::new("data/processed/jendl-5");
-    if !dir.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: multigroup unavailable");
-        return;
-    }
-    let mg = MultigroupData::load(dir).expect("mg");
-    let m = &mg.materials[0]; // Al
-    let n = m.n_total.min(60);
-    let mut worst = 0.0_f64;
-    for l in 0..=m.l_max {
-        for a in 0..n {
-            for b in 0..n {
-                let d = (m.adjoint(l, a, b) - m.forward(l, b, a)).abs();
-                worst = worst.max(d);
-            }
-        }
-    }
-    eprintln!("diag t_adjoint==t_forwardᵀ: worst |Δ| = {worst:.3e}");
-    assert!(
-        worst < 1e-9,
-        "t_adjoint is not the exact transpose: worst {worst:.3e}"
-    );
-}
-
-/// Diagnostic 2: does the multigroup TRANSPORT CORRECTION break the multi-group
-/// transpose? Re-run the volumetric 2-group reciprocity with a transport-corrected XS
-/// (subtract a within-group Δ = σ_s_wg·μ̄ from BOTH σ_t and the within-group scatter,
-/// mimicking sigma_transport). If reciprocity still holds, the transport-correction
-/// *concept* is transpose-preserving; if it breaks, the correction is the electron bug.
-#[test]
-#[ignore = "diagnostic: run explicitly"]
-fn diag_reciprocity_multigroup_transport_corrected() {
-    use std::f64::consts::PI;
-    let geom = shells();
-    // μ̄=0.9 within-group: Δ0=0.3·0.9=0.27, Δ1=0.5·0.9=0.45.
-    let xs = AnalyticXs {
-        sigma_t: vec![1.0 - 0.27, 1.0 - 0.45],
-        scatter: vec![vec![0.3 - 0.27, 0.4], vec![0.0, 0.5 - 0.45]],
-        group_energies: vec![10.0, 1.0],
-    };
-    let wcfg = WeightConfig::default();
-    let opts = TrackOptions {
-        max_collisions: 500,
-        ..Default::default()
-    };
-    let n: usize = 800_000;
-    let v_core = 4.0 / 3.0 * PI * 5.0f64.powi(3);
-    let v_shell = 4.0 / 3.0 * PI * (10.0f64.powi(3) - 5.0f64.powi(3));
-    let sample_shell = |r_in: f64, r_out: f64, rng: &mut ChaCha8Rng| -> DVec3 {
-        let u: f64 = rng.gen();
-        isotropic(rng) * (r_in.powi(3) + u * (r_out.powi(3) - r_in.powi(3))).cbrt()
-    };
-    let run = |src_r: (f64, f64),
-               det_region: usize,
-               read_g: usize,
-               e0: f64,
-               mode: TransportMode,
-               seed: u64| {
-        let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        let mut bank = DetectorBank::new();
-        let mut vol = VolumetricDetector::new(1, "d", det_region, 2);
-        vol.region_volume = 1.0;
-        vol.region_mass = 1.0;
-        bank.volumetric_detectors.push(vol);
-        for _ in 0..n {
-            let pos = sample_shell(src_r.0, src_r.1, &mut rng);
-            let dir = isotropic(&mut rng);
-            let mut p = Particle::new(pos, dir, e0, ParticleType::Photon, mode, 1.0);
-            if mode == TransportMode::Adjoint {
-                p.adjoint_detector_id = Some(1);
-            }
-            track_particle_3d(
-                &mut p, &geom, &xs, None, &wcfg, &mut bank, None, None, &opts, &mut rng,
-            );
-        }
-        bank.volumetric_detectors[0].flux[read_g] / n as f64
-    };
-    let fwd = run((0.0, 5.0), 1, 1, 10.0, TransportMode::Forward, 11) * v_core;
-    let adj = run((5.0, 10.0), 0, 0, 1.0, TransportMode::Adjoint, 22) * v_shell;
-    let ratio = fwd / adj;
-    eprintln!(
-        "transport-corrected 2-group reciprocity: fwd={fwd:.5e} adj={adj:.5e} ratio={ratio:.4}"
-    );
-}
-
-/// Diagnostic 3: does the multi-group reciprocity error ACCUMULATE with group count?
+/// Diagnostic (prints, asserts nothing): does the multi-group reciprocity error ACCUMULATE with group count?
 /// An N-group downscatter cascade (g→g and g→g+1), forward source g0 in core → read
 /// group-(N-1) flux in shell; adjoint source g(N-1) in shell → read group-0 flux in
 /// core. If the 2-group ~0.2% error grows to the electron's ~30% at large N, the break

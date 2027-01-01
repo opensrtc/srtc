@@ -56,11 +56,11 @@ async fn health_reports_the_build_and_data_state() {
     let json = body_json(res).await;
     assert_eq!(json["service"], "srtc-viewer");
     assert!(
-        json.get("git_commit").is_some(),
+        json["git_commit"].as_str().is_some_and(|c| !c.is_empty()),
         "health reports the build commit: {json}"
     );
     assert!(
-        json.get("data_status").is_some(),
+        json["data_status"].as_str().is_some_and(|s| !s.is_empty()),
         "health reports data state: {json}"
     );
 }
@@ -194,7 +194,7 @@ mod auth_off {
 /// The per-user home is what every path resolves under, so the same relative
 /// path means a different file for a different user. Checked here without a
 /// database by building the two identities directly — the auth-on wiring is
-/// covered by the login tests; what matters here is that the *path* layer keeps
+/// covered by `every_route_but_the_public_ones_needs_a_session`; what matters here is that the *path* layer keeps
 /// them apart.
 #[tokio::test]
 async fn the_same_relative_path_is_a_different_file_for_each_user() {

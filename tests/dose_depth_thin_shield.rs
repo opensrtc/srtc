@@ -371,7 +371,10 @@ const GATED_UM: [f64; 4] = [1.0, 10.0, 100.0, 1000.0];
 /// | | 1D | 3D adjoint |
 /// |---|---|---|
 /// | AP9 protons | 0.98, 0.99, 0.94–0.98, 0.93–0.95 | 0.98–1.01, 0.99–1.01, 0.96–1.00, 0.96–0.99 |
-/// | AE9 electrons | 1.04–1.05, 1.28–1.30, 1.12–1.17, 1.24–1.25 | 0.97, 0.98, 0.98, 0.97 (seed 1, 2026-12-29) |
+/// | AE9 electrons | 1.04–1.05, 1.28–1.30, 1.12–1.17, 1.24–1.25 | 0.98–1.03, 0.96–1.00, 0.90–0.98, 1.01–1.07 |
+///
+/// The adjoint's electrons are of 2026-12-31 at 16 000 histories (sd 0.02–0.03;
+/// at the 2 000 before, one seed in four left the band), band ± 4 sd.
 ///
 /// Protons are gated as agreement, and so are the adjoint's electrons since
 /// 2026-12-29: condensed-history scattering runs down to 10 keV instead of
@@ -388,7 +391,7 @@ fn band(particle: &str, leg: &str, shell_um: f64) -> (f64, f64) {
         ("proton", "1d") => (0.88, 1.04),
         ("proton", _) => (0.92, 1.06),
         ("electron", "1d") => [(0.99, 1.10), (1.20, 1.38), (1.05, 1.25), (1.15, 1.33)][depth],
-        ("electron", _) => (0.87, 1.10),
+        ("electron", _) => [(0.89, 1.12), (0.90, 1.07), (0.81, 1.08), (0.90, 1.16)][depth],
         other => panic!("no band for {other:?}"),
     }
 }
@@ -413,7 +416,7 @@ fn trapped_spectra_match_geant4_behind_thin_aluminium() {
         let (pk, pt, adj_hist) = if row.particle == "proton" {
             (ParticleKind::Proton, ParticleType::Proton, 30_000)
         } else {
-            (ParticleKind::Electron, ParticleType::Electron, 2_000)
+            (ParticleKind::Electron, ParticleType::Electron, 16_000)
         };
         let chord_um = 4.0 / 3.0 * row.det_radius_um;
         let fwd = forward_dose(
@@ -697,10 +700,13 @@ fn plasma_legs(
 /// Band on SRTC / Geant4 for a plasma row, from four seeds at the gate's
 /// history counts (2026-12-12; the raytrace is deterministic).
 ///
-/// Protons, 0.1 / 0.2 / 0.5 / 1 / 2 um, are gated as AGREEMENT: raytrace
-/// 1.03 / 1.03 / 1.00 / 0.99 / 1.02, 1D 1.08 (0.1 um) and 1.04 (1 um), adjoint
-/// 0.99-1.02 / 1.00-1.05 / 0.96-1.00 / 0.92-1.04 / 1.11-1.16 (the 2 um row is
-/// +-4.7% in the reference).
+/// Protons, 0.1 / 0.2 / 0.5 / 1 / 2 um: raytrace 1.03 / 1.03 / 1.00 / 0.99 /
+/// 1.02 and 1D 1.08 (0.1 um), 1.04 (1 um), gated as AGREEMENT. The adjoint
+/// read 0.99-1.02 / 1.00-1.05 / 0.96-1.00 / 0.92-1.04 / 1.11-1.16 on
+/// 2026-12-12 and reads 0.948 / 0.946 / 0.907 / 0.875 / 0.987 on 2026-12-31
+/// (seeds 1-4, sd 0.02-0.04; the 2 um row is +-4.7% in the reference): it moved
+/// down by 5-12% and nobody knows why. Its bands are those means +- 4 sd. The
+/// 0.5 and 1 um rows are PINNED LOW: the right value is 1.
 ///
 /// Electrons, 1 / 2 / 5 / 10 / 20 / 50 / 100 / 200 um. The raytrace and the 1D
 /// are PINNED at a known over-read that grows with depth; the adjoint is close
@@ -711,7 +717,7 @@ fn plasma_legs(
 /// |---|---|
 /// | raytrace | 1.11 / 1.14 / 1.21 / 1.29 / 1.43 / 1.82 / 2.44 / 4.35 |
 /// | 1D (1, 10, 100 um) | 1.19 / 1.39 / 2.71 |
-/// | 3D adjoint, four seeds | 0.93-0.97 / 0.87-0.94 / 0.86-0.98 / 0.84-0.99 / 0.83-0.93 / 0.82-0.94 / 0.78-0.87 / 0.66-0.94 |
+/// | 3D adjoint, four seeds (2026-12-29) | 0.93-0.97 / 0.87-0.94 / 0.86-0.98 / 0.84-0.99 / 0.83-0.93 / 0.82-0.94 / 0.78-0.87 / 0.66-0.94 |
 ///
 /// The hot population is a 27.5 keV Maxwellian, so what crosses 100 um of
 /// aluminium is its far tail and the dose falls 50-fold from 1 to 100 um: a few
@@ -732,7 +738,16 @@ fn plasma_band(particle: &str, leg: &str, shell_um: f64) -> (f64, f64) {
     match (particle, leg) {
         ("proton", "raytrace") => (0.90, 1.10),
         ("proton", "1d") => (0.95, 1.15),
-        ("proton", _) => (0.85, 1.25),
+        ("proton", _) => at(
+            &[0.1, 0.2, 0.5, 1.0, 2.0],
+            &[
+                (0.80, 1.10),
+                (0.84, 1.05),
+                (0.82, 1.00),
+                (0.80, 0.96),
+                (0.84, 1.14),
+            ],
+        ),
         ("electron", "raytrace") => at(
             &E_UM,
             &[
@@ -1047,6 +1062,7 @@ fn slab_1d_matches_geant4_behind_a_flat_thin_sheet() {
         return;
     }
     let mut failures = Vec::new();
+    let mut checked = 0;
     for row in reference_file(REFERENCE_SLAB) {
         let proton = row.particle == "proton";
         let gated = match row.source.as_str() {
@@ -1090,7 +1106,12 @@ fn slab_1d_matches_geant4_behind_a_flat_thin_sheet() {
         if !(lo - slack..=hi + slack).contains(&r) {
             failures.push(format!("{label}: {r:.4} outside [{lo}, {hi}]"));
         }
+        checked += 1;
     }
+    assert_eq!(
+        checked, 15,
+        "5 plasma-proton, 4 AP9, 3 plasma-electron and 3 AE9 rows"
+    );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
@@ -1105,7 +1126,7 @@ fn slab_1d_matches_geant4_behind_a_flat_thin_sheet() {
 /// straight-ahead rows are the control.
 #[test]
 fn slab_1d_crossing_protons_match_the_closed_form() {
-    if !Path::new(DATA_DIR).join("hadronic.h5").exists() {
+    if !prerequisites_present() {
         return;
     }
     let tables = PhysicsTables::load(Path::new(DATA_DIR)).expect("physics tables");

@@ -114,8 +114,8 @@ fn klein_nishina_mean_cos(e_mev: f64) -> f64 {
     num / den
 }
 
-/// Klein–Nishina itself must come out forward-peaked and increasingly so with
-/// energy, or the reference the photon gate leans on is not what it claims.
+/// Checks the reference integral above, not SRTC: Klein–Nishina itself must
+/// come out forward-peaked and increasingly so with energy, or the reference the photon gate leans on is not what it claims.
 #[test]
 fn klein_nishina_reference_is_forward_peaked() {
     let at_100kev = klein_nishina_mean_cos(0.1);
@@ -397,7 +397,10 @@ fn within_group_scatter_stays_isotropic_for_transport_correction() {
         return;
     }
     let data = library();
-    for (species, e_mev) in [(ParticleKind::Photon, 5.0), (ParticleKind::Neutron, 20.0)] {
+    // Energies with a real within-group channel in Al: 18% of 20 keV photon
+    // scatters (0.6% of all collisions) and 13% of 20 MeV neutron scatters.
+    // At 5 MeV it is 0.01% of photon scatters: nothing to test.
+    for (species, e_mev) in [(ParticleKind::Photon, 0.02), (ParticleKind::Neutron, 20.0)] {
         let xs = MultigroupXs::for_species(&data, species).expect("operator");
         let material = MaterialKind::Al.id() as usize;
         let group = xs.group_of_energy_for(e_mev, species);
@@ -409,12 +412,14 @@ fn within_group_scatter_stays_isotropic_for_transport_correction() {
                 within.push(s.mu);
             }
         }
-        if within.len() < 1_000 {
-            continue; // this group has no meaningful within-group channel
-        }
+        assert!(
+            within.len() > 300,
+            "{species:?} {e_mev} MeV: only {} within-group scatters, nothing was tested",
+            within.len()
+        );
         let m = mean(&within);
         assert!(
-            m.abs() < 5.0 * sem(&within).max(0.01),
+            m.abs() < 5.0 * sem(&within),
             "{species:?} within-group ⟨μ⟩ = {m:.4} ± {:.4}: must stay isotropic, \
              or the transport correction double-counts the forward peak",
             sem(&within)

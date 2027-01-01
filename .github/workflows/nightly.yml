@@ -81,22 +81,12 @@ jobs:
           SRTC_CI_SLOW: "1"
         run: ./scripts/ci_run_tests.sh physics
 
-      # The known-bad pins carry an #[ignore]d tight target that flips green when
-      # the underlying physics gap closes. Nothing watches for that, so a fix
-      # could land and nobody would notice the band could be tightened. Reported,
-      # never failed: these are expected to fail until the gap closes.
-      - name: Known-gap targets (report only)
-        continue-on-error: true
-        run: |
-          echo "::group::ignored flip-green targets"
-          cargo test --release --features geometry_3d \
-            --test reference_dose_depth --test reference_adjoint_dose \
-            --test reference_fe_w_dose_depth --test dose_depth_materials \
-            --test reference_oltaris_spectra --test deterministic_raytrace \
-            --test adjoint_regression --test reproducibility \
-            --test raytrace_cube_3d_parity --test heavy_ion_oltaris_fe_w \
-            -- --ignored || true
-          echo "::endgroup::"
+      # Known faults carry an #[ignore]d test of the right answer. This runs them
+      # all and raises a warning for each that passes, so that a fix is noticed
+      # and the test is switched on. Failing is what they are expected to do.
+      - name: Known-gap targets (a warning for each that passes now)
+        if: always()
+        run: ./scripts/ci_run_tests.sh gaps
 
       - name: Upload validation measurements
         if: always()

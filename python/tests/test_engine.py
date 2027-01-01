@@ -83,8 +83,9 @@ def test_fluence_behind_a_negligible_shield_is_the_source(engine):
     above = srtc.Response.from_function(lambda e, p: (e > 30.0) * 1.0, particles=("proton",))
     assert r.fold(above)[0] == pytest.approx(protons.integral(30.0, None), rel=0.10)
     energy, flux = r.flux("proton")
-    k = int(np.argmin(np.abs(energy - 100.0)))
-    assert flux[0, k] == pytest.approx(protons(energy[k]), rel=0.5)
+    # Per MeV: one group scatters by 30%, so compare the mean over 50-300 MeV.
+    band = (energy > 50.0) & (energy < 300.0)
+    assert np.mean(flux[0, band] / protons(energy[band])) == pytest.approx(1.0, abs=0.25)
 
 
 def test_deck_file_gives_the_same_answer_as_the_builder(engine, tmp_path):

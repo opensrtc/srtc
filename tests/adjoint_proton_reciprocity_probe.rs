@@ -349,19 +349,15 @@ fn mono_e5_photon_tail_vs_geant4() {
     );
 }
 
+/// The runtime electron table is the ESTAR total (not collision) stopping power.
 #[test]
-#[ignore] // diagnostic: what does the electron stopping table contain?
-fn electron_stopping_total_or_collision() {
-    // RESOLVED 2026-07-26: the runtime table returns NIST ESTAR **total**
-    // stopping exactly (see tests/estar_stopping_check.rs and
-    // data/fixtures/). The reference values baked into this probe's
-    // original eprintln were garbled — they produced the false "~20% above
-    // NIST totals" side finding in docs/ADJOINT_FIX_STRATEGY.md Phase 3h.
+fn electron_stopping_is_the_estar_total() {
     // True ESTAR Al values [MeV cm²/g]:
     //   total:     0.5→1.604, 1→1.486, 2→1.518, 4→1.637, 5→1.690
     //   collision: 0.5→1.592, 1→1.465, 2→1.475, 4→1.540, 5→1.564
     let data = Path::new(DATA);
     if !data.join("multigroup_coupled.h5").is_file() {
+        srtc_rs::testsupport::note_skip("multigroup library unavailable");
         return;
     }
     let tables = PhysicsTables::load(data).expect("tables");
@@ -389,7 +385,8 @@ fn electron_stopping_total_or_collision() {
 
 // ── Proton thin-shield attribution probes (2026-07-17) ─────────────────────────
 //
-// The adjoint AP9 proton dose sits at ~0.30× Geant4 @1 mm (pin). To attribute:
+// Written when the adjoint AP9 proton dose read ~0.30× Geant4 at 1 mm (0.85–1.0
+// since). To attribute:
 // (a) is the 3D MG FORWARD sphere already low vs the G4 forward reference at
 //     thin shields (→ MG data/transport), or ≈1.0 (→ adjoint-specific)?
 // (b) does the mono-30 MeV Bragg-region depth SHAPE match G4 (thin-shield

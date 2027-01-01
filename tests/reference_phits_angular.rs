@@ -164,8 +164,12 @@ fn load_tally(path: &Path) -> Tally {
     }
 }
 
-fn histories() -> Option<String> {
-    std::env::var("SRTC_ANGULAR_HIST").ok()
+/// The case's own count unless overridden. 1 GeV on Al makes few secondaries and
+/// runs fast (14 s a million), so it gets five times the 200 000 of its deck.
+fn histories(case: &str) -> Option<String> {
+    std::env::var("SRTC_ANGULAR_HIST")
+        .ok()
+        .or_else(|| (case == "al_p1000").then(|| "1000000".to_string()))
 }
 
 /// Run `srtc mc3d` on a case and return its tally.
@@ -180,7 +184,7 @@ fn run_srtc(case: &str, out: &Path) -> Tally {
         "output_path = \"results.h5\"",
         &format!("output_path = \"{}\"", out.join("results.h5").display()),
     );
-    if let Some(n) = histories() {
+    if let Some(n) = histories(case) {
         let line = toml
             .lines()
             .find(|l| l.starts_with("n_histories"))
@@ -298,6 +302,8 @@ type Gate = (
 const GATES: &[Gate] = &[
     // ── Agreement ──────────────────────────────────────────────────────────
     // 50 MeV electrons: forward bremsstrahlung and transmitted electrons.
+    // Centred above 1 because PHITS is the low one here: Geant4 itself reads
+    // 1.05 of it.
     ("al_e50", "photon", 0.1, 0, (1.03, 1.25), ""),
     ("al_e50", "photon", 0.1, 15, (0.98, 1.30), ""),
     ("al_e50", "photon", 0.1, 30, (0.85, 1.20), ""),
@@ -332,10 +338,8 @@ const GATES: &[Gate] = &[
     ("w_p1000", "proton", 100.0, 0, (0.73, 0.85), "#117"),
     // Protons a 1 GeV beam makes. Pinned under #44 until 2026-12-30 (1.6–2.6),
     // when reaction products above 200 MeV took Geant4's mean angles and protons
-    // left in the beam's own or next group became collisions. PHITS sees few of
-    // them at 10–100 MeV, hence the loose bands.
-    ("al_p1000", "proton", 10.0, 0, (0.20, 2.10), ""),
-    ("w_p1000", "proton", 10.0, 0, (0.26, 1.10), ""),
+    // left in the beam's own or next group became collisions. PHITS sees too few
+    // of them at 10–100 MeV: those are held to Geant4 below.
     ("al_p1000", "proton", 100.0, 15, (0.88, 1.40), ""),
     ("w_p1000", "proton", 100.0, 15, (0.71, 1.05), ""),
     // ── KNOWN GAP #44: fast neutrons straight ahead of the beam. The library
@@ -360,6 +364,33 @@ const GEANT4_GATES: &[Gate] = &[
     ("w_p1000", "proton", 100.0, 0, (0.92, 1.07), ""),
     ("w_p1000", "proton", 100.0, 15, (0.84, 1.12), ""),
     ("w_p1000", "proton", 100.0, 30, (0.80, 1.25), ""),
+    // 10–100 MeV, where PHITS has too few particles to say anything: 1 ± (10% +
+    // ~3σ of SRTC's own statistics). At 1M histories both targets read
+    // 0.87–1.18 here (2026-12-31).
+    ("al_p1000", "proton", 10.0, 0, (0.52, 1.48), ""),
+    ("al_p1000", "proton", 10.0, 15, (0.59, 1.41), ""),
+    ("al_p1000", "proton", 10.0, 30, (0.61, 1.39), ""),
+    ("al_p1000", "neutron", 10.0, 0, (0.67, 1.33), ""),
+    ("al_p1000", "neutron", 10.0, 15, (0.70, 1.30), ""),
+    ("al_p1000", "neutron", 10.0, 30, (0.68, 1.32), ""),
+    ("al_p1000", "neutron", 10.0, 90, (0.63, 1.37), ""),
+    ("w_p1000", "proton", 10.0, 0, (0.50, 1.50), ""),
+    ("w_p1000", "proton", 10.0, 15, (0.50, 1.50), ""),
+    ("w_p1000", "neutron", 10.0, 0, (0.69, 1.31), ""),
+    ("w_p1000", "neutron", 10.0, 15, (0.69, 1.31), ""),
+    ("w_p1000", "neutron", 10.0, 30, (0.63, 1.37), ""),
+    ("w_p1000", "neutron", 10.0, 60, (0.62, 1.38), ""),
+    ("w_p1000", "neutron", 10.0, 90, (0.60, 1.30), ""),
+    ("w_p1000", "neutron", 10.0, 135, (0.54, 1.46), ""),
+    // 0.63 ± 0.06, the one low cell of that band.
+    (
+        "al_p1000",
+        "neutron",
+        10.0,
+        60,
+        (0.43, 0.83),
+        "low, cause unknown",
+    ),
     ("al_p1000", "neutron", 100.0, 15, (0.92, 1.40), ""),
     ("al_p1000", "neutron", 100.0, 30, (0.57, 1.13), ""),
     ("w_p1000", "neutron", 100.0, 15, (0.93, 1.32), ""),

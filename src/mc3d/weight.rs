@@ -289,16 +289,70 @@ mod tests {
         }
     }
 
+    /// The adjoint inverts the ratio: moving 1 → 3 is a roulette that one in
+    /// three survives with three times the weight, and 3 → 1 splits in three.
     #[test]
     fn importance_adjoint_is_reversed() {
         let mut r = rng();
-        // Forward with new>old splits; in adjoint the same arguments should
-        // roulette (ratio inverted to < 1).
-        let adj = geometry_importance_adjustment(2.0, 1.0, 3.0, TransportMode::Adjoint, &mut r);
-        assert!(matches!(
-            adj,
-            WeightAdjustment::Continue { .. } | WeightAdjustment::Killed
-        ));
+        let (n, mut survived) = (30_000, 0);
+        for _ in 0..n {
+            match geometry_importance_adjustment(2.0, 1.0, 3.0, TransportMode::Adjoint, &mut r) {
+                WeightAdjustment::Continue { new_weight } => {
+                    assert!((new_weight - 6.0).abs() < 1e-12, "{new_weight}");
+                    survived += 1;
+                }
+                WeightAdjustment::Killed => {}
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        // σ = √(1/3·2/3/30000) = 0.0027.
+        let fraction = survived as f64 / n as f64;
+        assert!((fraction - 1.0 / 3.0).abs() < 0.011, "survival {fraction}");
+        match geometry_importance_adjustment(2.0, 3.0, 1.0, TransportMode::Adjoint, &mut r) {
+            WeightAdjustment::Split {
+                n_daughters,
+                daughter_weight,
+            } => {
+                assert_eq!(n_daughters, 3);
+                assert!((daughter_weight - 2.0 / 3.0).abs() < 1e-12);
+            }
+            other => panic!("expected split, got {other:?}"),
+        }
+    }
+
+    /// Splitting must hand on the whole weight at any importance ratio.
+    #[test]
+    #[ignore = "known fault: round(ratio) daughters of weight/ratio each: ratio 1.5 / 2.4 / 2.5 carry 1.333 / 0.833 / 1.2 of the weight, not 1; weight.rs:136-145"]
+    fn importance_splitting_conserves_weight_at_any_ratio() {
+        let mut r = rng();
+        for mode in [TransportMode::Forward, TransportMode::Adjoint] {
+            for ratio in [1.5, 2.4, 2.5] {
+                let (old, new) = match mode {
+                    TransportMode::Forward => (1.0, ratio),
+                    TransportMode::Adjoint => (ratio, 1.0),
+                };
+                // A mean over draws, so a random daughter count passes too.
+                let n = 40_000;
+                let carried = (0..n)
+                    .map(
+                        |_| match geometry_importance_adjustment(2.0, old, new, mode, &mut r) {
+                            WeightAdjustment::Split {
+                                n_daughters,
+                                daughter_weight,
+                            } => n_daughters as f64 * daughter_weight,
+                            WeightAdjustment::Continue { new_weight } => new_weight,
+                            WeightAdjustment::Killed => 0.0,
+                        },
+                    )
+                    .sum::<f64>()
+                    / n as f64;
+                assert!(
+                    (carried / 2.0 - 1.0).abs() < 0.01,
+                    "{mode:?} ratio {ratio}: {} of the weight",
+                    carried / 2.0
+                );
+            }
+        }
     }
 
     #[test]

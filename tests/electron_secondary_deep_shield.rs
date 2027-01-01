@@ -69,9 +69,9 @@ fn engine(spectrum_csv: &Path) -> TransportEngine {
 
 /// Integrated transmitted fluence per species at one depth.
 fn transmitted(depth_g_cm2: f64) -> (f64, f64) {
-    let dir = std::env::temp_dir().join("srtc_electron_secondary_deep");
-    std::fs::create_dir_all(&dir).expect("temp dir");
-    let csv = dir.join("mono_e.csv");
+    // A directory per call: the tests of this file run in parallel.
+    let dir = tempfile::tempdir().expect("temp dir");
+    let csv = dir.path().join("mono_e.csv");
     let mut f = std::fs::File::create(&csv).expect("spectrum csv");
     writeln!(f, "energy_mev,fluence").unwrap();
     for (e, v) in MONO_E {

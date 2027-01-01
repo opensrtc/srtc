@@ -380,22 +380,22 @@ mod tests {
         ParticleCuts::from_transport(&TransportConfig::default())
     }
 
+    /// 80 keV photons on 0.0233 g/cm² of silicon: the mean deposit is the
+    /// chance to interact times the mean energy an interaction leaves.
     #[test]
-    fn photon_cascade_deposits_energy_in_silicon_detector() {
+    fn photon_deposit_matches_the_energy_transfer() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let areal = MaterialKind::Si.density_g_cm3() * 0.01;
-        let mut total = 0.0;
-        // A 0.08 MeV photon interacts in this thin (0.0233 g/cm²) detector with
-        // probability ~0.005/history, so ~256 seeds leaves a ~30% chance of zero
-        // interactions purely by luck. Use enough seeds that P(0) is negligible
-        // (~5000 → ~23 expected interactions) so the check tests physics, not RNG.
-        for seed in 0..5000 {
-            let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
-            let mut particle = (ParticleKind::Photon, 0.08, 1.0);
-            total += score_particle(
+        let e = 0.08;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        let n = 1_000_000;
+        let (mut sum, mut sq) = (0.0, 0.0);
+        for _ in 0..n {
+            let mut particle = (ParticleKind::Photon, e, 1.0);
+            let edep = score_particle(
                 &tables,
                 &mut particle,
                 MaterialKind::Si,
@@ -404,17 +404,25 @@ mod tests {
                 &mut rng,
             )
             .total_edep_mev();
+            sum += edep;
+            sq += edep * edep;
         }
+        let mean = sum / n as f64;
+        let sem = ((sq / n as f64 - mean * mean) / n as f64).sqrt();
+        let mu = tables.photon_total_cm2_g(MaterialKind::Si, e).unwrap();
+        let want =
+            (1.0 - (-mu * areal).exp()) * tables.photon_expected_edep_mev(MaterialKind::Si, e);
+        // A scattered photon that interacts again adds under 1%.
         assert!(
-            total > 0.0,
-            "expected some photon cascade deposition across seeds, got {total}"
+            (mean - want).abs() < 4.0 * sem + 0.01 * want,
+            "mean deposit {mean:.4e} ± {sem:.1e} MeV vs {want:.4e}"
         );
     }
 
     #[test]
     fn electron_bremsstrahlung_photons_add_detector_dose() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let areal = MaterialKind::Si.density_g_cm3() * 0.05;
@@ -447,10 +455,10 @@ mod tests {
     #[test]
     fn cut_electron_deposits_remaining_energy() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
         let mut particle = (ParticleKind::Electron, 0.002, 1.0);
         let areal = MaterialKind::Si.density_g_cm3() * 0.01;
         let score = score_particle(
@@ -461,6 +469,6 @@ mod tests {
             default_cuts(),
             &mut rng,
         );
-        assert!(score.total_edep_mev() > 0.0);
+        assert!((score.total_edep_mev() - 0.002).abs() < 1e-12);
     }
 }

@@ -15,10 +15,9 @@
 //! records "W e⁻ ~0.05 @2 mm (high-Z brems buildup gap)" from a hand
 //! measurement in 2026-07. Nothing enforced it. This suite first measured
 //! 0.07–0.09 at 0.97 and 3.86 g/cm² — against a reference later found to be
-//! under-sampled; against the regenerated shell rows the 1D now reads 0.73 at
-//! 0.5 mm and 0.85 at 2 mm (2026-12-01, `forward_electron_tungsten_deficit_is_pinned`)
-//! and is pinned there, with an `#[ignore]`d target that flips green when the
-//! gap closes. Tungsten is
+//! under-sampled; against the regenerated shell rows the 1D now reads 0.74 at
+//! 0.5 mm and 0.97 at 2 mm (2026-12-31, `forward_electron_tungsten_deficit_is_pinned`)
+//! and is pinned there. Tungsten is
 //! where the dose behind the shield stops being surviving primaries and becomes
 //! bremsstrahlung made inside the shield, so it indicts the radiative chain
 //! rather than the electron transport aluminium validates.
@@ -272,6 +271,27 @@ fn forward_dose_det(
     depth_g_cm2: f64,
     detector_cm: f64,
 ) -> f64 {
+    forward_dose_seeded(
+        shield,
+        particle,
+        spectrum,
+        depth_g_cm2,
+        detector_cm,
+        ref_hist(),
+        ref_seed(),
+    )
+}
+
+/// [`forward_dose_det`] with the histories per bin and the seed given.
+fn forward_dose_seeded(
+    shield: &Shield,
+    particle: ParticleKind,
+    spectrum: &[SpectrumPoint],
+    depth_g_cm2: f64,
+    detector_cm: f64,
+    histories: u64,
+    seed: u64,
+) -> f64 {
     let material = MaterialKind::from_str(shield.slug)
         .unwrap_or_else(|e| panic!("material {}: {e}", shield.slug));
     // Keyed by deck material NAME, as a `MATERIAL DENSITY_G_CM3=` card would be.
@@ -320,9 +340,9 @@ fn forward_dose_det(
     engine
         .run(RunRequest::new(
             depth_g_cm2,
-            ref_hist(),
+            histories,
             HistorySamplingMode::FixedPerBin,
-            ref_seed(),
+            seed,
         ))
         .unwrap_or_else(|e| panic!("{} {particle:?} at {depth_g_cm2} g/cm²: {e}", shield.slug))
         .dose_rad_day
@@ -421,6 +441,13 @@ fn geant4_curve_in(dir: &str, file: &str, particle: &str) -> HashMap<u64, f64> {
     out
 }
 
+/// The curve's dose at `mm_tenths`/10 mm; a missing row fails the test.
+fn row(curve: &HashMap<u64, f64>, mm_tenths: u64) -> f64 {
+    *curve
+        .get(&mm_tenths)
+        .unwrap_or_else(|| panic!("no Geant4 row at {mm_tenths}/10 mm"))
+}
+
 /// A shell-convention AE9 electron curve (`shell_ae9/ae9_electron_{tag}.csv`).
 fn shell_e_curve(tag: &str) -> HashMap<u64, f64> {
     geant4_curve_in(SHELL_E_REF, &format!("ae9_electron_{tag}.csv"), "e-")
@@ -451,7 +478,9 @@ fn assert_band(label: &str, srtc: f64, g4: f64, lo: f64, hi: f64) {
 // --- anchored against Geant4 ------------------------------------------------
 
 /// 1D forward AP9 proton dose against the shell-convention Geant4 reference for
-/// `tag`, one `(mm·10, lo, hi)` band per reference row.
+/// `tag`, one `(mm·10, lo, hi)` band per reference row. Floors are the measured
+/// mean − max(4σ, 5%); ceilings are 1.05 since 2026-12-31, so that agreement with
+/// Geant4 (rows ±1.3–3%) never fails.
 fn check_forward_proton(shield: &Shield, tag: &str, bands: &[(u64, f64, f64)]) {
     let file = format!("ap9_proton_{tag}.csv");
     let curve = geant4_curve_in(SHELL_REF, &file, "proton");
@@ -466,9 +495,7 @@ fn check_forward_proton(shield: &Shield, tag: &str, bands: &[(u64, f64, f64)]) {
     );
     let spectrum = read_spectrum("ap9_proton.txt");
     for &(mm_tenths, lo, hi) in bands {
-        let g4 = *curve
-            .get(&mm_tenths)
-            .unwrap_or_else(|| panic!("{file}: no row at {mm_tenths}/10 mm"));
+        let g4 = row(&curve, mm_tenths);
         let mm = mm_tenths as f64 / 10.0;
         let depth = mm * shield.density_g_cm3 / 10.0;
         let srtc = forward_dose_det(
@@ -506,18 +533,18 @@ fn forward_proton_matches_geant4_in_iron_and_tungsten() {
     // (0.004) / 0.975 (0.010) / 0.983 (0.009) / 0.981 (0.005) / 0.976 (0.006) /
     // 0.967 (0.005) at 0.3 / 0.5 / 1 / 2 / 5 / 10 mm; tungsten 1.003 (0.010) /
     // 0.989 (0.009) / 0.978 (0.006) / 0.959 (0.015) / 0.919 (0.012) at 0.5 / 1
-    // / 2 / 5 / 10 mm. Bands mean ± max(4σ, 5%). The reference rows carry their
-    // own 1.5–3% standard error on top.
+    // / 2 / 5 / 10 mm. The reference rows carry their own 1.5–3% standard error.
+    // 2026-12-31, seeds 1–3: tungsten 10 mm 0.908 (0.017), the rest within 0.01.
     check_forward_proton(
         &FE,
         "fe",
         &[
-            (3, 0.90, 0.995),
-            (5, 0.925, 1.025),
-            (10, 0.935, 1.035),
-            (20, 0.93, 1.03),
-            (50, 0.925, 1.025),
-            (100, 0.915, 1.015),
+            (3, 0.90, 1.05),
+            (5, 0.925, 1.05),
+            (10, 0.935, 1.05),
+            (20, 0.93, 1.05),
+            (50, 0.925, 1.05),
+            (100, 0.915, 1.05),
         ],
     );
     check_forward_proton(
@@ -525,10 +552,10 @@ fn forward_proton_matches_geant4_in_iron_and_tungsten() {
         "w",
         &[
             (5, 0.95, 1.055),
-            (10, 0.94, 1.04),
-            (20, 0.925, 1.03),
-            (50, 0.895, 1.02),
-            (100, 0.87, 0.97),
+            (10, 0.94, 1.05),
+            (20, 0.925, 1.05),
+            (50, 0.895, 1.05),
+            (100, 0.87, 1.05),
         ],
     );
 }
@@ -568,7 +595,7 @@ fn forward_electron_matches_geant4_in_iron() {
     // 1 mm moved +6% (8.89 → 9.45 rad/day). Seeds 1–4: 1.303 (0.019) / 1.330
     // (0.012). Bands mean ± max(4σ, 5%).
     for (mm, lo, hi) in [(5u64, 1.227, 1.379), (10, 1.263, 1.396)] {
-        let Some(&g4) = curve.get(&mm) else { continue };
+        let g4 = row(&curve, mm);
         let depth = mm as f64 / 10.0 * FE.density_g_cm3 / 10.0;
         let srtc = forward_electron_dose(&FE, &spectrum, mm as f64 / 10.0);
         assert_band(
@@ -585,7 +612,7 @@ fn forward_electron_matches_geant4_in_iron() {
 }
 
 /// Pinned so it cannot silently drift: behind tungsten the 1D forward electron
-/// dose is ~0.34 of Geant4 at 0.5 mm and ~1.0× at 2 mm (shell rows).
+/// dose is 0.74 of Geant4 at 0.5 mm and 0.97 at 2 mm (shell rows, 2026-12-31).
 ///
 /// Until 2026-11-24 this read "an order of magnitude below Geant4 at both
 /// depths" (0.07–0.09) — against a reference that was itself wrong. The
@@ -619,8 +646,14 @@ fn forward_electron_matches_geant4_in_iron() {
 /// rows at 0.2 / 0.3 mm sit 1.7 / 1.9× above their ball, and there the 1D reads
 /// 1.13 / 0.97 of the point. Bands mean ± max(4σ, 5%).
 ///
-/// Paired with `forward_electron_tungsten_target`, which asserts what a fix
-/// should produce and is `#[ignore]`d until then.
+/// 2026-12-31: the 2 mm row runs 20 times the histories; at 1 500 its sd was 0.14
+/// and the band 0.275–1.43. Seeds 1–4 now read 1.012 / 0.930 / 0.977 / 1.026,
+/// 0.986 (sd 0.043); band mean ± 4σ. It is photon-carried, and bremsstrahlung
+/// leaves about twice too wide (`mc3d::brems_angle`): the value is today's, not a
+/// right answer. The `#[ignore]`d target that stood here (0.80–1.25 of this 0.1
+/// mm-radius ball row) is gone: the 1D computes the point dose, 1.7–1.9 of the
+/// ball in tungsten, and the point rows have their own gate
+/// (`point_e_1d_matches_geant4_point_rows`).
 #[test]
 fn forward_electron_tungsten_deficit_is_pinned() {
     if !prerequisites_present() {
@@ -632,10 +665,19 @@ fn forward_electron_tungsten_deficit_is_pinned() {
         !curve.is_empty(),
         "no Geant4 electron reference for tungsten"
     );
-    for (mm, lo, hi) in [(5u64, 0.635, 0.825), (20, 0.275, 1.43)] {
-        let Some(&g4) = curve.get(&mm) else { continue };
+    for (mm, hist_factor, lo, hi) in [(5u64, 1, 0.635, 0.825), (20, 20, 0.81, 1.16)] {
+        let g4 = row(&curve, mm);
         let depth = mm as f64 / 10.0 * W.density_g_cm3 / 10.0;
-        let srtc = forward_electron_dose(&W, &spectrum, mm as f64 / 10.0);
+        let shield_mm = mm as f64 / 10.0;
+        let srtc = forward_dose_seeded(
+            &W,
+            ParticleKind::Electron,
+            &spectrum,
+            depth,
+            shell_e_detector_mm(shield_mm) / 10.0,
+            ref_hist() * hist_factor,
+            ref_seed(),
+        );
         assert_band(
             &format!(
                 "tungsten electron at {:.1} mm ({depth:.2} g/cm²) [PINNED]",
@@ -645,29 +687,6 @@ fn forward_electron_tungsten_deficit_is_pinned() {
             g4,
             lo,
             hi,
-        );
-    }
-}
-
-#[test]
-#[ignore = "target for the tungsten electron deficit; flips green when it is fixed"]
-fn forward_electron_tungsten_target() {
-    if !prerequisites_present() {
-        return;
-    }
-    let spectrum = read_spectrum("ae9_electron.txt");
-    let curve = shell_e_curve("w");
-    for mm in [5u64, 20] {
-        let Some(&g4) = curve.get(&mm) else { continue };
-        let srtc = forward_electron_dose(&W, &spectrum, mm as f64 / 10.0);
-        assert_band(
-            &format!("tungsten electron at {:.1} mm [TARGET]", mm as f64 / 10.0),
-            srtc,
-            g4,
-            // Was 0.6–1.6, which contained the whole pinned 0.5 mm band and so
-            // could never flip; now the 0.80–1.25 the other targets use.
-            0.80,
-            1.25,
         );
     }
 }
@@ -702,8 +721,7 @@ fn proton_dose_falls_monotonically_with_areal_depth_in_every_material() {
 /// Behind equal areal depth, a higher-Z shield passes MORE proton dose, because
 /// mass stopping power scales with Z/A (0.570 for polyethylene down to 0.403 for
 /// tungsten). This is the check that catches a material table wired to the wrong
-/// composition — copper and polyethylene have no reference curve of their own,
-/// and this ordering is what stands in for one.
+/// composition, whatever the reference curves say.
 #[test]
 fn proton_transmission_orders_by_shield_z_over_a() {
     if !prerequisites_present() {
@@ -787,28 +805,30 @@ fn forward_proton_matches_geant4_in_polyethylene_and_copper() {
     // 0.955 (0.006) / 0.946 (0.004) / 0.934 (0.005) / 0.931 (0.008) / 0.932
     // (0.004) at 3 / 5 / 10 / 20 / 50 mm, copper 0.977 (0.009) / 0.952 (0.006)
     // / 0.985 (0.008) / 0.948 (0.005) / 0.963 (0.007) at 0.3 / 0.5 / 1 / 2 / 5
-    // mm. Bands mean ± max(4σ, 5%). (Polyethylene read 0.97–1.05 against the
+    // mm. 2026-12-31, seeds 1–3: polyethylene 0.956 / 0.945 / 0.928 / 0.917 /
+    // 0.910 (sd 0.004–0.007), a little lower with depth than in November, cause
+    // not looked for; copper unchanged. (Polyethylene read 0.97–1.05 against the
     // solid rows: the same +7% embedded-detector offset, on the other side of 1.)
     check_forward_proton(
         &PE,
         "pe",
         &[
-            (30, 0.905, 1.005),
-            (50, 0.895, 0.995),
-            (100, 0.885, 0.985),
-            (200, 0.88, 0.98),
-            (500, 0.885, 0.98),
+            (30, 0.905, 1.05),
+            (50, 0.895, 1.05),
+            (100, 0.885, 1.05),
+            (200, 0.88, 1.05),
+            (500, 0.885, 1.05),
         ],
     );
     check_forward_proton(
         &CU,
         "cu",
         &[
-            (3, 0.925, 1.03),
-            (5, 0.905, 1.0),
-            (10, 0.935, 1.035),
-            (20, 0.9, 0.995),
-            (50, 0.915, 1.015),
+            (3, 0.925, 1.05),
+            (5, 0.905, 1.05),
+            (10, 0.935, 1.05),
+            (20, 0.9, 1.05),
+            (50, 0.915, 1.05),
         ],
     );
 }
@@ -880,9 +900,7 @@ fn forward_electron_matches_geant4_in_polyethylene_and_copper_shallow() {
         let curve = shell_e_curve(file);
         assert!(!curve.is_empty(), "no Geant4 electron reference for {file}");
         for (mm_tenths, lo, hi, tag) in depths {
-            let Some(&g4) = curve.get(&mm_tenths) else {
-                continue;
-            };
+            let g4 = row(&curve, mm_tenths);
             let mm = mm_tenths as f64 / 10.0;
             let depth = mm * shield.density_g_cm3 / 10.0;
             let srtc = forward_electron_dose(shield, &spectrum, mm);
@@ -952,9 +970,7 @@ fn forward_electron_deep_polyethylene_matches_geant4() {
     let spectrum = read_spectrum("ae9_electron.txt");
     let curve = shell_e_curve("pe");
     for (mm_tenths, lo, hi) in [(200u64, 0.821, 0.922), (500, 0.649, 0.717)] {
-        let Some(&g4) = curve.get(&mm_tenths) else {
-            continue;
-        };
+        let g4 = row(&curve, mm_tenths);
         let mm = mm_tenths as f64 / 10.0;
         let srtc = forward_electron_dose(&PE, &spectrum, mm);
         assert_band(
@@ -979,17 +995,17 @@ fn forward_matches_geant4_in_aluminium() {
     // Protons against the shell-convention reference (the solid-sphere one,
     // with its embedded detector, read 0.947 / 0.916 / 0.974 at 1 / 2 / 5 mm).
     // Measured 2026-11-28, seeds 1–4: 0.959 (0.009) / 0.979 (0.005) / 0.951
-    // (0.005) / 0.946 (0.009) / 0.934 (0.015) at 1 / 2 / 5 / 10 / 20 mm. Bands
-    // mean ± max(4σ, 5%).
+    // (0.005) / 0.946 (0.009) / 0.934 (0.015) at 1 / 2 / 5 / 10 / 20 mm.
+    // 2026-12-31, seeds 1–3: 0.959 / 0.980 / 0.948 / 0.935 / 0.924 (0.019).
     check_forward_proton(
         &AL,
         "al",
         &[
-            (10, 0.91, 1.01),
-            (20, 0.93, 1.03),
-            (50, 0.9, 1.0),
-            (100, 0.895, 0.995),
-            (200, 0.87, 0.995),
+            (10, 0.91, 1.05),
+            (20, 0.93, 1.05),
+            (50, 0.9, 1.05),
+            (100, 0.895, 1.05),
+            (200, 0.87, 1.05),
         ],
     );
     // Electrons: against the solid-sphere reference (`ae9_electron/`, detector
@@ -1026,9 +1042,7 @@ fn forward_matches_geant4_in_aluminium() {
         (30, 1.34, 1.481),
         (50, 1.504, 1.743),
     ] {
-        let Some(&g4) = curve.get(&mm_tenths) else {
-            continue;
-        };
+        let g4 = row(&curve, mm_tenths);
         let mm = mm_tenths as f64 / 10.0;
         let srtc = forward_electron_dose(&AL, &spectrum, mm);
         assert_band(
@@ -1109,9 +1123,7 @@ fn adjoint_3d_proton_matches_geant4_in_polyethylene_and_copper() {
             "{file}: one band per reference row"
         );
         for (mm_tenths, lo, hi) in bands {
-            let g4 = *curve
-                .get(&mm_tenths)
-                .unwrap_or_else(|| panic!("{file}: no row at {mm_tenths}/10 mm"));
+            let g4 = row(&curve, mm_tenths);
             let mm = mm_tenths as f64 / 10.0;
             let srtc = adjoint_dose(
                 shield,
@@ -1177,9 +1189,7 @@ fn adjoint_3d_electron_matches_geant4_in_polyethylene_and_copper() {
         let curve = shell_e_curve(file);
         assert!(!curve.is_empty(), "no Geant4 electron reference for {file}");
         for (mm_tenths, lo, hi) in bands {
-            let Some(&g4) = curve.get(&mm_tenths) else {
-                continue;
-            };
+            let g4 = row(&curve, mm_tenths);
             let mm = mm_tenths as f64 / 10.0;
             let srtc = adjoint_dose(
                 shield,
@@ -1210,9 +1220,7 @@ fn adjoint_3d_electron_target_in_polyethylene_and_copper() {
     for (shield, file, shallow_mm) in [(&PE, "pe", vec![30u64, 50]), (&CU, "cu", vec![3u64, 5])] {
         let curve = shell_e_curve(file);
         for mm_tenths in shallow_mm {
-            let Some(&g4) = curve.get(&mm_tenths) else {
-                continue;
-            };
+            let g4 = row(&curve, mm_tenths);
             let mm = mm_tenths as f64 / 10.0;
             let srtc = adjoint_dose(
                 shield,

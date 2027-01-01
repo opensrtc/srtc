@@ -345,7 +345,20 @@ mod tests {
             min: [0.0, 0.0, 0.0],
             max: [10.0, 10.0, 10.0],
         };
-        assert_eq!(b.voxel_index(2, 2, 2, DVec3::new(2.0, 2.0, 2.0)), 0);
-        assert_eq!(b.voxel_index(2, 2, 2, DVec3::new(8.0, 8.0, 8.0)), 7);
+        // Unequal counts, so that exchanging two axes changes the answer:
+        // x fastest, then y (stride 2), then z (stride 2·3).
+        for (p, want) in [
+            ((2.0, 2.0, 2.0), 0),
+            ((8.0, 2.0, 2.0), 1),
+            ((2.0, 5.0, 2.0), 2),
+            ((2.0, 2.0, 4.0), 6),
+            ((8.0, 8.0, 8.0), 23),
+        ] {
+            assert_eq!(
+                b.voxel_index(2, 3, 4, DVec3::new(p.0, p.1, p.2)),
+                want,
+                "{p:?}"
+            );
+        }
     }
 }

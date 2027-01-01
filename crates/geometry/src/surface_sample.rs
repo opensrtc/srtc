@@ -436,6 +436,31 @@ mod tests {
             .collect()
     }
 
+    /// Box centred on the origin as an outward-wound triangle mesh.
+    fn box_mesh(size: [f64; 3]) -> std::sync::Arc<crate::mesh::TriMesh> {
+        let h = DVec3::from_array(size) * 0.5;
+        // Vertex index: bit 0 = +x, bit 1 = +y, bit 2 = +z.
+        let vertices = (0..8)
+            .map(|i| {
+                let side = |bit: u32| if i >> bit & 1 == 1 { 1.0 } else { -1.0 };
+                DVec3::new(side(0), side(1), side(2)) * h
+            })
+            .collect();
+        let quads: [[u32; 4]; 6] = [
+            [0, 2, 3, 1],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 6, 7, 3],
+            [0, 4, 6, 2],
+            [1, 3, 7, 5],
+        ];
+        let triangles = quads
+            .iter()
+            .flat_map(|q| [[q[0], q[1], q[2]], [q[0], q[2], q[3]]])
+            .collect();
+        std::sync::Arc::new(crate::mesh::TriMesh::new(vertices, triangles))
+    }
+
     #[test]
     fn sphere_samples_land_on_the_sphere() {
         let s = Surface::S {
@@ -494,16 +519,22 @@ mod tests {
                     r: 1.5,
                 },
             ),
+            ("mesh", Surface::Mesh(box_mesh([2.0, 3.0, 4.0]))),
         ];
         for (name, s) in cases {
+            // A mesh evaluates to ±1 by side, so its distance is asked for.
+            let off = |p: DVec3| match &s {
+                Surface::Mesh(m) => m.distance_to_surface(p),
+                _ => s.evaluate(p).abs(),
+            };
             let sampler = SurfaceSampler::new(&s).unwrap_or_else(|| panic!("{name}: no sampler"));
             for u in deviates(300) {
                 let p = sampler.sample(u);
                 assert!(
-                    s.evaluate(p.position).abs() < 1e-9,
-                    "{name}: sample is not on the surface ({:?}, f = {:e})",
+                    off(p.position) < 1e-9,
+                    "{name}: sample is not on the surface ({:?}, off by {:e})",
                     p.position,
-                    s.evaluate(p.position),
+                    off(p.position),
                 );
                 assert!(
                     (p.normal.length() - 1.0).abs() < 1e-9,
@@ -524,7 +555,7 @@ mod tests {
     /// face uniformly instead would put a third of the source on the edges.
     #[test]
     fn box_faces_are_sampled_in_proportion_to_area() {
-        let s = Surface::Rpp {
+        let plate = Surface::Rpp {
             xmin: -10.0,
             xmax: 10.0,
             ymin: -10.0,
@@ -532,20 +563,30 @@ mod tests {
             zmin: -0.1,
             zmax: 0.1,
         };
-        let sampler = SurfaceSampler::new(&s).unwrap();
-        let n = 4000;
-        let big = deviates(n)
-            .into_iter()
-            .filter(|&u| sampler.sample(u).normal.abs().z > 0.5)
-            .count();
-        // 2·(20·20) of 2·(20·20 + 20·0.2 + 0.2·20) = 800/816 ≈ 0.980.
-        let frac = big as f64 / n as f64;
-        // Deterministic van der Corput points; binomial-equivalent σ is
-        // √(0.98·0.02/4000) = 0.0022, measured 0.980 (2026-11-28). ≈4σ.
-        assert!(
-            (frac - 800.0 / 816.0).abs() < 0.009,
-            "big faces took {frac:.3} of samples, expected ≈0.980"
-        );
+        for s in [plate, Surface::Mesh(box_mesh([20.0, 20.0, 0.2]))] {
+            let sampler = SurfaceSampler::new(&s).unwrap();
+            assert!((sampler.area() - 816.0).abs() < 1e-9);
+            let n = 4000;
+            let normals: Vec<DVec3> = deviates(n)
+                .into_iter()
+                .map(|u| sampler.sample(u).normal)
+                .collect();
+            // 2·(20·20) of 2·(20·20 + 20·0.2 + 0.2·20) = 800/816 ≈ 0.980, half
+            // of it on each side. Deterministic van der Corput points; the
+            // binomial-equivalent σ are 0.0022 and 0.0079, bands ≈4σ.
+            let share = |f: &dyn Fn(&DVec3) -> bool| {
+                normals.iter().filter(|v| f(v)).count() as f64 / n as f64
+            };
+            let (big, top) = (share(&|v| v.z.abs() > 0.5), share(&|v| v.z > 0.5));
+            assert!(
+                (big - 800.0 / 816.0).abs() < 0.009,
+                "{s:?}: big faces {big:.3}"
+            );
+            assert!(
+                (top - 400.0 / 816.0).abs() < 0.032,
+                "{s:?}: top face {top:.3}"
+            );
+        }
     }
 
     #[test]

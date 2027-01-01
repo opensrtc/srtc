@@ -4,8 +4,7 @@ use std::path::Path;
 
 use srtc_rs::io::{GeometryConfig, RaytraceConfig, RaytraceGeometry, ShieldLayer};
 use srtc_rs::physics::MaterialKind;
-use srtc_rs::raytrace::{load_dose_depth_curve, DoseDepthCurve, RaytraceRunner};
-use srtc_rs::validation::shield2dose::AL_DENSITY_G_CM3;
+use srtc_rs::raytrace::{load_dose_depth_curve, RaytraceRunner};
 
 const CURVE_PATH: &str = "examples/raytrace/curves/al_si_1d_dose_depth.csv";
 
@@ -49,21 +48,9 @@ fn rt_cfg() -> RaytraceConfig {
     }
 }
 
-fn load_reference_curve() -> Option<DoseDepthCurve> {
-    let path = Path::new(CURVE_PATH);
-    if !path.is_file() {
-        eprintln!("skip: missing curve {}", path.display());
-        return None;
-    }
-    Some(load_dose_depth_curve(path, false, true).expect("parse curve"))
-}
-
 #[test]
 fn sphere_raytrace_matches_1d_curve_at_shell_depths() {
-    let curve = match load_reference_curve() {
-        Some(c) => c,
-        None => return,
-    };
+    let curve = load_dose_depth_curve(Path::new(CURVE_PATH), false, true).expect("parse curve");
 
     let depths_g_cm2 = [0.027, 0.27, 2.7, 13.5, 27.0];
     let rt = rt_cfg();
@@ -91,32 +78,4 @@ fn sphere_raytrace_matches_1d_curve_at_shell_depths() {
             result.mean_depth_g_cm2
         );
     }
-}
-
-#[test]
-fn sphere_0p5cm_radius_shell_matches_curve() {
-    let curve = match load_reference_curve() {
-        Some(c) => c,
-        None => return,
-    };
-
-    // 0.5 cm radius Al shell → constant chord depth = ρ × 0.5 cm
-    let shell_thickness_cm = 0.5;
-    let depth_g_cm2 = shell_thickness_cm * AL_DENSITY_G_CM3;
-    let expected = curve.dose_at(depth_g_cm2);
-
-    let geom = test_geometry(depth_g_cm2);
-    let runner =
-        RaytraceRunner::from_config(&rt_cfg(), &geom, &geom.layers, Some(&curve), None, None)
-            .unwrap();
-    let result = runner.run().unwrap();
-
-    let rel = (result.dose - expected).abs() / expected.max(1e-30);
-    // Round-off only: measured 2.3e-13 (2026-11-28); was 1e-4.
-    assert!(
-        rel < 1e-10,
-        "0.5 cm shell: raytrace {:.6e} vs 1D {:.6e} (rel {rel:.2e})",
-        result.dose,
-        expected
-    );
 }

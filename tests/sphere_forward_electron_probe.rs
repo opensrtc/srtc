@@ -210,28 +210,20 @@ fn chms_map_energy_vs_range_fraction() {
 
 /// Is the forward bremsstrahlung production rate the cross-species cross section?
 ///
-/// The electron free flight is sampled at `sigma_collision = sigma_t - sigma_csd`
-/// and the collision is then split between same-block scatter and cross-species
-/// production in proportion `same : cross` (`mgxs::sample_collision`). The brems
-/// rate that comes out is therefore
+/// The electron free flight is sampled at `sigma_t - sigma_csd`, and the
+/// collision is split `same - sigma_csd : cross`
+/// (`mgxs::sample_collision_csd_excluded`). The production rate that comes out,
 ///
-///   sigma_collision * cross / (same + cross)
+///   (sigma_t - sigma_csd) * cross / (same - sigma_csd + cross),
 ///
-/// which equals `cross` -- the physical production rate -- only if
-/// `sigma_collision == same + cross`. The CH-MS branch instead flies on
-/// `sigma_hard + cross` and splits in proportion `hard : cross`, which yields
-/// `cross` identically, with no dependence on the matrix total.
-///
-/// So the two paths agree on bremsstrahlung yield only where this ratio is 1.
-/// This prints it per electron group.
-///
-///   cargo test --release --features geometry_3d \
-///     --test sphere_forward_electron_probe brems_rate_consistency -- --ignored --nocapture
+/// is `cross` only where the flight rate is the branching sum, which is asserted
+/// here in every electron group of Al and W but the lowest. Splitting on the
+/// full `same` instead would read 0.14 of it at 10 MeV in Al.
 #[test]
-#[ignore = "diagnostic: prints the per-group brems-rate ratio"]
 fn brems_rate_consistency_between_flight_and_branching() {
     use srtc_rs::mc3d::mgxs::{CrossSections, MultigroupXs};
     use srtc_rs::mc3d::TransportMode;
+    use srtc_rs::physics::{MaterialKind, ParticleKind};
 
     let data = Path::new(DATA_DIR);
     if !data.join("multigroup_coupled.h5").is_file() {
@@ -239,35 +231,34 @@ fn brems_rate_consistency_between_flight_and_branching() {
         return;
     }
     let mg = MultigroupData::load(data).expect("mg");
-    let al = srtc_rs::physics::MaterialKind::Al;
-    let xs = MultigroupXs::for_species(&mg, srtc_rs::physics::ParticleKind::Electron)
-        .expect("electron xs");
-    let m = mg.material(al.id()).expect("Al");
-    let n_e = m.n_e();
-
-    eprintln!("# electron groups in Al: brems rate as sampled vs as cross section");
-    eprintln!("# g  E[MeV]   sigma_t    sigma_csd  sigma_coll  same       cross      coll/(same+cross)  brems_sampled/cross");
-    let mut worst: f64 = 1.0;
-    for g in (0..n_e).step_by((n_e / 24).max(1)) {
-        let sigma_t = xs.sigma_total(g, al.id() as usize);
-        let sigma_csd = xs.csda_neighbor_element(g, al.id() as usize, TransportMode::Forward);
-        let (same, cross) =
-            xs.reactive_macroscopic_cm1(g, al.id() as usize, TransportMode::Forward);
-        let coll = (sigma_t - sigma_csd).max(0.0);
-        let react = same + cross;
-        if react <= 0.0 || cross <= 0.0 {
-            continue;
+    let xs = MultigroupXs::for_species(&mg, ParticleKind::Electron).expect("electron xs");
+    for kind in [MaterialKind::Al, MaterialKind::Tungsten] {
+        let id = kind.id() as usize;
+        let n_e = mg.material(kind.id()).expect("material").n_e();
+        let (mut worst, mut at, mut checked) = (0.0f64, 0, 0);
+        // The lowest group is left out: slowing down ends there as absorption.
+        for g in 0..n_e - 1 {
+            let csd = xs.csda_neighbor_element(g, id, TransportMode::Forward);
+            let coll = xs.sigma_total(g, id) - csd;
+            let (same, cross) = xs.reactive_macroscopic_cm1(g, id, TransportMode::Forward);
+            if cross <= 0.0 {
+                continue;
+            }
+            checked += 1;
+            let off = (coll / (same - csd + cross) - 1.0).abs();
+            if off > worst {
+                (worst, at) = (off, g);
+            }
         }
-        let ratio = coll / react;
-        // Brems events per unit path on the default path, divided by `cross`.
-        let sampled_over_cross = coll * (cross / react) / cross;
-        worst = worst.max(sampled_over_cross.max(1.0 / sampled_over_cross.max(1e-30)));
         eprintln!(
-            "{g:4} {:8.4} {sigma_t:10.4e} {sigma_csd:10.4e} {coll:10.4e} {same:10.4e} {cross:10.4e} {ratio:12.4} {sampled_over_cross:18.4}",
-            m.group_bounds_e.get(g).copied().unwrap_or(f64::NAN),
+            "{kind:?}: {checked} groups, largest |flight/branching − 1| {worst:.2e} in g{at}"
+        );
+        assert_eq!(checked, n_e - 1, "{kind:?}: groups that make photons");
+        assert!(
+            worst < 1e-3,
+            "{kind:?} g{at}: flight and branching rates differ by {worst:.3}"
         );
     }
-    eprintln!("\n# worst deviation from 1.0: {worst:.3}x");
 }
 
 /// AE9 trapped-electron dose vs aluminium depth through the 3D multigroup

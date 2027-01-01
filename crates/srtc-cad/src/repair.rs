@@ -511,6 +511,25 @@ mod tests {
         assert!(!a.watertight);
     }
 
+    /// The same defect with no free edge to give it away: a wall inside a closed
+    /// body, listed once instead of once from each side.
+    #[test]
+    fn a_wall_listed_once_is_not_watertight() {
+        let mut m = two_cubes_sharing_a_face();
+        // Each cube has two triangles on x = 1; drop the second cube's.
+        let on_wall = |m: &IndexedMesh, t: &[u32; 3]| {
+            t.iter()
+                .all(|&i| (m.vertices[i as usize][0] - 1.0).abs() < 1e-9)
+        };
+        let second: Vec<[u32; 3]> = m.triangles.split_off(12);
+        let kept: Vec<[u32; 3]> = second.into_iter().filter(|t| !on_wall(&m, t)).collect();
+        m.triangles.extend(kept);
+        assert_eq!(m.triangles.len(), 22);
+        let a = audit(&mut m);
+        assert_eq!(a.boundary_edges, 0, "{a:?}");
+        assert!(!a.watertight, "{a:?}");
+    }
+
     #[test]
     fn flipped_triangle_gets_reoriented() {
         let (verts, tris) = cube_raw();

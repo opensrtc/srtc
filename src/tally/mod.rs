@@ -302,18 +302,19 @@ mod tests {
     }
 
     #[test]
-    fn std_dev_is_positive_for_variable_histories() {
+    fn std_dev_is_the_standard_error_of_the_mean() {
         let mut tally = DoseTally::new(1.0);
         for edep in [0.0, 1.0 / MEV_TO_J, 0.0, 2.0 / MEV_TO_J] {
             tally.deposit(edep);
             tally.finish_history(1.0);
         }
+        // 0, 100, 0, 200 rad: variance 50000/4 - 75² = 6875, over 4 histories.
         let err = tally.dose_std_dev_rad().unwrap();
-        assert!(err > 0.0);
+        assert!((err - (6875.0_f64 / 4.0).sqrt()).abs() < 1e-9, "{err}");
     }
 
     #[test]
-    fn spectrum_sem_positive_for_variable_histories() {
+    fn spectrum_sem_is_per_bin_and_per_history() {
         let mut tally = SpectrumTally::log_bins(0.1, 100.0, 4);
         tally.begin_history();
         tally.score(0.2, 1.0);
@@ -321,8 +322,13 @@ mod tests {
         tally.begin_history();
         tally.score(5.0, 1.0);
         tally.finish_history();
+        // One count in one of two histories, in bins 0 and 2 of the
+        // log grid 0.1-0.56-3.2-18-100: sqrt(0.25 / 2).
         let sem = tally.count_sem();
-        assert!(sem.iter().any(|u| *u > 0.0));
+        let one = 0.125_f64.sqrt();
+        for (got, want) in sem.iter().zip([one, 0.0, one, 0.0]) {
+            assert!((got - want).abs() < 1e-12, "{sem:?}");
+        }
     }
 
     #[test]

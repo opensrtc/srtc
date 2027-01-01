@@ -454,6 +454,8 @@ mod tests {
         );
         // Another machine on the network.
         assert!(local(lan(), Some("10.0.0.5:8081"), None).is_some());
+        // The same machine claiming a local name: only its address gives it away.
+        assert!(local(lan(), Some("localhost:8081"), None).is_some());
         // No connection address at all is not proof of being local.
         assert!(local(None, Some("localhost:8081"), None).is_some());
         // A hostile page whose own name resolves to 127.0.0.1.

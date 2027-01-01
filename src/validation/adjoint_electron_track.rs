@@ -487,10 +487,10 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "diagnostic track dump; run explicitly"]
+    #[ignore = "diagnostic: writes tracks, asserts nothing; run explicitly"]
     fn adjoint_electron_single_tracks() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries unavailable");
+            crate::testsupport::note_skip("physics libraries unavailable");
             return;
         }
         let dd = Path::new("data/processed/jendl-5");
