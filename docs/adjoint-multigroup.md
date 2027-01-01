@@ -35,9 +35,9 @@ operator driven by the detector response as its source. Once you have it, you
 can evaluate the dose for many different incident spectra with one solve, which
 is exactly what a depth/spectrum sweep needs.
 
-The code checks the pieces of this separately. `matrix_t_adjoint_is_exact_transpose`
-(`tests/adjoint_regression.rs`) asserts the library's `t_adjoint[l][a][b] ==
-t_forward[l][b][a]` element by element, and `test_reciprocity_multigroup_volumetric`
+The code checks the pieces of this separately. `adjoint_operator_is_the_transpose_of_the_forward_matrix`
+(`tests/adjoint_regression.rs`) asserts that the rates and the sampled out-groups the
+tracker uses in adjoint mode are the columns of the forward matrix, and `test_reciprocity_multigroup_volumetric`
 (`tests/adjoint_verification.rs`) asserts forward↔adjoint reciprocity of the core 3D
 tracker on a 2-group analytic operator (holds to ~0.2%). Those tests exercise the
 operator transpose, not the physics fidelity.
@@ -51,8 +51,8 @@ Al-shell sphere with a 20–150 MeV/n band (`tests/helium_3d.rs`), converged in 
 histories, protons read 0.928 / 1.038 at 1 / 5 mm and alphas 0.955 / 1.087 — the same
 operator-split CSD transpose; a 16 000-history adjoint under-samples the tail and reads
 4–5% lower still.
-`electron_reciprocity_shape_ratio_is_flat` is the gate for exact electron
-reciprocity and is `#[ignore]`d as an open defect (the CSD transpose, "root cause C").
+`reciprocity_absolute_3d` gates absolute electron reciprocity (Al, Fe, W) with one detector
+in both legs.
 
 ---
 

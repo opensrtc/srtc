@@ -741,7 +741,7 @@ mod tests {
     fn parses_boundary_flux_grid() {
         let path = spectrum_dir().join(BOUNDARY_SPECTRUM);
         if !path.is_file() {
-            eprintln!("skipping: {}", path.display());
+            crate::testsupport::note_skip(&format!("no {}", path.display()));
             return;
         }
         let file = parse_oltaris_hi_flux(&path).expect("parse boundary");
@@ -755,7 +755,7 @@ mod tests {
     fn boundary_proton_flux_is_populated() {
         let path = spectrum_dir().join(BOUNDARY_SPECTRUM);
         if !path.is_file() {
-            eprintln!("skipping: {}", path.display());
+            crate::testsupport::note_skip(&format!("no {}", path.display()));
             return;
         }
         let file = parse_oltaris_hi_flux(&path).expect("parse boundary");
@@ -766,14 +766,19 @@ mod tests {
             .expect("proton species");
         let spec = oltaris_particle_spectrum(&file, proton_index).expect("proton spectrum");
         let integral = integrate_oltaris_flux(&spec.points);
-        assert!(integral > 0.0, "expected positive proton boundary integral");
+        // Trapezoid of the file's proton column, outside this code: protons
+        // per cm² per day.
+        assert!(
+            (integral / 4.928e4 - 1.0).abs() < 0.01,
+            "proton boundary integral {integral:.4e}"
+        );
     }
 
     #[test]
     fn transmitted_alpha_flux_decreases_with_depth() {
         let dir = spectrum_dir();
         if !dir.join("hi_Flux_0p1gcm2.dat").is_file() {
-            eprintln!("skipping: depth spectra unavailable");
+            crate::testsupport::note_skip("depth spectra unavailable");
             return;
         }
         let shallow = parse_oltaris_hi_flux(&dir.join("hi_Flux_0p1gcm2.dat")).unwrap();
@@ -829,12 +834,12 @@ mod tests {
         let dir = spectrum_dir();
         let boundary_path = dir.join(BOUNDARY_SPECTRUM);
         if !boundary_path.is_file() {
-            eprintln!("skipping: {}", boundary_path.display());
+            crate::testsupport::note_skip(&format!("no {}", boundary_path.display()));
             return;
         }
         let data_dir = Path::new("data/processed/jendl-5");
         if !data_dir.join("em_stopping.h5").is_file() {
-            eprintln!("skipping: physics tables unavailable");
+            crate::testsupport::note_skip("physics tables unavailable");
             return;
         }
         let boundary = parse_oltaris_hi_flux(&boundary_path).expect("boundary");
@@ -880,21 +885,30 @@ mod tests {
         );
     }
 
-    /// Heavy-ion transport should produce non-zero neutron secondaries at depth.
+    /// Carbon ions alone make neutrons in 5 g/cm² of aluminium.
     #[test]
     fn carbon_transport_produces_neutron_secondaries_at_depth() {
         let dir = spectrum_dir();
         let boundary_path = dir.join(BOUNDARY_SPECTRUM);
         if !boundary_path.is_file() {
-            eprintln!("skipping: {}", boundary_path.display());
+            crate::testsupport::note_skip(&format!("no {}", boundary_path.display()));
             return;
         }
         let data_dir = Path::new("data/processed/jendl-5");
         if !data_dir.join("em_stopping.h5").is_file() {
-            eprintln!("skipping: physics tables unavailable");
+            crate::testsupport::note_skip("physics tables unavailable");
             return;
         }
-        let boundary = parse_oltaris_hi_flux(&boundary_path).expect("boundary");
+        let mut boundary = parse_oltaris_hi_flux(&boundary_path).expect("boundary");
+        let carbon = ParticleKind::HeavyIon { z: 6, a: 12 };
+        for (name, flux) in boundary.particles.iter().zip(&mut boundary.flux) {
+            if oltaris_particle_kind(name) != Some(carbon) {
+                flux.iter_mut().for_each(|v| *v = 0.0);
+            }
+        }
+        let sources = boundary_source_spectra(&boundary);
+        assert_eq!(sources.len(), 1, "carbon is the only source");
+        let ions = integrate_oltaris_flux(&sources[0].points);
         let config = hi_transport_config(
             &boundary,
             data_dir,
@@ -914,9 +928,14 @@ mod tests {
             .expect("transport");
         let srtc_rows = spectrum_rows_by_particle(&run);
         let neutrons = integrate_spectrum_rows(&srtc_rows, ParticleKind::Neutron);
+        // By hand from `data/reference/ion_frag` over this spectrum: 13.9% of
+        // the ions react, leaving 0.89 neutrons per ion. What the fragments
+        // make further on comes on top. Measured 1.00 (sd 0.022, 4 seeds, the
+        // full and the charged-only library alike).
+        let per_ion = neutrons / ions;
         assert!(
-            neutrons > 0.0,
-            "expected non-zero neutron transmitted fluence at 5 g/cm² (got {neutrons})"
+            (0.89..1.12).contains(&per_ion),
+            "{per_ion} neutrons per carbon ion at 5 g/cm²"
         );
     }
 }

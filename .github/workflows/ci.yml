@@ -205,7 +205,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install "./python[test]"
       - name: Unit tests
-        run: python -m pytest python/tests -m "not engine"
+        run: python -m pytest -rs python/tests -m "not engine"
 
   # Seconds, no build, no data: recompute the digest of everything each
   # reference suite depends on and compare it with the one its recorded result
@@ -351,7 +351,7 @@ jobs:
           SRTC_REQUIRE_ENGINE: "1"
         run: |
           python -m pip install "./python[test]"
-          python -m pytest ${{ matrix.pytest }}
+          python -m pytest -rs ${{ matrix.pytest }}
 
   # The one check branch protection requires for the whole tier, under the name
   # it has always had. Green when every physics job passed, or when `changes`

@@ -20,14 +20,9 @@
 //! So the assertion is made one level down, on what
 //! [`proton_group_xs`] / [`neutron_group_xs`] actually return. At that point
 //! `csda` is still zero (filled in later), so the remaining quantities are
-//! directly mixed and additivity holds to machine epsilon — with one exception.
-//!
-//! `elastic`, `capture` and *proton* `inelastic` are mixed directly and are
-//! exact. **Neutron `inelastic` is derived** as `max(total - elastic, 0)`; the
-//! clamp is non-linear, so 12 of 100 groups cannot reconstruct exactly no
-//! matter how the mixing is done. The remaining 88 are asserted exact, which
-//! keeps the check sensitive: a mixing-convention regression deviates in
-//! *every* group, so the exact count collapses rather than drifting.
+//! directly mixed and additivity holds to machine epsilon in every group.
+//! Neutron `inelastic` is derived, as `max(MT1 - MT2, 0)`, but per nuclide and
+//! before the collapse, so it mixes linearly too.
 //!
 //! Without this, the hadron half of Phase 1.5 has **no** coverage: every other
 //! test touching the hadron block uses a pure element (Al, Si, Fe, W), where

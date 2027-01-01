@@ -178,9 +178,11 @@ fn channel_a_continuous_group_fold_needs_the_width_factor() {
     let mesh = Mesh::new(0.01, 1.13, 60);
     let r0 = channel_a_ratio(&mesh, 0.0, 15..=35, 200_000, false);
     eprintln!("A drift=0: adj/fwd = {r0:.3}");
+    let (lo, hi) =
+        srtc_rs::testsupport::record_ratio("channel A adjoint/forward, no drift", r0, 0.97, 1.03);
     assert!(
-        (0.97..=1.03).contains(&r0),
-        "drift=0 must be exactly reciprocal: {r0}"
+        (lo..=hi).contains(&r0),
+        "drift=0 must be exactly reciprocal: {r0} (limits [{lo}, {hi}])"
     );
     for &drift in &[0.05f64, 0.2, 0.4] {
         let raw = channel_a_ratio(&mesh, drift, 15..=35, 200_000, false);
@@ -192,9 +194,15 @@ fn channel_a_continuous_group_fold_needs_the_width_factor() {
         );
         // 4 seeds × 3 drifts (2026-11-28): 1.004 ± 0.010 (sd), all in
         // 0.983–1.019. Band ≈ 4σ + 0.5%.
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
+            &format!("channel A adjoint/forward with the width factor, drift {drift}"),
+            fixed,
+            0.955,
+            1.05,
+        );
         assert!(
-            (0.955..=1.05).contains(&fixed),
-            "width factor should restore channel-A reciprocity: {fixed}"
+            (lo..=hi).contains(&fixed),
+            "width factor should restore channel-A reciprocity: {fixed} (limits [{lo}, {hi}])"
         );
     }
 }
@@ -219,6 +227,12 @@ fn channel_b_lattice_chain_needs_the_measure_factor() {
         assert!(
             raw > 1.15,
             "expected raw lattice-chain adjoint to over-count: {raw}"
+        );
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
+            &format!("channel B adjoint/forward with the measure factor, {k} steps"),
+            fixed,
+            lo,
+            hi,
         );
         assert!(
             (fixed - 1.0).abs() < (raw - 1.0).abs() && (lo..=hi).contains(&fixed),
@@ -567,9 +581,16 @@ fn two_species_chain_is_reciprocal_with_leg_factors_only() {
         let ratio = (adj * n_det) / (fwd * n_src);
         eprintln!("2-species chain reciprocity [{label}] = {ratio:.3}");
         // 4 seeds × 3 cases (2026-11-28): 0.993 ± 0.009 (sd). Band ≈ 4σ + 0.5%.
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
+            &format!("two-species chain adjoint/forward, {}", label.trim_end()),
+            ratio,
+            0.95,
+            1.04,
+        );
         assert!(
-            (0.95..=1.04).contains(&ratio),
-            "chain must be reciprocal with leg factors only [{label}]: {ratio}"
+            (lo..=hi).contains(&ratio),
+            "chain must be reciprocal with leg factors only [{label}]: {ratio} \
+             (limits [{lo}, {hi}])"
         );
     }
 

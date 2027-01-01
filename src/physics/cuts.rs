@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn low_energy_electron_is_cut_by_energy() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let cuts = ParticleCuts::from_transport(&TransportConfig::default());
@@ -174,7 +174,7 @@ mod tests {
     #[test]
     fn ions_below_the_per_nucleon_cut_are_cut() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let cuts = ParticleCuts::from_transport(&TransportConfig::default());
@@ -195,7 +195,7 @@ mod tests {
     #[test]
     fn high_energy_electron_is_not_cut() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let cuts = ParticleCuts::from_transport(&TransportConfig::default());

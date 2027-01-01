@@ -1,0 +1,7 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9686	1.032	0.9995	0.0061	8	3D photon adjoint vs forward kerma fold, Aluminum 8 mm, 0.3 MeV line
+0.9798	1.022	1.001	0.004	8	3D photon adjoint vs forward kerma fold, Aluminum 8 mm, 1 MeV line
+0.9638	1.038	1	0.0072	8	3D photon adjoint vs forward kerma fold, Iron 10 mm, 0.3 MeV line
+0.9642	1.038	1.001	0.0071	8	3D photon adjoint vs forward kerma fold, Iron 10 mm, 1 MeV line
+0.9631	1.039	1	0.0074	8	3D photon adjoint vs forward kerma fold, Tungsten 5 mm, 1 MeV line

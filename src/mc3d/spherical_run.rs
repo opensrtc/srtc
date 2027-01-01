@@ -1356,14 +1356,16 @@ mod tests {
     #[test]
     fn the_two_electron_passes_seed_disjoint_species_blocks() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries unavailable");
+            crate::testsupport::note_skip("physics libraries unavailable");
             return;
         }
         let dd = Path::new("data/processed/jendl-5");
         let Ok(mg) = MultigroupData::load(dd) else {
+            crate::testsupport::note_skip("library (data/processed/jendl-5) unavailable");
             return;
         };
         let Ok(tables) = PhysicsTables::load(dd) else {
+            crate::testsupport::note_skip("library (data/processed/jendl-5) unavailable");
             return;
         };
         let m = mg.material(MaterialKind::Al.id()).expect("Al");
@@ -1422,11 +1424,12 @@ mod tests {
         use rand_chacha::ChaCha8Rng;
 
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries unavailable");
+            crate::testsupport::note_skip("physics libraries unavailable");
             return;
         }
         let dd = Path::new("data/processed/jendl-5");
         let Ok(mg) = MultigroupData::load(dd) else {
+            crate::testsupport::note_skip("library (data/processed/jendl-5) unavailable");
             return;
         };
         let m = mg.material(MaterialKind::Al.id()).expect("Al");
@@ -1467,10 +1470,10 @@ mod tests {
         }
         let without = MultigroupXs::for_species(&stripped, ParticleType::Electron).expect("xs");
         let n_without = count(&without);
-        assert!(
-            n_without < n_with,
-            "turning bremsstrahlung off did not reduce adjoint photon→electron \
-             conversions ({n_without} vs {n_with}) — either the channel is not \
+        assert_eq!(
+            n_without, 0,
+            "adjoint photon→electron conversions left with bremsstrahlung off \
+             ({n_with} with it on) — either the channel is not \
              the transpose of forward brems, or zero_electron_brems is once again \
              zeroing the untransposed index in t_adjoint"
         );

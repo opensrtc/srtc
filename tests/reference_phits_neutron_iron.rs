@@ -18,11 +18,10 @@
 //! unscattered line is most of the pencil-beam total and hid a scattered field
 //! at 0.34–0.72 of PHITS band by band while the total read 0.83 (2026-12-06).
 //!
-//! **Every band above 200 keV is gated at 0.80–1.25** (isotropic 10–20 MeV to 1.45,
-//! pencil 10–20 to 1.60 and 20–50 to 1.35: statistical), and the secondary
-//! protons and photons at 0.70–1.43. A transport error of the size this suite
-//! was written to catch fails here; do not widen a band to pass a change
-//! without finding out which reaction moved it.
+//! **Bands above 200 keV are gated at 0.80–1.25**, except four that read
+//! 1.2–1.3 and are pinned there ([`neutron_bands`]), and the secondary protons and
+//! photons at 0.75–1.35. Each case is the mean of [`SEEDS`] runs. Do not widen a
+//! band to pass a change without finding out which reaction moved it.
 //!
 //! **10–200 keV** is gated too since 2026-12-29. A single cross section per
 //! group, even self-shielded on 50 groups a decade, is too opaque for neutrons
@@ -136,7 +135,45 @@ fn band(groups: &[(f64, f64)], lo: f64, hi: f64) -> f64 {
         .sum()
 }
 
+/// Runs averaged per case: a single seed moves the 10–20 MeV bands by ±0.10.
+const SEEDS: u64 = 4;
+
+/// Mean of [`SEEDS`] runs; `SRTC_REF_PHITS_N_SEED=k` (default 1) takes the k-th
+/// independent set.
 fn run_srtc(case: Case) -> Option<Srtc> {
+    let set: u64 = std::env::var("SRTC_REF_PHITS_N_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1);
+    let first = (set - 1) * SEEDS + 1;
+    // One thread a seed: a run is serial.
+    let mut runs = std::thread::scope(|s| {
+        let handles: Vec<_> = (first..first + SEEDS)
+            .map(|seed| s.spawn(move || run_seed(case, seed)))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("seed thread"))
+            .collect::<Option<Vec<_>>>()
+    })?
+    .into_iter();
+    let mut mean = runs.next()?;
+    for more in runs {
+        for (a, b) in [
+            (&mut mean.neutron, &more.neutron),
+            (&mut mean.proton, &more.proton),
+            (&mut mean.photon, &more.photon),
+        ] {
+            a.iter_mut().zip(b).for_each(|(x, y)| x.1 += y.1);
+        }
+    }
+    for block in [&mut mean.neutron, &mut mean.proton, &mut mean.photon] {
+        block.iter_mut().for_each(|x| x.1 /= SEEDS as f64);
+    }
+    Some(mean)
+}
+
+fn run_seed(case: Case, seed: u64) -> Option<Srtc> {
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
     use srtc_rs::adjoint::MultigroupData;
@@ -227,10 +264,6 @@ fn run_srtc(case: Case) -> Option<Srtc> {
         Case::Isotropic => runner.forward_surface_source = surface,
     }
     runner.particle_type = ParticleType::Neutron;
-    let seed = std::env::var("SRTC_REF_PHITS_N_SEED")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(1);
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     runner.run(&mut rng);
 
@@ -266,26 +299,38 @@ fn skip_without_inputs(case: Case) -> bool {
     false
 }
 
-/// `(label, lo MeV, hi MeV, band low, band high)` — gated at 0.80–1.25.
-/// The pencil beam's unscattered line (PHITS bins it 98–109 MeV) is not a
+/// `(label, lo MeV, hi MeV, band low, band high, pinned)` above 200 keV. The
+/// pencil beam's unscattered line (PHITS bins it 98–109 MeV) is not a
 /// scattered-field band; the isotropic case gates its 90–200 MeV line too.
-const NEUTRON_BANDS: [(&str, f64, f64); 5] = [
-    ("0.2-1 MeV", 0.2, 1.0),
-    ("1-10 MeV", 1.0, 10.0),
-    ("10-20 MeV", 10.0, 20.0),
-    ("20-50 MeV", 20.0, 50.0),
-    ("50-90 MeV", 50.0, 90.0),
-];
-
-/// 10–200 keV (resonance windows, issue #31; see the module doc). The pencil
-/// reads 1.09 over five seeds with a seed-to-seed spread of 0.08, which is
-/// what its wider band holds.
-fn kev_band(case: Case) -> (f64, f64) {
+type Band = (&'static str, f64, f64, f64, f64, bool);
+fn neutron_bands(case: Case) -> Vec<Band> {
+    let gate = |label, lo, hi| (label, lo, hi, 0.80, 1.25, false);
+    let pin = |label, lo, hi, a, b| (label, lo, hi, a, b, true);
+    let mut out = vec![gate("0.2-1 MeV", 0.2, 1.0), gate("1-10 MeV", 1.0, 10.0)];
     match case {
-        Case::Pencil => (0.80, 1.35),
-        Case::Isotropic => (0.80, 1.25),
+        // PINNED high: 1.36 / 1.33, 1.24 / 1.20 and 1.32 / 1.28 over two sets of
+        // seeds (2026-12-31), 1.27 / 1.22 / 1.29 over five to ten single seeds
+        // before. The beam's angle, not the amount (module doc).
+        Case::Pencil => out.extend([
+            pin("10-20 MeV", 10.0, 20.0, 1.10, 1.52),
+            pin("20-50 MeV", 20.0, 50.0, 1.10, 1.34),
+            pin("50-90 MeV", 50.0, 90.0, 1.16, 1.42),
+        ]),
+        // 1.18 (2026-12-31), 1.20 over seven single seeds before: PINNED high,
+        // cause unknown.
+        Case::Isotropic => out.extend([
+            pin("10-20 MeV", 10.0, 20.0, 1.00, 1.40),
+            gate("20-50 MeV", 20.0, 50.0),
+            gate("50-90 MeV", 50.0, 90.0),
+            gate("90-200 MeV", 90.0, 200.0),
+        ]),
     }
+    out
 }
+
+/// 10–200 keV (resonance windows, issue #31; see the module doc). 1.04 / 1.11
+/// (pencil) and 1.08 (isotropic), 2026-12-31.
+const KEV_BAND: (f64, f64) = (0.80, 1.25);
 
 fn check_case(case: Case) {
     if skip_without_inputs(case) {
@@ -294,64 +339,54 @@ fn check_case(case: Case) {
     let s = run_srtc(case).expect("SRTC run");
     let ph = phits_rows(case, "neutron").unwrap();
     let mut failures = Vec::new();
-    let mut gate = |label: &str, lo: f64, hi: f64, band_lo: f64, band_hi: f64, gated: bool| {
+    let mut gate = |label: &str, lo: f64, hi: f64, band_lo: f64, band_hi: f64, pinned: bool| {
         let (p, p_err) = phits_band(&ph, lo, hi);
         let r = band(&s.neutron, lo, hi) / p;
+        let tag = if pinned { " [PINNED high]" } else { "" };
         eprintln!(
-            "{} neutron {label:>11}: SRTC/PHITS {r:.3} (PHITS ±{:.1}%){}",
+            "{} neutron {label:>11}: SRTC/PHITS {r:.3} (PHITS ±{:.1}%){tag}",
             case.name(),
             100.0 * p_err,
-            if gated { "" } else { "  (reported)" }
         );
-        if gated && !(band_lo..=band_hi).contains(&r) {
-            failures.push(format!(
-                "{} {label} {r:.3} outside {band_lo}-{band_hi}",
-                case.name()
-            ));
+        if band_hi.is_finite() {
+            let (lo, hi) = srtc_rs::testsupport::record_ratio(
+                &format!(
+                    "{} 100 MeV neutrons, 10 cm Fe: {label} neutron flux, SRTC / PHITS{tag}",
+                    case.name()
+                ),
+                r,
+                band_lo,
+                band_hi,
+            );
+            if !(lo..=hi).contains(&r) {
+                failures.push(format!("{} {label} {r:.3} outside {lo}-{hi}", case.name()));
+            }
         }
     };
+    // Reported, not gated (module doc).
     gate("1-10 keV", 1.0e-3, 1.0e-2, 0.0, f64::INFINITY, false);
-    let (klo, khi) = kev_band(case);
-    gate("10-200 keV", 1.0e-2, 0.2, klo, khi, true);
-    for (label, lo, hi) in NEUTRON_BANDS {
-        // Isotropic 10–20 MeV is statistical: seven seeds at these histories
-        // read 1.06–1.36 (mean 1.20, sd 0.10 per seed; 2026-12-19), and any
-        // change that reorders the random sequence moves one seed that far. The
-        // pencil likewise: ten seeds 1.27, sd 0.10 (2026-12-25; the engine
-        // before that day's changes 1.23, sd 0.08).
-        let top = if label == "10-20 MeV" {
-            if matches!(case, Case::Isotropic) {
-                1.45
-            } else {
-                1.60
-            }
-        } else if label == "20-50 MeV" && matches!(case, Case::Pencil) {
-            // Eight seeds read 1.22, sd 0.04 (2026-12-25; the same before
-            // issue #118's fix), so 1.25 was one standard deviation away.
-            1.35
-        } else if label == "50-90 MeV" && matches!(case, Case::Pencil) {
-            // Five seeds read 1.29, sd 0.04 (2026-12-29; module doc).
-            1.40
-        } else {
-            1.25
-        };
-        gate(label, lo, hi, 0.80, top, true);
-    }
-    if matches!(case, Case::Isotropic) {
-        gate("90-200 MeV", 90.0, 200.0, 0.80, 1.25, true);
+    let (klo, khi) = KEV_BAND;
+    gate("10-200 keV", 1.0e-2, 0.2, klo, khi, false);
+    for (label, lo, hi, band_lo, band_hi, pinned) in neutron_bands(case) {
+        gate(label, lo, hi, band_lo, band_hi, pinned);
     }
     for (species, groups) in [("proton", &s.proton), ("photon", &s.photon)] {
         let rows = phits_rows(case, species).unwrap();
         let (p, _) = phits_band(&rows, 1.0e-3, 1.0e3);
         let r = band(groups, 1.0e-3, 1.0e3) / p;
-        // Few secondary protons reach the centre from an isotropic field:
-        // across seeds the ratio moves 0.75–0.89 at 1.2M histories, so its
-        // band is statistical, not physical.
-        let (lo, hi) = match (case, species) {
-            (Case::Isotropic, "proton") => (0.60, 1.60),
-            _ => (0.70, 1.43),
-        };
+        // Pencil protons 1.15 / 1.19, photons 1.11 / 1.10; isotropic 0.98 and
+        // 1.05 (2026-12-31). One seed of the isotropic protons moved 0.75–0.89.
+        let (lo, hi) = (0.75, 1.35);
         eprintln!("{} {species:>7} total: SRTC/PHITS {r:.3}", case.name());
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
+            &format!(
+                "{} 100 MeV neutrons, 10 cm Fe: secondary {species} flux, SRTC / PHITS",
+                case.name()
+            ),
+            r,
+            lo,
+            hi,
+        );
         if !(lo..=hi).contains(&r) {
             failures.push(format!(
                 "{} {species} {r:.3} outside {lo}-{hi}",

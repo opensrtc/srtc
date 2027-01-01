@@ -805,6 +805,8 @@ mod tests {
         let main = include_str!("../../../src/main.rs");
         assert!(main.contains("\"srtc dose-depth-curve: {} source(s) [{}], {} depths in {mat}"));
         assert!(main.contains("({depth_g_cm2:.3} g/cm²)  total {total:.4e}"));
+        let library = include_str!("../../../srtc-data/src/evaluated.rs");
+        assert!(library.contains("cross-section library ready"));
     }
 
     /// Insert a running job directly (no subprocess), same shape as `start_with_env`.
@@ -876,8 +878,23 @@ mod tests {
             reg.snapshot(&theirs, 0, "alice").is_none(),
             "bob's job leaked to alice"
         );
+        // Everything a job can hold exists, for its owner only.
+        reg.set_spectra(&theirs, PathBuf::from("/runs/bob/tally.json"));
+        reg.set_tracks(
+            &theirs,
+            TrackDump {
+                path: PathBuf::from("/runs/bob/tracks.h5"),
+                per_type: 10,
+                adjoint: true,
+            },
+        );
+        assert!(reg.tracks(&theirs, "bob").is_some());
         assert!(reg.tracks(&theirs, "alice").is_none());
+        assert!(reg.spectra(&theirs, "bob").is_some());
         assert!(reg.spectra(&theirs, "alice").is_none());
+        assert!(reg.dir(&theirs, "bob").is_some());
+        assert!(reg.dir(&theirs, "alice").is_none());
+        assert_eq!(reg.cancel(&theirs, "alice"), Err("no such job"));
 
         let alice_ids: Vec<String> = reg
             .list("alice")
@@ -903,11 +920,10 @@ mod tests {
             first_a, first_b,
             "a fresh registry must not reissue the same id"
         );
-        assert!(first_a.starts_with("run-0001-"));
-        assert!(
-            first_a.len() > "run-0001-".len(),
-            "id carries a random suffix"
-        );
+        // 6 random bytes: enough that an id cannot be guessed.
+        let suffix = first_a.strip_prefix("run-0001-").expect("id prefix");
+        assert_eq!(suffix.len(), 12, "{first_a}");
+        assert!(suffix.chars().all(|c| c.is_ascii_hexdigit()), "{first_a}");
     }
 
     #[test]
@@ -939,11 +955,13 @@ mod tests {
         let reg = JobRegistry::with_history_cap(1);
         let a = insert_running(&reg, "run");
         let b = insert_running(&reg, "run");
-        reg.finish_ok(&a, json!(1));
-        reg.finish_ok(&b, json!(2));
-        assert_eq!(ids(&reg).len(), 1);
-        // A fresh insert keeps the terminal backlog trimmed too.
-        let c = insert_running(&reg, "run");
+        // Ended without `finish_*`, which would already have trimmed them.
+        for j in reg.jobs.lock().unwrap().values_mut() {
+            j.status = "done";
+        }
+        assert_eq!(ids(&reg).len(), 2);
+        let c = reg.insert(OWNER, "run", PathBuf::from("."), 1);
+        assert!(reg.snapshot(&a, 0, OWNER).is_none());
         assert!(reg.snapshot(&b, 0, OWNER).is_some());
         assert!(reg.snapshot(&c, 0, OWNER).is_some());
         assert_eq!(ids(&reg).len(), 2);

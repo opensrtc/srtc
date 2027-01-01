@@ -1,0 +1,25 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9566	1.036	0.991	0.0068	8	infinite iron, 1 MeV neutron source, 0.001-0.01 MeV neutron flux: MC / own operator
+0.9663	1.031	0.9958	0.0059	8	infinite iron, 1 MeV neutron source, 0.01-0.1 MeV neutron flux: MC / own operator
+0.9672	1.031	0.9971	0.0059	8	infinite iron, 1 MeV neutron source, 0.1-1.0 MeV neutron flux: MC / own operator
+0.9407	1.05	0.9888	0.0097	8	infinite iron, 1 MeV neutron source, 1e-7-0.001 MeV neutron flux: MC / own operator
+0.9549	1.047	0.9997	0.009	8	infinite iron, 100 MeV neutron source, 0.001-0.01 MeV neutron flux: MC / own operator
+0.9576	1.044	0.9989	0.0083	8	infinite iron, 100 MeV neutron source, 0.01-0.1 MeV neutron flux: MC / own operator
+0.9729	1.028	1	0.0053	8	infinite iron, 100 MeV neutron source, 0.1-1.0 MeV neutron flux: MC / own operator
+0.9541	1.05	1.002	0.0093	8	infinite iron, 100 MeV neutron source, 1.0-5.0 MeV neutron flux: MC / own operator
+0.9545	1.047	0.9989	0.0089	8	infinite iron, 100 MeV neutron source, 1e-7-0.001 MeV neutron flux: MC / own operator
+0.9764	1.02	0.996	0.0036	8	infinite iron, 14 MeV neutron source of the photon test, 0.001-0.01 MeV neutron flux: MC / own operator
+0.9786	1.02	0.9982	0.0037	8	infinite iron, 14 MeV neutron source of the photon test, 0.01-0.1 MeV neutron flux: MC / own operator
+0.9726	1.025	0.9964	0.0047	8	infinite iron, 14 MeV neutron source of the photon test, 0.1-1.0 MeV neutron flux: MC / own operator
+0.9489	1.051	0.9983	0.01	8	infinite iron, 14 MeV neutron source of the photon test, 1.0-5.0 MeV neutron flux: MC / own operator
+0.9752	1.02	0.9947	0.0036	8	infinite iron, 14 MeV neutron source of the photon test, 1e-7-0.001 MeV neutron flux: MC / own operator
+0.9582	1.039	0.9948	0.0073	8	infinite iron, 14 MeV neutron source of the photon test, 5.0-20.0 MeV neutron flux: MC / own operator
+0.9764	1.02	0.996	0.0036	8	infinite iron, 14 MeV neutron source, 0.001-0.01 MeV neutron flux: MC / own operator
+0.9786	1.02	0.9982	0.0037	8	infinite iron, 14 MeV neutron source, 0.01-0.1 MeV neutron flux: MC / own operator
+0.9726	1.025	0.9964	0.0047	8	infinite iron, 14 MeV neutron source, 0.1-1.0 MeV neutron flux: MC / own operator
+0.9415	1.102	1.037	0.012	8	infinite iron, 14 MeV neutron source, 1.0-3.0 MeV photon flux: MC / own operator
+0.9489	1.051	0.9983	0.01	8	infinite iron, 14 MeV neutron source, 1.0-5.0 MeV neutron flux: MC / own operator
+0.9752	1.02	0.9947	0.0036	8	infinite iron, 14 MeV neutron source, 1e-7-0.001 MeV neutron flux: MC / own operator
+0.9529	1.05	0.9999	0.0095	8	infinite iron, 14 MeV neutron source, 3.0-10.0 MeV photon flux: MC / own operator
+0.9582	1.039	0.9948	0.0073	8	infinite iron, 14 MeV neutron source, 5.0-20.0 MeV neutron flux: MC / own operator

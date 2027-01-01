@@ -1,0 +1,7 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.7481	0.8994	0.8203	0.015	8	1D secondary fast-neutron flux (>1 MeV), Fe sphere 5 mm, vs OLTARIS
+0.7869	0.9	0.8416	0.011	8	1D secondary fast-neutron flux (>1 MeV), Fe sphere 50 mm, vs OLTARIS
+0.5077	0.5694	0.5377	0.0061	8	1D secondary fast-neutron flux (>1 MeV), W sphere 20 mm, vs OLTARIS
+0.8423	1.03	0.9193	0.016	8	1D secondary fast-neutron flux (>1 MeV), W sphere 5 mm, vs OLTARIS
+0.4109	0.4707	0.4398	0.0059	8	1D secondary fast-neutron flux (>1 MeV), W sphere 50 mm, vs OLTARIS

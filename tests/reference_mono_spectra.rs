@@ -28,9 +28,8 @@
 //!
 //! Bands (`band`) were set from a 2026-12-06 measurement on library
 //! 3aa187c9f73a6b3a at the default histories. They are physics bands where
-//! SRTC agrees, and labelled pins where it does not: the last electron depth
-//! of each energy (end of range, 0.72–0.79 in dose), and protons past their
-//! range, where Geant4 sees a straggling tail and SRTC, which has no range
+//! SRTC agrees (the last electron depth of each energy included since
+//! 2026-12-19), and labelled pins where it does not: protons past their range, where Geant4 sees a straggling tail and SRTC, which has no range
 //! straggling, sees nothing.
 #![cfg(feature = "geometry_3d")]
 
@@ -452,6 +451,10 @@ fn band(dir: &str, mm: f64, what: &str) -> Option<(f64, f64, &'static str)> {
         }
         (d, "e- ks") if d.starts_with("mono_e") => gate(0.0, 0.12),
         (d, "e- mean_e") if d.starts_with("mono_e") => gate(0.80, 1.10),
+        // The 5 MeV rows at 0.5 / 1 / 2 mm hold 40 / 30 / 90 photon crossings in
+        // all (1e5 Geant4 events): noise. `reference_slab_species_shape` gates
+        // the photons of the same beam at those depths with 3e6 events.
+        ("mono_e5", w) if mm < 2.5 && w.starts_with("gamma") => None,
         (d, "gamma flux") if d.starts_with("mono_e") => gate(0.75, 1.30),
         (d, "gamma ks") if d.starts_with("mono_e") => gate(0.0, 0.25),
         // --- photon beams ---------------------------------------------------
@@ -471,7 +474,9 @@ fn band(dir: &str, mm: f64, what: &str) -> Option<(f64, f64, &'static str)> {
         // Geant4 scores each step's length at its PRE-step energy
         // (`sphere_dose.cc`) and SRTC at the post-step one.
         ("mono_g0p1", "e- flux") if mm < 5.0 => gate(0.70, 1.30),
-        (d, "e- flux") if d.starts_with("mono_g") => gate(0.80, 1.45),
+        // Geant4's 1 MeV rows hold 130–210 electron crossings each (±7–9%);
+        // SRTC reads 1.05 / 0.82 / 0.93 at 2 / 10 / 30 mm (one seed).
+        (d, "e- flux") if d.starts_with("mono_g") => gate(0.70, 1.30),
         // --- 30 MeV protons -------------------------------------------------
         // Past the mean range Geant4 still sees the straggling tail (proton
         // flux 1e-4 per unit fluence at 5 mm); SRTC has no range straggling,
@@ -508,7 +513,7 @@ fn run_case(dir: &str) {
             continue;
         };
         gated += 1;
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!("Geant4 mono sphere {d} {mm} mm: {what} [{kind}]"),
             row.value,
             lo,

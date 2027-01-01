@@ -181,7 +181,7 @@ fn thin_tungsten_target_makes_two_photons_per_pair_event() {
          first-collision estimate {expected:.5e}, ratio {ratio:.4} ± {:.4}",
         se / expected
     );
-    srtc_rs::testsupport::record_ratio(
+    let (lo, hi) = srtc_rs::testsupport::record_ratio(
         "W 6 MeV thin-target 0.511 MeV line vs first-collision estimate",
         ratio,
         0.96,
@@ -191,7 +191,7 @@ fn thin_tungsten_target_makes_two_photons_per_pair_event() {
     // point σ ≤ 3% (checked above); scattered photons that pair-produce again
     // inside the ball add at most τ·(their share) ≈ +2% at τ = 0.08.
     assert!(
-        (0.96..=1.06).contains(&ratio),
+        (lo..=hi).contains(&ratio),
         "0.511 MeV line {got:.4e} vs first-collision {expected:.4e} (ratio {ratio:.4})"
     );
 }

@@ -865,7 +865,7 @@ mod tests {
         // Every proton and electron curve gets a table at load, and each table
         // reproduces a 4096-step integral of its own stopping power to 0.2%.
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         for m in materials() {
@@ -891,7 +891,7 @@ mod tests {
     #[test]
     fn range_table_inverse_round_trips() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         for m in materials() {
@@ -909,7 +909,7 @@ mod tests {
         // consistency the cached table gives and a per-call integral on an
         // energy-dependent grid did not guarantee.
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         for m in materials() {
@@ -931,7 +931,7 @@ mod tests {
         // (fewer electrons per gram): the tables must differ in that direction,
         // so no material is reading another's.
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let w = MaterialKind::from_id(269).unwrap();
@@ -944,33 +944,100 @@ mod tests {
         assert!(r_w > 1.2 * r_al, "W {r_w} vs Al {r_al} g/cm²");
     }
 
+    /// 100 MeV protons on aluminium: the non-elastic channels add up to
+    /// 0.446 b in the evaluated library and 0.55 b in the seed library (which
+    /// names its channels differently).
     #[test]
-    fn loads_reaction_channels_from_sample_data() {
+    fn proton_reaction_channels_of_aluminium_add_up() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let channels = tables.reaction_channels(ParticleKind::Proton, MaterialKind::Al, 100.0);
-        let total: f64 = channels.iter().map(|(_, sigma)| *sigma).sum();
-        assert!(channels.iter().any(|(name, _)| name == "p_inelastic_al"));
-        assert!(total > 0.0);
+        let sum = |pick: &dyn Fn(&str) -> bool| -> f64 {
+            channels
+                .iter()
+                .filter(|(name, _)| pick(name))
+                .map(|(_, sigma)| sigma)
+                .sum()
+        };
+        let nonelastic = sum(&|name| !name.contains("_elastic"));
+        assert!(
+            (0.43..0.57).contains(&nonelastic),
+            "non-elastic {nonelastic} b from {channels:?}"
+        );
+        let total = tables.reaction_sigma_total_barn(ParticleKind::Proton, MaterialKind::Al, 100.0);
+        assert!(
+            (sum(&|_| true) / total - 1.0).abs() < 1e-9,
+            "total {total} b"
+        );
     }
 
+    fn evaluated_proton_channels(
+        target: MaterialKind,
+        energy_mev: f64,
+    ) -> Option<(PhysicsTables, f64, f64)> {
+        let Ok(tables) = PhysicsTables::load("data/processed/jendl-5") else {
+            crate::testsupport::note_skip("library data/processed/jendl-5 unavailable");
+            return None;
+        };
+        let (mut elastic, mut rest) = (0.0, 0.0);
+        for (name, sigma) in tables.reaction_channels(ParticleKind::Proton, target, energy_mev) {
+            if name.contains("_elastic") {
+                elastic += sigma;
+            } else {
+                rest += sigma;
+            }
+        }
+        Some((tables, elastic, rest))
+    }
+
+    /// Per atom of CH₂ at 100 MeV: p–p scatters with 0.033 b, p–C with about
+    /// 0.2 b, so a third of 0.27 b.
     #[test]
-    fn loads_stopping_power_for_new_materials() {
-        let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+    #[ignore = "known fault: 0.668 b, right value about 0.1 b: JENDL-5's p + H-1 file gives MF3 MT2 as 1.0 b, the format's placeholder for charged-particle elastic (the values are in MF6 LAW 5), and the library takes it as data; water the same; srtc-data proton MT2 collapse into hadronic.h5"]
+    fn polyethylene_proton_elastic_is_a_nuclear_cross_section() {
+        let Some((_, elastic, _)) = evaluated_proton_channels(MaterialKind::Polyethylene, 100.0)
+        else {
             return;
         };
-        for material in [
-            MaterialKind::Iron,
-            MaterialKind::Tungsten,
-            MaterialKind::Water,
+        assert!((0.03..0.2).contains(&elastic), "{elastic} b per atom");
+    }
+
+    /// Nuclear-plus-interference elastic is negative at some energies (tungsten
+    /// −0.52 b at 50 MeV, iron −0.36 b at 20 MeV) and must not cancel reactions.
+    #[test]
+    fn elastic_interference_does_not_cancel_reactions() {
+        for (target, energy) in [(MaterialKind::Tungsten, 50.0), (MaterialKind::Iron, 20.0)] {
+            let Some((tables, _, rest)) = evaluated_proton_channels(target, energy) else {
+                return;
+            };
+            let total = tables.reaction_sigma_total_barn(ParticleKind::Proton, target, energy);
+            assert!(total >= rest, "{target:?}: {total} b of {rest} b");
+        }
+    }
+
+    /// Proton stopping at 100 MeV [MeV cm²/g], Geant4's PSTAR
+    /// (`data/reference/stopping`).
+    #[test]
+    fn proton_stopping_is_each_materials_own() {
+        let Ok(tables) = PhysicsTables::load("data/processed") else {
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
+            return;
+        };
+        for (material, want) in [
+            (MaterialKind::Al, 5.676),
+            (MaterialKind::Iron, 5.009),
+            (MaterialKind::Tungsten, 3.684),
+            (MaterialKind::Water, 7.25),
         ] {
             let dedx = tables
                 .stopping_power(ParticleKind::Proton, material, 100.0)
                 .expect("proton stopping at 100 MeV");
-            assert!(dedx > 0.0);
+            assert!(
+                (dedx / want - 1.0).abs() < 0.01,
+                "{material:?}: {dedx} vs {want}"
+            );
         }
     }
 
@@ -979,9 +1046,11 @@ mod tests {
         // Only runs against an evaluated JENDL run library that carries the
         // electron transport-scatter table (data/processed/jendl-5).
         let Ok(tables) = PhysicsTables::load("data/processed/jendl-5") else {
+            crate::testsupport::note_skip("library data/processed/jendl-5 unavailable");
             return;
         };
         let Some(low) = tables.electron_transport_cm2_g(MaterialKind::Al, 0.5) else {
+            crate::testsupport::note_skip("no electron transport-scatter table in jendl-5");
             return;
         };
         let high = tables
@@ -997,7 +1066,7 @@ mod tests {
     #[test]
     fn loads_photon_interactions_from_sample_data() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let total = tables
@@ -1008,6 +1077,9 @@ mod tests {
             .expect("photon partials at 1 MeV");
         assert!((total - (photoelectric + compton + pair)).abs() < 1e-12);
         assert_eq!(pair, 0.0);
+        // NIST: 0.0615 cm²/g. The seed library holds 0.0605, the evaluated one
+        // 0.0613.
+        assert!((total / 0.0615 - 1.0).abs() < 0.02, "Al at 1 MeV: {total}");
     }
 
     #[test]
@@ -1015,7 +1087,7 @@ mod tests {
         use std::str::FromStr;
 
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         // Every compendium material carries its own database stopping power...
@@ -1023,20 +1095,32 @@ mod tests {
         let s_pb = tables
             .stopping_power(ParticleKind::Proton, lead, 100.0)
             .expect("lead stopping from the database");
-        // ...which is lead's, not aluminium's scaled by Z/A (PSTAR Pb, 100 MeV:
-        // 3.6 MeV cm²/g; Z/A-scaled Al gave 4.6).
+        // ...which is lead's, not aluminium's scaled by Z/A (Geant4's PSTAR,
+        // 100 MeV: 3.54 MeV cm²/g; Z/A-scaled Al gives 4.6).
         assert!((3.4..3.9).contains(&s_pb), "lead proton stopping {s_pb}");
+        // Where a library has lead's photon data they are lead's too: NIST
+        // 0.0710 cm²/g at 1 MeV, 0.0680 of it without coherent scattering;
+        // aluminium has 0.061.
+        if let Some(mu) = tables.photon_total_cm2_g(lead, 1.0) {
+            assert!((mu / 0.0680 - 1.0).abs() < 0.02, "lead at 1 MeV: {mu}");
+        }
         // A material without photon data of its own has none, and the run is
         // refused instead of borrowing aluminium's.
-        assert!(tables.photon_total_cm2_g(lead, 1.0).is_none());
-        let err = tables.require_material(lead, true).unwrap_err().to_string();
-        assert!(err.contains("photon"), "{err}");
+        let bare = (0..crate::physics::materials::material_count() as u16)
+            .filter_map(|id| MaterialKind::from_id(id).ok())
+            .find(|m| tables.photon_total_cm2_g(*m, 1.0).is_none());
+        let Some(bare) = bare else {
+            crate::testsupport::note_skip("every compendium material has photon data here");
+            return;
+        };
+        let err = tables.require_material(bare, true).unwrap_err().to_string();
+        assert!(err.contains("photon"), "{bare:?}: {err}");
     }
 
     #[test]
     fn proton_mass_stopping_increases_with_decreasing_effective_z() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let energy_mev = 100.0;
@@ -1071,7 +1155,7 @@ mod tests {
     #[test]
     fn water_stops_protons_slightly_more_per_g_cm2_than_aluminium() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let areal_g_cm2 = 0.5;
@@ -1096,7 +1180,7 @@ mod tests {
     #[test]
     fn heavy_ion_stopping_scales_from_proton_bethe_bloch() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let material = MaterialKind::Al;
@@ -1149,7 +1233,7 @@ mod tests {
     #[test]
     fn alpha_stopping_matches_astar() {
         let Ok(tables) = PhysicsTables::load_stopping_only("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         for (material, rows) in ASTAR {
@@ -1179,7 +1263,7 @@ mod tests {
     #[test]
     fn alpha_range_matches_astar() {
         let Ok(tables) = PhysicsTables::load_stopping_only("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         for (material, rows) in ASTAR {
@@ -1201,7 +1285,7 @@ mod tests {
     #[test]
     fn helion_is_the_alpha_curve_at_equal_velocity() {
         let Ok(tables) = PhysicsTables::load_stopping_only("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let k = ALPHA_MASS_MEV / HELION_MASS_MEV;
@@ -1252,7 +1336,7 @@ mod tests {
     #[test]
     fn iron_range_matches_the_literature() {
         let Ok(tables) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let fe = ParticleKind::HeavyIon { z: 26, a: 56 };
@@ -1281,7 +1365,7 @@ mod tests {
     #[test]
     fn stopping_only_load_matches_the_full_load() {
         let Ok(full) = PhysicsTables::load("data/processed") else {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         };
         let light =

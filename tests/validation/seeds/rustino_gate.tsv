@@ -1,0 +1,7 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.995	1.005	0.999	0.00039	8	adjoint preflight, 0.1 mm Al slab: 3D adjoint / 1D reference
+0.995	1.005	0.9993	0.00057	8	adjoint preflight, 1 mm Al slab: 3D adjoint / 1D reference
+0.995	1.005	1.001	0.00039	8	forward preflight, 0.1 mm Al: 1D transmission / 1
+0.995	1.005	1.001	0.00057	8	forward preflight, 1 mm Al: 1D transmission / 1
+0.995	1.005	1.001	0.00062	8	forward preflight, 10 mm Al: 1D transmission / 1

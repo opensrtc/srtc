@@ -1,0 +1,12 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9309	1.072	0.9976	0.014	8	hard protons behind 50 g/cm2 al: adjoint with neutrons / Geant4
+0.8713	1	0.8922	0.0041	8	hard protons behind 50 g/cm2 al: adjoint without neutrons / Geant4
+0.9253	1.064	0.9837	0.012	8	hard protons behind 50 g/cm2 fe: adjoint with neutrons / Geant4
+0.8133	1	0.8866	0.015	8	hard protons behind 50 g/cm2 fe: adjoint without neutrons / Geant4
+0.7971	1.15	0.9565	0.037	8	neutron fluence 0.1-1 MeV behind 10 cm Al: adjoint / forward
+0.8741	1.067	0.9324	0.012	8	neutron fluence 1-5 MeV behind 10 cm Al: adjoint / forward
+0.8858	1.115	0.9871	0.022	8	neutron fluence 20-100 MeV behind 10 cm Al: adjoint / forward
+0.8843	1.13	0.9987	0.025	8	neutron fluence 5-20 MeV behind 10 cm Al: adjoint / forward
+0.8361	1.171	0.9789	0.032	8	proton fluence 20-100 MeV behind 10 cm Al: adjoint / forward
+0.6804	1.35	0.9494	0.072	8	proton fluence 5-20 MeV behind 10 cm Al: adjoint / forward

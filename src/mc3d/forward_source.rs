@@ -871,38 +871,90 @@ mod tests {
         }
     }
 
+    /// Births fill the void (−10 < z < 0, and ±50 cm across, the sampler's box)
+    /// uniformly: mean and variance of each coordinate.
     #[test]
-    fn samples_land_in_slab_source_void() {
+    fn births_fill_the_slab_source_void_uniformly() {
         let (geom, layout) = build_shield_slab_geometry(1.0, 0.01, 10.0);
         let mut rng = ChaCha8Rng::seed_from_u64(42);
-        for _ in 0..100 {
-            let p = sample_position_in_region(&geom, layout.source_region, &mut rng)
-                .expect("position in source void");
-            assert_eq!(geom.which_region(p), Some(layout.source_region));
+        let n = 20_000;
+        let points: Vec<DVec3> = (0..n)
+            .map(|_| {
+                sample_position_in_region(&geom, layout.source_region, &mut rng)
+                    .expect("position in source void")
+            })
+            .collect();
+        for (axis, lo, hi) in [(0, -50.0, 50.0), (1, -50.0, 50.0), (2, -10.0, 0.0)] {
+            let values: Vec<f64> = points.iter().map(|p| p[axis]).collect();
+            assert!(values.iter().all(|v| (lo..=hi).contains(v)));
+            let (mean, sd) = moments(&values);
+            let flat = (hi - lo) / 12f64.sqrt();
+            // 4.5σ of a flat distribution: σ(mean) = sd/√n, σ(sd) = sd/√(5n).
+            let root = (n as f64).sqrt();
+            assert!(
+                (mean - 0.5 * (lo + hi)).abs() < 4.5 * flat / root,
+                "axis {axis}: mean {mean}"
+            );
+            assert!(
+                (sd / flat - 1.0).abs() < 4.5 / (5f64.sqrt() * root),
+                "axis {axis}: sd {sd} vs {flat}"
+            );
         }
     }
 
-    #[test]
-    fn white_boundary_particle_has_forward_mode_and_positive_weight() {
-        let (geom, layout) = build_shield_slab_geometry(0.5, 0.01, 5.0);
-        let xs = AnalyticXs::single_group(0.1, 0.06);
+    fn white_boundary(region: usize, current: Vec<f64>, energies: Vec<f64>) -> WhiteBoundarySource {
         let spectrum = SourceSpectrum {
-            energy_groups: 1,
-            current: vec![2.5],
-            group_energies: vec![10.0],
-            region_id: Some(layout.source_region),
+            energy_groups: current.len(),
+            current,
+            group_energies: energies,
+            region_id: Some(region),
             source_particle: None,
             layout: None,
             photon_volume_source: None,
         };
-        let src = WhiteBoundarySource::new(layout.source_region, spectrum, ParticleType::Proton);
+        WhiteBoundarySource::new(region, spectrum, ParticleType::Proton)
+    }
+
+    #[test]
+    fn white_boundary_particle_is_forward_and_carries_the_current() {
+        let (geom, layout) = build_shield_slab_geometry(0.5, 0.01, 5.0);
+        let xs = AnalyticXs::single_group(0.1, 0.06);
+        let src = white_boundary(layout.source_region, vec![2.5], vec![10.0]);
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let p = src
             .sample_particle(&geom, &xs, &mut rng)
             .expect("sample primary");
         assert_eq!(p.mode, TransportMode::Forward);
-        assert!(p.weight > 0.0);
+        assert_eq!(p.particle_type, ParticleType::Proton);
+        assert_eq!((p.weight, p.energy), (2.5, 10.0));
         assert_eq!(geom.which_region(p.position), Some(layout.source_region));
+    }
+
+    /// The mean weight born in each group is that group's current.
+    #[test]
+    #[ignore = "known fault: currents 1 and 9 are born as 0.1 and 8.1 per history: the group is drawn in proportion to its current AND weighted by it; forward_source.rs:96-103"]
+    fn white_boundary_births_carry_each_groups_current() {
+        let (geom, layout) = build_shield_slab_geometry(0.5, 0.01, 5.0);
+        let xs = AnalyticXs::new(
+            vec![0.1, 0.1],
+            vec![vec![0.06, 0.0], vec![0.0, 0.06]],
+            vec![10.0, 1.0],
+        );
+        let src = white_boundary(layout.source_region, vec![1.0, 9.0], vec![10.0, 1.0]);
+        let mut rng = ChaCha8Rng::seed_from_u64(7);
+        let n = 20_000;
+        let mut born = [0.0; 2];
+        for _ in 0..n {
+            let p = src
+                .sample_particle(&geom, &xs, &mut rng)
+                .expect("sample primary");
+            born[usize::from(p.energy < 5.0)] += p.weight / n as f64;
+        }
+        // Births of weight 10 drawn 1 : 9 scatter by 10·√(0.09/n) = 0.021.
+        assert!(
+            (born[0] - 1.0).abs() < 0.09 && (born[1] - 9.0).abs() < 0.09,
+            "{born:?} per history, not [1, 9]"
+        );
     }
 
     /// A source sphere moved off the origin births on that sphere and aims
@@ -1111,20 +1163,23 @@ mod tests {
         let origin = DVec3::new(0.0, 0.0, -5.0);
         let axis = DVec3::Z;
         let mut along = Vec::new();
-        let mut x = Vec::new();
+        let (mut x, mut y) = (Vec::new(), Vec::new());
         for _ in 0..20_000 {
             let p = s.position(origin, Some(axis), &mut rng);
             along.push((p - origin).dot(axis));
             x.push(p.x);
+            y.push(p.y);
         }
         assert!(
             along.iter().all(|v| v.abs() < 1e-12),
             "offset left the plane"
         );
-        let (mean, sd) = moments(&x);
-        assert!(mean.abs() < 0.02, "mean {mean}");
-        // σ(sd) = 0.5/√(2·20000) = 0.0025; measured 0.4995 (2026-11-28). 5σ.
-        assert!((sd - 0.5).abs() < 0.0125, "sd {sd}");
+        for values in [&x, &y] {
+            let (mean, sd) = moments(values);
+            assert!(mean.abs() < 0.02, "mean {mean}");
+            // σ(sd) = 0.5/√(2·20000) = 0.0025; measured 0.4995 (2026-11-28). 5σ.
+            assert!((sd - 0.5).abs() < 0.0125, "sd {sd}");
+        }
     }
 
     #[test]

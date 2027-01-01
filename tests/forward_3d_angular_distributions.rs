@@ -114,8 +114,8 @@ fn klein_nishina_mean_cos(e_mev: f64) -> f64 {
     num / den
 }
 
-/// Klein–Nishina itself must come out forward-peaked and increasingly so with
-/// energy, or the reference the photon gate leans on is not what it claims.
+/// Checks the reference integral above, not SRTC: Klein–Nishina itself must
+/// come out forward-peaked and increasingly so with energy, or the reference the photon gate leans on is not what it claims.
 #[test]
 fn klein_nishina_reference_is_forward_peaked() {
     let at_100kev = klein_nishina_mean_cos(0.1);
@@ -174,12 +174,20 @@ fn photon_compton_downscatter_follows_klein_nishina_trend() {
         // the runtime samples them by rejection, so the sampled mean is not the
         // point-energy KN mean and is allowed to sit either side of it. The
         // tolerance is wide on purpose: this gate is about "tracks Compton",
-        // not "reproduces Compton to a percent". Measured 2026-11-28 (4 seeds,
-        // σ ≈ 0.004): Δ = +0.06 / −0.02 / −0.07 / −0.10 at 0.5 / 2 / 5 / 10 MeV,
-        // so 0.15 is the 10 MeV systematic + 4σ + margin.
+        // not "reproduces Compton to a percent".
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
+            &format!("Al, {e_mev} MeV photon downscatter, mean cosine: sampled / Klein-Nishina"),
+            m,
+            kn,
+            1.0 - 0.15 / kn,
+            1.0 + 0.15 / kn,
+        );
         assert!(
-            (m - kn).abs() < 0.15,
-            "{e_mev} MeV: sampled ⟨μ⟩ = {m:.4} is far from Klein–Nishina {kn:.4};              the multigroup angular kernel no longer tracks Compton"
+            (lo..=hi).contains(&(m / kn)),
+            "{e_mev} MeV: sampled ⟨μ⟩ = {m:.4} is far from Klein–Nishina {kn:.4} \
+             (ratio {:.3}, limits {lo:.3}-{hi:.3}); \
+             the multigroup angular kernel no longer tracks Compton",
+            m / kn
         );
         sampled.push((e_mev, m));
     }
@@ -338,11 +346,36 @@ fn check_downscatter_cell(
         "{species:?} {material:?} {e_mev} MeV: sampled ⟨μ⟩ = {sampled:.4} ± {err:.4} but \
          the model it samples from has {model:.4}"
     );
-    assert!(
-        (sampled - stored).abs() < (0.03 * stored.abs()).max(5.0 * err),
-        "{species:?} {material:?} {e_mev} MeV: sampled ⟨μ⟩ = {sampled:.4} ± {err:.4} but \
-         the library stores {stored:.4}"
-    );
+    if species == ParticleKind::Proton {
+        // 5σ is under half of the 3% in every proton cell, so 3% is the limit.
+        let name = match material {
+            MaterialKind::Al => "Al",
+            MaterialKind::Iron => "Fe",
+            MaterialKind::Tungsten => "W",
+            other => panic!("name {other:?} for the record"),
+        };
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
+            &format!(
+                "{species:?} in {name}, {e_mev} MeV downscatter, mean cosine: \
+                 sampled / stored in the library"
+            ),
+            sampled,
+            stored,
+            0.97,
+            1.03,
+        );
+        assert!(
+            (lo..=hi).contains(&ratio),
+            "{species:?} {material:?} {e_mev} MeV: sampled ⟨μ⟩ = {sampled:.4} ± {err:.4} but \
+             the library stores {stored:.4} (ratio {ratio:.4}, limits {lo:.4}-{hi:.4})"
+        );
+    } else {
+        assert!(
+            (sampled - stored).abs() < (0.03 * stored.abs()).max(5.0 * err),
+            "{species:?} {material:?} {e_mev} MeV: sampled ⟨μ⟩ = {sampled:.4} ± {err:.4} but \
+             the library stores {stored:.4}"
+        );
+    }
 }
 
 /// Downscatter must be anisotropic, and the sampled mean cosine must follow the
@@ -397,7 +430,10 @@ fn within_group_scatter_stays_isotropic_for_transport_correction() {
         return;
     }
     let data = library();
-    for (species, e_mev) in [(ParticleKind::Photon, 5.0), (ParticleKind::Neutron, 20.0)] {
+    // Energies with a real within-group channel in Al: 18% of 20 keV photon
+    // scatters (0.6% of all collisions) and 13% of 20 MeV neutron scatters.
+    // At 5 MeV it is 0.01% of photon scatters: nothing to test.
+    for (species, e_mev) in [(ParticleKind::Photon, 0.02), (ParticleKind::Neutron, 20.0)] {
         let xs = MultigroupXs::for_species(&data, species).expect("operator");
         let material = MaterialKind::Al.id() as usize;
         let group = xs.group_of_energy_for(e_mev, species);
@@ -409,12 +445,14 @@ fn within_group_scatter_stays_isotropic_for_transport_correction() {
                 within.push(s.mu);
             }
         }
-        if within.len() < 1_000 {
-            continue; // this group has no meaningful within-group channel
-        }
+        assert!(
+            within.len() > 300,
+            "{species:?} {e_mev} MeV: only {} within-group scatters, nothing was tested",
+            within.len()
+        );
         let m = mean(&within);
         assert!(
-            m.abs() < 5.0 * sem(&within).max(0.01),
+            m.abs() < 5.0 * sem(&within),
             "{species:?} within-group ⟨μ⟩ = {m:.4} ± {:.4}: must stay isotropic, \
              or the transport correction double-counts the forward peak",
             sem(&within)

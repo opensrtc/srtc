@@ -31,6 +31,9 @@
 #include <XSControl_TransferReader.hxx>
 #include <XSControl_WorkSession.hxx>
 #include <gp_Trsf.hxx>
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
 #include <map>
 #include <IGESData_GlobalSection.hxx>
 #include <IGESData_IGESModel.hxx>
@@ -798,5 +801,12 @@ void write_primitive_step(rust::Str path, rust::Str kind, double outer_mm,
 }
 
 rust::String occt_version() { return rust::String(OCC_VERSION_COMPLETE); }
+
+void flush_and_exit(int code) {
+    std::cout.flush();
+    std::cerr.flush();
+    std::fflush(nullptr);
+    std::_Exit(code);
+}
 
 } // namespace srtc_cad

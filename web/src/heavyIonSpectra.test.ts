@@ -188,6 +188,8 @@ describe("letHistogram / letCurve", () => {
   it("reports the integral curve in MeV·cm²/mg", () => {
     const hist = letHistogram(s, 0, edges);
     const curve = letCurve(hist, edges, { form: "integral", timeUnit: "day" });
+    // Silicon at 2.33 g/cm³: 1 MeV·cm²/mg = 233 keV/µm.
+    expect(LET_KEV_UM_PER_MEV_CM2_MG).toBe(233);
     // The lowest reported LET is the grid floor, 1e-2 keV/µm, in the display unit.
     expect(curve[0][0]).toBeCloseTo(edges[0] / LET_KEV_UM_PER_MEV_CM2_MG, 12);
     // A GCR Fe ion tops out in the tens of MeV·cm²/mg, never the thousands that

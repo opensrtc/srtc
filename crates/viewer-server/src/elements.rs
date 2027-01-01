@@ -652,7 +652,7 @@ mod tests {
         let root =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/reference/endf");
         if !root.join("jendl-5/p").is_dir() || !root.join("tendl-2025/p").is_dir() {
-            eprintln!("no raw evaluations here; not checked");
+            eprintln!("skip: no raw evaluations here");
             return;
         }
         let mut have = std::collections::HashSet::new();

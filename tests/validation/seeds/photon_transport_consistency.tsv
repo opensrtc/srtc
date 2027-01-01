@@ -1,0 +1,12 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.98	1.02	0.9996	0.0017	8	infinite Iron, 0.97 MeV photons, 0.1-0.3 MeV flux: MC / own operator
+0.97	1.034	1.002	0.0061	8	infinite Iron, 0.97 MeV photons, 0.3-0.6 MeV flux: MC / own operator
+0.9803	1.022	1.001	0.0032	8	infinite Iron, 0.97 MeV photons, 0.6-1 MeV flux: MC / own operator
+0.9801	1.02	0.9998	0.0032	8	infinite Tungsten, 5.5 MeV photons, 0.1-0.3 MeV flux: MC / own operator
+0.9803	1.021	1	0.0014	8	infinite Tungsten, 5.5 MeV photons, 0.3-0.6 MeV flux: MC / own operator
+0.9731	1.024	0.9963	0.0046	8	infinite Tungsten, 5.5 MeV photons, 0.6-2 MeV flux: MC / own operator
+0.9803	1.021	1.001	0.0032	8	infinite Tungsten, 5.5 MeV photons, 2-5.5 MeV flux: MC / own operator
+0.9803	1.02	1	0.0014	8	infinite water, 0.97 MeV photons, 0.1-0.3 MeV flux: MC / own operator
+0.9799	1.02	0.9995	0.0028	8	infinite water, 0.97 MeV photons, 0.3-0.6 MeV flux: MC / own operator
+0.9797	1.02	0.9993	0.0034	8	infinite water, 0.97 MeV photons, 0.6-1 MeV flux: MC / own operator

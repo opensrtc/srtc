@@ -243,8 +243,10 @@ do_add_material() {
 
 do_viewer() {
   local port=$(( 20000 + RANDOM % 20000 )) pid health rc=1
+  # `exec`, so that $! is the viewer itself: bash 3.2 (macOS) otherwise runs it as
+  # a child of the subshell, and killing the subshell leaves it running.
   ( cd "$SRC" && SRTC_AUTH=off SRTC_WORK_DIR="$DIR/viewer-work" \
-      ./target/release/srtc-viewer --host 127.0.0.1 --port "$port" --web-dir web/dist \
+      exec ./target/release/srtc-viewer --host 127.0.0.1 --port "$port" --web-dir web/dist \
       --srtc-bin "$SRC/target/release/srtc" --data-dir "$SRC/$LIB_DIR" ) &
   pid=$!
   for _ in $(seq 1 60); do

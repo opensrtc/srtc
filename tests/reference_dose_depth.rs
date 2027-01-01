@@ -42,6 +42,10 @@ use srtc_rs::validation::shield2dose::{build_tasks, run_depth_tasks_parallel, SH
 const EXPORT_DIR: &str = "test_spectrums/350x350x53_export";
 const DATA_DIR: &str = "data/processed/jendl-5";
 const DETECTOR_THICKNESS_CM: f64 = 0.01;
+/// Detector for the 0.1 mm row [cm]: 10 µm of silicon. ShieldDose-2 tabulates
+/// the dose in a vanishingly thin detector, and behind 0.1 mm of aluminium the
+/// protons that carry it stop within tens of micrometres of silicon.
+const THIN_DETECTOR_CM: f64 = 0.001;
 
 fn ref_hist() -> u64 {
     std::env::var("SRTC_REF_HIST")
@@ -70,6 +74,10 @@ struct DepthBand {
 /// committed export or the physics libraries are absent (CI's physics tier
 /// guarantees both; see `scripts/ci_run_tests.sh`).
 fn assert_dose_depth_bands(particle_label: &str, bands: &[DepthBand]) {
+    assert_dose_depth_bands_in(DETECTOR_THICKNESS_CM, particle_label, bands);
+}
+
+fn assert_dose_depth_bands_in(detector_cm: f64, particle_label: &str, bands: &[DepthBand]) {
     let export = Path::new(EXPORT_DIR);
     let data = Path::new(DATA_DIR);
     if !export.is_dir() {
@@ -84,7 +92,7 @@ fn assert_dose_depth_bands(particle_label: &str, bands: &[DepthBand]) {
     let tasks = build_tasks(
         export,
         data,
-        DETECTOR_THICKNESS_CM,
+        detector_cm,
         TransportGeometry::Spherical4Pi,
         ref_hist(),
         ref_seed(),
@@ -122,7 +130,7 @@ fn assert_dose_depth_bands(particle_label: &str, bands: &[DepthBand]) {
             "{particle_label} {:>6.2} mm Al: srtc {:.4e} vs s2d {:.4e} rad/day (ratio {:.3}, band {:.2}-{:.2})",
             r.shield_mm, r.run.dose_rad_day, r.shield2dose_rad, ratio, band.lo, band.hi
         );
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!(
                 "1D forward {particle_label} dose, Al {} mm, vs Shield2Dose",
                 r.shield_mm
@@ -132,10 +140,10 @@ fn assert_dose_depth_bands(particle_label: &str, bands: &[DepthBand]) {
             band.lo,
             band.hi,
         );
-        if !(band.lo..=band.hi).contains(&ratio) {
+        if !(lo..=hi).contains(&ratio) {
             failures.push(format!(
                 "{particle_label} at {} mm Al: ratio {:.3} outside [{:.2}, {:.2}]",
-                r.shield_mm, ratio, band.lo, band.hi
+                r.shield_mm, ratio, lo, hi
             ));
         }
     }
@@ -253,22 +261,28 @@ fn srtc_1d_forward_matches_shield2dose_electron() {
 
 // ── Known deviations, PINNED at today's values (fail on further drift) ─────────
 
-/// Thin-shield proton under-prediction (~0.60 at 0.1 mm) — known 1D thin-shield
-/// gap (docs/VALIDATION_REFERENCE.md §7). Pinned so further drift fails:
-/// 0.604 ± 0.005 over four seeds (2026-11-28), band ± 5% (was 0.45–0.80).
+/// AP9 protons behind 0.1 mm, in a 10 µm detector. Geant4 with that detector's
+/// mean chord behind the same shell reads 65.6 rad/day
+/// (`thin_cell_ddd/thin_cell_ddd.csv`, r = 7.5 µm), 0.94 of Shield2Dose's 69.9;
+/// the band is that ± 8%. The 1D reads 62, 0.89.
+///
+/// Until 2026-12-31 this ran the 100 µm detector of the other rows and pinned
+/// 0.60 as a "1D thin-shield gap". It was the detector: in 100 µm of silicon
+/// Geant4 reads 41.6 rad/day and the 1D 42.4.
 #[test]
-fn srtc_1d_forward_proton_thin_shield_pinned() {
-    assert_dose_depth_bands(
+fn srtc_1d_forward_matches_shield2dose_proton_thin_shield() {
+    assert_dose_depth_bands_in(
+        THIN_DETECTOR_CM,
         "proton",
         &[DepthBand {
             shield_mm: 0.1,
-            lo: 0.57,
-            hi: 0.64,
+            lo: 0.86,
+            hi: 1.02,
         }],
     );
 }
 
-/// Electron mid-depth (brem-dominated) deficit — known 1D gap. Pinned so
+/// Electron mid-depth (brem-dominated), low against Shield2Dose. Pinned so
 /// further drift fails. Measured 2026-11-28: 0.62 / 0.66 / 0.71 / 0.78 over four
 /// seeds (mean 0.692, sd 0.067 — 10% RSD at the CI count, the noisiest point in
 /// this file). The old ceiling 0.80 sat 1.6σ above the mean; the band is now
@@ -278,7 +292,10 @@ fn srtc_1d_forward_proton_thin_shield_pinned() {
 /// radiation lengths, still inside the ramp) the same four seeds read 0.586 /
 /// 0.607 / 0.611 / 0.662 (mean 0.617, sd 0.032); band ±4σ. Shield2Dose's deep
 /// electron rows are themselves 1.9–2.3× the Geant4 ones at 8–10 mm
-/// (`geant4/sphere_dose/README.md`), so this "deficit" is against Shield2Dose.
+/// (`geant4/sphere_dose/README.md`), so this "deficit" is against Shield2Dose:
+/// 0.62 of its 0.136 rad/day is 1.27 of the Geant4 adjoint row's 0.066. There is
+/// therefore no target of 1 here. Photon-carried, and the bremsstrahlung
+/// photons leave about twice too wide (`mc3d::brems_angle`).
 #[test]
 fn srtc_1d_forward_electron_middepth_pinned() {
     assert_dose_depth_bands(
@@ -287,34 +304,6 @@ fn srtc_1d_forward_electron_middepth_pinned() {
             shield_mm: 10.0,
             lo: 0.49,
             hi: 0.745,
-        }],
-    );
-}
-
-// ── Physics targets — flip green when the underlying gaps are fixed ───────────
-
-#[test]
-#[ignore = "known 1D thin-shield proton under-prediction (~0.60); unignore when fixed"]
-fn srtc_1d_forward_proton_thin_shield_target() {
-    assert_dose_depth_bands(
-        "proton",
-        &[DepthBand {
-            shield_mm: 0.1,
-            lo: 0.80,
-            hi: 1.20,
-        }],
-    );
-}
-
-#[test]
-#[ignore = "known 1D electron mid-depth brem deficit (~0.56); unignore when fixed"]
-fn srtc_1d_forward_electron_middepth_target() {
-    assert_dose_depth_bands(
-        "electron",
-        &[DepthBand {
-            shield_mm: 10.0,
-            lo: 0.80,
-            hi: 1.20,
         }],
     );
 }

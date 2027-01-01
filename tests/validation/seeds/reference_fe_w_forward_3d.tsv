@@ -1,0 +1,4 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9194	1.087	0.9986	0.017	8	3D forward AE9 e-, MaterialKind(271) 0.5 mm (solid), vs Geant4
+0.9086	1.176	1.033	0.027	8	3D forward AE9 e-, MaterialKind(271) 1 mm (solid), vs Geant4

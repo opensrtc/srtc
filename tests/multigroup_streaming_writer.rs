@@ -51,20 +51,23 @@ fn material(id: u16, seed: f64) -> MultigroupMatrices {
     }
 }
 
-fn same(a: &[MultigroupMatrices], b: &[MultigroupMatrices]) {
-    assert_eq!(a.len(), b.len());
+/// Every field, by name, so that one added later is compared too.
+fn same(what: &str, a: &[MultigroupMatrices], b: &[MultigroupMatrices]) {
+    assert_eq!(a.len(), b.len(), "{what}");
     for (x, y) in a.iter().zip(b) {
-        assert_eq!(x.material_id, y.material_id);
-        assert_eq!(x.t_forward, y.t_forward, "material {}", x.material_id);
-        assert_eq!(x.t_adjoint, y.t_adjoint, "material {}", x.material_id);
-        assert_eq!(x.sigma_total, y.sigma_total);
-        assert_eq!(x.sigma_transport, y.sigma_transport);
-        assert_eq!(x.annihilation_gamma, y.annihilation_gamma);
-        assert_eq!(x.nuclear_local_mev, y.nuclear_local_mev);
-        assert_eq!(x.proton_near, y.proton_near);
-        assert_eq!(x.photoelectric_binding, y.photoelectric_binding);
-        assert_eq!(x.group_bounds_triton, y.group_bounds_triton);
-        assert_eq!(x.schema_version, y.schema_version);
+        let (x, y) = (
+            serde_json::to_value(x).unwrap(),
+            serde_json::to_value(y).unwrap(),
+        );
+        let (x, y) = (x.as_object().unwrap(), y.as_object().unwrap());
+        assert_eq!(x.len(), y.len());
+        for (field, value) in x {
+            assert_eq!(
+                value, &y[field],
+                "{what}: material {}, {field}",
+                x["material_id"]
+            );
+        }
     }
 }
 
@@ -76,6 +79,18 @@ fn streamed_and_copied_materials_read_back_as_the_batch_writer_writes_them() {
     let reference = dir.path().join("reference.h5");
     write_multigroup_coupled(&reference, &all).unwrap();
     let expected = read_multigroup_coupled(&reference).unwrap();
+    // The reader fills `t_adjoint` itself: the transpose of `t_forward`.
+    let mut complete = all.clone();
+    for m in &mut complete {
+        let n = m.n_total;
+        m.t_adjoint = (0..m.t_forward.len())
+            .map(|k| {
+                let (l, from, to) = (k / (n * n), k / n % n, k % n);
+                m.t_forward[l * n * n + to * n + from]
+            })
+            .collect();
+    }
+    same("batch writer", &expected, &complete);
 
     // Build one material, carry the other two over from the reference file.
     let merged = dir.path().join("merged.h5");
@@ -84,7 +99,11 @@ fn streamed_and_copied_materials_read_back_as_the_batch_writer_writes_them() {
         w.write(&all[1]).unwrap();
         assert_eq!(w.copy_from(&reference, &[1, 9]).unwrap(), vec![1, 9]);
     }
-    same(&read_multigroup_coupled(&merged).unwrap(), &expected);
+    same(
+        "streamed and copied",
+        &read_multigroup_coupled(&merged).unwrap(),
+        &expected,
+    );
 
     // A material the source does not hold is an error, never a silent gap.
     let w = MultigroupWriter::create(&dir.path().join("bad.h5")).unwrap();

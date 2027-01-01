@@ -361,21 +361,14 @@ mod tests {
     #[test]
     fn detector_moments() {
         let mut d = DetectorScoreDiag::new(7);
-        for v in [1.0, 1.0, 1.0, 1.0] {
+        for v in [1.0, 2.0, 3.0, 4.0] {
             d.record(v);
         }
-        assert!((d.mean() - 1.0).abs() < 1e-12);
-        assert!(d.std_error() < 1e-12);
-        assert_eq!(d.relative_error(), 0.0);
-    }
-
-    #[test]
-    fn fom_trend_good_when_growing() {
-        let mut diag = WeightDiagnostics::new();
-        for (n, f) in [(100u64, 1.0), (200, 1.5), (400, 2.0), (800, 2.5)] {
-            diag.record_fom_sample(n, f);
-        }
-        assert_eq!(diag.fom_trend(), Some(FomTrend::Good));
+        assert!((d.mean() - 2.5).abs() < 1e-12);
+        // Variance 1.25 over four scores: √(1.25/4).
+        let se = 0.3125f64.sqrt();
+        assert!((d.std_error() - se).abs() < 1e-12, "{}", d.std_error());
+        assert!((d.relative_error() - se / 2.5).abs() < 1e-12);
     }
 
     #[test]
@@ -387,12 +380,15 @@ mod tests {
         assert_eq!(diag.fom_trend(), Some(FomTrend::Bad));
     }
 
+    /// FOM = 1/(R²T) with R² ∝ 1/N and T ∝ N: constant is what a converging
+    /// run gives.
     #[test]
-    fn fom_trend_warn_when_flat() {
+    #[ignore = "known fault: a flat FOM is reported Warn, and only one that grows 20% over the last doubling Good; diagnostics.rs:251-259"]
+    fn fom_trend_good_when_flat() {
         let mut diag = WeightDiagnostics::new();
         for (n, f) in [(100u64, 1.0), (200, 1.02), (400, 1.03), (800, 1.04)] {
             diag.record_fom_sample(n, f);
         }
-        assert_eq!(diag.fom_trend(), Some(FomTrend::Warn));
+        assert_eq!(diag.fom_trend(), Some(FomTrend::Good));
     }
 }

@@ -99,34 +99,76 @@ mod tests {
     use super::*;
     use rand::SeedableRng;
 
-    /// The Tsai angle narrows as the electron gets harder: mean θ falls roughly
-    /// as mₑc²/E_total. Pins the sampler against the formula's known scale.
+    fn mean_theta(e_mev: f64, rng: &mut rand_chacha::ChaCha8Rng) -> f64 {
+        let n = 200_000;
+        (0..n)
+            .map(|_| sample_cos_theta(e_mev, rng).acos())
+            .sum::<f64>()
+            / n as f64
+    }
+
+    /// The angle narrows as the electron gets harder, and where it is small it
+    /// scales as mₑc²/E_total.
     #[test]
     fn tsai_angle_narrows_with_energy() {
         let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(7);
-        let mean_theta = |e: f64, rng: &mut rand_chacha::ChaCha8Rng| {
-            let n = 200_000;
-            (0..n).map(|_| sample_cos_theta(e, rng).acos()).sum::<f64>() / n as f64
-        };
-        let t01 = mean_theta(0.1, &mut rng);
-        let t1 = mean_theta(1.0, &mut rng);
-        let t10 = mean_theta(10.0, &mut rng);
+        let [t01, t1, t10, t100, t1000] =
+            [0.1, 1.0, 10.0, 100.0, 1000.0].map(|e| mean_theta(e, &mut rng));
         assert!(t01 > t1 && t1 > t10, "{t01} {t1} {t10}");
-        // Small-angle regime: θ ≈ u·mₑc²/E_total with ⟨u⟩ = 0.25·(2/1.6) + 0.75·(2·3/1.6).
-        let u_mean = 0.25 * 2.0 / 1.6 + 0.75 * 2.0 * 3.0 / 1.6;
-        let expect = u_mean * ELECTRON_MASS_MEV / (10.0 + ELECTRON_MASS_MEV);
+        // u has a spread of 0.9 of its mean, so each mean is good to 0.2%.
+        let scaled = t100 * (100.0 + ELECTRON_MASS_MEV) / (t1000 * (1000.0 + ELECTRON_MASS_MEV));
         assert!(
-            (t10 / expect - 1.0).abs() < 0.05,
-            "10 MeV ⟨θ⟩ {t10} vs {expect}"
+            (scaled - 1.0).abs() < 0.012,
+            "θ·E at 100 / 1000 MeV: {scaled}"
         );
     }
 
+    /// Geant4 (G4ModifiedTsai::SampleCosTheta) takes `u = −ln(ξ₁ξ₂)·a`, a = 1.6
+    /// with probability 1/4 and 1.6/3 otherwise, so ⟨u⟩ = 2·(0.25·1.6 +
+    /// 0.75·1.6/3) = 1.6 and, at small angles, ⟨θ⟩ = ⟨u⟩·mₑc²/E_total.
     #[test]
-    fn mu_transfer_rows_sum_to_one() {
-        let t = mu_bin_transfer(0.3, 10, 2_000, 1);
-        for i in 0..10 {
-            let s: f64 = t[i * 10..(i + 1) * 10].iter().sum();
-            assert!((s - 1.0).abs() < 1e-9, "row {i} sums to {s}");
+    #[ignore = "known fault: 10 MeV mean angle 0.152 rad, Geant4 0.078; brems_angle.rs:43 divides by a instead of multiplying (mean u 3.125, not 1.6)"]
+    fn tsai_mean_angle_is_geant4s() {
+        let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(7);
+        for e in [10.0, 100.0] {
+            let expect = 1.6 * ELECTRON_MASS_MEV / (e + ELECTRON_MASS_MEV);
+            let got = mean_theta(e, &mut rng);
+            assert!(
+                (got / expect - 1.0).abs() < 0.015,
+                "{e} MeV ⟨θ⟩ {got} vs {expect}"
+            );
+        }
+    }
+
+    /// Turning a direction by θ at a random azimuth multiplies its mean P_l by
+    /// ⟨P_l(cos θ)⟩, so each row's mean cosine is ⟨P₁⟩ times its bin's.
+    #[test]
+    fn mu_transfer_rows_turn_the_mean_cosine_by_p1() {
+        let (n, per_bin) = (100, 20_000);
+        for e in [0.05, 0.3, 3.0] {
+            let t = mu_bin_transfer(e, n, per_bin, 1);
+            let (p1, p2) = legendre_moments(e, 1_000_000, 2);
+            let mid = |i: usize| -1.0 + 2.0 * (i as f64 + 0.5) / n as f64;
+            for i in 0..n {
+                let row = &t[i * n..(i + 1) * n];
+                let sum: f64 = row.iter().sum();
+                assert!((sum - 1.0).abs() < 1e-9, "row {i} sums to {sum}");
+                let mean: f64 = (0..n).map(|j| row[j] * mid(j)).sum();
+                let sq: f64 = (0..n).map(|j| row[j] * mid(j).powi(2)).sum();
+                // 4.5σ of this row's sampling, and 0.001 for reading the
+                // outgoing cosine at bin centres.
+                let tol = 4.5 * ((sq - mean * mean) / per_bin as f64).sqrt() + 0.001;
+                let want = p1 * mid(i);
+                assert!(
+                    (mean - want).abs() < tol,
+                    "{e} MeV bin {i}: {mean} vs {want} ± {tol}"
+                );
+                let want = (1.0 + p2 * (3.0 * mid(i).powi(2) - 1.0)) / 3.0;
+                assert!(
+                    (sq - want).abs() < 4.5 * 0.35 / (per_bin as f64).sqrt() + 0.002,
+                    "{e} MeV bin {i}: ⟨μ²⟩ {sq} vs {want}"
+                );
+            }
         }
     }
 }

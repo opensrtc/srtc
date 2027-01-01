@@ -57,43 +57,42 @@ struct Case {
     hi: f64,
 }
 
-// raytrace ÷ adjoint over the four seeds the test averages; bands
-// mean ± max(4σ, 6%), σ the combined SE of the two four-seed means. The bands
-// were 0–10 placeholders until 2026-12-04, when the case list was cut from 12 to
-// these 5 (the 15-minute validation budget) and measured, twice:
+// raytrace ÷ adjoint over the four seeds the test averages, σ the combined
+// standard error of the two means (measured 2026-12-31):
 //
-//   proton   Sphere 10 mm  1.034 ± 0.013    Cube 10 mm 1.036 ± 0.007
-//   proton   Cube   30 mm  1.052 ± 0.010
-//   electron Sphere  1 mm  1.151–1.153 ± 0.006
-//   electron Cube    1 mm  1.142–1.146 ± 0.005
+//   proton   Sphere 10 mm  0.997 ± 0.009    Cube 10 mm 1.002 ± 0.008
+//   proton   Cube   30 mm  1.011 ± 0.012
+//   electron Sphere  1 mm  1.068 ± 0.006    Cube  1 mm 1.060 ± 0.004
 //
-// The electron rows read 15% high: the raytrace (1D Spherical4Pi curve) over
-// the 3D point adjoint behind 1 mm of Al. Since the adjoint's new electron
-// scattering (2026-12-30, issue #142) they read 1.068 ± 0.006 and
-// 1.060 ± 0.004, and the bands follow. Open and pinned, not a pass. Dropped
-// rows last read: proton spheres 1 / 3 / 30 mm 1.011 / 1.010 / 1.001, cubes
-// 1 / 3 mm 1.012 / 1.015; electron sphere / cube 3 mm 1.237 / 1.370.
+// Protons: agreement ± about (2% + 4σ). Electrons: PINNED KNOWN GAP, not a pass. The
+// 1D curve reads 6-7% over the 3D point adjoint behind 1 mm of Al (15% before
+// the adjoint's new electron scattering, issue #142); cause unknown. Their
+// bands are the measured value ± 6%, and the sphere's leaves out 1.00.
+//
+// Rows dropped 2026-12-04 to save time last read: proton spheres 1 / 3 / 30 mm
+// 1.011 / 1.010 / 1.001, cubes 1 / 3 mm 1.012 / 1.015; electron sphere / cube
+// 3 mm 1.237 / 1.370.
 const CASES: [Case; 5] = [
     Case {
         particle: "proton",
         shape: Shape::Sphere,
         size_mm: 10.0,
-        lo: 0.972,
-        hi: 1.096,
+        lo: 0.94,
+        hi: 1.06,
     },
     Case {
         particle: "proton",
         shape: Shape::Cube,
         size_mm: 10.0,
-        lo: 0.974,
-        hi: 1.098,
+        lo: 0.94,
+        hi: 1.06,
     },
     Case {
         particle: "proton",
         shape: Shape::Cube,
         size_mm: 30.0,
-        lo: 0.99,
-        hi: 1.116,
+        lo: 0.93,
+        hi: 1.07,
     },
     Case {
         particle: "electron",
@@ -328,7 +327,7 @@ fn raytrace_matches_3d_adjoint_on_cubes_and_spheres() {
                 c.lo,
                 c.hi
             );
-            srtc_rs::testsupport::record_comparison(
+            let (lo, hi) = srtc_rs::testsupport::record_comparison(
                 &format!(
                     "raytrace vs 3D adjoint, {particle}, Al {:?} {} mm",
                     c.shape, c.size_mm
@@ -349,10 +348,10 @@ fn raytrace_matches_3d_adjoint_on_cubes_and_spheres() {
                     ));
                 }
             }
-            if !(c.lo..=c.hi).contains(&ratio) {
+            if !(lo..=hi).contains(&ratio) {
                 failures.push(format!(
                     "{particle} {:?} {} mm: raytrace/adjoint {ratio:.3} outside [{:.2}, {:.2}]",
-                    c.shape, c.size_mm, c.lo, c.hi
+                    c.shape, c.size_mm, lo, hi
                 ));
             }
         }

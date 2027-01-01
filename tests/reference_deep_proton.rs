@@ -108,8 +108,8 @@ fn adjoint(mm: f64, histories: usize) -> Option<f64> {
         histories,
         ref_seed(),
     )
-    .ok()
-    .map(|d| d.dose_rad_day)
+    .map(|d| Some(d.dose_rad_day))
+    .expect("adjoint run")
 }
 
 fn check(mm: f64, histories: usize, lo: f64, hi: f64, label: &str) {
@@ -122,7 +122,7 @@ fn check(mm: f64, histories: usize, lo: f64, hi: f64, label: &str) {
     };
     let ratio = srtc / g4;
     eprintln!("AP9 adjoint at {mm} mm: SRTC {srtc:.4e} / Geant4 {g4:.4e} = {ratio:.3}");
-    srtc_rs::testsupport::record_comparison(
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
         &format!("3D adjoint AP9 proton dose, Al sphere {mm} mm{label}, vs Geant4"),
         srtc,
         g4,
@@ -146,11 +146,15 @@ fn check(mm: f64, histories: usize, lo: f64, hi: f64, label: &str) {
 ///
 /// Re-pinned the same day against the shell rows with the mean-chord detector
 /// (module docs), seeds 1–4 (`SRTC_REF_SEED`): 100 mm 0.956 (sd 0.051), 200 mm
-/// 0.950 (sd 0.024). Bands mean ± max(5σ, 6%), the adjoint convention.
+/// 0.950 (sd 0.024).
+///
+/// Re-centred 2026-12-31: since the two corrections of 2026-12-25 (module docs)
+/// seeds 1–4 read 1.028 (sd 0.016) and 1.035 (0.001). Bands ± 4σ
+/// with the larger sds above, which Geant4's 2.4–3.0% sits inside.
 #[test]
 fn deep_proton_adjoint_matches_geant4_at_100_and_200_mm() {
-    check(100.0, 16_000, 0.70, 1.21, "");
-    check(200.0, 256_000, 0.83, 1.07, "");
+    check(100.0, 16_000, 0.85, 1.22, "");
+    check(200.0, 256_000, 0.92, 1.15, "");
 }
 
 /// Was KNOWN HIGH: at 300 mm the p->n->p lineage was taken to add ~0.46 of
@@ -160,8 +164,9 @@ fn deep_proton_adjoint_matches_geant4_at_100_and_200_mm() {
 /// Against the shell row (5e8 events, ±3.0%) with the mean-chord detector the
 /// same 256k histories read 1.042 (sd 0.061) over seeds 1–4 — the excess was
 /// the thin detector against a 30 mm-radius ball, not the lineage (module
-/// docs). Now a gate like the shallower depths: mean ± max(5σ, 6%).
+/// docs). Now a gate like the shallower depths. 2026-12-31, seeds 1–4: 1.111
+/// (sd 0.014); band ± 0.18, 3σ of the earlier spread.
 #[test]
 fn deep_proton_adjoint_matches_geant4_at_300_mm() {
-    check(300.0, 256_000, 0.74, 1.345, "");
+    check(300.0, 256_000, 0.94, 1.30, "");
 }

@@ -4,14 +4,12 @@
 //! surfaces. Checked on the analytic sphere fixture and on a mesh-cube scene
 //! (the CAD-import case the optimization exists for).
 
-use geometry::{build_test_geometry, fibonacci_sphere, parse_geometry, DVec3};
+use geometry::{build_test_geometry, fibonacci_sphere, DVec3};
 
 fn check_safety_invariant(geometry: &geometry::Geometry, points: &[DVec3]) {
     let dirs = fibonacci_sphere(64);
     for &p in points {
-        let Some(region) = geometry.which_region(p) else {
-            continue;
-        };
+        let region = geometry.which_region(p).expect("point in a region");
         let safety = geometry.safety_distance(p);
         assert!(
             safety.is_finite() && safety >= 0.0,
@@ -45,31 +43,6 @@ fn safety_never_exceeds_boundary_distance_analytic() {
     check_safety_invariant(&geometry, &points);
     // Deep inside the core the safety must be useful, not merely valid.
     assert!(geometry.safety_distance(DVec3::ZERO) > 4.9);
-}
-
-#[test]
-fn safety_never_exceeds_boundary_distance_mesh_scene() {
-    // Two RPP-style parts as MESH stand-ins is overkill to build here; the
-    // parsed deck route exercises the same Surface::Mesh path via the parity
-    // fixture used across the mesh tests.
-    let deck = "\
-1  182 -2.699  -1   imp=1.0
-2  0            1 -2 imp=1.0
-3  0            2   imp=0.0
-c
-1  RPP -1 1 -1 1 -1 1
-2  SO 8
-";
-    let geometry = parse_geometry(deck).expect("deck");
-    let points = [
-        DVec3::ZERO,
-        DVec3::new(0.9, 0.9, 0.9),
-        DVec3::new(1.5, 0.0, 0.0),
-        DVec3::new(-5.0, 2.0, 1.0),
-    ];
-    check_safety_invariant(&geometry, &points);
-    let s = geometry.safety_distance(DVec3::ZERO);
-    assert!((s - 1.0).abs() < 1e-9, "cube-centre safety {s} != 1");
 }
 
 #[test]
@@ -130,9 +103,19 @@ fn safety_is_exact_on_mesh_cube() {
         ],
         Vec::new(),
     );
-    let s = geometry.safety_distance(DVec3::ZERO);
-    assert!((s - 1.0).abs() < 1e-9, "mesh cube-centre safety {s} != 1");
-    let s_edge = geometry.safety_distance(DVec3::new(0.95, 0.0, 0.0));
-    assert!((s_edge - 0.05).abs() < 1e-9, "near-face safety {s_edge}");
-    check_safety_invariant(&geometry, &[DVec3::ZERO, DVec3::new(0.5, -0.3, 0.7)]);
+    // Exact distances to [-1, 1]³, inside and out, face, edge and corner.
+    let cases = [
+        (DVec3::ZERO, 1.0),
+        (DVec3::new(0.95, 0.0, 0.0), 0.05),
+        (DVec3::new(0.5, -0.3, 0.7), 0.3),
+        (DVec3::new(0.9, 0.9, 0.9), 0.1),
+        (DVec3::new(1.5, 0.2, -0.4), 0.5),
+        (DVec3::new(-5.0, 2.0, 1.0), 17f64.sqrt()),
+        (DVec3::new(2.0, 2.0, -2.0), 3f64.sqrt()),
+    ];
+    for (p, want) in cases {
+        let s = geometry.safety_distance(p);
+        assert!((s - want).abs() < 1e-9, "{p:?}: safety {s} != {want}");
+    }
+    check_safety_invariant(&geometry, &cases.map(|(p, _)| p));
 }

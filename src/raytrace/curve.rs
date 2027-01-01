@@ -526,9 +526,9 @@ mod tests {
 
     #[test]
     fn mm_al_conversion_matches_shield2dose_density() {
-        let mm = 10.0;
-        let rho = 2.7;
-        let g_cm2 = mm_to_g_cm2(mm, rho);
-        assert!((g_cm2 - 2.7).abs() < 1e-12);
+        // 10 mm of Al in the mission curves is 2.70 g/cm² (nominal density),
+        // and that is the default a curve in mm is read with.
+        let rho = CurveLoadOptions::default().default_density_g_cm3;
+        assert!((mm_to_g_cm2(10.0, rho) - 2.70).abs() < 2e-3, "{rho}");
     }
 }

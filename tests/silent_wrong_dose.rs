@@ -1,7 +1,8 @@
 //! Mistakes that used to change a dose without a word, run through the `srtc`
 //! binary as a user would: a setting that switched the physics (#168), a zero
 //! that was never scored (#171), a density taken from another material (#148),
-//! unusable numbers (#152) and misspelled settings (#153).
+//! unusable numbers (#152). Misspelled settings (#153) are refused by a unit
+//! test in `src/mc3d/config.rs`.
 #![cfg(feature = "geometry_3d")]
 
 use std::path::{Path, PathBuf};

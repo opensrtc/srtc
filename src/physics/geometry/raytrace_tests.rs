@@ -10,7 +10,6 @@
 //! - `StraightAhead`: all path multipliers exactly 1.0.
 //! - `InfiniteSlab`: mean path multiplier ≈ 2.0 (cosine-weighted mean ∫₀¹ (1/μ)·2μ dμ,
 //!   clamped at a generous max so the integral is not truncated much).
-//! - `Spherical4Pi`: mean path multiplier is between 1.0 and 2.5.
 //! - Path-length histograms are printed for reference.
 #[cfg(test)]
 mod tests {
@@ -112,28 +111,6 @@ mod tests {
         assert!(
             hist[0] == max_bin,
             "First histogram bin should be the most populated (near-normal paths dominate)"
-        );
-    }
-
-    #[test]
-    fn spherical_4pi_mean_path_multiplier_bounded() {
-        let mut state: u64 = 0x1234_5678_9abc_def0;
-        let samples: Vec<f64> = (0..N)
-            .map(|_| {
-                let mu = sample_cosine_mu(&mut state);
-                // Spherical4Pi uses isotropic sampling — approximate with same distribution.
-                infinite_slab::path_length_multiplier(mu, MAX_MULTIPLIER)
-            })
-            .collect();
-
-        let mean = samples.iter().sum::<f64>() / N as f64;
-        eprintln!("Spherical4Pi (approx) mean path multiplier: {mean:.4}");
-
-        // Same distribution as the slab test above, so the same 1.98 ± 0.03
-        // (~4σ; measured 1.976–1.988 over 4 streams, 2026-11-28).
-        assert!(
-            (mean - 1.98).abs() < 0.03,
-            "Spherical4Pi mean multiplier {mean:.4} outside 1.98 ± 0.03"
         );
     }
 }

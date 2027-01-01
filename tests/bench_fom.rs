@@ -6,8 +6,8 @@
 //!   SRTC_BENCH=1 cargo test --release --features geometry_3d \
 //!       --test bench_fom -- --ignored --nocapture
 //!
-//! The per-workload `dose` lines double as the E1/E2a **bit-identical gate**:
-//! mechanical phases must reproduce them exactly at fixed seeds.
+//! It asserts nothing. A change meant to be mechanical must reproduce the
+//! per-workload `dose` lines exactly at fixed seeds; compare them by hand.
 #![cfg(feature = "geometry_3d")]
 
 use std::io::Write as _;
@@ -120,7 +120,7 @@ fn bench_fom_flagship_workloads() {
     }
     let data = Path::new(DATA);
     if !data.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: multigroup libraries unavailable");
+        srtc_rs::testsupport::note_skip("multigroup libraries unavailable");
         return;
     }
     let tmp = tempfile::tempdir().expect("tempdir");

@@ -417,7 +417,7 @@ fn discrete_jump_chain_is_reciprocal_with_leg_factors() {
     let det = 4usize..=12usize; // low-energy detector band
     let l = 2.0; // λ_J·L = 0.5 expected jumps; collision drift 2.0
 
-    let n = 200_000;
+    let n = 800_000;
     let fwd = forward_discrete(&mesh, &j, det.clone(), l, n, &mut rng);
     let adj = adjoint_discrete(
         &mesh,
@@ -461,9 +461,14 @@ fn discrete_jump_chain_is_reciprocal_with_leg_factors() {
          with per-jump energy factor (neg control) = {r_hop:.3}"
     );
 
-    // 4 seeds (2026-11-28): 1.003 ± 0.016 (sd). Band ≈ 4σ.
+    let (lo, hi) = srtc_rs::testsupport::record_ratio(
+        "discrete-jump chain: adjoint with per-leg factors / forward",
+        r,
+        0.93,
+        1.07,
+    );
     assert!(
-        (0.93..=1.07).contains(&r),
+        (lo..=hi).contains(&r),
         "per-leg measure factors should make the discrete-jump chain reciprocal, got {r:.3}"
     );
     assert!(
@@ -471,7 +476,8 @@ fn discrete_jump_chain_is_reciprocal_with_leg_factors() {
         "bare adjoint should over-count grossly (else the factor test has no teeth), got {r_bare:.3}"
     );
     assert!(
-        (r_hop - 1.0).abs() > (r - 1.0).abs() + 0.05,
-        "adding a per-jump energy factor should WORSEN reciprocity (Phase-3c law), got {r_hop:.3} vs {r:.3}"
+        // Against the right adjoint, not the forward run, whose scatter both share.
+        r_hop / r < 0.9,
+        "a per-jump energy factor must show as a loss (Phase-3c law), got {r_hop:.3} vs {r:.3}"
     );
 }

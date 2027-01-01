@@ -3,9 +3,8 @@
 use srtc_rs::io::{GeometryConfig, RaytraceConfig, RaytraceGeometry, ShieldLayer};
 use srtc_rs::physics::MaterialKind;
 use srtc_rs::raytrace::{
-    cube_corner_thickness_g_cm2, cube_face_normal_thickness_g_cm2,
-    cube_slant_thickness_from_direction, cube_slant_thickness_g_cm2, cube_thickness_histogram,
-    DoseDepthCurve, RayGrid, RaytraceRunner,
+    cube_corner_thickness_g_cm2, cube_face_normal_thickness_g_cm2, cube_slant_thickness_g_cm2,
+    cube_thickness_histogram, DoseDepthCurve, RaytraceRunner,
 };
 
 const HALF_WIDTH_CM: f64 = 0.5;
@@ -63,26 +62,42 @@ fn run_cube_raytrace(n_azimuth: usize, n_polar: usize) -> srtc_rs::raytrace::Ray
     runner.run().unwrap()
 }
 
+/// Every ray of the runner, and its solid-angle mean, against h/max|nᵢ| written
+/// out here: `cube_thickness_histogram` shares its formula with the runner.
 #[test]
 fn cube_ray_thickness_matches_analytic_pointwise() {
-    let grid = RayGrid::new(72, 36);
-    let rays = grid.weighted_directions();
-    let mut max_err = 0.0_f64;
-
+    let geom = cube_geometry();
+    let curve = DoseDepthCurve::linear_identity();
+    let cfg = cube_rt_cfg(72, 36);
+    let runner =
+        RaytraceRunner::from_config(&cfg, &geom, &geom.layers, Some(&curve), None, None).unwrap();
+    let rays = runner.grid.weighted_directions();
+    assert_eq!(rays.len(), 72 * 36);
+    let (mut weight, mut sum) = (0.0, 0.0);
     for ray in &rays {
-        let theta = ray.direction.z.acos();
-        let phi = ray.direction.y.atan2(ray.direction.x);
-        let tau_analytic = cube_slant_thickness_g_cm2(theta, phi, HALF_WIDTH_CM, al_rho());
-        let tau_dir = cube_slant_thickness_from_direction(ray.direction, HALF_WIDTH_CM, al_rho());
+        let n = ray.direction.abs();
+        let expected = HALF_WIDTH_CM * al_rho() / n.x.max(n.y).max(n.z);
+        let traced = runner.path_depth_along_ray(ray).unwrap().total_g_cm2;
         assert!(
-            (tau_analytic - tau_dir).abs() < 1e-12,
-            "spherical vs direction mismatch at θ={theta} φ={phi}"
+            (traced / expected - 1.0).abs() < 1e-12,
+            "direction {n}: traced {traced} g/cm², chord {expected}"
         );
-        max_err = max_err.max((tau_analytic - tau_dir).abs());
+        // The angle form of the same chord.
+        let (theta, phi) = (
+            ray.direction.z.acos(),
+            ray.direction.y.atan2(ray.direction.x),
+        );
+        let angles = cube_slant_thickness_g_cm2(theta, phi, HALF_WIDTH_CM, al_rho());
+        assert!((angles / expected - 1.0).abs() < 1e-12, "{angles}");
+        weight += ray.solid_angle_weight;
+        sum += ray.solid_angle_weight * expected;
     }
-
-    eprintln!("max pointwise τ error (analytic forms): {max_err:.3e}");
-    assert!(max_err < 1e-12);
+    let mean = runner.run().unwrap().mean_depth_g_cm2;
+    assert!(
+        (mean / (sum / weight) - 1.0).abs() < 1e-12,
+        "runner mean {mean} g/cm², {} from the chords",
+        sum / weight
+    );
 }
 
 #[test]
@@ -151,41 +166,6 @@ fn cube_thickness_histogram_statistics() {
 
     eprintln!(
         "τ stats: mean={mean_hist:.6} min={min_tau:.6} max={max_tau:.6} near_face_frac={frac_near_face:.4}"
-    );
-}
-
-#[test]
-fn cube_runner_matches_analytic_on_grid() {
-    let n_az = 72;
-    let n_pol = 36;
-    let rt = run_cube_raytrace(n_az, n_pol);
-
-    let hist = cube_thickness_histogram(n_az, n_pol, HALF_WIDTH_CM, al_rho());
-    let (w, t): (f64, f64) = hist
-        .iter()
-        .fold((0.0, 0.0), |(w, t), (tau, wt)| (w + wt, t + wt * tau));
-    let mean_analytic = t / w;
-    let min_analytic = hist.iter().map(|(t, _)| *t).fold(f64::INFINITY, f64::min);
-    let max_analytic = hist
-        .iter()
-        .map(|(t, _)| *t)
-        .fold(f64::NEG_INFINITY, f64::max);
-
-    let max_err = [
-        (rt.mean_depth_g_cm2 - mean_analytic).abs(),
-        (rt.min_depth_g_cm2 - min_analytic).abs(),
-        (rt.max_depth_g_cm2 - max_analytic).abs(),
-    ]
-    .into_iter()
-    .fold(0.0_f64, f64::max);
-
-    assert!(
-        max_err < 1e-10,
-        "runner vs analytic grid max err {max_err:.3e}"
-    );
-    eprintln!(
-        "runner vs analytic: mean={:.6} min={:.6} max={:.6} max_err={:.3e}",
-        rt.mean_depth_g_cm2, rt.min_depth_g_cm2, rt.max_depth_g_cm2, max_err
     );
 }
 

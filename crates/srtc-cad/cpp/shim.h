@@ -21,4 +21,8 @@ void write_primitive_step(rust::Str path, rust::Str kind, double outer_mm,
                           double thickness_mm);
 rust::String occt_version();
 
+/// Flush the C and C++ output streams and end the process without running
+/// static destructors or atexit handlers.
+void flush_and_exit(int code);
+
 } // namespace srtc_cad

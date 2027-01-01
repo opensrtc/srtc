@@ -1,6 +1,9 @@
 //! Pin the xs_sample electron stopping table to the committed NIST ESTAR
 //! reference (`data/fixtures/estar_electron_stopping.csv`).
 //!
+//! xs_sample is an engineering fixture, not what production transports on:
+//! the production libraries' stopping is checked in `xs_reference_nist`.
+//!
 //! Resolves the ESTAR cross-check queued in `docs/ADJOINT_FIX_STRATEGY.md`
 //! (Phase 3h side finding): the table is NOT "~20% above NIST totals" — that
 //! reading came from garbled reference values in the diagnostic probe. The

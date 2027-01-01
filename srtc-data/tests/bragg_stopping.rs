@@ -88,7 +88,7 @@ fn load_elements(material_id: u16) -> Vec<ElementFraction> {
     out
 }
 
-/// Worst |ratio-1| over the reference points in `[e_lo, e_hi]`, plus a report line.
+/// Worst ratio-1, with its sign, over the reference points in `[e_lo, e_hi]`, plus a report line.
 fn band_error(
     particle: &str,
     name: &str,
@@ -109,8 +109,8 @@ fn band_error(
         }
         let got = bragg_mass_stopping(particle, &refs, density, e);
         let ratio = got / expected;
-        if (ratio - 1.0).abs() > worst {
-            worst = (ratio - 1.0).abs();
+        if (ratio - 1.0).abs() > worst.abs() {
+            worst = ratio - 1.0;
             worst_at = (e, expected, got);
         }
     }
@@ -145,7 +145,7 @@ fn proton_stopping_within_10pct_of_nist_above_1_mev() {
         };
         let (err, line) = band_error("proton", name, id, density, r, 1.0, 2.0e3);
         report.push(line.clone());
-        if err > 0.15 {
+        if err.abs() > 0.15 {
             fail.push(line);
         }
     }
@@ -170,8 +170,7 @@ fn proton_stopping_within_10pct_of_nist_above_1_mev() {
 /// CSDA operator, not in transport across a shield. Fixing it properly means
 /// Andersen-Ziegler per-element low-energy coefficients (a 92x4 fit table).
 ///
-/// The assertion is a REGRESSION guard on that pinned behaviour — tighten the bound
-/// if the low-energy branch is ever improved.
+/// Each material's worst signed deviation is pinned to 3 points.
 #[test]
 fn proton_stopping_below_1_mev_is_low_by_a_pinned_amount() {
     let reference = load_reference();
@@ -182,13 +181,23 @@ fn proton_stopping_below_1_mev_is_low_by_a_pinned_amount() {
         };
         let (err, line) = band_error("proton", name, id, density, r, 0.1, 1.0);
         println!("{line}");
-        if err > 0.85 {
+        let pinned = match name {
+            "Al" => -0.48,
+            "Si" => -0.55,
+            "Fe" => -0.65,
+            "W" => -0.82,
+            "SS" => -0.45,
+            "PE" => 0.03,
+            "Water" => 0.08,
+            _ => panic!("no pinned deviation for {name}"),
+        };
+        if (err - pinned).abs() > 0.03 {
             fail.push(line);
         }
     }
     assert!(
         fail.is_empty(),
-        "proton stopping below 1 MeV drifted past the pinned 85% bound:\n{}",
+        "proton stopping below 1 MeV moved from its pinned deviation:\n{}",
         fail.join("\n")
     );
 }
@@ -214,7 +223,7 @@ fn electron_stopping_within_10pct_of_nist_above_100_kev() {
         };
         let (err, line) = band_error("electron", name, id, density, r, 0.1, 1.0e3);
         println!("{line}");
-        if err > 0.10 {
+        if err.abs() > 0.10 {
             fail.push(line);
         }
     }

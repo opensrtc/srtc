@@ -63,6 +63,7 @@ fn tracker_rates_equal_the_operator_for_every_species_and_material() {
             let Some((a, b)) = species_range(m, sp) else {
                 continue;
             };
+            let before = checked;
             let (mut n_bad, mut first) = (0, String::new());
             for g in a..b {
                 let st = m.sigma_total[g];
@@ -86,6 +87,13 @@ fn tracker_rates_equal_the_operator_for_every_species_and_material() {
                     }
                 }
             }
+            // A charged-particle library has few neutron groups with a rate.
+            assert!(
+                sp == ParticleType::Neutron || checked - before > (b - a) / 2,
+                "{name} {sp:?}: only {} of {} groups have a rate",
+                checked - before,
+                b - a
+            );
             if n_bad > 0 {
                 bad.push(format!("{name} {sp:?}: {n_bad} groups, first {first}"));
             }

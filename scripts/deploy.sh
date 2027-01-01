@@ -87,7 +87,9 @@ if ! health="$(curl -fsS http://localhost:8080/api/health 2>/dev/null)"; then
   exit 1
 fi
 echo "==> Serving: $health"
-echo "    http://localhost:8080  (LAN: http://$(hostname -I 2>/dev/null | awk '{print $1}'):8080)"
+# macOS's hostname has no -I.
+lan_ip="$( (hostname -I 2>/dev/null || ipconfig getifaddr en0 2>/dev/null || true) | awk '{print $1}')"
+echo "    http://localhost:8080${lan_ip:+  (LAN: http://${lan_ip}:8080)}"
 
 # Accounts are admin-created by default, so a fresh stack has none and the login
 # screen is a dead end until somebody makes the first one. Say so here rather

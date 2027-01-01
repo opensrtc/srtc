@@ -194,10 +194,10 @@ mod tests {
     fn tables() -> Option<PhysicsTables> {
         let dir = std::path::Path::new("data/processed/jendl-5");
         if !dir.join("em_stopping.h5").is_file() {
-            eprintln!("skip: physics tables unavailable");
+            crate::testsupport::note_skip("physics tables unavailable");
             return None;
         }
-        PhysicsTables::load(dir.to_str().unwrap()).ok()
+        Some(PhysicsTables::load(dir.to_str().unwrap()).expect("physics tables load"))
     }
 
     /// The web viewer displays LET in MeV·cm²/mg by converting the keV/µm values

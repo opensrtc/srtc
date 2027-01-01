@@ -9,13 +9,15 @@ Four gates run on **every push and pull request**, in rising cost:
 | **web** | viewer frontend: typecheck, unit tests, production build | ~5–10 min |
 | **physics** | the reference-curve regressions, against a real evaluated library, as six parallel jobs behind one required check | ~20–25 min |
 
-Two more are conditional:
+Others are conditional:
 
 | Workflow | When | Why |
 |---|---|---|
 | **cad** (`cad.yml`) | pushes and PRs touching `crates/srtc-cad`, `crates/geometry` or `examples/step` | its first build compiles a static OpenCASCADE (~15 min), so it is not worth paying on every unrelated PR. A separate workflow rather than a job, because `on.<event>.paths` is the only path filter that works for pull requests — a job-level `if:` on `github.event.commits` looks equivalent and silently never fires on a PR, since that field exists only for pushes |
 | **install** (`install.yml`) | PRs touching `scripts/`, the build files, `srtc-data/`, `data/`, `examples/` or the web lockfile; pushes to `main`; Mondays 07:00 UTC | a clean install on `ubuntu-24.04` and `macos-15`: `scripts/fresh_install_test.sh` feeds `install_linux.sh` / `install_mac.sh` to bash on stdin (the `curl \| bash` path) in an empty directory, then checks the library, the 1D and 3D examples, six materials and the GUI. Uncached on purpose — a new user has no cache. JENDL-5 on Linux and macOS takes the default path, DOWNLOADING the published charged-particle library for this source version; ENDF/B-VIII.1 on Linux BUILDS one from raw evaluations fetched from NNDC and TENDL (`data/library_sets/install-test.txt`, to fit the time budget), so the from-source path is covered too. The weekly run also adds a material with `srtc data add-material` on the ENDF/B leg |
-| **nightly** (`nightly.yml`) | 09:00 UTC daily | the slow set at raised statistics, a wider material set, the CAD gate unconditionally, and a report-only run of the `#[ignore]`d known-gap targets |
+| **macos** (`macos.yml`) | nightly; PRs touching `crates/srtc-cad`, the uninstaller, the script tests or `ci_run_tests.sh` | the fast tier, the CAD import tests and the whole Python suite on `macos-15`. Everything else but the clean install runs on Ubuntu, so a CAD import that crashed on exit and an uninstaller check that failed on every Mac both reached a release (issue #165) |
+| **rerun-unstarted** (`rerun-unstarted.yml`) | an **install** or **macos** run ends red | GitHub sometimes never gives a macOS job a runner and cancels it after 15 minutes with no step run. This starts such a job again, at most twice; a job that ran and failed is left alone |
+| **nightly** (`nightly.yml`) | 09:00 UTC daily | the slow set at raised statistics, a wider material set, the CAD gate unconditionally, and a run of the tests ignored for a known fault, with a warning for each that passes now |
 
 Branch protection on `main` requires **lint**, **unit**, **web** and **physics**.
 
@@ -55,6 +57,23 @@ A newer push to a pull request cancels the run before it, physics jobs included.
 (They used to be uncancellable -- their condition contained `always()` -- so
 every push waited out the previous run's physics job, up to 90 minutes.) A push
 to `main` is never cancelled or queued behind another.
+
+### What a green job means
+
+`scripts/ci_run_tests.sh` checks the output of each test run, not only its status:
+
+- A run that executes no test fails, so a renamed test or a wrong filter is noticed.
+- With `SRTC_REQUIRE_DATA=1` (all physics jobs), a test that prints that it skipped
+  itself fails the run, unless the script names it as an expected skip.
+- What was left out is listed at the end of the log, under `NOT RUN`: the neutron tests
+  (the published library has no neutrons), and the tests that read raw evaluations.
+- Shard 5 also runs the library unit tests (`cargo test --lib`) on the published
+  library. Without a library many of them have nothing to check, and the fast tier has
+  only the small sample one that `cargo build` makes.
+
+`./scripts/ci_run_tests.sh gaps` runs the tests that are ignored for a known fault. They
+are expected to fail. One that passes is reported as a warning: un-ignore it. The rules
+for writing a test are in [TEST_AUDIT.md](TEST_AUDIT.md).
 
 ### When physics is skipped
 
@@ -148,6 +167,15 @@ nothing goes green having asserted nothing.
 physics tier. The mechanism is `src/testsupport.rs`, and it has its own unit
 tests — the gate's own machinery is tested, because a broken "fail on skip" would
 be invisible.
+
+The same rule covers a missing binary. `step_csg_chord_equivalence` needs
+`srtc-cad`, which the physics jobs do not build, and it reported `ok` there
+without running (issue #166). It now runs in `./scripts/ci_run_tests.sh cad`,
+which builds the binary and fails without it; `SRTC_REQUIRE_CAD=1` does the same
+for `python/tests/test_cad.py`.
+
+The physics tier runs every target even after one fails, and names all the
+failures at the end.
 
 Locally, leave it unset and keep the skips. Just remember that a skipped test did
 not check your change.

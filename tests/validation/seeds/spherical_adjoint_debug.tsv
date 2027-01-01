@@ -1,0 +1,4 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.8917	1.17	1.021	0.029	8	95-127 MeV proton dose, 8 over 0.1 g/cm2 Al, vs stopping times survival
+0.02698	0.03462	0.03056	0.00078	8	IRENE proton dose behind Al, 10 g/cm2 over 0.1 g/cm2

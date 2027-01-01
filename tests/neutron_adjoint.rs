@@ -24,6 +24,14 @@ use srtc_rs::validation::shield2dose::{
 const EXPORT_DIR: &str = "test_spectrums/350x350x53_export";
 const DATA_DIR: &str = "data/processed/jendl-5";
 
+/// The test's own seed, or `SRTC_REF_SEED`.
+fn ref_seed(default: u64) -> u64 {
+    std::env::var("SRTC_REF_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
 #[test]
 fn adjoint_passes_include_neutron_channels() {
     let p = adjoint_passes_for(ParticleType::Proton);
@@ -56,14 +64,14 @@ fn adjoint_passes_include_neutron_channels() {
 fn neutron_response_is_the_kerma_factor() {
     let data = Path::new(DATA_DIR);
     if !data.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: data unavailable");
+        srtc_rs::testsupport::note_skip("data unavailable");
         return;
     }
     let mg = MultigroupData::load(data).expect("mg");
     let tables = PhysicsTables::load(data).expect("tables");
     let m = mg.material(MaterialKind::Al.id()).expect("Al mg");
     if m.n_n() == 0 {
-        eprintln!("skip: no neutron block");
+        srtc_rs::testsupport::note_skip("no neutron block");
         return;
     }
     let r = MultigroupData::detector_response(m, &tables, MaterialKind::Si, 1.0e-3);
@@ -115,7 +123,7 @@ fn dump_fe_adjoint_curve() {
     let export = Path::new(EXPORT_DIR);
     let data = Path::new(DATA_DIR);
     if !export.is_dir() || !data.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: data unavailable");
+        srtc_rs::testsupport::note_skip("data unavailable");
         return;
     }
     let mg = MultigroupData::load(data).expect("mg");
@@ -150,20 +158,22 @@ fn dump_fe_adjoint_curve() {
     }
 }
 
-/// The n→p RETURN channel (Phase-2 completion): a forward NEUTRON source on
-/// Fe must produce transported PROTON-block flux (secondary protons), and the
-/// coupled photon block fills via the capture-γ line.
+/// 30 MeV neutrons through 10 mm of iron, the n→p return channel: the proton
+/// fluence behind the slab against the library's own production. In equilibrium
+/// the proton fluence is Σ φ_n(g')·Σ T(g'→g)·R(g), R the CSDA range. Behind the
+/// back face only forward-going protons are left, so the measured value lies
+/// between half of that (isotropic emission) and all of it (straight ahead).
 #[test]
 fn forward_neutron_source_produces_protons() {
     let data = Path::new(DATA_DIR);
     if !data.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: data unavailable");
+        srtc_rs::testsupport::note_skip("data unavailable");
         return;
     }
     let mg = MultigroupData::load(data).expect("mg");
     let tables = PhysicsTables::load(data).expect("tables");
     if mg.material(MaterialKind::Iron.id()).is_none() {
-        eprintln!("skip: Fe multigroup unavailable");
+        srtc_rs::testsupport::note_skip("Fe multigroup unavailable");
         return;
     }
     let (blocks, _edep) =
@@ -171,49 +181,76 @@ fn forward_neutron_source_produces_protons() {
             30.0,
             10.0,
             ParticleType::Neutron,
-            20_000,
+            1_000_000,
             &mg,
             &tables,
             MaterialKind::Iron,
         )
         .expect("neutron slab run");
-    let sum = |label: &str| -> f64 {
-        blocks
-            .iter()
-            .find(|(l, _)| *l == label)
-            .map(|(_, v)| v.iter().map(|x| x.1).sum())
-            .unwrap_or(0.0)
+    let block = |label: &str| -> &Vec<(f64, f64)> {
+        &blocks.iter().find(|(l, _)| *l == label).expect("block").1
     };
-    let n = sum("neutron");
-    let p = sum("proton");
-    let g = sum("gamma");
-    eprintln!("Fe 10 mm slab, 30 MeV n source: neutron {n:.3e} · proton {p:.3e} · gamma {g:.3e}");
+    let sum = |label: &str| -> f64 { block(label).iter().map(|x| x.1).sum() };
+    let (n, p, g) = (sum("neutron"), sum("proton"), sum("gamma"));
+    let m = mg.material(MaterialKind::Iron.id()).expect("Fe");
+    let energies = m.group_energies();
+    let equilibrium: f64 = block("neutron")
+        .iter()
+        .enumerate()
+        .map(|(i, &(_, phi))| {
+            let from = m.neutron_base() + i;
+            let made: f64 = (m.hadron_base()..m.neutron_base())
+                .map(|to| {
+                    let range = tables
+                        .csda_range_g_cm2(
+                            srtc_rs::physics::ParticleKind::Proton,
+                            MaterialKind::Iron,
+                            energies[to] / 1.0e6,
+                        )
+                        .unwrap_or(0.0);
+                    m.forward(0, from, to) * range
+                })
+                .sum();
+            phi * made
+        })
+        .sum();
+    let ratio = p / equilibrium;
+    eprintln!(
+        "Fe 10 mm slab, 30 MeV n source: neutron {n:.3e} · proton {p:.3e} (equilibrium \
+         {equilibrium:.3e}, ratio {ratio:.3}) · gamma {g:.3e}"
+    );
     assert!(n > 0.0, "primary neutron flux must be positive");
-    assert!(
-        p > 0.0,
-        "proton-block flux must be positive — the n→p return channel feeds it"
+    assert!(g > 0.0, "iron makes photons from 30 MeV neutrons");
+    // Few neutrons react in 10 mm: 20 000 histories read 0.17 to 1.49 over 8 seeds.
+    let (lo, hi) = srtc_rs::testsupport::record_ratio(
+        "30 MeV neutrons through 10 mm Fe: proton fluence / equilibrium with the library's production",
+        ratio,
+        0.45,
+        1.05,
     );
     assert!(
-        p < n,
-        "secondary protons must not exceed the primary neutron flux"
+        (lo..=hi).contains(&ratio),
+        "proton fluence {p:.3e} is {ratio:.3} of the library's equilibrium value \
+         {equilibrium:.3e}, outside [{lo}, {hi}]"
     );
 }
 
-/// Adjoint with a NEUTRON environment source: the direct (Neutron, Neutron)
-/// pass folds nonzero dose, and the (Proton, Neutron) secondary-proton pass is
-/// live through the transposed n→p block.
+/// Adjoint with a NEUTRON environment source behind 5 mm of iron. The direct
+/// pass reads close to the unshielded fold Σ J_g·R_g: an isotropic fluence
+/// loses little in a fifth of a mean free path of mostly elastic scatter. The
+/// secondary-proton pass is live through the transposed n→p block.
 #[test]
 fn neutron_source_adjoint_folds_dose() {
     let export = Path::new(EXPORT_DIR);
     let data = Path::new(DATA_DIR);
     if !export.is_dir() || !data.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: export or multigroup data unavailable");
+        srtc_rs::testsupport::note_skip("export or multigroup data unavailable");
         return;
     }
     let mg = MultigroupData::load(data).expect("mg");
     let tables = PhysicsTables::load(data).expect("tables");
     let Some(fe_m) = mg.material(MaterialKind::Iron.id()) else {
-        eprintln!("skip: Fe multigroup unavailable");
+        srtc_rs::testsupport::note_skip("Fe multigroup unavailable");
         return;
     };
     // Reuse the AP9 spectral SHAPE as a stand-in neutron environment (any
@@ -244,7 +281,7 @@ fn neutron_source_adjoint_folds_dose() {
         seed: None,
         mode: TransportMode::Adjoint,
         workflow: WorkflowMode::PureAdjoint,
-        n_histories: 1500,
+        n_histories: 6000,
         geometry_path: std::path::PathBuf::from("stub.mcnp"),
         xs_path: std::path::PathBuf::from("data"),
         source_path: std::path::PathBuf::from("data"),
@@ -265,18 +302,40 @@ fn neutron_source_adjoint_folds_dose() {
         layout.source_region,
         &si_full,
         Some(1),
-        11,
-        4,
+        ref_seed(11),
+        8,
     )
     .expect("neutron-source species spectrum");
     let total: f64 = combined.iter().sum();
     let (nlo, nhi) = species_block(fe_m, ParticleType::Neutron);
     let n_direct: f64 = combined[nlo..nhi.min(combined.len())].iter().sum();
-    eprintln!("Fe 5 mm, neutron-source adjoint: total {total:.3e} · neutron-block {n_direct:.3e}");
-    assert!(
-        total > 0.0 && n_direct > 0.0,
-        "neutron-source adjoint must fold nonzero dose through the direct pass"
+    let (plo, phi) = species_block(fe_m, ParticleType::Proton);
+    let protons: f64 = combined[plo..phi].iter().sum();
+    let source = srtc_rs::mc3d::source::SourceSpectrum::from_irene_fluence(
+        fe_m,
+        &fluence,
+        ParticleType::Neutron,
+        None,
+        1.0,
     );
+    let bare: f64 = (nlo..nhi).map(|g| source.current[g] * si_full[g]).sum();
+    let ratio = n_direct / bare;
+    eprintln!(
+        "Fe 5 mm, neutron-source adjoint: total {total:.3e} · neutron-block {n_direct:.3e} \
+         ({ratio:.3} of unshielded) · proton-block {protons:.3e}"
+    );
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "neutron source, 5 mm Fe adjoint: neutron dose / unshielded fold",
+        n_direct,
+        bare,
+        0.8,
+        1.2,
+    );
+    assert!(
+        (lo..=hi).contains(&ratio),
+        "neutron dose behind 5 mm Fe is {ratio:.3} of the unshielded fold, outside [{lo}, {hi}]"
+    );
+    assert!(protons > 0.0, "the n→p pass folded nothing");
 }
 
 /// AP9 proton environment, Fe shell sphere: the per-species adjoint spectrum
@@ -288,7 +347,7 @@ fn proton_source_adjoint_has_nonzero_neutron_dose() {
     let export = Path::new(EXPORT_DIR);
     let data = Path::new(DATA_DIR);
     if !export.is_dir() || !data.join("multigroup_coupled.h5").is_file() {
-        eprintln!("skip: export or multigroup data unavailable");
+        srtc_rs::testsupport::note_skip("export or multigroup data unavailable");
         return;
     }
     let mg = MultigroupData::load(data).expect("mg");
@@ -309,7 +368,7 @@ fn proton_source_adjoint_has_nonzero_neutron_dose() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(0.5);
     let Some(fe_m) = mg.material(mat.id()) else {
-        eprintln!("skip: {mat:?} multigroup data unavailable");
+        srtc_rs::testsupport::note_skip(&format!("{mat:?} multigroup data unavailable"));
         return;
     };
     let case = SHIELD2DOSE_CASES
@@ -334,7 +393,7 @@ fn proton_source_adjoint_has_nonzero_neutron_dose() {
     let hist: usize = std::env::var("SRTC_NEUTRON_ADJ_HIST")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(2000);
+        .unwrap_or(64_000);
     let base_config = TransportConfig {
         mesh_tallies: Vec::new(),
         charging: Default::default(),
@@ -368,8 +427,8 @@ fn proton_source_adjoint_has_nonzero_neutron_dose() {
         layout.source_region,
         &si_full,
         Some(1),
-        7,
-        4,
+        ref_seed(7),
+        8,
     )
     .expect("species spectrum");
 
@@ -396,20 +455,21 @@ fn proton_source_adjoint_has_nonzero_neutron_dose() {
         n < p,
         "neutron share should not exceed the direct proton dose (n {n:.3e} vs p {p:.3e})"
     );
-    // PINNED, UNVERIFIED: the neutron share n/(p+n) measured 1.0e-5 at 5 mm Fe
-    // (2026-12-06, 2000 histories). An earlier comment here expected 1-30%; no
-    // reference yet says which is right. The band catches an order-of-magnitude move
-    // either way; replace it with a reference gate when a neutron-dose
-    // reference exists.
-    if mat == MaterialKind::Iron && (thick_cm - 0.5).abs() < 1e-9 && hist == 2000 {
+    // PINNED, UNVERIFIED: no reference for this neutron share exists, the band
+    // only catches a change. Six seeds of 64 000 histories: 3.5e-4, sd 0.25e-4
+    // (2026-12-31). It was 1.5e-4–2.1e-4 on 2026-12-19, before the adjoint
+    // hadron collisions of #122 / #123 and the neutron windows of #141.
+    if mat == MaterialKind::Iron && (thick_cm - 0.5).abs() < 1e-9 && hist == 64_000 {
         let share = n / (p + n);
-        // 2026-12-19: that 1.0e-5 was one under-converged draw. At 64 000
-        // histories the share is 1.5e-4–2.1e-4, and 2 000 histories read
-        // 9e-6 or 4.9e-4 depending only on the random sequence (the per-run
-        // error is 55%). The band is widened to hold both.
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
+            "AP9 protons, 5 mm Fe adjoint: neutron share of the proton + neutron dose",
+            share,
+            2.5e-4,
+            4.5e-4,
+        );
         assert!(
-            (2.0e-6..=2.0e-3).contains(&share),
-            "Fe 5 mm neutron share {share:.2e} left its pinned band [2e-6, 2e-3]"
+            (lo..=hi).contains(&share),
+            "Fe 5 mm neutron share {share:.2e} left its pinned band [{lo:e}, {hi:e}]"
         );
     }
 }

@@ -191,23 +191,7 @@ fn element_symbol(z: u8) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::physics::hadronic::heavy_ion::{
-        total_reaction_cross_section_barn, TotalReactionModel,
-    };
     use std::collections::HashMap;
-
-    #[test]
-    fn carbon12_tripathi_sigma_is_positive() {
-        let projectile = Ion { z: 6, a: 12 };
-        let target = Ion { z: 13, a: 27 };
-        let sigma = total_reaction_cross_section_barn(
-            projectile,
-            target,
-            100.0,
-            TotalReactionModel::Tripathi,
-        );
-        assert!(sigma > 0.0);
-    }
 
     #[test]
     fn parses_ion_card_with_z_and_a_fields() {

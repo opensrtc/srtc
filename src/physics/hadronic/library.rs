@@ -332,14 +332,15 @@ mod tests {
         for dir in ["data/processed", "data/processed/jendl-5"] {
             let dir = Path::new(dir);
             if !dir.join("hadronic.h5").is_file() {
-                eprintln!("skipping {}: no hadronic.h5", dir.display());
                 continue;
             }
             let fast = load_hadronic(&dir.join("hadronic.h5")).expect("load columns");
             fast.assert_same(&by_rows(dir));
             checked += 1;
         }
-        eprintln!("compared {checked} libraries");
+        if checked == 0 {
+            crate::testsupport::note_skip("no hadronic.h5 in data/processed or its jendl-5");
+        }
     }
 
     /// Rows of one group may be interleaved with another's, and rows without a

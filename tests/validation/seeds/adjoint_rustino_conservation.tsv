@@ -1,0 +1,9 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.995	1.005	0.9989	0.00016	8	10 MeV electron adjoint dose, 0.1 mm Al, 3D vs 1D
+0.995	1.005	0.999	0.00029	8	10 MeV electron adjoint dose, 1 mm Al, 3D vs 1D
+0.995	1.005	0.9991	0.00018	8	10 MeV electron adjoint dose, 10 mm Al, 3D vs 1D
+0.995	1.005	0.999	0.00028	8	100 MeV rustino adjoint dose, 0.1 mm Al, 3D vs 1D
+0.995	1.005	0.9992	0.00021	8	100 MeV rustino adjoint dose, 1 mm Al, 3D vs 1D
+0.995	1.005	0.999	0.00024	8	100 MeV rustino adjoint dose, 10 mm Al, 3D vs 1D
+0.982	1.018	0.999	0.0026	8	isotropic scatter, mean squared cosine vs 1/3

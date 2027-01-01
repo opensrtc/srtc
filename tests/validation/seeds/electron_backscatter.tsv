@@ -1,0 +1,4 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.07345	0.1045	0.08759	0.0032	8	1 MeV electrons on Al, backscattered fraction
+0.04492	0.06934	0.05581	0.0026	8	2 MeV electrons on Al, backscattered fraction

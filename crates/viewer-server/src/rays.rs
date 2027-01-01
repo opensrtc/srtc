@@ -619,9 +619,17 @@ mod detached_part_rays_tests {
             "-x should carry the local part only: {}",
             minus_x.total_g_cm2
         );
+        // 5 cm of water, then this ray's own chord through the ball at x = 20.
+        let along = 20.0 * plus_x.dir[0];
+        let chord = 2.0 * (9.0 - (400.0 - along * along)).sqrt();
+        let want = 5.0 + 7.874 * chord;
         assert!(
-            plus_x.total_g_cm2 > 5.0 + 4.0 * 7.874,
-            "+x must accumulate the detached part's material: {}",
+            chord > 5.0,
+            "the nearest ray should be near-diametral: {chord}"
+        );
+        assert!(
+            (plus_x.total_g_cm2 / want - 1.0).abs() < 1e-6,
+            "+x: {} g/cm², expected {want}",
             plus_x.total_g_cm2
         );
         // Visualization contract: every ray reaches the simulation boundary.
@@ -901,8 +909,13 @@ mod ray_dose_curve_tests {
         assert!((c.dose_at(0.2699) - 50.0).abs() < 1e-9);
         assert!((c.dose_at(0.0) - 100.0).abs() < 1e-9);
         assert!((c.dose_at(99.0) - 1.0).abs() < 1e-9);
+        // 1.5 mm between 50 and 20: 50·1.5^(ln 0.4/ln 2) = 29.25 (linear gives 35).
         let mid = c.dose_at(0.5 * (0.2699 + 0.5398));
-        assert!(mid < 50.0 && mid > 20.0, "log-log interior: {mid}");
+        let want = 50.0 * 1.5f64.powf(0.4f64.ln() / 2.0f64.ln());
+        assert!(
+            (mid - want).abs() < 1e-6,
+            "log-log interior: {mid} vs {want}"
+        );
     }
 
     #[test]
@@ -917,7 +930,15 @@ mod ray_dose_curve_tests {
         let csv = "depth_g_cm2,dose_rad_day\n0.1,100\n1,50\n3,10\n8,1\n20,0.01\n";
         let curve = RayDoseCurve::from_csv_text(csv, &density_of).unwrap();
         let model = trace_rays(Some(&deck), None, &[], None, 1000, Some(&curve)).unwrap();
-        assert!(model.total_dose_rad_day.unwrap() > 0.0);
+        // The dose at the point is the mean over equal solid angles.
+        let mean = model
+            .rays
+            .iter()
+            .map(|r| r.dose_rad_day.unwrap())
+            .sum::<f64>()
+            / model.rays.len() as f64;
+        let total = model.total_dose_rad_day.unwrap();
+        assert!((total / mean - 1.0).abs() < 1e-9, "{total} vs mean {mean}");
         let plus_z = model
             .rays
             .iter()

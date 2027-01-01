@@ -337,13 +337,13 @@ fn pointwise_photon_attenuation_matches_nist_at_1_mev() {
         const PW_LO: f64 = 0.94;
         const PW_HI: f64 = 1.02;
         let ratio = loglog(&curve, 1.0) / nist;
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!("{label} pointwise photon mu/rho at 1 MeV, vs NIST XCOM"),
             ratio,
             PW_LO,
             PW_HI,
         );
-        if !(PW_LO..=PW_HI).contains(&ratio) {
+        if !(lo..=hi).contains(&ratio) {
             failures.push(format!("{label}: {ratio:.3}"));
         }
     }

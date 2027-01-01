@@ -13,11 +13,11 @@
 //! figure is 1.00):
 //!
 //! ```text
-//! cargo test -p geometry --release --test mesh_query_cost -- --nocapture --test-threads=1
+//! cargo test -p geometry --release --test mesh_query_cost -- --include-ignored --nocapture --test-threads=1
 //! ```
 //!
-//! The assertions only pin a ceiling loose enough not to be flaky on a shared
-//! machine; the printed table is the deliverable.
+//! Only the growth with triangle count is asserted; the other tables are
+//! diagnostics and are `#[ignore]`d.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -207,7 +207,7 @@ fn mesh_query_cost_against_csg_and_triangle_count() {
         results.push((tris, m_which, m_dist));
     }
 
-    // Growth from the smallest to the largest mesh, at 12x the triangles.
+    // Growth from the smallest to the largest mesh, at 144x the triangles.
     let (t_lo, w_lo, d_lo) = results[0];
     let (t_hi, w_hi, d_hi) = results[results.len() - 1];
     let growth = (w_hi + d_hi) / (w_lo + d_lo);
@@ -222,9 +222,9 @@ fn mesh_query_cost_against_csg_and_triangle_count() {
         "CSG timing collapsed to zero"
     );
     assert!(
-        growth < (t_hi as f64 / t_lo as f64),
-        "per-query cost grew {growth:.2}x for {}x the triangles — that is linear or worse, \
-         so the BVH is not being used on this path",
+        growth < 20.0,
+        "per-query cost grew {growth:.2}x for {}x the triangles — far more than a \
+         BVH's logarithm, so it is not being used on this path",
         t_hi / t_lo
     );
 }
@@ -338,6 +338,7 @@ fn scene_with_parts(n_parts: usize, nu: usize, nv: usize) -> Geometry {
 /// The truck costs more than its triangle count alone predicts (>1040 s at
 /// 2.1 M triangles vs ~200 s at 66 k), and it carries 560 regions.
 #[test]
+#[ignore = "diagnostic: prints timings, asserts nothing"]
 fn query_cost_against_part_count() {
     let s = stream(20_000);
     let (nu, nv) = (16, 8); // 256 triangles per part
@@ -447,6 +448,7 @@ fn scene_fixed_budget(n_parts: usize, nu: usize, nv: usize) -> Geometry {
 /// only the number of regions varies.** The sweep above grows parts and
 /// triangles together and so cannot separate them.
 #[test]
+#[ignore = "diagnostic: prints timings, asserts nothing"]
 fn query_cost_against_part_count_at_fixed_triangle_budget() {
     let s = stream(20_000);
     // (parts, nu, nv) chosen so 2*nu*nv*parts == 55 296 throughout.
@@ -485,7 +487,6 @@ fn query_cost_against_part_count_at_fixed_triangle_budget() {
         "\n216x the regions, same triangles: {:.1}x per-query cost\n",
         last / base
     );
-    assert!(base > 0.0, "baseline timing collapsed");
 }
 
 /// Where the region-count cost actually goes, using the in-tree counters.
@@ -494,6 +495,7 @@ fn query_cost_against_part_count_at_fixed_triangle_budget() {
 /// `WALK_*` are process-global: run with `--test-threads=1` or the other tests
 /// in this file will inflate every column.
 #[test]
+#[ignore = "diagnostic: prints timings, asserts nothing"]
 fn region_cost_breakdown_by_phase() {
     use std::sync::atomic::Ordering::Relaxed;
     let s = stream(20_000);
@@ -545,6 +547,7 @@ fn region_cost_breakdown_by_phase() {
 ///
 /// `WALK_*` are process-global: run with `--test-threads=1`.
 #[test]
+#[ignore = "diagnostic: prints timings, asserts nothing"]
 fn tessellation_cost_breakdown_by_phase() {
     use std::sync::atomic::Ordering::Relaxed;
     let s = stream(20_000);
@@ -601,6 +604,7 @@ fn tessellation_cost_breakdown_by_phase() {
 /// runtime and means the mesh penalty lives somewhere else. This is the
 /// candidate.
 #[test]
+#[ignore = "diagnostic: prints timings, asserts nothing"]
 fn safety_distance_cost_against_part_count() {
     let s = stream(4_000);
     println!("\nsafety_distance vs part count (256 tris each)");

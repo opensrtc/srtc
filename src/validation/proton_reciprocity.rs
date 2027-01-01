@@ -291,10 +291,10 @@ mod inner {
         use super::*;
 
         #[test]
-        #[ignore = "diagnostic; run explicitly with physics libraries + SRTC_P_CHMS/SRTC_P_CSD"]
+        #[ignore = "diagnostic: prints, asserts nothing; run explicitly with physics libraries + SRTC_P_CHMS/SRTC_P_CSD"]
         fn proton_reciprocity() {
             if !crate::processed_libraries_present() {
-                eprintln!("skip: physics libraries unavailable");
+                crate::testsupport::note_skip("physics libraries unavailable");
                 return;
             }
             let dd = Path::new("data/processed/jendl-5");

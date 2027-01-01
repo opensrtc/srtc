@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
@@ -140,17 +139,20 @@ enum Cmd {
     Info,
 }
 
-fn main() -> ExitCode {
-    match run() {
-        Ok(code) => code,
-        Err(e) => {
-            eprintln!("error: {e:#}");
-            ExitCode::FAILURE
-        }
-    }
+fn main() {
+    let code = run().unwrap_or_else(|e| {
+        eprintln!("error: {e:#}");
+        1
+    });
+    // Not a normal return: on macOS OpenCASCADE's static destructors run in an
+    // order that crashes (SIGSEGV, status 139) after the output is written, and
+    // the importer then drops every part its workers converted (issue #149).
+    // `run` has returned, so every output file is closed by now.
+    srtc_cad::ffi::exit_without_destructors(code)
 }
 
-fn run() -> anyhow::Result<ExitCode> {
+/// Runs the command and returns the exit status.
+fn run() -> anyhow::Result<i32> {
     match Cli::parse().cmd {
         Cmd::Import {
             input,
@@ -248,9 +250,9 @@ fn run() -> anyhow::Result<ExitCode> {
             // reported and left to the user's judgement.
             if t.parts > 0 && t.failed == t.parts {
                 eprintln!("error: every part failed to convert");
-                return Ok(ExitCode::from(2));
+                return Ok(2);
             }
-            Ok(ExitCode::SUCCESS)
+            Ok(0)
         }
         Cmd::ExportGdml {
             input,
@@ -279,7 +281,7 @@ fn run() -> anyhow::Result<ExitCode> {
                 exp.parts.len(),
                 exp.instances.len()
             );
-            Ok(ExitCode::SUCCESS)
+            Ok(0)
         }
         Cmd::EmitDeck {
             input,
@@ -323,7 +325,7 @@ fn run() -> anyhow::Result<ExitCode> {
                 exp.instances.len(),
                 mesh_file
             );
-            Ok(ExitCode::SUCCESS)
+            Ok(0)
         }
         Cmd::ExportStl { input, out } => {
             let exp = srtc_cad::gdml::load(&input)?;
@@ -336,7 +338,7 @@ fn run() -> anyhow::Result<ExitCode> {
                 files.len(),
                 out.display()
             );
-            Ok(ExitCode::SUCCESS)
+            Ok(0)
         }
         Cmd::MakeTestStep { out, shape } => {
             let path = out
@@ -348,7 +350,7 @@ fn run() -> anyhow::Result<ExitCode> {
                 srtc_cad::ffi::write_test_step(path, &shape)?;
             }
             println!("wrote {shape} test shape to {}", out.display());
-            Ok(ExitCode::SUCCESS)
+            Ok(0)
         }
         Cmd::Primitive {
             out,
@@ -383,14 +385,14 @@ fn run() -> anyhow::Result<ExitCode> {
                 p.mesh.volume_cm3,
             );
             if report.totals.failed > 0 {
-                return Ok(ExitCode::from(2));
+                return Ok(2);
             }
-            Ok(ExitCode::SUCCESS)
+            Ok(0)
         }
         Cmd::Info => {
             println!("srtc-cad {}", env!("CARGO_PKG_VERSION"));
             println!("OCCT {}", srtc_cad::ffi::occt_version());
-            Ok(ExitCode::SUCCESS)
+            Ok(0)
         }
     }
 }

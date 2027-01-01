@@ -1,10 +1,8 @@
 //! On-demand multigroup material builds (`ensure_multigroup_materials_present`).
 //!
-//! The 3D engine silently substitutes the default material's cross sections for any
-//! id missing from `multigroup_coupled.h5` (`MultigroupXs::matrices`), so a run that
-//! introduces a new shielding material used to transport it as aluminium. The engine
-//! now builds what it needs first; these tests pin the part of that which is easy to
-//! get subtly wrong — reproducing the installed energy mesh.
+//! A material a run needs but the library lacks is refused or built, never replaced
+//! by another's data. These tests pin the part of the build that is easy to get
+//! subtly wrong — reproducing the installed energy mesh.
 //!
 //! `multigroup_covers_materials` compares group *counts*, not bounds, and both of the
 //! meshes shipped in this repo have 100 hadron groups: `data/processed` tops out at
@@ -35,7 +33,7 @@ fn reconstructed_mesh_reproduces_the_installed_group_bounds() {
 
     let libs = candidate_libraries();
     if libs.is_empty() {
-        eprintln!("no multigroup library on disk; skipping");
+        srtc_rs::testsupport::note_skip("no multigroup library on disk");
         return;
     }
     for path in libs {
@@ -101,32 +99,55 @@ fn reconstructed_mesh_reproduces_the_installed_group_bounds() {
 fn spectrum_caps_do_not_override_a_reconstructed_mesh() {
     use srtc_data::{GroupStructure, ParticleGroupKind, SpectrumEnergyCaps};
 
-    let Some(path) = candidate_libraries().into_iter().next() else {
-        eprintln!("no multigroup library on disk; skipping");
+    let libs = candidate_libraries();
+    if libs.is_empty() {
+        srtc_rs::testsupport::note_skip("no multigroup library on disk");
         return;
-    };
-    let cfg = srtc_data::energy_groups_from_library(&path).expect("reconstructing mesh");
-    let stored = srtc_data::read_multigroup_headers(&path).expect("reading library");
-    let hadron_top = stored.first().expect("a material").group_bounds_hadron[0];
-
+    }
     let caps = SpectrumEnergyCaps {
         proton_mev: Some(7.0),
         electron_mev: Some(3.0),
     };
-    let resolved = cfg.to_build_config(caps);
-    let gs: GroupStructure = resolved
-        .hadron
-        .to_group_structure(
-            ParticleGroupKind::Hadron,
-            caps.for_particle_group(ParticleGroupKind::Hadron),
-        )
-        .unwrap();
-    let top = gs.bounds_ev()[0];
-    assert!(
-        (top - hadron_top).abs() / hadron_top < 1e-12,
-        "a 7 MeV proton cap moved the hadron mesh top from {hadron_top} to {top} eV — \
-         on-demand builds would regrid the installed library"
-    );
+    for path in libs {
+        let cfg = srtc_data::energy_groups_from_library(&path).expect("reconstructing mesh");
+        let stored = srtc_data::read_multigroup_headers(&path).expect("reading library");
+        let m = stored.first().expect("a material");
+        let resolved = cfg.to_build_config(caps);
+        for (kind, spec, bounds) in [
+            (
+                ParticleGroupKind::Hadron,
+                &resolved.hadron,
+                &m.group_bounds_hadron,
+            ),
+            (
+                ParticleGroupKind::Electron,
+                &resolved.electron,
+                &m.group_bounds_e,
+            ),
+            (
+                ParticleGroupKind::Photon,
+                &resolved.photon,
+                &m.group_bounds_g,
+            ),
+        ] {
+            let gs: GroupStructure = spec
+                .to_group_structure(kind, caps.for_particle_group(kind))
+                .unwrap();
+            let (top, installed) = (gs.bounds_ev()[0], bounds[0]);
+            // A cap above the installed top could not show anything.
+            assert!(
+                installed > 7.0e6,
+                "{}: {kind:?} top {installed}",
+                path.display()
+            );
+            assert!(
+                (top - installed).abs() / installed < 1e-12,
+                "{}: the spectrum caps moved the {kind:?} mesh top from {installed} to {top} eV — \
+                 on-demand builds would regrid the installed library",
+                path.display()
+            );
+        }
+    }
 }
 
 /// A library that already covers the requested ids must not trigger a rebuild.
@@ -137,7 +158,7 @@ fn covered_materials_need_no_rebuild() {
     let dir = repo.join("data/processed/jendl-5");
     let path = dir.join("multigroup_coupled.h5");
     if !path.is_file() {
-        eprintln!("no multigroup library on disk; skipping");
+        srtc_rs::testsupport::note_skip("no multigroup library on disk");
         return;
     }
     let present: Vec<u16> = srtc_data::read_multigroup_headers(&path)

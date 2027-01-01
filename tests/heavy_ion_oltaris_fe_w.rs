@@ -78,7 +78,7 @@ fn sphere_cases(material_dir: &str) -> Vec<(f64, PathBuf)> {
 
 fn load_tables() -> Option<PhysicsTables> {
     if !Path::new(DATA_DIR).join("em_stopping.h5").is_file() {
-        eprintln!("skip: physics libraries ({DATA_DIR}) unavailable");
+        srtc_rs::testsupport::note_skip(&format!("physics libraries ({DATA_DIR}) unavailable"));
         return None;
     }
     Some(PhysicsTables::load(DATA_DIR).expect("loading physics tables"))
@@ -86,7 +86,7 @@ fn load_tables() -> Option<PhysicsTables> {
 
 struct Transmitted {
     ions: Vec<(ParticleKind, f64)>,
-    // Parsed for completeness; the assertions below are ion-only.
+    // Filled for completeness; the tables printed below are ion-only.
     #[allow(dead_code)]
     proton: f64,
 }
@@ -162,7 +162,7 @@ fn run_material(material: MaterialKind, dir: &str, label: &str, max_g_cm2: f64) 
     let Some(tables) = load_tables() else { return };
     let cases = sphere_cases(dir);
     if cases.is_empty() {
-        eprintln!("skip: no OLTARIS heavy-ion cases under {dir}");
+        srtc_rs::testsupport::note_skip(&format!("no OLTARIS heavy-ion cases under {dir}"));
         return;
     }
     // Each case carries its OWN boundary file and their hashes all differ, so the
@@ -219,7 +219,7 @@ fn run_material(material: MaterialKind, dir: &str, label: &str, max_g_cm2: f64) 
 
 /// Iron spheres. Ignored: transports the full GCR boundary once per radius.
 #[test]
-#[ignore = "full GCR boundary transport per sphere radius"]
+#[ignore = "diagnostic: prints, asserts nothing; full GCR boundary transport per sphere radius"]
 fn heavy_ion_vs_oltaris_iron_spheres() {
     run_material(
         MaterialKind::from_id(271).expect("Fe"),
@@ -232,7 +232,7 @@ fn heavy_ion_vs_oltaris_iron_spheres() {
 /// Tungsten spheres — the high-A end, where a missing fragment model should cost
 /// the most.
 #[test]
-#[ignore = "full GCR boundary transport per sphere radius"]
+#[ignore = "diagnostic: prints, asserts nothing; full GCR boundary transport per sphere radius"]
 fn heavy_ion_vs_oltaris_tungsten_spheres() {
     run_material(
         MaterialKind::from_id(269).expect("W"),
@@ -246,7 +246,7 @@ fn heavy_ion_vs_oltaris_tungsten_spheres() {
 /// against each other. (Aluminium is not run here: its OLTARIS comparison is
 /// the gated slab suite `heavy_ion_oltaris`.)
 #[test]
-#[ignore = "full GCR boundary transport per depth"]
+#[ignore = "diagnostic: prints, asserts nothing; full GCR boundary transport per depth"]
 fn heavy_ion_vs_oltaris_material_trend() {
     heavy_ion_vs_oltaris_iron_spheres();
     heavy_ion_vs_oltaris_tungsten_spheres();

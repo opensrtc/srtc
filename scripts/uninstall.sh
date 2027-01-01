@@ -88,9 +88,12 @@ if [[ -d "$DIR" ]]; then
   ROOT="$(cd "$DIR" && pwd -P)"
   is_checkout "$ROOT" || die "$ROOT is not an SRTC checkout (no Cargo.toml + scripts/bootstrap.sh + srtc-data); nothing removed. Pass --dir <the checkout>."
   # Never a home directory, a filesystem root, or something one level below /.
-  case "$ROOT" in
-    /|"${HOME%/}"|/home|/Users|/root|/usr|/opt|/var|/tmp) die "refusing to remove $ROOT" ;;
-  esac
+  # Both sides resolved: $ROOT is, and a home reached through a symlink, or
+  # macOS's /tmp and /var (links into /private), would otherwise not match.
+  for keep in / "$HOME" /home /Users /root /usr /opt /var /tmp /private; do
+    resolved="$(cd "$keep" 2>/dev/null && pwd -P)" || resolved="$keep"
+    [[ "$ROOT" != "$keep" && "$ROOT" != "$resolved" ]] || die "refusing to remove $ROOT"
+  done
   [[ "$(printf '%s' "$ROOT" | tr -cd '/' | wc -c)" -ge 2 ]] || die "refusing to remove $ROOT"
 fi
 
@@ -99,11 +102,21 @@ STEPS=()       # what to run, in order
 
 # --- 1. A running viewer ------------------------------------------------------
 VIEWER_PIDS=""
+# The working directory of process $1. macOS has no /proc; lsof is in /usr/sbin.
+cwd_of() {
+  if [[ -d /proc/self ]]; then
+    readlink "/proc/$1/cwd" 2>/dev/null || true
+  else
+    { PATH="$PATH:/usr/sbin" lsof -a -p "$1" -d cwd -Fn 2>/dev/null || true; } | sed -n 's/^n//p'
+  fi
+}
 if [[ -n "$ROOT" ]] && command -v pgrep >/dev/null 2>&1; then
   for pid in $(pgrep -x srtc-viewer 2>/dev/null || true); do
     exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid" 2>/dev/null || true)"
-    cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
-    case "$exe$cwd" in *"$ROOT"*) VIEWER_PIDS="$VIEWER_PIDS $pid" ;; esac
+    cwd="$(cwd_of "$pid")"
+    # In this checkout, not one whose name merely starts the same (srtc, srtc-2).
+    case "$exe" in "$ROOT"/*) VIEWER_PIDS="$VIEWER_PIDS $pid"; continue ;; esac
+    case "$cwd" in "$ROOT"|"$ROOT"/*) VIEWER_PIDS="$VIEWER_PIDS $pid" ;; esac
   done
 fi
 if [[ -n "$VIEWER_PIDS" ]]; then

@@ -244,8 +244,8 @@ which also swaps the off-diagonal blocks, so bremsstrahlung production becomes
 photon-to-electron importance transfer and p→n becomes n→p importance
 (`TransferMatrix::transpose`). The two modes read the same removal, the same
 cross sections and the same tracking loop; only the matrix differs. The identity
-is checked on the built library element by element
-(`adjoint_regression::matrix_t_adjoint_is_exact_transpose`), and forward and
+is checked on the rates and out-groups the tracker samples
+(`adjoint_regression::adjoint_operator_is_the_transpose_of_the_forward_matrix`), and forward and
 adjoint Monte Carlo on a two-group volumetric problem agree within 5% and four
 standard errors, measured at about 0.2%
 (`adjoint_verification::test_reciprocity_multigroup_volumetric`).
@@ -258,8 +258,8 @@ restores reciprocity only as well as the factor's derivation holds. Measured on
 the internal forward--adjoint probes, it brings the electron shape ratio at 1 mm
 from 0.40 to 0.90 and the proton slope ratio from 0.59 to 0.90
 (`docs/ADJOINT_FIX_STRATEGY.md`), and neutron-source reciprocity reads 1.10--1.17
-(commit `f96c67e`). The target that asserts a flat electron shape ratio,
-`adjoint_regression::electron_reciprocity_shape_ratio_is_flat`, is `#[ignore]`d.
+(commit `f96c67e`). Absolute electron reciprocity with one detector in both legs is
+gated by `reciprocity_absolute_3d`.
 Second, the angular treatment is not fully mode-symmetric. Cross-group transfers
 sample a direction from the stored Legendre moments in both modes for electrons and
 hadrons, but the adjoint samples photon transfers isotropically, because switching

@@ -222,7 +222,8 @@ is statistics-limited in the reference.
 
 Gates in `tests/deterministic_raytrace.rs`:
 `electron_dose_matches_geant4_point_rows` (14 rows, 0.82–1.33),
-`deep_electron_dose_matches_geant4_shell_rows`, and
+`deep_electron_dose_against_geant4_thin_detector_rows`,
+`deep_electron_dose_pinned_against_geant4_ball_rows`, and
 `straight_ahead_electron_dose_overreads_geant4_point_rows`, which keeps the
 uncorrected error a measured number. The electron comparisons in the table above
 are of the straight-ahead engine against the 1D engine pinned to its own

@@ -190,10 +190,8 @@ fn scoring_cell_volume_matches_phits() {
     );
 }
 
-/// Measured 2026-08-02 at 200k histories: **0.971**; 2026-11-28 at the CI's
-/// 50k: **1.013 ± 0.0016** (4 seeds, sd; PHITS's own error is 0.04%). The
-/// statistics allow ±1%; the ±5% band is the multigroup-vs-continuous-energy
-/// systematic, which has moved by 4% between those two dates.
+/// PHITS's own error is 0.04%. ±5% is what multigroup against continuous energy
+/// may differ by.
 #[test]
 fn srtc_forward_cell_flux_matches_phits_proton_100mev() {
     if skip_without_inputs() {
@@ -207,16 +205,21 @@ fn srtc_forward_cell_flux_matches_phits_proton_100mev() {
     };
     let ratio = flux_srtc / flux_phits;
     eprintln!("F4 cell flux SRTC/PHITS = {ratio:.4} ({flux_srtc:.4e} vs {flux_phits:.4e})");
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "100 MeV proton beam, Si ball in an Al shell: cell flux / PHITS",
+        flux_srtc,
+        flux_phits,
+        0.95,
+        1.05,
+    );
     assert!(
-        (0.95..=1.05).contains(&ratio),
-        "F4 cell flux ratio {ratio:.4} outside 0.95-1.05 \
+        (lo..=hi).contains(&ratio),
+        "F4 cell flux ratio {ratio:.4} outside {lo:.4}-{hi:.4} \
          (SRTC {flux_srtc:.4e}, PHITS {flux_phits:.4e} 1/cm^2/source)"
     );
 }
 
-/// Measured 2026-08-02 at 200k histories: **1.013**; 2026-11-28 at 50k:
-/// **1.007 ± 0.0014** (4 seeds, sd; PHITS 0.04%). ±5% is the multigroup
-/// systematic allowance, as for the flux (was ±10%).
+/// PHITS's own error is 0.04%; ±5% as for the flux.
 ///
 /// PHITS `[T-Deposit] unit=1` is **MeV/cm³/source** while SRTC reports
 /// MeV/g/source, so the comparison multiplies SRTC by the cell density — the
@@ -235,9 +238,16 @@ fn srtc_forward_cell_dose_matches_phits_proton_100mev() {
     let dose_srtc = dose_srtc_mev_g * rho;
     let ratio = dose_srtc / dose_phits;
     eprintln!("F6 cell dose SRTC/PHITS = {ratio:.4} ({dose_srtc:.4e} vs {dose_phits:.4e})");
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "100 MeV proton beam, Si ball in an Al shell: cell dose / PHITS",
+        dose_srtc,
+        dose_phits,
+        0.95,
+        1.05,
+    );
     assert!(
-        (0.95..=1.05).contains(&ratio),
-        "F6 cell dose ratio {ratio:.4} outside 0.95-1.05 \
+        (lo..=hi).contains(&ratio),
+        "F6 cell dose ratio {ratio:.4} outside {lo:.4}-{hi:.4} \
          (SRTC {dose_srtc:.4e}, PHITS {dose_phits:.4e} MeV/cm^3/source)"
     );
 }
