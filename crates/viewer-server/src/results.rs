@@ -658,6 +658,10 @@ mod tests {
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(root.join("step/secret.stp"), dir.join("link.stp")).unwrap();
+            // Nor a linked directory, through which the file itself is a plain one.
+            std::os::unix::fs::symlink(root.join("step"), dir.join("linkdir")).unwrap();
+            let why = file_path(root, "job-100000000000", "linkdir/secret.stp").unwrap_err();
+            assert!(why.contains("is not a file in this run"), "{why}");
             assert!(
                 file_path(root, "job-100000000000", "link.stp").is_err(),
                 "symlink followed"

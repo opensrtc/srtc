@@ -625,6 +625,9 @@ mod tests {
         let mut aliases = HashMap::new();
         let mats_csv = "id,name,slug,density_g_cm3,atomic_mass_g_mol,effective_z,aliases\n\
              182,Fake Aluminum,fake_aluminum,1.0,1.0,1.0,\n";
-        assert!(merge_user_materials(&mut materials, &mut aliases, mats_csv, "").is_err());
+        let err = merge_user_materials(&mut materials, &mut aliases, mats_csv, "")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("182 collides with the built-in"), "{err}");
     }
 }

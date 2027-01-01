@@ -72,8 +72,10 @@ mod tests {
     }
 
     #[test]
-    fn water_has_unit_density_and_expected_mass() {
+    fn water_has_its_density_and_mean_atomic_mass() {
         assert!((MaterialKind::Water.density_g_cm3() - 0.997).abs() < 1e-12);
+        // 18.015 g/mol over three atoms.
+        assert!((MaterialKind::Water.atomic_mass_g_mol() - 18.015 / 3.0).abs() < 1e-3);
         assert!(MaterialKind::Water.effective_z() < MaterialKind::Al.effective_z());
         assert!(MaterialKind::Tungsten.effective_z() > MaterialKind::Al.effective_z());
     }

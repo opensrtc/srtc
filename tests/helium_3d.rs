@@ -40,6 +40,10 @@ use srtc_rs::mc3d::{ParticleType, TransportMode};
 use srtc_rs::physics::{MaterialKind, ParticleKind, PhysicsTables};
 use srtc_rs::transport::{RunRequest, TransportEngine};
 
+fn within((lo, hi): (f64, f64), ratio: f64) -> bool {
+    (lo..=hi).contains(&ratio)
+}
+
 const DATA: &str = "data/processed/jendl-5";
 const AL_RHO: f64 = 2.699;
 
@@ -372,51 +376,51 @@ fn check_curve(label: &str, c: &Curve, mid_tol: f64, deep_tol: f64) {
         c.shape_mid,
         c.shape_deep
     );
-    record_comparison(
+    let csda = record_comparison(
         &format!("{label} R80 3D vs ASTAR CSDA"),
         c.r80_3d,
         c.r_csda,
         0.97,
         1.03,
     );
-    record_comparison(
+    let one_d = record_comparison(
         &format!("{label} R80 3D vs 1D"),
         c.r80_3d,
         c.r80_1d,
         0.97,
         1.03,
     );
-    record_ratio(
+    let mid = record_ratio(
         &format!("{label} shape 3D/1D @0.5R"),
         c.shape_mid,
         1.0 - mid_tol,
         1.0 + mid_tol,
     );
-    record_ratio(
+    let deep = record_ratio(
         &format!("{label} shape 3D/1D @0.8R"),
         c.shape_deep,
         1.0 - deep_tol,
         1.0 + deep_tol,
     );
     assert!(
-        (c.r80_3d / c.r_csda - 1.0).abs() < 0.03,
+        within(csda, c.r80_3d / c.r_csda),
         "{label}: 3D R80 {:.4} vs ASTAR CSDA {:.4} g/cm2",
         c.r80_3d,
         c.r_csda
     );
     assert!(
-        (c.r80_3d / c.r80_1d - 1.0).abs() < 0.03,
+        within(one_d, c.r80_3d / c.r80_1d),
         "{label}: 3D R80 {:.4} vs 1D R80 {:.4} g/cm2",
         c.r80_3d,
         c.r80_1d
     );
     assert!(
-        (c.shape_mid - 1.0).abs() < mid_tol,
+        within(mid, c.shape_mid),
         "{label}: shape @0.5R {}",
         c.shape_mid
     );
     assert!(
-        (c.shape_deep - 1.0).abs() < deep_tol,
+        within(deep, c.shape_deep),
         "{label}: shape @0.8R {}",
         c.shape_deep
     );
@@ -543,7 +547,7 @@ fn alpha_curve_sector_vs_forward_3d() {
             fwd.dose_rad_day, fwd.dose_std_rad, curve.dose_rad_day
         );
         assert!(fwd.dose_rad_day > 0.0 && curve.dose_rad_day > 0.0);
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!("alpha 80-600 MeV {mm} mm Al curve-sector vs forward 3D"),
             curve.dose_rad_day,
             fwd.dose_rad_day,
@@ -577,14 +581,14 @@ fn he3_100mev_range_matches_velocity_scaled_astar() {
         r80 / r_he3
     );
     // Measured 2026-11-28: 1.007.
-    srtc_rs::testsupport::record_comparison(
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
         "He-3 100 MeV Al R80 3D vs CSDA",
         r80,
         r_he3,
         0.97,
         1.03,
     );
-    assert!((r80 / r_he3 - 1.0).abs() < 0.03, "R80 {r80} vs {r_he3}");
+    assert!((lo..=hi).contains(&(r80 / r_he3)), "R80 {r80} vs {r_he3}");
     // At equal ENERGY a ³He is faster than an alpha and outranges it
     // (R_He3(E) = (m_He3/m_α)·R_α(E·m_α/m_He3)); a proton-block or alpha-block
     // transport would land on neither.
@@ -718,12 +722,12 @@ fn deuteron_and_triton_bragg_peaks_match_pstar_scaled_csda_and_1d() {
 /// sites. Before schema 3 deuterons and tritons had no block and their energy
 /// left the problem: the 3D tail read 0.1–0.3 of the 1D MC's.
 ///
-/// Measured 2026-11-28 (3D 12 000 histories, 1D 20 000, seeds 13 / 14 / 15):
-/// 3D/1D 0.64 / 0.68 / 0.66 over 1.05–1.32 R, flat in depth within the noise.
-/// The remaining third is open (product angles are the ion tables'
-/// kinematic approximation; the 3D drops light-ion reactions below
-/// 10 MeV/n, ~0.5–1% of reactions). The band catches a return to the
-/// pre-schema-3 0.1–0.3.
+/// Measured 2026-12-31 (3D 12 000 histories, 1D 20 000): 3D/1D 0.811 ± 0.036 (sd) over
+/// 1.05–1.32 R for 3D seeds 13–18 against one 1D run. It was 0.64–0.68 on
+/// 2026-11-28 and moved with #116 / #122 (collision angles, secondary hadrons).
+/// The rest is open (product angles are the ion tables' kinematic
+/// approximation; the 3D drops light-ion reactions below 10 MeV/n, ~0.5–1% of
+/// reactions). The lower edge is 4σ of one seed under the mean.
 #[test]
 fn alpha_distal_tail_follows_the_1d_with_deuteron_and_triton_blocks() {
     let Some((mg, tables)) = libraries_schema3() else {
@@ -777,13 +781,13 @@ fn alpha_distal_tail_follows_the_1d_with_deuteron_and_triton_blocks() {
         "alpha 400 MeV Al distal tail (1.05-1.32 R, plateau-normalised): 3D {tail3:.4e}, \
          1D {tail1:.4e}, 3D/1D {ratio:.3}"
     );
-    srtc_rs::testsupport::record_ratio(
+    let (lo, hi) = srtc_rs::testsupport::record_ratio(
         "alpha 400 MeV Al distal tail 3D/1D (1.05-1.32 R)",
         ratio,
-        0.5,
-        1.2,
+        0.67,
+        1.1,
     );
-    assert!((0.5..1.2).contains(&ratio), "tail 3D/1D {ratio}");
+    assert!((lo..=hi).contains(&ratio), "tail 3D/1D {ratio}");
 }
 
 /// Track `n` mono `particle`s of `e0` through an Al slab `t_cm` thick (normal
@@ -940,14 +944,14 @@ fn proton_and_light_ion_lateral_spread_matches_highland_in_a_thin_slab() {
             s_x / sx_ref
         );
         assert!(n > 15_000.0, "{label}: too few exits {n}");
-        srtc_rs::testsupport::record_comparison(
+        let angle = srtc_rs::testsupport::record_comparison(
             &format!("{label} projected angle rms vs Highland"),
             s_theta,
             theta0,
             0.95,
             1.05,
         );
-        srtc_rs::testsupport::record_comparison(
+        let shift = srtc_rs::testsupport::record_comparison(
             &format!("{label} lateral displacement rms vs Highland θ0·x/√3"),
             s_x,
             sx_ref,
@@ -955,13 +959,10 @@ fn proton_and_light_ion_lateral_spread_matches_highland_in_a_thin_slab() {
             1.1,
         );
         assert!(
-            (s_theta / theta0 - 1.0).abs() < 0.05,
+            within(angle, s_theta / theta0),
             "{label}: θ {s_theta} vs {theta0}"
         );
-        assert!(
-            (s_x / sx_ref - 1.0).abs() < 0.10,
-            "{label}: x {s_x} vs {sx_ref}"
-        );
+        assert!(within(shift, s_x / sx_ref), "{label}: x {s_x} vs {sx_ref}");
     }
 }
 
@@ -1033,14 +1034,14 @@ fn proton_beam_makes_alphas_at_the_library_rate() {
          production/area {expected:.4e}, ratio {ratio:.3}",
         dose, err
     );
-    srtc_rs::testsupport::record_comparison(
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
         "p 150 MeV Al alpha dose vs library p→α production",
         measured,
         expected,
         0.8,
         1.15,
     );
-    assert!((0.8..1.15).contains(&ratio), "alpha dose ratio {ratio}");
+    assert!((lo..=hi).contains(&ratio), "alpha dose ratio {ratio}");
 }
 
 /// z > 2 ions have no 3D transport: `srtc mc3d` refuses such a source with a

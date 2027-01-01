@@ -1,0 +1,3 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9744	1.02	0.9939	0.0035	8	empty ball in 10-20 MeV protons: flux x launch area / environment fluence

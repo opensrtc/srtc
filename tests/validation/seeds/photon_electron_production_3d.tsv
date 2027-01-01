@@ -1,0 +1,30 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.985	1.001	0.9934	0.00072	8	Alpha Al 100 MeV stopped: deposit / E0
+0.9989	1.001	0.9997	0.00015	8	Alpha Al 40 MeV stopped: deposit / E0
+0.9763	1.02	0.9958	0.00019	8	Electron MaterialKind(182) 0.1 MeV full-transport energy (deposit + escape) / E0
+0.9798	1.02	0.9994	0.00026	8	Electron MaterialKind(182) 1 MeV full-transport energy (deposit + escape) / E0
+0.9797	1.02	0.9993	0.00046	8	Electron MaterialKind(269) 1 MeV full-transport energy (deposit + escape) / E0
+0.9203	1.05	0.9815	0.013	8	MaterialKind(182) 0.1 MeV photon energy budget (local + e⁻ born + escaped) / E0
+0.9803	1.021	1.001	0.0028	8	MaterialKind(182) 1 MeV forward γ→e banked / Σ cross·TL
+0.9522	1.024	0.9743	0.0043	8	MaterialKind(182) 1 MeV photon energy budget (local + e⁻ born + escaped) / E0
+0.9622	1.035	0.9976	0.0071	8	MaterialKind(269) 0.1 MeV forward γ→e banked / Σ cross·TL
+0.9499	1.024	0.9719	0.0043	8	MaterialKind(269) 0.1 MeV photon energy budget (local + e⁻ born + escaped) / E0
+0.9798	1.02	0.9995	0.0034	8	MaterialKind(269) 1 MeV forward γ→e banked / Σ cross·TL
+0.9476	1.038	0.983	0.007	8	MaterialKind(269) 1 MeV photon energy budget (local + e⁻ born + escaped) / E0
+0.9674	1.038	1.002	0.0069	8	MaterialKind(269) 6 MeV forward γ→e banked / Σ cross·TL
+0.9803	1.049	1.028	0.0031	8	MaterialKind(269) 6 MeV photon energy budget (local + e⁻ born + escaped) / E0
+0.9373	1.032	0.9672	0.0059	8	Photon MaterialKind(182) 0.1 MeV full-transport energy (deposit + escape) / E0
+0.9283	1.049	0.9737	0.0092	8	Photon MaterialKind(182) 1 MeV full-transport energy (deposit + escape) / E0
+0.9555	1.024	0.9782	0.0044	8	Photon MaterialKind(269) 1 MeV full-transport energy (deposit + escape) / E0
+0.9694	1.057	1.025	0.0062	8	Photon MaterialKind(269) 6 MeV full-transport energy (deposit + escape) / E0
+0.9999	1.001	1	1.1e-15	8	Proton Al 1 MeV stopped: deposit / E0
+0.985	1.001	0.9929	0.001	8	Proton Al 30 MeV stopped: deposit / E0
+0.9994	1.001	1	0.0001	8	Proton Al 5 MeV stopped: deposit / E0
+0.9803	1.021	1.001	0.0019	8	adjoint Electron MaterialKind(182) 0.05 MeV conversion banked / Σ cross·TL
+0.97	1.032	1.001	0.006	8	adjoint Photon MaterialKind(182) 1 MeV conversion banked / Σ cross·TL
+0.9803	1.02	1	3.9e-15	8	adjoint Photon MaterialKind(182) 1 MeV conversion banked / Σ cross·TL (track-length)
+0.9552	1.047	1	0.009	8	adjoint Photon MaterialKind(269) 0.1 MeV conversion banked / Σ cross·TL
+0.9803	1.021	1	6.3e-15	8	adjoint Photon MaterialKind(269) 0.1 MeV conversion banked / Σ cross·TL (track-length)
+0.9675	1.035	1	0.0065	8	adjoint Photon MaterialKind(269) 1 MeV conversion banked / Σ cross·TL
+0.9803	1.02	1	3.8e-15	8	adjoint Photon MaterialKind(269) 1 MeV conversion banked / Σ cross·TL (track-length)

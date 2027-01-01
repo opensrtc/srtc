@@ -213,9 +213,16 @@ fn volume_adjoint_converges_to_point_adjoint_as_the_detector_shrinks() {
     // Measured 2026-11-28 over 12 seeds: 0.5 cm ratio 1.012 ± 0.012 (sd), so
     // 0.04 was 2.4σ above the mean. 0.06 = |bias| + 4σ.
     let finest = *ratios.last().unwrap();
+    let (lo, hi) = srtc_rs::testsupport::record_ratio(
+        "0.5 cm detector ball vs point detector, adjoint response",
+        finest,
+        0.94,
+        1.06,
+    );
     assert!(
-        (finest - 1.0).abs() < 0.06,
-        "smallest detector ball does not agree with the point detector: {report}"
+        lo < finest && finest < hi,
+        "smallest detector ball does not agree with the point detector: {report} \
+         (limits [{lo}, {hi}])"
     );
 
     // And it has to get there monotonically — a volume source that is merely
@@ -249,6 +256,7 @@ fn volume_adjoint_births_stay_inside_the_detector_region() {
     };
     let mut rng = ChaCha8Rng::seed_from_u64(5);
     let mut max_radius: f64 = 0.0;
+    let mut cube = 0.0;
     for _ in 0..5_000 {
         let p = source.sample_particle(0, &wcfg, &geom, &xs, ParticleType::Photon, None, &mut rng);
         assert_eq!(
@@ -258,7 +266,21 @@ fn volume_adjoint_births_stay_inside_the_detector_region() {
             p.position
         );
         max_radius = max_radius.max(p.position.length());
+        cube += (p.position.length() / r).powi(3) / 5_000.0;
     }
+    // Uniform in volume: (ρ/r)³ is uniform on [0, 1], mean 1/2 with σ =
+    // 1/√(12·5000) = 0.0041. Births uniform in radius give 1/4.
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "volume births, mean cubed relative radius vs 1/2",
+        cube,
+        0.5,
+        0.967,
+        1.033,
+    );
+    assert!(
+        lo < cube / 0.5 && cube / 0.5 < hi,
+        "mean (ρ/r)³ = {cube:.4}, not 1/2 (limits on the ratio [{lo}, {hi}])"
+    );
     // Fills the ball, rather than hugging the middle: 5000 uniform points reach
     // within a fraction of a percent of the boundary — P(max < 0.998 r) =
     // 0.998^15000 ≈ e^-30. Measured 0.9999 r (4 seeds, 2026-11-28).
@@ -333,11 +355,18 @@ fn surface_adjoint_births_cover_the_surface() {
     }
     let expect = n as f64 / BANDS as f64;
     for (i, &c) in counts.iter().enumerate() {
-        let dev = (c as f64 - expect).abs() / expect;
+        let ratio = c as f64 / expect;
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
+            &format!("surface births in equal-area band {i} of {BANDS} vs uniform"),
+            c as f64,
+            expect,
+            0.85,
+            1.15,
+        );
         assert!(
-            dev < 0.15,
-            "equal-area band {i} holds {c} of {n} births (expected ≈{expect:.0}); \
-             surface births are not uniform by area"
+            lo < ratio && ratio < hi,
+            "equal-area band {i} holds {c} of {n} births (expected ≈{expect:.0}, ratio \
+             {ratio:.3}, limits [{lo}, {hi}]); surface births are not uniform by area"
         );
     }
 }
@@ -624,10 +653,17 @@ fn the_answer_does_not_depend_on_where_the_coupling_surface_is() {
         "a coupled run scored nothing: inner={inner:.6e}, outer={outer:.6e}"
     );
     let ratio = outer / inner;
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "coupled flux in a 1 cm ball, coupling surface at 6 cm vs 3 cm",
+        outer,
+        inner,
+        0.90,
+        1.10,
+    );
     assert!(
-        (ratio - 1.0).abs() < 0.10,
+        lo < ratio && ratio < hi,
         "coupling at r=6 gives {outer:.6e} but at r=3 gives {inner:.6e} \
-         (ratio {ratio:.4}); the answer must not depend on where the surface is"
+         (ratio {ratio:.4}, limits [{lo}, {hi}]); the answer must not depend on where the surface is"
     );
 }
 
@@ -653,10 +689,17 @@ fn coupled_transport_reproduces_the_direct_adjoint_answer() {
             "a run scored nothing at r={det_r}: direct={direct:.6e}, coupled={coupled:.6e}"
         );
         let ratio = coupled / direct;
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
+            &format!("flux in a {det_r} cm ball, coupled at 6 cm vs direct adjoint"),
+            coupled,
+            direct,
+            0.88,
+            1.12,
+        );
         assert!(
-            (ratio - 1.0).abs() < 0.12,
+            lo < ratio && ratio < hi,
             "at r={det_r} the coupled result is {coupled:.6e} against a direct adjoint \
-             {direct:.6e} (ratio {ratio:.4}); the two-step must reproduce the one-step answer"
+             {direct:.6e} (ratio {ratio:.4}, limits [{lo}, {hi}]); the two-step must reproduce the one-step answer"
         );
     }
 }
@@ -757,10 +800,18 @@ fn stage_two_reproduces_the_analytic_vacuum_flux() {
 
     let expected = CURRENT / (std::f64::consts::PI * R * R);
     let ratio = got / expected;
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "forward leg in vacuum vs I/(pi R^2)",
+        got,
+        expected,
+        0.97,
+        1.03,
+    );
     assert!(
-        (ratio - 1.0).abs() < 0.03,
+        lo < ratio && ratio < hi,
         "stage 2 gives {got:.6e} where a Lambertian sphere of radius {R} carrying \
-         current {CURRENT} must give I/(pi R^2) = {expected:.6e} (ratio {ratio:.4})"
+         current {CURRENT} must give I/(pi R^2) = {expected:.6e} (ratio {ratio:.4}, \
+         limits [{lo}, {hi}])"
     );
 }
 
@@ -945,9 +996,17 @@ fn both_paths_recover_the_vacuum_environment() {
         collected.total_weight,
         area * J / 4.0,
     );
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "coupled flux in vacuum vs the environment",
+        coupled,
+        J,
+        0.96,
+        1.04,
+    );
     assert!(
-        (coupled / J - 1.0).abs() < 0.04,
-        "coupled reads {coupled:.6e} in a vacuum environment of J={J} (x{:.4}); \
+        lo < coupled / J && coupled / J < hi,
+        "coupled reads {coupled:.6e} in a vacuum environment of J={J} (x{:.4}, limits \
+         [{lo}, {hi}]); \
          a ratio near n2/(n1+n2) means stage 1's histories are diluting stage 2's mean, \
          and one near 4pi means an angular flux has been read as a scalar one",
         coupled / J,
@@ -1042,10 +1101,18 @@ fn stage_two_is_exact_across_scoring_ball_sizes() {
         // within 0.4% of 1. A flat 3% was 1.7σ at a = 0.5 and 20σ at a = 3.5;
         // 0.035/a is ≈4σ at every size (floor 1%).
         let tol = (0.035 / a).max(0.01);
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
+            &format!("forward leg in vacuum vs I/(pi R^2), {a} cm ball in a 4 cm surface"),
+            got,
+            expected,
+            1.0 - tol,
+            1.0 + tol,
+        );
         assert!(
-            (ratio - 1.0).abs() < tol,
+            lo < ratio && ratio < hi,
             "at ball radius {a} (a/R={:.3}, reachable only above mu={:.4}) stage 2 gives \
-             {got:.6e} against the analytic {expected:.6e} (ratio {ratio:.4})",
+             {got:.6e} against the analytic {expected:.6e} (ratio {ratio:.4}, \
+             limits [{lo}, {hi}])",
             a / R,
             (1.0 - (a / R) * (a / R)).max(0.0).sqrt(),
         );
@@ -1238,10 +1305,17 @@ fn coupling_on_the_scoring_volumes_own_surface_reproduces_the_direct_answer() {
             "a run scored nothing at r={det_r}: direct={direct:.6e}, coupled={coupled:.6e}"
         );
         let ratio = coupled / direct;
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
+            &format!("flux in a {det_r} cm ball, coupled on its own surface vs direct adjoint"),
+            coupled,
+            direct,
+            0.88,
+            1.12,
+        );
         assert!(
-            (ratio - 1.0).abs() < 0.12,
+            lo < ratio && ratio < hi,
             "coupling on the scoring volume's own surface (r={det_r}) gives {coupled:.6e} \
-             against a direct adjoint {direct:.6e} (ratio {ratio:.4})"
+             against a direct adjoint {direct:.6e} (ratio {ratio:.4}, limits [{lo}, {hi}])"
         );
     }
 }
@@ -1262,10 +1336,17 @@ fn the_volumes_own_surface_agrees_with_a_distant_one() {
         "own={own:.6e}, distant={distant:.6e}"
     );
     let ratio = distant / own;
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "coupled flux in a 1 cm ball, coupling surface at 3 cm vs its own surface",
+        distant,
+        own,
+        0.88,
+        1.12,
+    );
     assert!(
-        (ratio - 1.0).abs() < 0.12,
+        lo < ratio && ratio < hi,
         "coupling on the volume's own surface gives {own:.6e} but on r=3 gives \
-         {distant:.6e} (ratio {ratio:.4}); where the surface sits is not physics"
+         {distant:.6e} (ratio {ratio:.4}, limits [{lo}, {hi}]); where the surface sits is not physics"
     );
 }
 

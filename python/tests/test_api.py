@@ -396,4 +396,9 @@ def test_raytrace_map(engine):
     run = srtc.raytrace_detectors(geo, [PROTONS], n_azimuth=12, n_polar=6, engine=engine)
     assert not run.has_curve
     layer = run.dose_map().layers["transport dose"]
+    one = srtc.Geometry()
+    one.add(srtc.Box((0, 0, 0), (4, 4, 1)), "aluminum")
+    alone = srtc.raytrace(one, [PROTONS], (0.5, 0.5, 0.5), n_azimuth=12, n_polar=6,
+                          engine=engine)["dose_rad_day"][0]
+    assert alone > 0 and layer[0, 0] == pytest.approx(alone, rel=1e-3)
     np.testing.assert_allclose(layer, layer[0, 0], rtol=0.05)      # the four points are equivalent

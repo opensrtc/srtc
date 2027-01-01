@@ -146,53 +146,50 @@ fn isotropic_point_source_flux_matches_three_over_four_pi_r_squared() {
 /// quietly picked up the surrounding block's cross sections would still pass
 /// them. It did: the 3D multigroup library has no rustino block (the rustino
 /// shares group indices with the hadron block), so a GUI rustino run transported
-/// as a proton — it collided, spawned neutron secondaries, and tallied dose. Here
-/// σ_t is large enough that a real particle would collide many times inside the
-/// ball, and the answer must still be the exact chord.
+/// as a proton — it collided, spawned neutron secondaries, and tallied dose. The
+/// ball is filled with a material (`AnalyticXs` gives a void no cross section)
+/// whose mean free path is R/50. The photon is the control: in the same ball it
+/// is stopped, so the exact chord is the rustino's doing.
 #[test]
 fn rustino_ignores_cross_sections_and_deposits_no_dose() {
-    let geometry = void_ball();
-    // Mean free path R/50: a genuinely interacting particle cannot cross.
-    let xs = AnalyticXs::single_group(50.0 / R, 25.0 / R);
-
-    let mut det = VolumetricDetector::new(1, "ball".to_string(), 0, 1);
-    let v = geometry
-        .region_volume(0, VOLUME_SAMPLES)
-        .expect("region 0 is bounded");
-    det.region_volume = v.volume_cm3;
-    det.region_mass = v.volume_cm3;
-    let volume = v.volume_cm3;
-    let mut bank = DetectorBank::new();
-    bank.volumetric_detectors.push(det);
-
-    let mut runner = WorkflowRunner::new(config(HISTORIES), geometry, Box::new(xs), None, bank);
-    runner.forward_pencil_beam = Some(PencilBeamSource::new(
-        DVec3::new(0.0, 0.0, -2.0 * R),
-        DVec3::Z,
-        100.0,
-        1.0,
-        ParticleType::Rustino,
-    ));
-    runner.particle_type = ParticleType::Rustino;
-
-    let mut rng = ChaCha8Rng::seed_from_u64(7);
-    runner.run(&mut rng);
-
-    let flux = total_flux(&runner);
-    let exact = 2.0 * R / volume;
-    let rel = (flux - exact).abs() / exact;
+    let run = |particle: ParticleType| -> (f64, f64) {
+        let geometry = geometry::parse_geometry(&format!(
+            "10 1 -1.0 -1 imp=1.0\n20 0 1 -9 imp=1.0\n30 0 9 imp=0.0\nc\n1 so {R}\n9 so 60.0\n"
+        ))
+        .expect("parse material ball");
+        let xs = AnalyticXs::single_group(50.0 / R, 25.0 / R);
+        let mut det = VolumetricDetector::new(1, "ball".to_string(), 0, 1);
+        det.region_volume = 1.0; // flux = track length
+        det.region_mass = 1.0;
+        let mut bank = DetectorBank::new();
+        bank.volumetric_detectors.push(det);
+        let mut runner = WorkflowRunner::new(config(2_000), geometry, Box::new(xs), None, bank);
+        runner.forward_pencil_beam = Some(PencilBeamSource::new(
+            DVec3::new(0.0, 0.0, -2.0 * R),
+            DVec3::Z,
+            100.0,
+            1.0,
+            particle,
+        ));
+        runner.particle_type = particle;
+        let mut rng = ChaCha8Rng::seed_from_u64(7);
+        let result = runner.run(&mut rng);
+        let dose = runner.detectors.volumetric_detectors[0].dose.iter().sum();
+        (result.detector_results[0].flux_total, dose)
+    };
+    let (track, dose) = run(ParticleType::Rustino);
     assert!(
-        rel < 1e-9,
-        "rustino flux {flux} vs exact chord {exact} (rel {rel}) — a shortfall means          it is colliding on the hadron block's cross sections instead of streaming"
+        (track - 2.0 * R).abs() < 1e-9 * R,
+        "rustino track {track} cm vs chord {} cm: it is colliding instead of streaming",
+        2.0 * R
     );
-
-    let dose: f64 = runner
-        .detectors
-        .volumetric_detectors
-        .iter()
-        .map(|d| d.dose.iter().sum::<f64>())
-        .sum();
     assert_eq!(dose, 0.0, "the rustino must deposit nothing");
+
+    let (photon, _) = run(ParticleType::Photon);
+    assert!(
+        photon < 0.1 * 2.0 * R,
+        "control: a photon flew {photon} cm in a ball 100 mean free paths across"
+    );
 }
 
 /// Pencil beam through the centre: the chord is the full diameter, so the cell
@@ -223,25 +220,14 @@ fn pencil_beam_through_centre_flux_matches_diameter_over_volume() {
     );
 }
 
-/// Flux is per **source particle**, so doubling the histories must not move it.
-/// This is what separates a per-source tally from a per-run accumulation.
+/// The reported flux is per **source particle**: twice the histories, the same
+/// closed-form `2R/V`. Read from the runner's own result — the raw tally is a
+/// sum over the run, and dividing it here would test this test.
 #[test]
 fn flux_is_per_source_particle_not_per_run() {
-    let run = |n: usize| -> f64 {
-        let geometry = void_ball();
-        let v = geometry.region_volume(0, VOLUME_SAMPLES).expect("bounded");
-        let mut det = VolumetricDetector::new(1, "ball".to_string(), 0, 1);
-        det.region_volume = v.volume_cm3;
-        det.region_mass = v.volume_cm3;
-        let mut bank = DetectorBank::new();
-        bank.volumetric_detectors.push(det);
-        let mut runner = WorkflowRunner::new(
-            config(n),
-            geometry,
-            Box::new(AnalyticXs::single_group(0.0, 0.0)),
-            None,
-            bank,
-        );
+    for n in [5_000, 10_000] {
+        let (mut runner, volume) = runner_with_ball_detector();
+        runner.config.n_histories = n;
         runner.forward_pencil_beam = Some(PencilBeamSource::new(
             DVec3::new(0.0, 0.0, -3.0 * R),
             DVec3::Z,
@@ -251,22 +237,14 @@ fn flux_is_per_source_particle_not_per_run() {
         ));
         runner.particle_type = ParticleType::Rustino;
         let mut rng = ChaCha8Rng::seed_from_u64(11);
-        runner.run(&mut rng);
-        runner
-            .detectors
-            .volumetric_detectors
-            .iter()
-            .map(|d| d.flux.iter().sum::<f64>())
-            .sum::<f64>()
-            / n as f64
-    };
-    let a = run(5_000);
-    let b = run(10_000);
-    // Deterministic pencil beam in a void: round-off only (measured 2e-13).
-    assert!(
-        (a - b).abs() / a < 1e-9,
-        "per-source flux moved with history count: {a} vs {b}"
-    );
+        let result = runner.run(&mut rng);
+        let flux = result.detector_results[0].flux_total;
+        let exact = 2.0 * R / volume;
+        assert!(
+            (flux - exact).abs() / exact < 1e-9,
+            "{n} histories: reported flux {flux} vs 2R/V {exact}"
+        );
+    }
 }
 
 /// A pencil beam through a Cartesian mesh gives a closed-form per-voxel flux:

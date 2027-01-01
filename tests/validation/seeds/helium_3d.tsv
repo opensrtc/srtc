@@ -1,0 +1,31 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9803	1.025	1.004	2.3e-05	8	He-3 100 MeV Al R80 3D vs CSDA
+0.9774	1.02	0.997	0.00023	8	alpha 100 MeV Al R80 3D vs 1D
+0.9803	1.024	1.004	5e-06	8	alpha 100 MeV Al R80 3D vs ASTAR CSDA
+0.9788	1.034	1.012	0.0042	8	alpha 100 MeV Al shape 3D/1D @0.5R
+0.9796	1.051	1.029	0.0041	8	alpha 100 MeV Al shape 3D/1D @0.8R
+0.9764	1.02	0.9959	0.00057	8	alpha 400 MeV Al R80 3D vs 1D
+0.9803	1.025	1.005	1.6e-05	8	alpha 400 MeV Al R80 3D vs ASTAR CSDA
+0.6829	1.162	0.8906	0.052	8	alpha 400 MeV Al distal tail 3D/1D (1.05-1.32 R)
+0.94	1.073	1.006	0.013	8	alpha 400 MeV Al shape 3D/1D @0.5R
+0.9344	1.065	0.995	0.012	8	alpha 400 MeV Al shape 3D/1D @0.8R
+0.9686	1.029	0.9966	0.0055	8	alpha 400 MeV, 1 mm Al lateral displacement rms vs Highland θ0·x/√3
+0.9722	1.027	0.9984	0.0052	8	alpha 400 MeV, 1 mm Al projected angle rms vs Highland
+0.9201	1.009	0.9635	0.0087	8	alpha 80-600 MeV 1 mm Al curve-sector vs forward 3D
+0.8444	1.477	1.117	0.069	8	alpha 80-600 MeV 5 mm Al curve-sector vs forward 3D
+0.9745	1.02	0.994	0.00019	8	deuteron 100 MeV Al R80 3D vs 1D
+0.9803	1.026	1.006	5.9e-05	8	deuteron 100 MeV Al R80 3D vs ASTAR CSDA
+0.9513	1.068	1.015	0.01	8	deuteron 100 MeV Al shape 3D/1D @0.5R
+0.9435	1.117	1.054	0.012	8	deuteron 100 MeV Al shape 3D/1D @0.8R
+0.9627	1.036	0.9973	0.0069	8	deuteron 200 MeV, 2 mm Al lateral displacement rms vs Highland θ0·x/√3
+0.9634	1.038	0.9995	0.0072	8	deuteron 200 MeV, 2 mm Al projected angle rms vs Highland
+0.8354	1.202	1.004	0.038	8	p 150 MeV Al alpha dose vs library p→α production
+0.9778	1.02	0.9974	0.0017	8	proton 200 MeV, 2 mm Al lateral displacement rms vs Highland θ0·x/√3
+0.9792	1.02	0.9988	0.0037	8	proton 200 MeV, 2 mm Al projected angle rms vs Highland
+0.948	1.026	0.9724	0.0048	8	proton 60 MeV, 1 mm Al lateral displacement rms vs Highland θ0·x/√3
+0.967	1.036	1.001	0.0066	8	proton 60 MeV, 1 mm Al projected angle rms vs Highland
+0.9766	1.02	0.9962	0.00015	8	triton 150 MeV Al R80 3D vs 1D
+0.9803	1.029	1.008	2.1e-05	8	triton 150 MeV Al R80 3D vs ASTAR CSDA
+0.9034	1.085	0.99	0.018	8	triton 150 MeV Al shape 3D/1D @0.5R
+0.92	1.173	1.048	0.024	8	triton 150 MeV Al shape 3D/1D @0.8R

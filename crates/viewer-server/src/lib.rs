@@ -6596,6 +6596,88 @@ mod project_tests {
 
     /// The single local user of an auth-off server, homed at `work_dir` — the
     /// identity every one of these path tests runs as.
+    /// A server with accounts on. The pool is never connected: nothing below may
+    /// need the database to refuse a stranger.
+    fn accounts_on(work_dir: &std::path::Path, db: bool) -> AppState {
+        let state = test_state(work_dir);
+        AppState {
+            auth: Arc::new(
+                <Cli as clap::Parser>::parse_from(["srtc-viewer", "--auth", "on"]).auth_config(),
+            ),
+            db: db.then(|| {
+                sqlx::postgres::PgPoolOptions::new()
+                    .acquire_timeout(std::time::Duration::from_secs(1))
+                    .connect_lazy("postgres://nobody@127.0.0.1:1/none")
+                    .unwrap()
+            }),
+            ..state
+        }
+    }
+
+    async fn status_of(state: &AppState, path: &str, cookie: Option<&str>) -> StatusCode {
+        use tower::ServiceExt;
+        let mut req = axum::http::Request::builder().uri(path);
+        if let Some(c) = cookie {
+            req = req.header("cookie", c);
+        }
+        app(state.clone(), None)
+            .oneshot(req.body(axum::body::Body::empty()).unwrap())
+            .await
+            .unwrap()
+            .status()
+    }
+
+    /// With accounts on, every route but the four public ones answers 401 to a
+    /// request without a session. The routes are read from `app`'s own source, so
+    /// a new one is covered the day it is added.
+    #[tokio::test]
+    async fn every_route_but_the_public_ones_needs_a_session() {
+        let public = [
+            "/api/health",
+            "/api/auth/config",
+            "/api/auth/login",
+            "/api/auth/register",
+        ];
+        let source = include_str!("lib.rs");
+        let body = &source[source.find("pub fn app(state").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let routes: Vec<&str> = body.split('"').filter(|s| s.starts_with("/api/")).collect();
+        assert!(routes.len() > 50, "only {} routes found", routes.len());
+
+        let work = tempfile::tempdir().unwrap();
+        let state = accounts_on(work.path(), true);
+        for route in routes {
+            let path: Vec<&str> = route
+                .split('/')
+                .map(|s| if s.starts_with([':', '*']) { "x" } else { s })
+                .collect();
+            let got = status_of(&state, &path.join("/"), None).await;
+            if public.contains(&route) {
+                assert_ne!(got, StatusCode::UNAUTHORIZED, "{route}");
+            } else {
+                assert_eq!(got, StatusCode::UNAUTHORIZED, "{route}");
+            }
+        }
+    }
+
+    /// Accounts on and no database, or one that cannot be asked about a session:
+    /// refused, never served as the local user.
+    #[tokio::test]
+    async fn accounts_without_a_database_refuse_everyone() {
+        let work = tempfile::tempdir().unwrap();
+        let none = accounts_on(work.path(), false);
+        assert_eq!(
+            status_of(&none, "/api/materials", None).await,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        let down = accounts_on(work.path(), true);
+        let cookie = auth::session_cookie(&down.auth, "some-token");
+        assert_eq!(
+            status_of(&down, "/api/materials", cookie.split(';').next()).await,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
     pub(super) fn test_user(work_dir: &std::path::Path) -> auth::CurrentUser {
         auth::CurrentUser::local(work_dir)
     }
@@ -6776,10 +6858,15 @@ mod project_tests {
     /// any file the server process could read was one request away.
     #[tokio::test]
     async fn load_project_refuses_paths_outside_the_work_dir() {
-        let tmp = tempfile::tempdir().unwrap();
+        // The secret sits right above the home, so that the relative paths below
+        // do name it: a path to nothing is refused whatever the check does.
         let outside = tempfile::tempdir().unwrap();
         let secret = outside.path().join("secret.json");
         std::fs::write(&secret, r#"{"private":true}"#).unwrap();
+        let home = outside.path().join("home");
+        std::fs::create_dir_all(home.join("a/b")).unwrap();
+        assert!(home.join("../secret.json").is_file());
+        assert!(home.join("a/b/../../../secret.json").is_file());
 
         for path in [
             secret.to_string_lossy().into_owned(), // absolute host path
@@ -6789,7 +6876,7 @@ mod project_tests {
             "/etc/passwd".into(),                  // absolute system path
         ] {
             let err = load_project(
-                test_user(tmp.path()),
+                test_user(&home),
                 Json(ProjectLoadRequest { path: path.clone() }),
             )
             .await
@@ -7263,6 +7350,19 @@ mod data_digest_tests {
         let drifted = drifted_layers(dir.path());
         assert_eq!(drifted.len(), 1, "the drifted layer must be reported");
         assert_eq!(drifted[0].0.name(), "multigroup");
+        // And a run is refused because of it.
+        let work = tempfile::tempdir().unwrap();
+        let state = AppState {
+            data_dir: dir.path().to_path_buf(),
+            ..super::project_tests::test_state(work.path())
+        };
+        let refused = require_current_data(&state).unwrap_err();
+        assert_eq!(refused.0, StatusCode::CONFLICT);
+        assert!(
+            refused.1.contains("changed after it was stamped"),
+            "{}",
+            refused.1
+        );
 
         // A library with no recorded digest stays usable: older stamps carry none,
         // and a rebuild is what adds one.

@@ -1,0 +1,12 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9803	1.057	1.035	0.0019	8	3D forward slab slab_e5, Si energy deposit behind 1 mm Al, vs Geant4
+0.99	1.026	1.006	0.0017	8	3D forward slab slab_e5, Si energy deposit behind 5 mm Al, vs Geant4
+0.9405	1.082	1.017	0.012	8	3D forward slab slab_e5, gamma intensity behind 1 mm Al, vs Geant4
+1.074	1.119	1.096	0.00016	8	3D forward slab slab_e5, mean energy behind 1 mm Al, vs Geant4
+0.9803	1.039	1.018	0.00071	8	3D forward slab slab_e5, mean energy behind 5 mm Al, vs Geant4
+0.9379	1.02	0.9567	0.0014	8	3D forward slab slab_p100, Si energy deposit behind 30 mm Al, vs Geant4
+0.9803	1.03	1.009	0.0018	8	3D forward slab slab_p100, Si energy deposit behind 5 mm Al, vs Geant4
+0.9595	1.01	0.9787	0.0002	8	3D forward slab slab_p100, mean energy behind 30 mm Al, vs Geant4
+0.9486	1	0.9676	0.00022	8	3D forward slab slab_p100, mean energy behind 5 mm Al, vs Geant4
+1.283	1.5	1.387	0.022	8	3D forward slab slab_p100, neutron intensity behind 30 mm Al, vs Geant4

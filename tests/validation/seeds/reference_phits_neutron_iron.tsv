@@ -1,0 +1,19 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.8589	1.045	0.8969	0.0076	8	isotropic 100 MeV neutrons, 10 cm Fe: 0.2-1 MeV neutron flux, SRTC / PHITS
+0.9534	1.047	0.998	0.009	8	isotropic 100 MeV neutrons, 10 cm Fe: 1-10 MeV neutron flux, SRTC / PHITS
+1	1.349	1.183	0.032	8	isotropic 100 MeV neutrons, 10 cm Fe: 10-20 MeV neutron flux, SRTC / PHITS [PINNED high]
+0.8855	1.215	1.076	0.027	8	isotropic 100 MeV neutrons, 10 cm Fe: 10-200 keV neutron flux, SRTC / PHITS
+0.9044	1.096	0.9904	0.018	8	isotropic 100 MeV neutrons, 10 cm Fe: 20-50 MeV neutron flux, SRTC / PHITS
+0.9113	1.092	0.995	0.018	8	isotropic 100 MeV neutrons, 10 cm Fe: 50-90 MeV neutron flux, SRTC / PHITS
+0.9404	1.036	0.9742	0.0067	8	isotropic 100 MeV neutrons, 10 cm Fe: 90-200 MeV neutron flux, SRTC / PHITS
+0.966	1.047	1.011	0.0068	8	isotropic 100 MeV neutrons, 10 cm Fe: secondary photon flux, SRTC / PHITS
+0.6231	1.63	1.008	0.12	8	isotropic 100 MeV neutrons, 10 cm Fe: secondary proton flux, SRTC / PHITS
+0.8533	1.093	0.9326	0.017	8	pencil 100 MeV neutrons, 10 cm Fe: 0.2-1 MeV neutron flux, SRTC / PHITS
+0.9697	1.085	1.051	0.0063	8	pencil 100 MeV neutrons, 10 cm Fe: 1-10 MeV neutron flux, SRTC / PHITS
+1.174	1.443	1.302	0.027	8	pencil 100 MeV neutrons, 10 cm Fe: 10-20 MeV neutron flux, SRTC / PHITS [PINNED high]
+0.8602	1.205	1.036	0.032	8	pencil 100 MeV neutrons, 10 cm Fe: 10-200 keV neutron flux, SRTC / PHITS
+1.093	1.364	1.221	0.027	8	pencil 100 MeV neutrons, 10 cm Fe: 20-50 MeV neutron flux, SRTC / PHITS [PINNED high]
+1.169	1.39	1.275	0.022	8	pencil 100 MeV neutrons, 10 cm Fe: 50-90 MeV neutron flux, SRTC / PHITS [PINNED high]
+0.945	1.166	1.102	0.012	8	pencil 100 MeV neutrons, 10 cm Fe: secondary photon flux, SRTC / PHITS
+0.8519	1.342	1.143	0.038	8	pencil 100 MeV neutrons, 10 cm Fe: secondary proton flux, SRTC / PHITS

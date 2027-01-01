@@ -88,6 +88,19 @@ mod tests {
         );
         assert!(secondary_is_trackable(&above));
         assert!(!secondary_is_trackable(&below));
+        // Neutrons slow down to thermal and are exempt.
+        let thermal = Particle {
+            particle_type: crate::mc3d::ParticleType::Neutron,
+            energy: 2.53e-8,
+            ..below
+        };
+        assert!(secondary_is_trackable(&thermal));
+        for (species, kept) in [
+            (crate::mc3d::ParticleType::Neutron, true),
+            (crate::mc3d::ParticleType::Proton, false),
+        ] {
+            assert_eq!(secondary_species_energy_is_trackable(species, 1e-4), kept);
+        }
     }
 
     #[test]

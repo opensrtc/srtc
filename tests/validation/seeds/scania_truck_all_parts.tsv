@@ -1,0 +1,15 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9387	1.035	0.9713	0.0065	8	Scania inst016 (min 3.24 g/cm2) raytrace/adjoint
+0.9545	1.036	0.9887	0.0068	8	Scania inst066 (min 1.01 g/cm2) raytrace/adjoint
+0.9611	1.035	0.9942	0.0066	8	Scania inst120 (min 7.18 g/cm2) raytrace/adjoint
+0.945	1.035	0.9778	0.0065	8	Scania inst188 (min 1.54 g/cm2) raytrace/adjoint
+0.963	1.083	1.042	0.0077	8	Scania inst240 (min 22.52 g/cm2) raytrace/adjoint
+0.9368	1.027	0.9621	0.005	8	Scania inst252 (min 0.63 g/cm2) raytrace/adjoint
+0.9348	1.008	0.9536	0.0035	8	Scania inst266 (min 0.59 g/cm2) raytrace/adjoint
+0.9615	1.025	0.9853	0.0047	8	Scania inst290 (min 1.86 g/cm2) raytrace/adjoint
+0.9368	1.015	0.9556	0.0019	8	Scania inst342 (min 1.26 g/cm2) raytrace/adjoint
+0.8938	0.9638	0.9282	0.0069	8	Scania inst348 (min 0.28 g/cm2) raytrace/adjoint
+0.9281	1.037	0.9645	0.0073	8	Scania inst519 (min 0.68 g/cm2) raytrace/adjoint
+0.9318	1.015	0.9581	0.0052	8	Scania inst544 (min 0.63 g/cm2) raytrace/adjoint
+0.8923	1	0.9102	0	8	fraction of sited detectors inside their own part

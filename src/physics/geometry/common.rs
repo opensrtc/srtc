@@ -374,7 +374,9 @@ mod tests {
 
     fn tables() -> Option<PhysicsTables> {
         PhysicsTables::load("data/processed")
-            .map_err(|_| eprintln!("skip: physics libraries (data/processed) unavailable"))
+            .map_err(|_| {
+                crate::testsupport::note_skip("physics libraries (data/processed) unavailable")
+            })
             .ok()
     }
 

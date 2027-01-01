@@ -1,0 +1,5 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9803	1.03	1.009	0.0037	8	3D forward AE9 e-, MaterialKind(182) 2 mm: track-length fold / deposit
+0.9803	1.027	1.007	0.0025	8	3D forward AE9 e-, MaterialKind(235) 3 mm: track-length fold / deposit
+0.9768	1.02	0.9964	0.00014	8	3D forward e- 0.098 MeV in Si: track x stopping power over deposit

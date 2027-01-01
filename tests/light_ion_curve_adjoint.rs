@@ -178,9 +178,17 @@ fn curve_is_in_the_adjoint_normalization() {
         "200-800 MeV alpha, 0.01 g/cm² Al: 1D curve {d1:.4e}, Σ J·R·conv {adj0:.4e}, {ratio:.4}"
     );
     assert!(adj0 > 0.0 && d1 > 0.0);
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "200-800 MeV alphas, 0.01 g/cm2 Al: 1D curve dose / unshielded adjoint fold",
+        d1,
+        adj0,
+        0.95,
+        1.05,
+    );
     assert!(
-        (ratio - 1.0).abs() < 0.05,
-        "curve / adjoint normalization {ratio}: the curve is not in the adjoint's units"
+        (lo..=hi).contains(&ratio),
+        "curve / adjoint normalization {ratio} outside [{lo}, {hi}]: the curve is not in the \
+         adjoint's units"
     );
 }
 

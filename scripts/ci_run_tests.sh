@@ -3,8 +3,10 @@
 #
 # Usage:
 #   ./scripts/ci_run_tests.sh fast          # compile + unit/rustino tests (no ENDF)
+#   ./scripts/ci_run_tests.sh cad           # only the CAD part of fast (builds OpenCASCADE)
 #   ./scripts/ci_run_tests.sh physics       # requires ENDF + multigroup; production regressions
 #   ./scripts/ci_run_tests.sh all           # fast then physics
+#   ./scripts/ci_run_tests.sh gaps          # tests ignored for a known fault: which pass now?
 #
 # SRTC_CI_SHARD=K/N runs only shard K of the physics tier (hosted CI runs the N
 # shards as parallel jobs; see `shard_of` below). Unset, the tier runs whole.
@@ -20,6 +22,67 @@ FEATURES=(--features geometry_3d)
 MG_OUT="${SRTC_DATA_DIR:-data/processed/jendl-5}"
 SRTC_BIN="${SRTC_BIN:-./target/release/srtc}"
 
+# ---- A pass must mean something ran ----------------------------------------
+#
+# A test that finds its input missing prints "skip: ..." and returns, and cargo
+# then counts it as passed and hides the message. On 2027-01-01 about 90 of the
+# 513 library unit tests were passing in hosted CI that way. So every test
+# command goes through `checked`, which shows the messages and reads them.
+#
+# With SRTC_REQUIRE_DATA=1 (the physics tier in CI) or STRICT_SKIPS=1, a skip that is not in
+# EXPECTED_SKIPS fails, and so does a command that ran no test at all. Without
+# it, skips are counted and listed at the end.
+NOT_RUN=()
+SKIP_LINE='^[[:space:]]*(skip|skipping)[[:space:]:]|[;,:] skipp(ing|ed)$'
+
+# Skips that are right in every hosted run, as an extended regex on the message.
+EXPECTED_SKIPS=(
+  'skip: no library here'                # testsupport's test of the skip itself
+  'skip: Scania import'                  # a private CAD model, never committed
+  'skip: full four-library ENDF store'   # raw evaluations that may not be re-hosted
+)
+
+# grep whose "no match" is not an error, but whose errors are: a bad pattern in
+# EXPECTED_SKIPS must not excuse every skip.
+lines_matching() { local rc=0; grep "$@" || rc=$?; [[ "$rc" -le 1 ]]; }
+
+# checked <name> <command...>: run a cargo test command (its arguments must
+# include --show-output) and judge what it ran as well as its exit status.
+checked() {
+  local name="$1" log rc=0 pattern skips unexpected count
+  shift
+  log="$(mktemp)"
+  "$@" 2>&1 | tee "$log" || rc=$?
+  # "srtc...: " starts a message of the program under test, not of a test.
+  skips="$(lines_matching -E "$SKIP_LINE" "$log" | lines_matching -vE '^[[:space:]]*srtc(-data|-cad)?: ')" || return 1
+  unexpected="$skips"
+  for pattern in "${EXPECTED_SKIPS[@]}"; do
+    unexpected="$(lines_matching -vE "$pattern" <<<"$unexpected")" || return 1
+  done
+  count="$(sed -n 's/^test result: [a-zA-Z]*\. \([0-9]*\) passed; \([0-9]*\) failed.*/\1 \2/p' "$log" \
+             | awk '{n += $1 + $2} END {print n + 0}')"
+  rm -f "$log"
+  while IFS= read -r pattern; do
+    [[ -z "$pattern" ]] || NOT_RUN+=("${name}: ${pattern}")
+  done < <(grep -v 'no library here' <<<"$skips" | grep . | sed 's/^[[:space:]]*//' | sort | uniq -c | sed 's/^ *//')
+  [[ "$rc" == 0 ]] || return "$rc"
+  if [[ "$count" == 0 ]]; then
+    echo "error: ${name} ran no tests" >&2
+    return 1
+  fi
+  if [[ -n "$unexpected" && "${STRICT_SKIPS:-${SRTC_REQUIRE_DATA:-0}}" == "1" ]]; then
+    echo "error: ${name} passed, but these tests returned without testing anything:" >&2
+    sort <<<"$unexpected" | uniq -c >&2
+    return 1
+  fi
+}
+
+report_not_run() {
+  [[ ${#NOT_RUN[@]} -gt 0 ]] || return 0
+  echo "==> counted as passed, but NOT RUN here (number of tests: why):"
+  printf '      %s\n' "${NOT_RUN[@]}"
+}
+
 run_fast() {
   echo "==> [fast] uninstall script (throwaway HOME)"
   "$(dirname "$0")/uninstall_test.sh"
@@ -34,35 +97,45 @@ run_fast() {
   $CARGO build "${RELEASE[@]}" "${FEATURES[@]}"
 
   echo "==> [fast] srtc-data unit tests"
-  $CARGO test -p srtc-data --lib
+  checked srtc-data $CARGO test -p srtc-data --lib --test bragg_stopping -- --show-output
 
   echo "==> [fast] geometry crate tests (incl. mesh-solid tracking equivalence)"
-  $CARGO test -p geometry --features mesh_hdf5
+  checked geometry $CARGO test -p geometry --features mesh_hdf5 --lib --tests -- --show-output
 
   echo "==> [fast] analytic 3D adjoint reciprocity (AnalyticXs, no ENDF)"
-  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test adjoint_verification
+  checked adjoint_verification \
+    $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test adjoint_verification -- --show-output
 
+  # The ones that need a physics library do nothing here on a fresh checkout;
+  # the physics tier runs them (run_unit_tests_with_library).
   echo "==> [fast] in-crate unit tests (lib + bins)"
-  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --lib --bins
+  checked "srtc-rs unit tests" \
+    $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --lib --bins -- --show-output
+
+  # `--lib --bins` above covers srtc-rs only.
+  echo "==> [fast] viewer-server unit tests"
+  checked "viewer-server unit tests" \
+    $CARGO test "${RELEASE[@]}" -p viewer-server --lib --bins -- --show-output
 
   # The viewer's HTTP contract: per-user path containment, and the saved-record
   # CRUD the mission-profile panel depends on. Needs no ENDF and runs in
   # milliseconds, but `--lib --bins` above skips integration targets, so without
   # this line api_smoke.rs never runs anywhere.
   echo "==> [fast] viewer-server API smoke (auth, containment, mission profiles)"
-  $CARGO test "${RELEASE[@]}" -p viewer-server --test api_smoke
+  checked api_smoke $CARGO test "${RELEASE[@]}" -p viewer-server --test api_smoke -- --show-output
 
   # Every committed example parses, and every file it names is there. Needs no
   # physics library for three of its four checks, which is the point: the
   # README's own quick start once pointed at a directory a fresh clone does not
   # have, and nothing in the suite read the examples/ tree.
   echo "==> [fast] committed examples parse and resolve their inputs"
-  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test examples_smoke
+  checked examples_smoke \
+    $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test examples_smoke -- --show-output
 
   # `srtc worker` (the process the Python package keeps running between runs):
   # the request protocol, exit statuses and output files. No physics library.
   echo "==> [fast] srtc worker answers requests as separate runs would"
-  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test worker_cli
+  checked worker_cli $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test worker_cli -- --show-output
 
   run_cad_tests
   run_web_tests
@@ -81,6 +154,54 @@ run_fast() {
 # target/OCCT and survives everything short of `cargo clean`, so subsequent runs
 # pay seconds. CI must cache the target dir for this to be affordable — see the
 # `crates/srtc-cad` workspace entry in .github/workflows/ci.yml.
+# Tests that are ignored because SRTC is known to be wrong there: their reason
+# says "known", "target" or "OPEN", or says when to un-ignore them. One line each:
+# "<test target, or lib> <test name>".
+known_gap_tests() {
+  awk '
+    FNR == 1 { reason = "" }
+    /^[[:space:]]*#\[ignore/ {
+      reason = $0
+      while (reason !~ /\]/ && (getline more) > 0) reason = reason more
+    }
+    reason != "" && /^[[:space:]]*(async )?fn / {
+      if (reason ~ /"(known|target|tight target|OPEN)|un-?ignore|flips green/) {
+        name = $0; sub(/^[[:space:]]*(async )?fn /, "", name); sub(/[^A-Za-z0-9_].*/, "", name)
+        where = FILENAME; sub(/^.*\//, "", where); sub(/\.rs$/, "", where)
+        print (FILENAME ~ /^src\// ? "lib" : where), name
+      }
+      reason = ""
+    }' tests/*.rs $(git ls-files 'src/*.rs')
+}
+
+# Run them and name each one that passes now, so that it is un-ignored. They are
+# expected to fail, which fails nothing here; not being able to run them does.
+run_known_gaps() {
+  local target name log passing=() open=0
+  log="$(mktemp)"
+  $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --no-run
+  while read -r target name; do
+    local where=(--test "$target")
+    [[ "$target" == lib ]] && where=(--lib)
+    echo "==> [gaps] ${target} ${name}"
+    $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" "${where[@]}" -- \
+      --ignored --show-output "$name" </dev/null >"$log" 2>&1 || true
+    if ! grep -qE "^test (.*::)?${name} \.\.\." "$log"; then
+      cat "$log"; echo "error: could not run ${target} ${name}" >&2; return 1
+    fi
+    if grep -qE "^test (.*::)?${name} \.\.\. ok" "$log" && ! grep -qE "$SKIP_LINE" "$log"; then
+      passing+=("${target} ${name}")
+    else
+      open=$((open + 1))
+    fi
+  done < <(known_gap_tests)
+  rm -f "$log"
+  echo "==> ${open} known gap(s) still open"
+  for name in ${passing[@]+"${passing[@]}"}; do
+    echo "::warning title=Known gap closed::${name} passes now: un-ignore it, and tighten the band that pinned it"
+  done
+}
+
 run_cad_tests() {
   # Hosted CI gives this its own job (.github/workflows/ci.yml :: cad), so the
   # unit job must not pay the OCCT build a second time.
@@ -90,7 +211,25 @@ run_cad_tests() {
   fi
   echo "==> [fast] srtc-cad tests (STEP import, CSG-vs-STEP ray parity)"
   echo "    first run builds static OpenCASCADE (~15 min); cached in target/OCCT after"
-  $CARGO test "${RELEASE[@]}" -p srtc-cad
+  # Read on Apple silicon only; the script says why.
+  CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$PWD/scripts/cad_test_runner.sh" \
+    checked srtc-cad $CARGO test "${RELEASE[@]}" -p srtc-cad -- --show-output
+
+  # The production thickness report over an imported cube and sphere. It needs the
+  # srtc-cad binary, which only this tier builds: in the physics tier it printed
+  # "skipping" and passed in every hosted run (issue #166). SRTC_REQUIRE_DATA
+  # makes a missing binary a failure.
+  echo "==> [cad] thickness report over imported parts vs closed form"
+  $CARGO build "${RELEASE[@]}" -p srtc-cad
+  STRICT_SKIPS=1 checked step_csg_chord_equivalence \
+    $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test step_csg_chord_equivalence -- --show-output
+
+  # The viewer's scene tests over an imported assembly skip without one.
+  echo "==> [cad] viewer scenes over an imported assembly"
+  local asm=examples/step/as1_assembly
+  [[ -f "${asm}.geo/geometry.h5" ]] || ./target/release/srtc-cad import "${asm}.stp" --out "${asm}.geo"
+  STRICT_SKIPS=1 checked "viewer-server scene tests" \
+    $CARGO test "${RELEASE[@]}" -p viewer-server --lib scene:: -- --show-output
 }
 
 # Viewer frontend unit tests (web/src/*.test.ts) — the geometry transform math
@@ -338,6 +477,10 @@ NEUTRON_TESTS=(
   neutron_thermal_absorption:thermal_absorption_matches_the_2200_m_per_s_values_across_z
   neutron_light_ion_measurements:light_ion_production_by_96_mev_neutrons_against_measurement
   neutron_transport_consistency:iron_infinite_medium_14_mev_photons_match_the_operator
+  neutron_transport_consistency:iron_infinite_medium_1_mev_matches_the_operator
+  neutron_transport_consistency:iron_infinite_medium_14_mev_matches_the_operator
+  neutron_transport_consistency:iron_infinite_medium_100_mev_matches_the_operator
+  neutron_transport_consistency:tracker_neutron_rates_equal_the_operator
   reference_oltaris_spectra:srtc_1d_fast_neutron_production_matches_oltaris_fe
   reference_oltaris_spectra:srtc_1d_fast_neutron_production_matches_oltaris_tungsten
   reference_phits_angular:secondary_emission_angles_match_phits_or_known_gaps
@@ -353,6 +496,31 @@ NEUTRON_TESTS=(
 RAW_TARGETS=(xs_provenance)
 SKIPPED=()
 
+# The library unit tests, on a library. In the fast tier of a hosted run there is
+# none, and those that need one return at once. About 65 of them read
+# data/processed itself, which hosted CI never builds: there, the pointwise files of
+# the library under test are linked in for this step and taken out again.
+# Two processes, to fit a 16 GB runner: spherical_run alone holds 13.5 GB.
+LINKED=()
+remove_links() { [[ ${#LINKED[@]} -eq 0 ]] || rm -f "${LINKED[@]}"; LINKED=(); }
+trap remove_links EXIT
+run_unit_tests_with_library() {
+  local root=data/processed f rc=0
+  if [[ ! -f "$root/hadronic.h5" ]]; then
+    local lib; lib="$(cd "$MG_OUT" && pwd)" || return 1
+    for f in "$lib"/*; do
+      [[ "${f##*/}" == multigroup_coupled.h5 || -e "$root/${f##*/}" ]] && continue
+      ln -s "$f" "$root/${f##*/}" && LINKED+=("$root/${f##*/}")
+    done
+  fi
+  checked "unit tests (spherical_run)" $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --lib -- \
+    --show-output --test-threads=1 mc3d::spherical_run || rc=1
+  checked "unit tests (all others)" $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --lib -- \
+    --show-output --test-threads=2 --skip mc3d::spherical_run || rc=1
+  remove_links
+  return "$rc"
+}
+
 # `--skip` arguments for target $1 on this library (none on a full one).
 skip_args() {
   local t="$1" pair
@@ -367,10 +535,22 @@ skip_args() {
 raw_data_test() {
   local t="$1"
   if [[ "$RAW_STORE" == 1 ]]; then
-    $CARGO test "${RELEASE[@]}" -p srtc-data --test "$t"
+    checked "$t" $CARGO test "${RELEASE[@]}" -p srtc-data --test "$t" -- --show-output
   else
     echo "    skipped: no raw evaluations on disk (data/reference/endf/jendl-5/n)"
     SKIPPED+=("srtc-data/$t (no raw evaluations)")
+  fi
+}
+
+# Physics targets that failed. The tier runs every target and fails at the end,
+# naming them all: it used to stop at the first, so on 2026-12-31 one stale band
+# early in the list kept the nightly from running anything after it (issue #176).
+FAILED=()
+keep_going() {
+  local name="$1"; shift
+  if ! "$@"; then
+    echo "==> [physics] FAILED: ${name} (continuing with the other targets)"
+    FAILED+=("$name")
   fi
 }
 
@@ -392,7 +572,7 @@ raw_data_test() {
 #   4  adjoint_electron_deep_dose 756, dose_depth_thin_shield 367,
 #      photon_wall_electrons_3d 274, heavy_ion_oltaris 152            ~27 min
 #   5  reference_mono_spectra 448, adjoint_csd_toy 100 (over 750 and
-#      not finished on 2026-12-30)
+#      not finished on 2026-12-30), and the library unit tests
 #   6  every other target, none over 170 s, and the backscatter guard ~25 min
 #
 # Shard 4 was split off the last one on 2026-12-29, when that one reached its
@@ -439,6 +619,28 @@ fi
 # the backscatter guard) run here: the whole tier, or its last shard.
 in_last_shard() { [[ "$SHARD" == 0 || "$SHARD" == "$PHYSICS_SHARDS" ]]; }
 
+# The library unit tests go to the shard with the most room.
+in_unit_test_shard() { [[ "$SHARD" == 0 || "$SHARD" == 5 ]]; }
+
+# Target $1 on a charged-particle library, with the `--skip` arguments that
+# follow. A target with nothing left is not run, rather than reported as passed
+# with no tests.
+run_what_is_left() {
+  local t="$1" all ignored; shift
+  local list=($CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t" -- --list "$@")
+  if ! all="$("${list[@]}" 2>/dev/null)" || ! ignored="$("${list[@]}" --ignored 2>/dev/null)"; then
+    echo "error: could not list the tests of ${t}" >&2
+    FAILED+=("$t")
+    return 0
+  fi
+  if [[ "$(grep -c ': test$' <<<"$all")" == "$(grep -c ': test$' <<<"$ignored")" ]]; then
+    echo "    NOT RUN: nothing in ${t} runs without neutrons"
+    return 0
+  fi
+  keep_going "$t" checked "$t" \
+    $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t" -- --show-output "$@"
+}
+
 run_physics() {
   if [[ "$SHARD" != 0 ]]; then
     echo "==> [physics] shard ${SHARD} of ${PHYSICS_SHARDS}"
@@ -466,7 +668,7 @@ run_physics() {
   # element, where atom and weight fractions coincide.
   if in_last_shard; then
     echo "==> [physics] hadron mixing Bragg-additivity"
-    raw_data_test hadron_mixing_additivity
+    keep_going hadron_mixing_additivity raw_data_test hadron_mixing_additivity
   fi
 
   # MF2 resolved-resonance reconstruction, checked against the 2200 m/s capture
@@ -475,7 +677,7 @@ run_physics() {
   # 1.4e-4 barn from 1 to 90 keV. Needs the raw ENDF tree.
   if in_last_shard; then
     echo "==> [physics] MF2 resonance reconstruction vs literature"
-    raw_data_test resonance_reconstruction
+    keep_going resonance_reconstruction raw_data_test resonance_reconstruction
   fi
 
   # Build-time physics must read the evaluation's own grid. A point cap applied
@@ -484,7 +686,7 @@ run_physics() {
   # capping the total starves elastic and capture as well. Needs the raw ENDF.
   if in_last_shard; then
     echo "==> [physics] TAB1 grid fidelity (no decimation before the collapse)"
-    raw_data_test tab1_grid_fidelity
+    keep_going tab1_grid_fidelity raw_data_test tab1_grid_fidelity
   fi
 
   # Existing integration targets exercised on the minimal (Al/Si) multigroup build.
@@ -734,7 +936,6 @@ run_physics() {
     raytrace_sphere_1d_parity
     raytrace_spectrum_parity
     raytrace_curve_deck
-    step_csg_chord_equivalence
     # Gated suites no CI job ran until 2026-12-06. The two adjoint transpose
     # toys need no data (discrete_brems_toy ~5 s, adjoint_csd_toy ~2 min); the
     # viewer's `srtc mc3d` point adjoint must match the validated spherical
@@ -804,26 +1005,39 @@ run_physics() {
     if [[ ${#skips[@]} -gt 0 ]]; then
       echo "==> [physics] integration test ${t} (charged-particle library; skipping:$(printf ' %s' "${skips[@]}" | sed 's/ --skip//g'))"
       SKIPPED+=("$t:$(printf ' %s' "${skips[@]}" | sed 's/ --skip//g')")
-      $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t" -- "${skips[@]}"
+      run_what_is_left "$t" "${skips[@]}"
     else
       echo "==> [physics] integration test ${t}"
-      $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t"
+      keep_going "$t" checked "$t" \
+        $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t" -- --show-output
     fi
   done
+
+  if in_unit_test_shard; then
+    echo "==> [physics] library unit tests, on ${MG_OUT}"
+    keep_going "unit tests with a library" run_unit_tests_with_library
+  fi
 
   # The production-config electron backscatter guard (would have caught the
   # matrix_csd=true diagnostic artifact). Run ONLY the asserting test — the rest of
   # this target is slow, non-asserting --nocapture diagnostics.
   if in_last_shard; then
     echo "==> [physics] production electron backscatter is physical"
-    $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test electron_backscatter \
-      production_electron_backscatter_is_physical
+    keep_going electron_backscatter checked electron_backscatter \
+      $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test electron_backscatter \
+      production_electron_backscatter_is_physical -- --show-output
   fi
 
   if [[ ${#SKIPPED[@]} -gt 0 ]]; then
     echo "==> [physics] NOT RUN on this library (run them on a full library with the raw"
     echo "    evaluations before merging a data change; docs/DEVELOPING.md):"
     printf '      %s\n' "${SKIPPED[@]}"
+  fi
+
+  if [[ ${#FAILED[@]} -gt 0 ]]; then
+    report_not_run
+    echo "==> [physics] ${#FAILED[@]} target(s) FAILED: ${FAILED[*]}" >&2
+    return 1
   fi
 }
 
@@ -844,15 +1058,18 @@ case "$MODE" in
     exit 0
     ;;
   fast) run_fast ;;
+  cad) run_cad_tests ;;
+  gaps) run_known_gaps ;;
   physics) run_physics ;;
   all)
     run_fast
     run_physics
     ;;
   *)
-    echo "Usage: $0 {fast|physics|all|print-materials|print-shard K}" >&2
+    echo "Usage: $0 {fast|cad|physics|all|gaps|print-materials|print-shard K}" >&2
     exit 1
     ;;
 esac
 
+report_not_run
 echo "==> ci_run_tests.sh ${MODE}: OK"

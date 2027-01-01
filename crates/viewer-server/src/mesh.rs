@@ -554,6 +554,24 @@ mod tests {
             } => {
                 assert!(!indices.is_empty());
                 assert_eq!(positions.len() % 3, 0);
+                // Both faces, as voxels: the cavity at 5 cm and the outside at 10 cm.
+                let voxel_diagonal = 20.0 / 32.0 * 3f64.sqrt();
+                let near = |want: f64| {
+                    positions
+                        .chunks(3)
+                        .filter(|p| {
+                            let r = p.iter().map(|&x| (x as f64).powi(2)).sum::<f64>().sqrt();
+                            (r - want).abs() < voxel_diagonal
+                        })
+                        .count()
+                };
+                assert!(
+                    near(5.0) > 50 && near(10.0) > 50,
+                    "{} {}",
+                    near(5.0),
+                    near(10.0)
+                );
+                assert_eq!(near(5.0) + near(10.0), positions.len() / 3);
             }
             other => panic!("expected mesh, got {other:?}"),
         }

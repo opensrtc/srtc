@@ -8,7 +8,7 @@
 
 #[cfg(feature = "geometry_3d")]
 #[test]
-fn rustino_forward_preflight_passes_slab_geometry() {
+fn rustino_forward_preflight_passes_sphere_geometry() {
     use std::path::Path;
 
     let data = Path::new("data/processed/jendl-5");
@@ -27,19 +27,50 @@ fn rustino_forward_preflight_passes_slab_geometry() {
         0.01,
         &[0.1, 1.0, 10.0],
         2_000,
-        2_000,
+        200_000,
         42,
     );
     let report = srtc_rs::validation::rustino_gate::run_rustino_weighting_check(&config)
         .expect("rustino forward gate");
     report.print_summary();
+    // The harness allows 0.5% too; recorded before its verdict is asserted.
+    let limits: Vec<_> = report
+        .depths
+        .iter()
+        .map(|d| {
+            srtc_rs::testsupport::record_ratio(
+                &format!(
+                    "forward preflight, {} mm Al: 1D transmission / 1",
+                    d.shield_mm
+                ),
+                d.fluence_1d_corrected,
+                0.995,
+                1.005,
+            )
+        })
+        .collect();
     assert!(
         report.passed,
         "rustino forward preflight should pass: {:?}",
         report.failures
     );
-    assert!(report.depths.iter().all(|d| d.fluence_1d_corrected > 0.99));
-    assert!(report.depths.iter().all(|d| d.track_length_3d > 0.0));
+    // The gate's limit is a number of standard errors, so also hold the error
+    // itself: ~20% at 10 mm with the 2,000 histories this used to run.
+    assert_eq!(report.depths.len(), 3);
+    for (d, (lo, hi)) in report.depths.iter().zip(limits) {
+        assert!(
+            (lo..=hi).contains(&d.fluence_1d_corrected),
+            "{} mm: 1D transmission {} outside [{lo}, {hi}]",
+            d.shield_mm,
+            d.fluence_1d_corrected
+        );
+        assert!(
+            d.transmission_3d_sigma < 0.025,
+            "{} mm: track length only known to {:.1}%",
+            d.shield_mm,
+            100.0 * d.transmission_3d_sigma
+        );
+    }
 }
 
 #[cfg(feature = "geometry_3d")]
@@ -69,74 +100,67 @@ fn rustino_adjoint_preflight_passes_slab_geometry() {
     let report = srtc_rs::validation::rustino_gate::run_rustino_weighting_check(&config)
         .expect("rustino adjoint gate");
     report.print_summary();
-    assert!(
-        report
-            .depths
-            .iter()
-            .any(|d| d.adj_1d_ref_rad.is_finite() && d.adj_1d_ref_rad > 0.0),
-        "expected positive 1D adjoint reference"
-    );
-    assert!(
-        report
-            .depths
-            .iter()
-            .any(|d| d.adj_3d_rad.is_finite() && d.adj_3d_rad > 0.0),
-        "expected positive 3D adjoint score"
-    );
+    // The harness allows 0.5% too; recorded before its verdict is asserted.
+    let limits: Vec<_> = report
+        .depths
+        .iter()
+        .map(|d| {
+            srtc_rs::testsupport::record_comparison(
+                &format!(
+                    "adjoint preflight, {} mm Al slab: 3D adjoint / 1D reference",
+                    d.shield_mm
+                ),
+                d.adj_3d_rad,
+                d.adj_1d_ref_rad,
+                0.995,
+                1.005,
+            )
+        })
+        .collect();
     // The harness's own criterion: 3D adjoint within its tolerance of the 1D
-    // reference at every depth. It was computed and printed but never enforced.
+    // reference at every depth.
     assert!(
         report.passed,
         "rustino adjoint preflight failed: {:?}",
         report.failures
     );
+    assert_eq!(report.depths.len(), 2);
+    for (d, (lo, hi)) in report.depths.iter().zip(limits) {
+        let ratio = d.adj_3d_rad / d.adj_1d_ref_rad;
+        assert!(
+            (lo..=hi).contains(&ratio),
+            "{} mm: 3D adjoint / 1D reference {ratio} outside [{lo}, {hi}]",
+            d.shield_mm
+        );
+    }
 }
 
-/// Sequencing check: `enforce_rustino_preflight` returns Ok on this geometry and
-/// the mono comparison then runs to completion. It asserts nothing about the
-/// comparison's numbers — `mono_forward_1d_3d` gates 1D against 3D.
+/// `srtc compare-mono-forward-1d-3d` runs the preflight first and must stop on a
+/// failure. A zero tolerance makes the 3D track length, which is never exactly
+/// its mean, fail.
 #[cfg(feature = "geometry_3d")]
 #[test]
-fn mono_forward_runs_after_rustino_preflight() {
+fn a_failed_preflight_is_an_error() {
     use std::path::Path;
 
     let data = Path::new("data/processed/jendl-5");
     if !data.join("multigroup_coupled.h5").is_file() {
-        srtc_rs::testsupport::note_skip(&format!(
-            "skip mono_forward after gate: missing {}",
-            data.display()
-        ));
+        srtc_rs::testsupport::note_skip(&format!("rustino_gate: missing {}", data.display()));
         return;
     }
-
-    srtc_rs::validation::rustino_gate::enforce_rustino_preflight(
-        &srtc_rs::validation::rustino_gate::RustinoGateConfig::forward(
-            data,
-            data,
-            100.0,
-            0.01,
-            &[0.1, 1.0],
-            1_000,
-            1_000,
-            42,
-        ),
-    )
-    .expect("rustino preflight");
-
-    let out = tempfile::tempdir().expect("tempdir");
-    srtc_rs::validation::mono_forward_1d_3d_compare::compare_mono_forward_1d_3d(
+    let mut config = srtc_rs::validation::rustino_gate::RustinoGateConfig::forward(
         data,
         data,
-        out.path(),
-        srtc_rs::physics::ParticleKind::Proton,
         100.0,
         0.01,
-        1_000,
+        &[1.0],
+        2_000,
         1_000,
         42,
-        &[0.1, 1.0],
-        None,
-        true,
-    )
-    .expect("mono forward after rustino gate");
+    );
+    srtc_rs::validation::rustino_gate::enforce_rustino_preflight(&config).expect("passes as is");
+    config.tol_track_sigmas = 0.0;
+    let err = srtc_rs::validation::rustino_gate::enforce_rustino_preflight(&config)
+        .expect_err("a track length outside its limit must stop the command");
+    assert!(err.to_string().contains("1 issue"), "{err:#}");
 }

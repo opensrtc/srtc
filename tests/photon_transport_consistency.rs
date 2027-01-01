@@ -43,7 +43,7 @@ fn histories() -> usize {
     std::env::var("SRTC_PHOTON_CONSISTENCY_HIST")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(20_000)
+        .unwrap_or(100_000)
 }
 
 /// Deterministic infinite-medium photon flux (P0) for a unit source at
@@ -185,13 +185,13 @@ fn check(name: &str, e_mev: f64, bands: &[(f64, f64)], tol: f64) {
         println!(
             "{name} {e_mev} MeV | {lo:>5}-{hi:<5} MeV: operator {d:.4e} MC {s:.4e} ratio {r:.3}"
         );
-        srtc_rs::testsupport::record_ratio(
+        let (least, most) = srtc_rs::testsupport::record_ratio(
             &format!("infinite {name}, {e_mev} MeV photons, {lo}-{hi} MeV flux: MC / own operator"),
             r,
             1.0 - tol,
             1.0 + tol,
         );
-        if (r - 1.0).abs() > tol {
+        if !(least..=most).contains(&r) {
             failures.push(format!("{lo}-{hi} MeV {r:.3}"));
         }
     }

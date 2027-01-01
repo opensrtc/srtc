@@ -20,8 +20,8 @@
 //!
 //! Bands (`band`): measured 2026-12-06 on library 3aa187c9f73a6b3a at 40 000
 //! histories (since 2026-12-25 1M for protons, 200 000 for electrons). Electrons agree across Z (flux within 8%, KS ≤ 0.055) and are
-//! gated; the 100 MeV proton beam's secondary neutrons (1.6–2.1×) and photons
-//! (0.6–0.75×) are labelled pins.
+//! gated; the 100 MeV proton beam's secondary neutrons (1.38–1.61×) and photons
+//! (0.66–0.82×) are labelled pins.
 #![cfg(feature = "geometry_3d")]
 
 use std::collections::HashMap;
@@ -168,20 +168,27 @@ fn band(dir: &str, mm: f64, what: &str) -> Option<(f64, f64, &'static str)> {
         // gated — a narrow line straddling two bins reads as a shape error;
         // `reference_slab_spectra` gates its mean energy instead.
         ("slab_p100", "proton flux") => gate(0.95, 1.03),
-        // Secondary neutrons read 1.56–2.05× Geant4 from 5 mm on, the excess
+        // Secondary neutrons read 1.475 / 1.609 / 1.467 / 1.382 of Geant4 at 5 /
+        // 10 / 20 / 30 mm (seeds 9000–9002, 2026-12-31, in the reference's 200 mm
+        // wide slab; sd 0.01–0.03), pinned ± 10%. The excess is the one
         // `reference_slab_spectra` already pins at 30 mm (OLTARIS reads SRTC's
         // proton-induced neutrons LOW in Fe and W, so the references disagree
         // on the sign). The 1 mm row is a few hundred Geant4 neutrons.
-        ("slab_p100", "neutron flux") if mm >= 5.0 => pin(1.30, 2.40),
+        ("slab_p100", "neutron flux") if mm == 5.0 => pin(1.33, 1.62),
+        ("slab_p100", "neutron flux") if mm == 10.0 => pin(1.45, 1.77),
+        ("slab_p100", "neutron flux") if mm == 20.0 => pin(1.32, 1.61),
+        ("slab_p100", "neutron flux") if mm == 30.0 => pin(1.24, 1.52),
         ("slab_p100", "neutron ks") => gate(0.0, 0.25),
-        // Secondary photons read 0.61–0.75× Geant4 from 5 mm on. The 1 mm row
-        // (2.8×, KS 0.70) is too few Geant4 photons to say anything.
+        // Secondary photons, same runs: 0.815 / 0.742 / 0.685 / 0.657, pinned
+        // ± 10% from 10 mm on.
         // At 5 mm a few photons crossing the Si at grazing angles carry a long
         // tail even at 1M histories: twelve seeds (2026-12-25) read
         // 0.80 ± 0.04 before the angle fix of #38 and 0.86 ± 0.10 after, with
         // singles to 1.11. The deeper rows scatter by 0.01–0.03.
-        ("slab_p100", "gamma flux") if mm == 5.0 => pin(0.50, 1.25),
-        ("slab_p100", "gamma flux") if mm >= 5.0 => pin(0.50, 0.90),
+        ("slab_p100", "gamma flux") if mm == 5.0 => pin(0.65, 1.20),
+        ("slab_p100", "gamma flux") if mm == 10.0 => pin(0.665, 0.82),
+        ("slab_p100", "gamma flux") if mm == 20.0 => pin(0.615, 0.755),
+        ("slab_p100", "gamma flux") if mm == 30.0 => pin(0.59, 0.725),
         ("slab_p100", "gamma ks") if mm >= 5.0 => gate(0.0, 0.25),
         _ => None,
     }
@@ -209,7 +216,7 @@ fn run_case(dir: &str) {
             &SlabSpeciesOptions {
                 n_jobs: 16,
                 seed: seed(),
-                lateral_half_width_cm: None,
+                lateral_half_width_cm: Some(10.0),
             },
         )
         .expect("SRTC slab run");
@@ -235,7 +242,7 @@ fn run_case(dir: &str) {
                 let Some((lo, hi, kind)) = band(dir, mm, &what) else {
                     continue;
                 };
-                srtc_rs::testsupport::record_ratio(
+                let (lo, hi) = srtc_rs::testsupport::record_ratio(
                     &format!("Geant4 slab {dir} {mm} mm: {what} [{kind}]"),
                     value,
                     lo,

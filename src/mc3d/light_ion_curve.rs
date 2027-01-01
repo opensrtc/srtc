@@ -529,15 +529,23 @@ mod tests {
         assert!((j["by_species"]["triton"].as_f64().unwrap() - 2.0).abs() < 1e-12);
     }
 
+    /// Points fill the centre region, a 5 cm sphere, uniformly: zero mean and
+    /// ⟨r²⟩ = 3/5·R².
     #[test]
-    fn volume_points_land_inside_the_region() {
+    fn volume_points_fill_the_region_uniformly() {
         let g = build_test_geometry();
         let r = g.which_region(DVec3::ZERO).expect("centre region");
-        let pts = region_sample_points(&g, r, 16, 3);
-        assert_eq!(pts.len(), 16);
-        assert!(pts.iter().all(|p| g.which_region(*p) == Some(r)));
+        let n = 20_000;
+        let pts = region_sample_points(&g, r, n, 3);
+        assert_eq!(pts.len(), n);
+        let mean = pts.iter().sum::<DVec3>() / n as f64;
+        // σ per axis = R/√5/√n = 0.0158.
+        assert!(mean.abs().max_element() < 0.07, "mean {mean}");
+        let r2 = pts.iter().map(|p| p.length_squared()).sum::<f64>() / n as f64;
+        // σ = R²·√(3/7 − 9/25)/√n = 0.046.
+        assert!((r2 - 15.0).abs() < 0.21, "⟨r²⟩ {r2}");
         // Deterministic for a fixed seed.
-        assert_eq!(pts, region_sample_points(&g, r, 16, 3));
+        assert_eq!(pts, region_sample_points(&g, r, n, 3));
     }
 
     #[test]

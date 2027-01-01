@@ -677,7 +677,17 @@ mod tests {
         let text = render(&report);
         assert!(text.contains("#Detectors Total Dose:"));
         assert!(text.contains(HEADER));
-        assert!(text.contains("Det1,"));
+        // Proton, electron, neutron, photon: the total and its one source.
+        let rows: Vec<&str> = text
+            .lines()
+            .filter(|line| line.starts_with("Det1,"))
+            .collect();
+        for want in [
+            "1.000000e0,2.000000e0,0.000000e0,5.000000e-1",
+            "1.000000e0,0.000000e0,0.000000e0,0.000000e0",
+        ] {
+            assert!(rows.iter().any(|row| row.contains(want)), "{rows:?}");
+        }
         assert!(text.contains("Proton Source1:"));
         assert!(text.contains("#Spectrum Results"));
         assert!(!text.contains("#NIEL Section"));

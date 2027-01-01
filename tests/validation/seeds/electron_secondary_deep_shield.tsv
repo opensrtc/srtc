@@ -1,0 +1,4 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9461	1.05	0.9927	0.0094	8	electrons behind 1 / 10 g/cm2 Al, over the recorded 840
+0.9558	1.086	1.038	0.0092	8	transmitted electrons / photons behind 10 g/cm2 Al, over the recorded 0.0140

@@ -206,7 +206,7 @@ fn photon_forward_adjoint_absolute_reciprocity() {
             c.lo,
             c.hi
         );
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!(
                 "3D photon adjoint vs forward kerma fold, {} {} mm, {} MeV line",
                 c.material.name(),
@@ -218,14 +218,14 @@ fn photon_forward_adjoint_absolute_reciprocity() {
             c.lo,
             c.hi,
         );
-        if !(c.lo..=c.hi).contains(&ratio) {
+        if !(lo..=hi).contains(&ratio) {
             failures.push(format!(
                 "{} {} mm {} MeV: adj/fwd {ratio:.3} ± {sigma:.3} outside [{:.2}, {:.2}]",
                 c.material.name(),
                 c.shield_mm,
                 c.e0_mev,
-                c.lo,
-                c.hi
+                lo,
+                hi
             ));
         }
     }

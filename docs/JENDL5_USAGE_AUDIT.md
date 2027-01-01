@@ -171,7 +171,7 @@ test at any one of them alone would have missed the other:
 
 | level | where | what it catches |
 |---|---|---|
-| sampler unit tests | `src/mc3d/mgxs.rs` — `legendre_sampler_orders_by_p1_moment`, `isotropic_moments_sample_a_flat_distribution` | the rejection sampler itself: ⟨μ⟩ must order by the P₁ moment, and isotropic moments must sample *flat*, not merely zero-mean |
+| sampler unit tests | `src/mc3d/mgxs.rs` — `legendre_sampler_keeps_the_p1_moment`, `isotropic_moments_sample_a_flat_distribution` | the rejection sampler itself: ⟨μ⟩ must equal the P₁ moment, and isotropic moments must sample *flat*, not merely zero-mean |
 | library + sampler | `tests/forward_3d_angular_distributions.rs` — Compton vs Klein–Nishina integrated in the test, neutron downscatter vs the library's own stored moments, within-group pinned isotropic, all cosines physical | isotropic moments reaching the sampler (the neutron elastic-downscatter defect) and the sampler being bypassed (the photon defect) |
 | end-to-end transport | same file — `recorded_forward_tracks_show_anisotropic_deflection` | the sampled cosine failing to reach the particle's direction — which is what is actually visible in the viewer |
 

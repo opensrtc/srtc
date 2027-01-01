@@ -2187,19 +2187,21 @@ mod tests {
 
     /// Phase-5 discrete-brems tables: internal consistency on the real library
     /// (skips when data is absent). The transposed column mass must equal the
-    /// row mass minus the below-floor absorption deficit, and the
-    /// matrix-implied radiative rate must sit below the ESTAR-total stopping
+    /// row mass minus the emissions that leave the electron below the lowest
+    /// group, and the matrix-implied radiative rate must sit below the ESTAR-total stopping
     /// (it is the k > k_min share of it).
     #[test]
     fn discrete_brems_tables_are_consistent() {
         let dir = std::path::Path::new("data/processed/jendl-5");
         if !dir.join("multigroup_coupled.h5").is_file() {
-            eprintln!("skip: multigroup unavailable");
+            crate::testsupport::note_skip("multigroup unavailable");
             return;
         }
         let mg = crate::adjoint::MultigroupData::load(dir).expect("mg");
         let xs = MultigroupXs::for_species(&mg, super::super::ParticleType::Electron).expect("xs");
-        let m = mg.materials[0].as_ref();
+        let m = mg
+            .material(crate::physics::MaterialKind::Al.id())
+            .expect("Al");
         let id = m.material_id as usize;
         let t = xs.brems_discrete.get(&id).expect("tables built");
         let n_e = m.n_e();
@@ -2208,10 +2210,20 @@ mod tests {
         let row_total: f64 = t.row_rate_mass.iter().sum();
         let col_total: f64 = t.col_rate_mass.iter().sum();
         assert!(row_total > 0.0, "brems block empty?");
+        let energy = &xs.group_energies_mev;
+        let (g_lo, g_hi) = (m.photon_base(), m.photon_base() + m.n_g());
+        let absorbed: f64 = (0..n_e)
+            .flat_map(|from| (g_lo..g_hi).map(move |to| (from, to)))
+            .filter(|&(from, to)| energy[from] - energy[to] <= energy[n_e - 1])
+            .map(|(from, to)| m.forward(0, from, to).max(0.0))
+            .sum();
         assert!(
-            col_total > 0.2 * row_total && col_total <= row_total * (1.0 + 1e-9),
-            "column mass {col_total:.3e} vs row mass {row_total:.3e} — transpose lost too much \
-             (only below-floor landings may be absorbed)"
+            absorbed > 0.0 && absorbed < 0.5 * row_total,
+            "{absorbed:.3e}"
+        );
+        assert!(
+            (col_total / (row_total - absorbed) - 1.0).abs() < 1e-9,
+            "column mass {col_total:.6e} vs row mass {row_total:.6e} less {absorbed:.6e} absorbed"
         );
 
         // Radiative rate below total stopping in the VALIDATED regime
@@ -2366,9 +2378,8 @@ mod tests {
         );
     }
 
-    /// The Legendre rejection sampler must actually be anisotropic and must
-    /// order correctly in μ̄: a bigger P₁ moment gives a more forward mean, and a
-    /// negative one gives a backward mean.
+    /// The angle sampler keeps the stored mean cosine, forward and backward,
+    /// weak and strong.
     ///
     /// This is the machinery every anisotropic transfer flows through. It is
     /// tested directly because the two isotropy defects fixed in 2026-08 were
@@ -2377,9 +2388,8 @@ mod tests {
     /// a sampler test alone would not have caught them, and a transport test
     /// alone would not localize them. Both levels are needed.
     #[test]
-    fn legendre_sampler_orders_by_p1_moment() {
+    fn legendre_sampler_keeps_the_p1_moment() {
         let n = 40_000;
-        let mut means = Vec::new();
         for p1 in [-0.4, 0.0, 0.2, 0.5, 0.8] {
             let moments = [1.0, p1, 0.0, 0.0];
             let mut rng = ChaCha8Rng::seed_from_u64(20260808);
@@ -2392,28 +2402,11 @@ mod tests {
                 );
                 sum += mu;
             }
-            means.push((p1, sum / n as f64));
+            let mean = sum / n as f64;
+            // σ ≤ (1/√3)/√40000 = 0.0029. The clipped lobe used until
+            // 2026-12-25 kept about 0.65 of a strong moment.
+            assert!((mean - p1).abs() < 0.012, "p1={p1}: ⟨μ⟩ {mean:.4}");
         }
-        for w in means.windows(2) {
-            assert!(
-                w[1].1 > w[0].1,
-                "⟨μ⟩ must increase with the P₁ moment: p1={} → {:.4}, p1={} → {:.4}",
-                w[0].0,
-                w[0].1,
-                w[1].0,
-                w[1].1
-            );
-        }
-        let backward = means[0].1;
-        let forward = means[means.len() - 1].1;
-        assert!(
-            backward < -0.05,
-            "p1=-0.4 must sample backward, got {backward:.4}"
-        );
-        assert!(
-            forward > 0.25,
-            "p1=0.8 must sample forward, got {forward:.4}"
-        );
     }
 
     /// Isotropic moments must sample a FLAT distribution, not merely a
@@ -2445,12 +2438,15 @@ mod tests {
         use std::path::Path;
         let Ok(mg) = crate::adjoint::MultigroupData::load(Path::new("data/processed/jendl-5"))
         else {
+            crate::testsupport::note_skip(
+                "multigroup library (data/processed/jendl-5) unavailable",
+            );
             return;
         };
         let m = mg
             .material(crate::physics::MaterialKind::Al.id())
             .expect("Al");
-        let g = m.hadron_base(); // lowest-energy hadron group; any group suffices
+        let g = m.hadron_base(); // highest-energy hadron group; any group suffices
         let corr = (m.sigma_total[g] - m.sigma_transport[g]).max(0.0);
         let self0_sn = (m.forward(0, g, g) - corr).max(0.0);
         let self0_mc = transfer_p0_coupling(m, TransportMode::Forward, g, g);
@@ -2465,6 +2461,9 @@ mod tests {
         use std::path::Path;
         let Ok(mg) = crate::adjoint::MultigroupData::load(Path::new("data/processed/jendl-5"))
         else {
+            crate::testsupport::note_skip(
+                "multigroup library (data/processed/jendl-5) unavailable",
+            );
             return;
         };
         let m = mg
@@ -2488,6 +2487,9 @@ mod tests {
         use std::path::Path;
         let Ok(mg) = crate::adjoint::MultigroupData::load(Path::new("data/processed/jendl-5"))
         else {
+            crate::testsupport::note_skip(
+                "multigroup library (data/processed/jendl-5) unavailable",
+            );
             return;
         };
         let xs = MultigroupXs::for_species(&mg, super::super::ParticleType::Electron)
@@ -2510,6 +2512,9 @@ mod tests {
         use std::path::Path;
         let Ok(mg) = crate::adjoint::MultigroupData::load(Path::new("data/processed/jendl-5"))
         else {
+            crate::testsupport::note_skip(
+                "multigroup library (data/processed/jendl-5) unavailable",
+            );
             return;
         };
         let xs = MultigroupXs::for_species(&mg, super::super::ParticleType::Electron)
@@ -2531,6 +2536,9 @@ mod tests {
 
         let Ok(mg) = crate::adjoint::MultigroupData::load(Path::new("data/processed/jendl-5"))
         else {
+            crate::testsupport::note_skip(
+                "multigroup library (data/processed/jendl-5) unavailable",
+            );
             return;
         };
         let xs = MultigroupXs::for_species(&mg, super::super::ParticleType::Electron)
@@ -2552,9 +2560,7 @@ mod tests {
             }
         }
         let total: f64 = expected.iter().sum();
-        if total <= 0.0 {
-            return;
-        }
+        assert!(total > 0.0, "no cross-species coupling at 10 MeV");
 
         let mut rng = ChaCha8Rng::seed_from_u64(17);
         let mut hist = vec![0usize; m.n_total];
@@ -2597,6 +2603,9 @@ mod tests {
 
         let Ok(mg) = crate::adjoint::MultigroupData::load(Path::new("data/processed/jendl-5"))
         else {
+            crate::testsupport::note_skip(
+                "multigroup library (data/processed/jendl-5) unavailable",
+            );
             return;
         };
         let al_m = mg.material(MaterialKind::Al.id()).expect("Al");
@@ -2643,10 +2652,13 @@ mod tests {
     fn zeroing_brems_clears_the_transposed_adjoint_element() {
         let dd = std::path::Path::new("data/processed/jendl-5");
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries unavailable");
+            crate::testsupport::note_skip("physics libraries unavailable");
             return;
         }
         let Ok(mg) = crate::adjoint::MultigroupData::load(dd) else {
+            crate::testsupport::note_skip(
+                "multigroup library (data/processed/jendl-5) unavailable",
+            );
             return;
         };
         let m = mg
@@ -2666,10 +2678,7 @@ mod tests {
                 }
             }
         }
-        let Some((e, to)) = probe else {
-            eprintln!("skip: no populated e→γ element in this library");
-            return;
-        };
+        let (e, to) = probe.expect("no populated e→γ element in this library");
         assert!(
             m.adjoint(0, to, e) > 0.0,
             "t_adjoint must hold the transpose of forward brems at [γ][e]"
@@ -2683,5 +2692,19 @@ mod tests {
             "the adjoint reverse-brems element [γ][e] must be cleared — clearing \
              [e][γ] instead silently disables Compton and leaves brems running"
         );
+        // Every brems element is gone, and the photon→electron block (Compton,
+        // photoelectric, pair) is untouched in both matrices.
+        let mut made = 0.0;
+        for e in 0..n_e {
+            for to in n_e..n_e + n_g {
+                for l in 0..=m.l_max {
+                    assert_eq!((off.forward(l, e, to), off.adjoint(l, to, e)), (0.0, 0.0));
+                    assert_eq!(off.forward(l, to, e), m.forward(l, to, e));
+                    assert_eq!(off.adjoint(l, e, to), m.adjoint(l, e, to));
+                }
+                made += m.forward(0, to, e);
+            }
+        }
+        assert!(made > 0.0, "no photon→electron production to protect");
     }
 }

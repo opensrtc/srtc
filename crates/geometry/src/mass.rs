@@ -707,7 +707,7 @@ mod tests {
                 r: 4.0,
             },
             Surface::Mesh(mesh),
-            container_rpp(40.0),
+            container_rpp(20.0),
         ];
         let regions = vec![
             body(0, 1, false, inside(0)),
@@ -758,10 +758,13 @@ mod tests {
             m.mass_g
         );
         // The volumetric method must agree on the same scene.
-        let v = g.estimate_mass_volumetric(&dens, 400_000, &[]);
+        let v = g.estimate_mass_volumetric(&dens, 2_000_000, &[]);
         let relv = (v.total_mass_g - expected).abs() / expected;
+        println!("rays {rel:.1e}, volume points {relv:.1e}");
+        // The bodies take 0.1 / 0.4 / 0.3% of the 40 cm container's points:
+        // binomial-equivalent σ 0.9% of the mass, band 4σ.
         assert!(
-            relv < 0.03,
+            relv < 0.036,
             "multi-body volumetric {} vs {expected} (rel {relv})",
             v.total_mass_g
         );

@@ -117,6 +117,12 @@ describe("matchParts", () => {
       { id: "unassigned", count: 2 },
       { id: 13, count: 2 },
     ]);
+    // Unequal counts, with the rarer one first in the list.
+    const keyed = (id: number | "unassigned") => rows().filter((r) => materialsInUse([r])[0].id === id);
+    expect(materialsInUse([keyed("unassigned")[0], ...keyed(13)])).toEqual([
+      { id: 13, count: 2 },
+      { id: "unassigned", count: 1 },
+    ]);
   });
 });
 

@@ -5313,8 +5313,10 @@ mod tests {
         assert!(parsed["tracks"][0]["adjoint_detector_id"].is_null());
     }
 
+    /// The rustino crosses ten mean free paths untouched; a proton in the same
+    /// cross sections collides.
     #[test]
-    fn rustino_traverses_al_si_without_collisions() {
+    fn rustino_ignores_cross_sections_that_stop_a_proton() {
         use crate::mc3d::config::WeightConfig;
         use crate::mc3d::detector::DetectorBank;
         use crate::mc3d::mgxs::AnalyticXs;
@@ -5325,63 +5327,54 @@ mod tests {
         use rand_chacha::ChaCha8Rng;
 
         let (geometry, _layout) = build_shield_slab_geometry(1.0, 0.01, 0.5);
-        let xs = AnalyticXs::single_group(0.0, 0.0);
-        let energy = 42.0;
-        // Arbitrary non-unit weight; compared symbolically below.
-        let weight = 3.5;
-        let mut particle = Particle::new(
-            DVec3::new(0.0, 0.0, -0.25),
-            DVec3::Z,
-            energy,
-            ParticleKind::Rustino,
-            TransportMode::Forward,
-            weight,
-        );
-        let mut rng = ChaCha8Rng::seed_from_u64(99);
-        let mut detectors = DetectorBank::new();
-        let opts = TrackOptions {
-            record_tracks: true,
-            ..Default::default()
+        let xs = AnalyticXs::single_group(10.0, 6.0);
+        let (energy, weight) = (42.0, 3.5);
+        let track = |kind: ParticleKind| {
+            let mut particle = Particle::new(
+                DVec3::new(0.0, 0.0, -0.25),
+                DVec3::Z,
+                energy,
+                kind,
+                TransportMode::Forward,
+                weight,
+            );
+            let opts = TrackOptions {
+                record_tracks: true,
+                ..Default::default()
+            };
+            track_particle_3d(
+                &mut particle,
+                &geometry,
+                &xs,
+                None,
+                &WeightConfig::default(),
+                &mut DetectorBank::new(),
+                None,
+                None,
+                &opts,
+                &mut ChaCha8Rng::seed_from_u64(99),
+            )
+            .waypoints
         };
-        let result = track_particle_3d(
-            &mut particle,
-            &geometry,
-            &xs,
-            None,
-            &WeightConfig::default(),
-            &mut detectors,
-            None,
-            None,
-            &opts,
-            &mut rng,
-        );
+        let collided = |points: &[TrackPoint]| {
+            points
+                .iter()
+                .any(|wp| matches!(wp.event, TrackEvent::Collision))
+        };
 
-        assert!(
-            result
-                .waypoints
-                .iter()
-                .all(|wp| !matches!(wp.event, TrackEvent::Collision)),
-            "rustino must not collide in Al or Si"
-        );
-        for wp in &result.waypoints {
-            assert!(
-                (wp.energy - energy).abs() < 1e-12,
-                "energy changed at {:?}",
-                wp.event
-            );
-            assert!(
-                (wp.weight - weight).abs() < 1e-12,
-                "weight changed at {:?}",
-                wp.event
-            );
+        // Uncollided with probability e⁻¹⁰.
+        assert!(collided(&track(ParticleKind::Proton)), "control: proton");
+
+        let rustino = track(ParticleKind::Rustino);
+        assert!(!collided(&rustino), "rustino must not collide");
+        for wp in &rustino {
+            assert_eq!((wp.energy, wp.weight), (energy, weight), "{:?}", wp.event);
         }
-        assert!(
-            result
-                .waypoints
-                .iter()
-                .any(|wp| { matches!(wp.event, TrackEvent::BoundaryCrossing) }),
-            "expected boundary crossings through shield and detector"
-        );
+        let crossings = rustino
+            .iter()
+            .filter(|wp| matches!(wp.event, TrackEvent::BoundaryCrossing))
+            .count();
+        assert!(crossings >= 2, "into the shield and out of it: {crossings}");
     }
 
     #[test]
@@ -5407,19 +5400,27 @@ mod tests {
             track_species: None,
             group_position: None,
         };
-        let mut secondaries = Vec::new();
-        enqueue_cross_species_secondary(
-            &mut secondaries,
-            &primary,
-            DVec3::ZERO,
-            DVec3::X,
-            10.0,
-            ParticleType::Neutron,
-            1.0,
-            8,
-        );
-        assert_eq!(secondaries.len(), 1);
-        assert!(secondaries[0].hi_lineage);
-        assert_eq!(secondaries[0].particle_type, ParticleType::Neutron);
+        // ...and one made by a proton does not get it.
+        let proton = Particle {
+            particle_type: ParticleType::Proton,
+            hi_lineage: false,
+            ..primary
+        };
+        for (parent, lineage) in [(&primary, true), (&proton, false)] {
+            let mut secondaries = Vec::new();
+            enqueue_cross_species_secondary(
+                &mut secondaries,
+                parent,
+                DVec3::ZERO,
+                DVec3::X,
+                10.0,
+                ParticleType::Neutron,
+                1.0,
+                8,
+            );
+            assert_eq!(secondaries.len(), 1);
+            assert_eq!(secondaries[0].hi_lineage, lineage);
+            assert_eq!(secondaries[0].particle_type, ParticleType::Neutron);
+        }
     }
 }

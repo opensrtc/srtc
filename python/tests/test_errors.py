@@ -103,7 +103,9 @@ def test_a_mistake_is_reported_with_its_code_and_line(mistake):
     err = caught.value
     assert err.code == code
     assert Path(err.file) == Path(__file__)
-    assert "lambda" in Path(__file__).read_text().splitlines()[err.line - 1] or err.line <= 80
+    # The line of the lambda, or the one in `shell` that passes the bad thickness on.
+    call_in_shell = shell.__code__.co_firstlineno + 2
+    assert err.line == (call_in_shell if mistake == "negative thickness" else make.__code__.co_firstlineno)
     assert str(err).startswith(code) and "test_errors.py, line" in str(err)
 
 

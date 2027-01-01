@@ -1,0 +1,8 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.8129	1.124	0.9556	0.032	8	3D forward photons 0.15 MeV, Cu 0.2 mm wall, vs Geant4
+1	1.29	1.151	0.027	8	3D forward photons 0.15 MeV, W 0.2 mm wall, vs Geant4
+0.8335	1.179	0.9913	0.036	8	3D forward photons 0.3 MeV, W 0.2 mm wall, vs Geant4
+0.7839	1.145	0.9473	0.038	8	3D forward photons 0.6 MeV, Cu 0.2 mm wall, vs Geant4
+0.867	1.08	0.9591	0.02	8	3D forward photons 0.6 MeV, W 0.2 mm wall, vs Geant4
+0.8365	1.06	0.9366	0.022	8	3D forward photons 1.25 MeV, W 0.2 mm wall, vs Geant4

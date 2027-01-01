@@ -181,7 +181,7 @@ fn forward_electron_fold_matches_deposit() {
             .collect();
         let mean = v.iter().sum::<f64>() / v.len() as f64;
         eprintln!("{mat:?} {mm} mm: fold/deposit {mean:.3} (seeds {v:.3?}, band {lo}–{hi})");
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!("3D forward AE9 e-, {mat:?} {mm} mm: track-length fold / deposit"),
             mean,
             lo,
@@ -341,7 +341,7 @@ fn low_energy_track_matches_deposited_energy() {
     );
     let ratio = folded / deposited;
     let (lo, hi) = (0.97, 1.03);
-    srtc_rs::testsupport::record_ratio(
+    let (lo, hi) = srtc_rs::testsupport::record_ratio(
         &format!("3D forward e- {e0} MeV in Si: track x stopping power over deposit"),
         ratio,
         lo,

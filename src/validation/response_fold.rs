@@ -175,13 +175,13 @@ mod tests {
     ///
     ///   cargo test --release --features geometry_3d brems_channel -- --ignored --nocapture
     #[test]
-    #[ignore = "runs two adjoint passes per depth"]
+    #[ignore = "diagnostic: prints, asserts nothing; runs two adjoint passes per depth"]
     fn brems_channel_share_of_deep_electron_dose() {
         use crate::mc3d::spherical_run::{particle_si_response, run_adjoint_species_pass};
         use crate::physics::MaterialKind;
         use crate::validation::shield2dose::parse_irene_fluence;
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries unavailable");
+            crate::testsupport::note_skip("physics libraries unavailable");
             return;
         }
         let dd = Path::new("data/processed/jendl-5");
@@ -189,7 +189,7 @@ mod tests {
             "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt",
         );
         if !fl_path.is_file() {
-            eprintln!("skip: AE9 export not present");
+            crate::testsupport::note_skip("AE9 export not present");
             return;
         }
         let mg = MultigroupData::load(dd).expect("mg");
@@ -284,13 +284,13 @@ mod tests {
     ///
     ///   cargo test --release --features geometry_3d brems_across_materials -- --ignored --nocapture
     #[test]
-    #[ignore = "two adjoint passes per (material, depth)"]
+    #[ignore = "diagnostic: prints, asserts nothing; two adjoint passes per (material, depth)"]
     fn brems_channel_across_materials() {
         use crate::mc3d::spherical_run::{particle_si_response, run_adjoint_species_pass};
         use crate::physics::MaterialKind;
         use crate::validation::shield2dose::parse_irene_fluence;
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries unavailable");
+            crate::testsupport::note_skip("physics libraries unavailable");
             return;
         }
         let dd = Path::new("data/processed/jendl-5");
@@ -388,18 +388,18 @@ mod tests {
     ///
     ///   cargo test --release --features geometry_3d fold_1d_closure -- --ignored --nocapture
     #[test]
-    #[ignore = "runs the 1D forward MC over the AE9 electron environment"]
+    #[ignore = "diagnostic: prints, asserts only that the doses are finite; runs the 1D forward MC over the AE9 electron environment"]
     fn fold_1d_closure_vs_section7() {
         use crate::io::TransportGeometry;
         use crate::validation::shield2dose::{build_tasks, run_depth_tasks_parallel};
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries unavailable");
+            crate::testsupport::note_skip("physics libraries unavailable");
             return;
         }
         let dd = Path::new("data/processed/jendl-5");
         let export = Path::new("test_spectrums/350x350x53_export");
         if !export.is_dir() {
-            eprintln!("skip: IRENE export not present");
+            crate::testsupport::note_skip("IRENE export not present");
             return;
         }
         let mg = MultigroupData::load(dd).expect("mg");
@@ -424,7 +424,7 @@ mod tests {
             .filter(|t| (1.0..=6.0).contains(&t.shield_mm()))
             .collect();
         if picked.is_empty() {
-            eprintln!("skip: no electron depths in range");
+            crate::testsupport::note_skip("no electron depths in range");
             return;
         }
         let (results, _) = run_depth_tasks_parallel(&picked, 8).expect("1D run");
@@ -451,10 +451,10 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "slow 3D forward sweep; run explicitly (see doc comment)"]
+    #[ignore = "diagnostic: prints, asserts only that the doses are finite; slow 3D forward sweep; run explicitly (see doc comment)"]
     fn response_fold_closure_grid() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries unavailable");
+            crate::testsupport::note_skip("physics libraries unavailable");
             return;
         }
         let dd = Path::new("data/processed/jendl-5");

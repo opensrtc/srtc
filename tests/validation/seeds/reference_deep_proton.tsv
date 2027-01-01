@@ -1,0 +1,5 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9803	1.055	1.034	0.0037	8	3D adjoint AP9 proton dose, Al sphere 100 mm, vs Geant4
+0.9803	1.058	1.037	0.0017	8	3D adjoint AP9 proton dose, Al sphere 200 mm, vs Geant4
+0.89	1.445	1.134	0.06	8	3D adjoint AP9 proton dose, Al sphere 300 mm, vs Geant4

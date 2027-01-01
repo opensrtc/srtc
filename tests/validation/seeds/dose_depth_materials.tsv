@@ -1,0 +1,72 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.9404	1.11	1.043	0.013	8	POINT al 0.5 mm e-, vs Geant4
+0.9135	1.088	0.9937	0.017	8	POINT al 1.0 mm e-, vs Geant4
+0.8158	1.103	0.8997	0.018	8	POINT al 2.0 mm e-, vs Geant4
+0.8749	1.203	1.052	0.029	8	POINT al 3.0 mm e-, vs Geant4
+0.9201	1.085	0.9982	0.016	8	POINT cu 0.3 mm e-, vs Geant4
+0.7969	1.136	0.9047	0.024	8	POINT cu 0.5 mm e-, vs Geant4
+0.9681	1.027	0.9938	0.0051	8	POINT cu 1.0 mm e-, vs Geant4
+0.8784	1.201	1.055	0.028	8	POINT fe 0.3 mm e-, vs Geant4
+0.9075	1.1	0.9976	0.019	8	POINT fe 0.5 mm e-, vs Geant4
+0.8515	1.077	0.9167	0.013	8	POINT fe 1.0 mm e-, vs Geant4
+0.9355	1.184	1.107	0.015	8	POINT pe 3.0 mm e-, vs Geant4
+0.8954	1.142	1.022	0.023	8	POINT pe 5.0 mm e-, vs Geant4
+0.8795	1.314	1.155	0.03	8	POINT w 0.2 mm e-, vs Geant4
+0.901	1.084	0.976	0.016	8	POINT w 0.3 mm e-, vs Geant4
+1.083	1.223	1.151	0.014	8	aluminium e- at 1.0 mm [ball row], vs Geant4
+1.099	1.224	1.16	0.012	8	aluminium e- at 2.0 mm [ball row], vs Geant4
+1.278	1.516	1.392	0.024	8	aluminium e- at 3.0 mm [ball row], vs Geant4
+1.474	1.771	1.616	0.03	8	aluminium e- at 5.0 mm [ball row], vs Geant4
+0.8944	1.05	0.9512	0.012	8	aluminum proton at 1.0 mm (0.27 g/cm²), vs Geant4
+0.9109	1.031	0.939	0.0056	8	aluminum proton at 10.0 mm (2.70 g/cm²), vs Geant4
+0.9403	1.041	0.9784	0.0076	8	aluminum proton at 2.0 mm (0.54 g/cm²), vs Geant4
+0.8881	1.05	0.9333	0.0091	8	aluminum proton at 20.0 mm (5.40 g/cm²), vs Geant4
+0.9031	1.05	0.9505	0.0096	8	aluminum proton at 5.0 mm (1.35 g/cm²), vs Geant4
+0.7358	1.405	1.017	0.075	7	copper adjoint electron at 0.3 mm, vs Geant4
+0.7554	1.292	0.9755	0.055	7	copper adjoint electron at 0.5 mm, vs Geant4
+0.9629	1.037	0.9982	0.007	8	copper adjoint proton at 0.3 mm, vs Geant4
+0.9412	1.04	0.9797	0.0077	8	copper adjoint proton at 0.5 mm, vs Geant4
+0.9521	1.059	1.008	0.0097	8	copper adjoint proton at 1.0 mm, vs Geant4
+0.9101	1.04	0.9616	0.01	8	copper adjoint proton at 2.0 mm, vs Geant4
+0.9358	1.062	0.9937	0.012	8	copper adjoint proton at 5.0 mm, vs Geant4
+1.374	1.482	1.427	0.01	8	copper electron at 0.3 mm (0.27 g/cm²) [ball row], vs Geant4
+1.165	1.341	1.25	0.017	8	copper electron at 0.5 mm (0.45 g/cm²) [ball row], vs Geant4
+1.367	1.551	1.456	0.018	8	copper electron at 1.0 mm (0.90 g/cm²) [ball row], vs Geant4
+0.9164	1.05	0.9783	0.013	8	copper proton at 0.3 mm (0.27 g/cm²), vs Geant4
+0.9413	1.02	0.9602	0.0023	8	copper proton at 0.5 mm (0.45 g/cm²), vs Geant4
+0.9446	1.044	0.9853	0.0082	8	copper proton at 1.0 mm (0.90 g/cm²), vs Geant4
+0.9074	1.042	0.9453	0.0076	8	copper proton at 2.0 mm (1.79 g/cm²), vs Geant4
+0.9221	1.039	0.9573	0.007	8	copper proton at 5.0 mm (4.48 g/cm²), vs Geant4
+1.198	1.375	1.284	0.017	8	iron electron at 0.5 mm (0.39 g/cm²) [ball row], vs Geant4
+1.222	1.432	1.323	0.021	8	iron electron at 1.0 mm (0.79 g/cm²) [ball row], vs Geant4
+0.9199	1.044	0.9598	0.008	8	iron proton at 0.3 mm (0.24 g/cm²), vs Geant4
+0.9424	1.043	0.9827	0.0081	8	iron proton at 0.5 mm (0.39 g/cm²), vs Geant4
+0.9447	1.043	0.9845	0.008	8	iron proton at 1.0 mm (0.79 g/cm²), vs Geant4
+0.9244	1.033	0.9542	0.0059	8	iron proton at 10.0 mm (7.87 g/cm²), vs Geant4
+0.9387	1.047	0.9826	0.0088	8	iron proton at 2.0 mm (1.57 g/cm²), vs Geant4
+0.9405	1.032	0.9698	0.0058	8	iron proton at 5.0 mm (3.94 g/cm²), vs Geant4
+0.7959	1.303	1.037	0.051	8	polyethylene adjoint electron at 3.0 mm, vs Geant4
+0.77	1.381	1.058	0.062	8	polyethylene adjoint electron at 5.0 mm, vs Geant4
+0.9354	1.062	0.9926	0.012	8	polyethylene adjoint proton at 10.0 mm, vs Geant4
+0.937	1.063	0.9956	0.012	8	polyethylene adjoint proton at 20.0 mm, vs Geant4
+0.9551	1.059	1.011	0.0091	8	polyethylene adjoint proton at 3.0 mm, vs Geant4
+0.9487	1.057	1.002	0.01	8	polyethylene adjoint proton at 5.0 mm, vs Geant4
+0.9196	1.095	1.007	0.017	8	polyethylene adjoint proton at 50.0 mm, vs Geant4
+1.789	2.04	1.91	0.025	8	polyethylene electron at 10.0 mm (0.94 g/cm²) [ball row], vs Geant4
+0.8378	0.92	0.878	0.0081	8	polyethylene electron at 20.0 mm (bremsstrahlung-carried) [KNOWN LOW, thick detector], vs Geant4
+1.302	1.452	1.375	0.015	8	polyethylene electron at 3.0 mm (0.28 g/cm²) [ball row], vs Geant4
+1.338	1.534	1.433	0.019	8	polyethylene electron at 5.0 mm (0.47 g/cm²) [ball row], vs Geant4
+0.6709	0.6981	0.6843	0.0023	8	polyethylene electron at 50.0 mm (bremsstrahlung-carried) [KNOWN LOW, thick detector], vs Geant4
+0.8916	1.043	0.9297	0.0076	8	polyethylene proton at 10.0 mm (0.94 g/cm²), vs Geant4
+0.8971	1.025	0.9191	0.0043	8	polyethylene proton at 20.0 mm (1.88 g/cm²), vs Geant4
+0.9284	1.029	0.955	0.0053	8	polyethylene proton at 3.0 mm (0.28 g/cm²), vs Geant4
+0.9097	1.034	0.9401	0.0061	8	polyethylene proton at 5.0 mm (0.47 g/cm²), vs Geant4
+0.9012	1.02	0.9193	0.0034	8	polyethylene proton at 50.0 mm (4.70 g/cm²), vs Geant4
+0.6372	0.8585	0.7396	0.023	8	tungsten electron at 0.5 mm (0.97 g/cm²) [PINNED], vs Geant4
+0.8576	1.12	0.9598	0.022	8	tungsten electron at 2.0 mm (3.86 g/cm²) [PINNED], vs Geant4
+0.938	1.07	1.001	0.013	8	tungsten proton at 0.5 mm (0.97 g/cm²), vs Geant4
+0.9244	1.05	0.9803	0.011	8	tungsten proton at 1.0 mm (1.93 g/cm²), vs Geant4
+0.8602	1.05	0.9035	0.0087	8	tungsten proton at 10.0 mm (19.30 g/cm²), vs Geant4
+0.9118	1.056	0.9811	0.014	8	tungsten proton at 2.0 mm (3.86 g/cm²), vs Geant4
+0.8946	1.05	0.9575	0.013	8	tungsten proton at 5.0 mm (9.65 g/cm²), vs Geant4

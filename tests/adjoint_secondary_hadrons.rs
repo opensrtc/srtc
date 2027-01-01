@@ -175,7 +175,7 @@ fn hard_proton_dose_matches_geant4() {
             let case =
                 format!("hard protons behind 50 g/cm2 {shield}: adjoint {what} neutrons / Geant4");
             println!("{case}: {:.3}", dose / f(5));
-            srtc_rs::testsupport::record_comparison(&case, dose, f(5), lo, hi);
+            let (lo, hi) = srtc_rs::testsupport::record_comparison(&case, dose, f(5), lo, hi);
             if !(lo..=hi).contains(&(dose / f(5))) {
                 failures.push(format!("{case}: {:.3} outside [{lo}, {hi}]", dose / f(5)));
             }
@@ -245,9 +245,9 @@ fn secondary_hadron_fluence_matches_the_forward_run() {
             let r = sum(&here) / sum(&there);
             let case = format!("{what} fluence {lo}-{hi} MeV behind 10 cm Al: adjoint / forward");
             println!("{case}: {r:.3}");
-            srtc_rs::testsupport::record_ratio(&case, r, least, most);
-            if !(least..=most).contains(&r) {
-                failures.push(format!("{case}: {r:.3} outside [{least}, {most}]"));
+            let (lo, hi) = srtc_rs::testsupport::record_ratio(&case, r, least, most);
+            if !(lo..=hi).contains(&r) {
+                failures.push(format!("{case}: {r:.3} outside [{lo}, {hi}]"));
             }
         }
     }

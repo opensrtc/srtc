@@ -531,7 +531,7 @@ mod tests {
     use super::*;
 
     #[test]
-    #[ignore = "spectrum dump; run explicitly"]
+    #[ignore = "diagnostic: prints, asserts nothing; spectrum dump; run explicitly"]
     fn dump_electron_sphere_spectra() {
         if !crate::processed_libraries_present() {
             return;
@@ -579,7 +579,7 @@ mod tests {
     /// ⇒ the 2.3× vs Geant4 is a comparison-convention artifact; adj/fwd ≈ 2.3 ⇒ a
     /// real adjoint over-normalization.
     #[test]
-    #[ignore = "sphere forward-vs-adjoint self-consistency; run explicitly"]
+    #[ignore = "diagnostic: prints, asserts nothing; sphere forward-vs-adjoint self-consistency; run explicitly"]
     fn sphere_forward_vs_adjoint() {
         use crate::mc3d::spherical_forward_run::solid_si_sphere_forward_mm;
         use crate::mc3d::spherical_run::spherical_adjoint_dose_mm;
@@ -640,7 +640,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "slab exit-spectrum dump; run explicitly"]
+    #[ignore = "diagnostic: prints, asserts nothing; slab exit-spectrum dump; run explicitly"]
     fn dump_slab_spectra() {
         if !crate::processed_libraries_present() {
             return;

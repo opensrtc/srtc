@@ -5,6 +5,7 @@ ones convert a real STEP file and run it, and need ``srtc-cad`` as well as the
 engine."""
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -192,12 +193,20 @@ def test_a_directory_that_is_not_an_artifact_says_so(tmp_path):
         srtc.Assembly.import_cad(tmp_path / "missing.step")
 
 
+def _cad_binary():
+    """The srtc-cad binary. Skips without one, unless SRTC_REQUIRE_CAD=1 (the CI
+    jobs that build it)."""
+    try:
+        return _find_cad_binary(None)
+    except srtc.EngineNotFound as err:
+        if os.environ.get("SRTC_REQUIRE_CAD") == "1":
+            raise
+        pytest.skip(f"no srtc-cad: {err}")
+
+
 @pytest.fixture(scope="session")
 def as1(tmp_path_factory):
-    try:
-        _find_cad_binary(None)
-    except srtc.EngineNotFound as err:
-        pytest.skip(f"no srtc-cad: {err}")
+    _cad_binary()
     out = tmp_path_factory.mktemp("as1") / "as1.geo"
     return srtc.Assembly.import_cad(ROOT / "examples" / "step" / "as1_assembly.stp", out=out)
 
@@ -216,10 +225,7 @@ def test_a_real_step_file_keeps_its_tree(as1):
 
 
 def test_an_iges_file_keeps_its_subfigures(tmp_path):
-    try:
-        cad = _find_cad_binary(None)
-    except srtc.EngineNotFound as err:
-        pytest.skip(f"no srtc-cad: {err}")
+    cad = _cad_binary()
     import subprocess
 
     subprocess.run([str(cad), "make-test-step", str(tmp_path / "asm.igs"), "--shape", "subfigures"],

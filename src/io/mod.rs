@@ -2879,8 +2879,17 @@ TRANSPORT HISTORIES=100000 SAMPLING=POPULATION
         assert_eq!(config.source.spectra.len(), 1);
         assert_eq!(config.source.spectra[0].inline_spectrum.len(), 3);
         let spectrum = Spectrum::from_source(&config.source).unwrap();
+        // Differential = drop over width, at the geometric middle of each
+        // interval: 90/9 at sqrt(10) MeV and 9/90 at sqrt(1000).
         assert_eq!(spectrum.points.len(), 2);
-        assert!(spectrum.points[0].1 > 0.0);
+        for (got, want) in spectrum
+            .points
+            .iter()
+            .zip([(10f64.sqrt(), 10.0), (1000f64.sqrt(), 0.1)])
+        {
+            assert!((got.0 / want.0 - 1.0).abs() < 1e-9, "{got:?} vs {want:?}");
+            assert!((got.1 / want.1 - 1.0).abs() < 1e-9, "{got:?} vs {want:?}");
+        }
     }
 
     #[test]

@@ -174,24 +174,35 @@ mod tests {
         );
     }
 
+    /// From a point 3 cm off the centre of the 10 cm ball (all at 1 g/cm³) the
+    /// two hemispheres differ. Along μ the path is √(a + p²μ²) − pμ with
+    /// a = R² − p², so its mean over a hemisphere is
+    /// R/2 + a/(2p)·asinh(p/√a) ∓ p/2, and over the sphere the first two terms.
     #[test]
-    fn hemisphere_2pi_average_matches_single_ray() {
-        // Spherical shell is isotropic, so the 2π half-space average equals the
-        // single-ray slant depth just like the 4π average.
+    fn hemisphere_2pi_average_sees_its_own_side() {
         let g = build_test_geometry();
-        let expected_depth = 5.0 * 7.874 + 5.0 * 1.0;
-        let avg = raytrace_point_dose_with_sampling(
-            &g,
-            DVec3::ZERO,
-            200,
-            RaytraceSampling::Hemisphere2Pi { axis: DVec3::Z },
-            &density,
-            &|x| x,
-        );
-        assert!(
-            (avg - expected_depth).abs() < 1e-6,
-            "2π avg dose {avg} vs {expected_depth}"
-        );
+        let unit = |id: usize| f64::from(u8::from(id == 1 || id == 2));
+        let (big_r, p) = (10.0f64, 3.0f64);
+        let a = big_r * big_r - p * p;
+        let even = 0.5 * big_r + a / (2.0 * p) * (p / a.sqrt()).asinh();
+        let point = DVec3::new(0.0, 0.0, p);
+        for (sampling, want) in [
+            (
+                RaytraceSampling::Hemisphere2Pi { axis: DVec3::Z },
+                even - 0.5 * p,
+            ),
+            (
+                RaytraceSampling::Hemisphere2Pi { axis: -DVec3::Z },
+                even + 0.5 * p,
+            ),
+            (RaytraceSampling::Sphere4Pi, even),
+        ] {
+            let got = raytrace_point_dose_with_sampling(&g, point, 4096, sampling, &unit, &|x| x);
+            assert!(
+                (got / want - 1.0).abs() < 1e-3,
+                "{sampling:?}: {got} vs {want}"
+            );
+        }
     }
 
     #[test]

@@ -1,0 +1,23 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.977	1.02	0.9966	0.0033	8	GCR ions behind 0.1 g/cm2 Al: silicon dose
+0.9754	1.02	0.995	0.0015	8	GCR ions behind 0.1 g/cm2 Al: silicon flux above LET 1 MeV cm2/mg
+0.9766	1.02	0.9962	0.0024	8	GCR ions behind 0.4 g/cm2 Al: silicon dose
+0.9757	1.02	0.9953	0.0015	8	GCR ions behind 0.4 g/cm2 Al: silicon flux above LET 1 MeV cm2/mg
+0.9698	1.027	0.9956	0.0051	8	GCR ions behind 1 g/cm2 Al: silicon dose
+0.9777	1.02	0.9973	0.0025	8	GCR ions behind 1 g/cm2 Al: silicon flux above LET 1 MeV cm2/mg
+0.9184	1.049	0.9628	0.0089	8	GCR ions behind 10 g/cm2 Al: silicon dose
+0.978	1.028	1.005	0.0043	8	GCR ions behind 10 g/cm2 Al: silicon flux above LET 1 MeV cm2/mg
+0.9648	1.026	0.9891	0.0048	8	GCR ions behind 2 g/cm2 Al: silicon dose
+0.971	1.02	0.9905	0.0021	8	GCR ions behind 2 g/cm2 Al: silicon flux above LET 1 MeV cm2/mg
+0.8638	0.9402	0.9012	0.0075	8	GCR ions behind 20 g/cm2 Al: silicon dose
+0.9217	1.046	0.9635	0.0084	8	GCR ions behind 20 g/cm2 Al: silicon flux above LET 1 MeV cm2/mg
+0.9407	1.046	0.9833	0.0086	8	GCR ions behind 5 g/cm2 Al: silicon dose
+0.9729	1.027	0.9991	0.0052	8	GCR ions behind 5 g/cm2 Al: silicon flux above LET 1 MeV cm2/mg
+0.978	1.008	0.9932	0	8	raytrace engine, helium flux behind 0.1 g/cm2 Al: SRTC / OLTARIS [PINNED, no fragments]
+0.977	1.007	0.9917	0	8	raytrace engine, helium flux behind 0.4 g/cm2 Al: SRTC / OLTARIS [PINNED, no fragments]
+0.975	1.005	0.9896	0	8	raytrace engine, helium flux behind 1 g/cm2 Al: SRTC / OLTARIS [PINNED, no fragments]
+0.946	0.976	0.9609	0	8	raytrace engine, helium flux behind 10 g/cm2 Al: SRTC / OLTARIS [PINNED, no fragments]
+0.969	0.999	0.9843	0	8	raytrace engine, helium flux behind 2 g/cm2 Al: SRTC / OLTARIS [PINNED, no fragments]
+0.901	0.931	0.9155	0	8	raytrace engine, helium flux behind 20 g/cm2 Al: SRTC / OLTARIS [PINNED, no fragments]
+0.961	0.991	0.976	0	8	raytrace engine, helium flux behind 5 g/cm2 Al: SRTC / OLTARIS [PINNED, no fragments]

@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn electron_range_diagnostic_runs() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries unavailable");
+            crate::testsupport::note_skip("physics libraries unavailable");
             return;
         }
         let dd = Path::new("data/processed/jendl-5");
@@ -251,12 +251,12 @@ mod tests {
     /// (edep_MeV / n_events) / det_mass. Run: `SRTC_E_CHMS=1 cargo test --release
     /// --features geometry_3d chms_depth_dose_vs_geant4 -- --nocapture --ignored`.
     #[test]
-    #[ignore = "slow multi-depth 3D forward sweep; run explicitly"]
+    #[ignore = "diagnostic: prints, asserts only that the doses are finite; slow multi-depth 3D forward sweep; run explicitly"]
     fn chms_depth_dose_vs_geant4() {
         use crate::io::{HistorySamplingMode, SpectrumPoint};
         use crate::mc3d::spherical_forward_run::solid_si_sphere_forward_mm;
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries unavailable");
+            crate::testsupport::note_skip("physics libraries unavailable");
             return;
         }
         let dd = Path::new("data/processed/jendl-5");
@@ -335,7 +335,7 @@ mod tests {
     /// shallowest depth. Diagnoses Bug C (the 3D-forward depth-dose front-loading)
     /// in a geometry free of the sphere's tiny-target / source-angle confounders.
     #[test]
-    #[ignore = "slow multi-depth slab sweep; run explicitly"]
+    #[ignore = "diagnostic: prints, asserts only that the doses are finite; slow multi-depth slab sweep; run explicitly"]
     fn slab_depth_dose_shape() {
         if !crate::processed_libraries_present() {
             return;

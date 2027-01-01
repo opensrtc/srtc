@@ -97,7 +97,7 @@ fn neutrons_behind_thick_polyethylene_match_geant4() {
     let mut failures = Vec::new();
     let mut check = |what: String, value: f64, lo: f64, hi: f64| {
         println!("{what}: {value:.3}");
-        srtc_rs::testsupport::record_ratio(&what, value, lo, hi);
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(&what, value, lo, hi);
         if !(lo..=hi).contains(&value) {
             failures.push(format!("{what}: {value:.3} outside [{lo}, {hi}]"));
         }

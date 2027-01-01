@@ -150,19 +150,25 @@ fn setup() -> Option<(PathBuf, PathBuf)> {
 #[test]
 fn empty_ball_sees_the_environment_fluence() {
     let Some((root, dir)) = setup() else { return };
-    let t = run(&root, &dir, "void_ball", VOID_BALL, 3, 200_000);
+    let t = run(&root, &dir, "void_ball", VOID_BALL, 3, 2_000_000);
     let r = t.flux * t.area / TOTAL_FLUENCE;
     eprintln!(
         "flux x pi R^2 / total fluence = {r:.4} (R^2 pi = {:.3} cm2)",
         t.area
     );
     // Only ~1/64 of the launches cross the R = 5 ball inside the R = 40 source
-    // sphere, so this is noisy: 4 seeds (2026-11-28) read 1.032 / 1.003 / 0.979
-    // / 0.985, sd 0.024 — the old ±5% was 2σ. ±10% ≈ 4σ; a normalization error
-    // (π, 4, a missing area) is still far outside it.
+    // sphere: 200 000 of them scattered by 2%.
+    let (lo, hi) = srtc_rs::testsupport::record_comparison(
+        "empty ball in 10-20 MeV protons: flux x launch area / environment fluence",
+        t.flux * t.area,
+        TOTAL_FLUENCE,
+        0.90,
+        1.10,
+    );
     assert!(
-        (0.90..=1.10).contains(&r),
-        "per-source flux x pi R^2 = {:.4e}, environment fluence {TOTAL_FLUENCE:.4e} (ratio {r:.4})",
+        (lo..=hi).contains(&r),
+        "per-source flux x pi R^2 = {:.4e}, environment fluence {TOTAL_FLUENCE:.4e} \
+         (ratio {r:.4}, limits {lo:.4}-{hi:.4})",
         t.flux * t.area
     );
 }

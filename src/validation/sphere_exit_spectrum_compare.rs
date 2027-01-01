@@ -1279,8 +1279,10 @@ phits_rebinned_j,spectrum_l2_rel_pct,escape_phits,escape_srtc";
     mod tests {
         use super::*;
 
+        /// Cross-species collisions of a 5 MeV electron land in each group in
+        /// proportion to its coupling, and happen at the coupling's share.
         #[test]
-        fn forward_cross_production_photon_weight_below_survivor() {
+        fn cross_production_samples_the_couplings() {
             use crate::mc3d::mgxs::{CollisionKind, CrossSections, MultigroupXs};
             use crate::physics::MaterialKind;
             use rand::SeedableRng;
@@ -1288,46 +1290,49 @@ phits_rebinned_j,spectrum_l2_rel_pct,escape_phits,escape_srtc";
 
             let data = std::path::Path::new("data/processed/jendl-5");
             if !data.join("multigroup_coupled.h5").is_file() {
-                eprintln!("skip: multigroup data unavailable");
+                crate::testsupport::note_skip("multigroup data unavailable");
                 return;
             }
             let mg = crate::adjoint::MultigroupData::load(data).expect("mg");
             let xs = MultigroupXs::for_species(&mg, ParticleType::Electron).expect("xs");
             let material_id = MaterialKind::Al.id() as usize;
+            let mode = TransportMode::Forward;
             let from = CrossSections::group_of_energy(&xs, 5.0);
-            let (same, cross) =
-                xs.reactive_macroscopic_cm1(from, material_id, TransportMode::Forward);
-            if cross <= 0.0 {
-                return;
-            }
+            let (same, cross) = xs.reactive_macroscopic_cm1(from, material_id, mode);
+            assert!(cross > 0.0, "no cross-species coupling at 5 MeV");
 
             let mut rng = ChaCha8Rng::seed_from_u64(99);
-            let mut saw_cross = false;
-            for _ in 0..5000 {
-                let sample =
-                    xs.sample_collision(from, material_id, TransportMode::Forward, &mut rng);
-                if sample.kind != CollisionKind::CrossSpeciesProduction {
-                    continue;
+            let mut landed = std::collections::BTreeMap::new();
+            let (n, mut made) = (100_000, 0usize);
+            for _ in 0..n {
+                let sample = xs.sample_collision(from, material_id, mode, &mut rng);
+                if sample.kind == CollisionKind::CrossSpeciesProduction {
+                    *landed.entry(sample.out_group).or_insert(0usize) += 1;
+                    made += 1;
                 }
-                saw_cross = true;
-                let coupling = xs.coupling_macroscopic_cm1(
-                    from,
-                    sample.out_group,
-                    material_id,
-                    TransportMode::Forward,
-                );
-                assert!(
-                    coupling <= cross + 1e-9,
-                    "coupling {coupling} exceeds cross {cross}"
-                );
-                let w_photon = coupling / cross;
-                assert!(
-                    w_photon <= 1.0 + 1e-9,
-                    "fractional photon weight {w_photon} > 1"
-                );
             }
-            assert!(saw_cross, "expected cross-species samples at 5 MeV");
-            let _ = same;
+            let near = |count: usize, of: usize, p: f64| {
+                let sigma = (p * (1.0 - p) / of as f64).sqrt();
+                (count as f64 / of as f64 - p).abs() < 4.5 * sigma
+            };
+            let share = cross / (same + cross);
+            assert!(near(made, n, share), "{made} of {n} cross, not {share}");
+            let mut covered = 0.0;
+            for (&to, &count) in &landed {
+                let p = xs.coupling_macroscopic_cm1(from, to, material_id, mode) / cross;
+                assert!(p > 0.0, "landed in uncoupled group {to}");
+                covered += p;
+                if p * made as f64 > 20.0 {
+                    assert!(
+                        near(count, made, p),
+                        "group {to}: {count} of {made}, not {p}"
+                    );
+                }
+            }
+            assert!(
+                covered > 0.99,
+                "groups reached hold {covered} of the coupling"
+            );
         }
 
         #[test]

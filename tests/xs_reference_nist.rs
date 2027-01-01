@@ -331,7 +331,7 @@ fn photon_electron_proton_and_alpha_data_match_nist_across_z() {
         };
         gated += 1;
         let (wlo, whi) = WINDOWS[*window];
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!("NIST {what} {label} {wlo}-{whi} MeV (worst) [{kind}]"),
             *ratio,
             lo,

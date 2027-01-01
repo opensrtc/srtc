@@ -8,9 +8,8 @@
 //! see the CSV headers + docs/REFERENCE_CURVES.md).
 //!
 //! Assertions per depth:
-//!  - Si edep per source ratio SRTC/G4 within a measured band (proton agrees
-//!    0.99–1.05 incl. the Bragg rise; electron carries the known MG deviation and
-//!    is PINNED, with tight #[ignore] targets).
+//!  - Si edep per source ratio SRTC/G4 within a measured band (protons and
+//!    electrons agree; the neutrons 100 MeV protons make are PINNED high).
 //!  - primary-species mean energy in the Si (spectrum shape) ratio within band.
 //!
 //! `SRTC_REF_SLAB_HIST` overrides histories (default CI-sized).
@@ -124,7 +123,7 @@ fn assert_slab_bands(case: &str, particle: ParticleKind, e0_mev: f64, bands: &[S
                     .ok()
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(9000),
-                lateral_half_width_cm: None,
+                lateral_half_width_cm: Some(10.0),
             },
         )
         .expect("SRTC slab run");
@@ -154,7 +153,7 @@ fn assert_slab_bands(case: &str, particle: ParticleKind, e0_mev: f64, bands: &[S
             band.shield_mm, srtc_edep, g4_edep, edep_ratio, band.edep.0, band.edep.1,
             srtc_emean, g4_emean, emean_ratio, band.emean.0, band.emean.1
         );
-        srtc_rs::testsupport::record_comparison(
+        let (edep_lo, edep_hi) = srtc_rs::testsupport::record_comparison(
             &format!(
                 "3D forward slab {case}, Si energy deposit behind {} mm Al, vs Geant4",
                 band.shield_mm
@@ -164,7 +163,7 @@ fn assert_slab_bands(case: &str, particle: ParticleKind, e0_mev: f64, bands: &[S
             band.edep.0,
             band.edep.1,
         );
-        srtc_rs::testsupport::record_comparison(
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(
             &format!(
                 "3D forward slab {case}, mean energy behind {} mm Al, vs Geant4",
                 band.shield_mm
@@ -174,16 +173,16 @@ fn assert_slab_bands(case: &str, particle: ParticleKind, e0_mev: f64, bands: &[S
             band.emean.0,
             band.emean.1,
         );
-        if !(band.edep.0..=band.edep.1).contains(&edep_ratio) {
+        if !(edep_lo..=edep_hi).contains(&edep_ratio) {
             failures.push(format!(
                 "{case} {} mm edep ratio {:.3} outside [{:.2},{:.2}]",
-                band.shield_mm, edep_ratio, band.edep.0, band.edep.1
+                band.shield_mm, edep_ratio, edep_lo, edep_hi
             ));
         }
-        if !(band.emean.0..=band.emean.1).contains(&emean_ratio) {
+        if !(lo..=hi).contains(&emean_ratio) {
             failures.push(format!(
                 "{case} {} mm mean-energy ratio {:.3} outside [{:.2},{:.2}]",
-                band.shield_mm, emean_ratio, band.emean.0, band.emean.1
+                band.shield_mm, emean_ratio, lo, hi
             ));
         }
         if let Some((sp, lo, hi)) = band.secondary {
@@ -203,7 +202,7 @@ fn assert_slab_bands(case: &str, particle: ParticleKind, e0_mev: f64, bands: &[S
                 "{case} {:>5.1} mm {sp}: intensity SRTC/G4 = {:.3} (band {:.2}-{:.2})",
                 band.shield_mm, r, lo, hi
             );
-            srtc_rs::testsupport::record_ratio(
+            let (lo, hi) = srtc_rs::testsupport::record_ratio(
                 &format!(
                     "3D forward slab {case}, {sp} intensity behind {} mm Al, vs Geant4",
                     band.shield_mm
@@ -249,7 +248,11 @@ fn srtc_3d_slab_proton_100mev_matches_geant4() {
         100.0,
         &[
             // Old bands 0.85–1.20 / 0.80–1.20 / 0.85–1.25 / 0.75–1.25 were
-            // 10–200σ wide; neutron 1.0–2.4 sat 3.4σ below its mean.
+            // 10–200σ wide.
+            //
+            // Neutrons PINNED high, cause unknown: seeds 1–3 read 1.35 / 1.39 / 1.37 in the
+            // reference's 200 mm wide slab at 400 000 histories (2026-12-31;
+            // 1.556 ± 0.165 over twelve seeds at 20 000 in an unbounded one).
             SlabBand {
                 shield_mm: 5.0,
                 edep: (0.90, 1.12),
@@ -260,7 +263,7 @@ fn srtc_3d_slab_proton_100mev_matches_geant4() {
                 shield_mm: 30.0,
                 edep: (0.92, 1.02),
                 emean: (0.95, 1.01),
-                secondary: Some(("neutron", 0.90, 2.25)),
+                secondary: Some(("neutron", 1.23, 1.51)),
             },
         ],
     );
@@ -283,8 +286,7 @@ fn srtc_3d_slab_electron_5mev_pinned_vs_geant4() {
             // low (units-immune γ:e⁻ probe reads 1.23; strategy doc P5).
             // Re-banded 2026-11-24 (ELECTRON_ADJOINT_CHMS_LOG.md M8–M9: brems
             // table fix, Molière+Mott CH-MS default on). Measured 1 mm edep
-            // 1.108 · Ē 1.091 · γ 0.953; 5 mm edep 1.086 · Ē 1.011 — inside the
-            // target bands below, which is why that test is no longer ignored.
+            // 1.108 · Ē 1.091 · γ 0.953; 5 mm edep 1.086 · Ē 1.011.
             // Re-pinned 2026-11-28 on the 12-seed means above (was 0.90–1.30 /
             // 0.80–1.30 / γ 0.80–1.35 / 0.85–1.25 / 0.80–1.30; the γ floor sat
             // 2.9σ below its mean of 0.897).
@@ -311,35 +313,6 @@ fn srtc_3d_slab_electron_5mev_pinned_vs_geant4() {
                 shield_mm: 5.0,
                 edep: (0.99, 1.10),
                 emean: (0.98, 1.06),
-                secondary: None,
-            },
-        ],
-    );
-}
-
-/// ACHIEVED 2026-11-24 (was 1.66× @1 mm, 0.79× @5 mm): un-ignored with the
-/// brems-table fix and Molière+Mott CH-MS (ELECTRON_ADJOINT_CHMS_LOG.md M8).
-#[test]
-fn srtc_3d_slab_electron_5mev_target_vs_geant4() {
-    assert_slab_bands(
-        "slab_e5",
-        ParticleKind::Electron,
-        5.0,
-        &[
-            // Agreement bands: Geant4 ± 15% for the deposit and mean energy
-            // (measured 1.02–1.11, σ ≤ 0.4%). The γ floor moved 0.80 → 0.75:
-            // the intensity is 0.897 ± 0.034 over 12 seeds (2026-11-28), so 0.80
-            // was 2.9σ and would flake.
-            SlabBand {
-                shield_mm: 1.0,
-                edep: (0.85, 1.15),
-                emean: (0.85, 1.15),
-                secondary: Some(("gamma", 0.75, 1.25)),
-            },
-            SlabBand {
-                shield_mm: 5.0,
-                edep: (0.85, 1.15),
-                emean: (0.85, 1.15),
                 secondary: None,
             },
         ],

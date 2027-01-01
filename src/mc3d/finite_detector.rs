@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn photon_response_has_the_right_limits() {
         let Some(t) = tables() else {
-            eprintln!("skip: no jendl-5 library");
+            crate::testsupport::note_skip("no jendl-5 library");
             return;
         };
         let si = MaterialKind::Si;

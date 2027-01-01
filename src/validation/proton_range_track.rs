@@ -179,20 +179,20 @@ mod tests {
     use std::io::Write;
     use std::path::Path;
 
-    // PSTAR CSDA range in Al [g/cm²] at a few energies (NIST), for an absolute anchor.
+    // CSDA range in Al [g/cm²] from Geant4's PSTAR stopping power, as an anchor.
     // mm Al = range[g/cm²] / 2.699 * 10.
     fn pstar_range_mm_al(e_mev: f64) -> Option<f64> {
-        let tbl = [(10.0, 0.1707), (30.0, 1.312), (60.0, 4.664), (100.0, 11.94)];
+        let tbl = [(10.0, 0.1707), (30.0, 1.187), (60.0, 4.061), (100.0, 10.02)];
         tbl.iter()
             .find(|(e, _)| (*e - e_mev).abs() < 1e-6)
             .map(|(_, r)| r / 2.699 * 10.0)
     }
 
     #[test]
-    #[ignore = "diagnostic; run explicitly with physics libraries present"]
+    #[ignore = "diagnostic: prints, asserts nothing; run explicitly with physics libraries present"]
     fn proton_range_phase0() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries unavailable");
+            crate::testsupport::note_skip("physics libraries unavailable");
             return;
         }
         let dd = Path::new("data/processed/jendl-5");

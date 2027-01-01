@@ -105,7 +105,7 @@ mod tests {
     fn fragmentation_yields_are_bounded() {
         let fragments = approximate_fragment_yields(Ion { z: 6, a: 12 }, 500.0);
         let sum: f64 = fragments.iter().map(|f| f.yield_per_reaction).sum();
-        assert!(sum <= 1.1);
+        assert!((sum - 1.0).abs() < 1e-9, "yields sum to {sum}");
         assert!(fragments
             .iter()
             .all(|f| f.energy_fraction > 0.0 && f.energy_fraction <= 1.0));

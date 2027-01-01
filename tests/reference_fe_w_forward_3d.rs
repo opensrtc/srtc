@@ -26,7 +26,7 @@
 //! ~2 min on 4 cores.
 //!
 //! Overrides: `SRTC_REF_FWD_FEW_HIST` (histories per spectrum bin, default
-//! 10 000), `SRTC_REF_FWD_FEW_SEED` (default 1). Worker count is
+//! 10 000 at 0.5 mm, 60 000 at 1 mm), `SRTC_REF_FWD_FEW_SEED` (default 1). Worker count is
 //! `SRTC_SPHERE_FWD_JOBS`; when unset this test uses every available core.
 #![cfg(feature = "geometry_3d")]
 
@@ -44,11 +44,12 @@ const AE9_FLUENCE: &str =
     "test_spectrums/350x350x53_export/350x350x53.AE9.output_mean_fluenceIntv.txt";
 const DATA_DIR: &str = "data/processed/jendl-5";
 
-fn hist_per_bin() -> usize {
+/// Histories per spectrum bin: the row's own count unless overridden.
+fn hist_per_bin(default: usize) -> usize {
     std::env::var("SRTC_REF_FWD_FEW_HIST")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(10_000)
+        .unwrap_or(default)
 }
 
 fn seed() -> u64 {
@@ -74,6 +75,7 @@ struct Band {
     material: MaterialKind,
     file: &'static str,
     mm: f64,
+    hist: usize,
     lo: f64,
     hi: f64,
 }
@@ -85,13 +87,18 @@ struct Band {
 /// forward e/γ fixes f534c5c and the conversion-daughter roulette d61490f):
 /// Fe 0.5 mm 0.996 / 0.994 / 0.994 / 1.020 (mean 1.001, per-run σ 0.022);
 /// Fe 1 mm 0.981 / 0.941 / 1.012 / 0.864 (mean 0.950, σ 0.064). At 200 000
-/// per bin the same points read 0.980 ± 0.004 and 1.007 ± 0.015. See
+/// per bin the same points read 0.980 ± 0.004 and 1.007 ± 0.015.
+///
+/// 2026-12-31: the 1 mm row runs 60 000 a bin (at 10 000 its band was
+/// 0.694–1.205): 1.035 / 0.993 / 1.023 over seeds 1–3, band ± 4σ and the
+/// reference's own error. See
 /// `docs/VALIDATION.md` and `docs/ELECTRON_ADJOINT_CHMS_LOG.md` (M15).
 const BANDS: &[Band] = &[
     Band {
         material: MaterialKind::Iron,
         file: "ae9_electron_fe.csv",
         mm: 0.5,
+        hist: 10_000,
         lo: 0.913,
         hi: 1.089,
     },
@@ -99,8 +106,9 @@ const BANDS: &[Band] = &[
         material: MaterialKind::Iron,
         file: "ae9_electron_fe.csv",
         mm: 1.0,
-        lo: 0.694,
-        hi: 1.205,
+        hist: 60_000,
+        lo: 0.91,
+        hi: 1.11,
     },
 ];
 
@@ -140,7 +148,7 @@ fn srtc_3d_forward_ae9_electron_fe_vs_geant4() {
             &mg,
             &tables,
             data,
-            hist_per_bin(),
+            hist_per_bin(b.hist),
             seed(),
             HistorySamplingMode::FixedPerBin,
         )
@@ -150,7 +158,7 @@ fn srtc_3d_forward_ae9_electron_fe_vs_geant4() {
             "fwd3d {:?} {} mm: SRTC {:.4e} ± {:.1e} rad/day, Geant4 {:.4e}, ratio {:.3} (band {:.3}–{:.3})",
             b.material, b.mm, r.dose_rad_day, r.dose_std_rad, g4, ratio, b.lo, b.hi
         );
-        srtc_rs::testsupport::record_ratio(
+        let (lo, hi) = srtc_rs::testsupport::record_ratio(
             &format!(
                 "3D forward AE9 e-, {:?} {} mm (solid), vs Geant4",
                 b.material, b.mm
@@ -159,10 +167,10 @@ fn srtc_3d_forward_ae9_electron_fe_vs_geant4() {
             b.lo,
             b.hi,
         );
-        if !(b.lo..=b.hi).contains(&ratio) {
+        if !(lo..=hi).contains(&ratio) {
             failures.push(format!(
                 "{:?} {} mm: SRTC/Geant4 {ratio:.3} outside {:.3}–{:.3}",
-                b.material, b.mm, b.lo, b.hi
+                b.material, b.mm, lo, hi
             ));
         }
     }

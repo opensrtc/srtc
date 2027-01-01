@@ -1,0 +1,5 @@
+# Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
+lo	hi	mean	sd	seeds	case
+0.995	1.005	1.001	0.00039	8	no interactions, 0.1 mm Al: 1D transmission / 1
+0.995	1.005	1.001	0.00057	8	no interactions, 1 mm Al: 1D transmission / 1
+0.995	1.005	1.001	0.00062	8	no interactions, 10 mm Al: 1D transmission / 1

@@ -99,6 +99,49 @@ fn every_example_parses() {
     );
 }
 
+/// The paths a 1D config names, as (upper-case key, value): `data_dir = "x"` in
+/// TOML, and `DATA_DIR=x` or `FILE=x` anywhere on a `.deck` card.
+fn named_paths(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('#') || line.starts_with("c ") {
+            continue;
+        }
+        let toml = line
+            .split_once('=')
+            .filter(|(key, _)| !key.trim().contains(' '));
+        let cards = line.split_whitespace().filter_map(|t| t.split_once('='));
+        for (key, value) in toml.into_iter().chain(cards) {
+            let key = key.trim().to_ascii_uppercase();
+            let value = value.trim().trim_matches('"');
+            if matches!(key.as_str(), "DATA_DIR" | "SPECTRUM_CSV" | "FILE") && !value.is_empty() {
+                let pair = (key, value.to_string());
+                if !out.contains(&pair) {
+                    out.push(pair);
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn named_paths_are_found_in_toml_and_on_deck_cards() {
+    let pair = |k: &str, v: &str| (k.to_string(), v.to_string());
+    assert_eq!(
+        named_paths(
+            "# DATA_DIR=/commented\ndata_dir = \"/opt/lib\"\nspectrum_csv=\"a.csv\"\n\
+             PHYSICS DATA_DIR=/data STOPPING=TOTAL\nRAYTRACE_CURVE NAME=X FILE=c/x.csv\n"
+        ),
+        [
+            pair("DATA_DIR", "/opt/lib"),
+            pair("SPECTRUM_CSV", "a.csv"),
+            pair("DATA_DIR", "/data"),
+            pair("FILE", "c/x.csv"),
+        ]
+    );
+}
+
 /// Every file an example names must be present, and resolved relative to the
 /// config rather than to the working directory.
 #[test]
@@ -116,6 +159,19 @@ fn every_example_resolves_the_files_it_names() {
                     if p.is_absolute() {
                         failures.push(format!(
                             "{}: {field} {} is absolute; committed examples must be relative",
+                            path.display(),
+                            p.display()
+                        ));
+                    }
+                }
+                if let Some(p) = cfg
+                    .forward_source
+                    .as_ref()
+                    .and_then(|f| f.fluence_file.as_ref())
+                {
+                    if p.is_absolute() || !p.is_file() {
+                        failures.push(format!(
+                            "{}: fluence_file {} is absolute or does not exist",
                             path.display(),
                             p.display()
                         ));
@@ -146,31 +202,32 @@ fn every_example_resolves_the_files_it_names() {
             ));
         }
 
-        // data_dir is the physics library, which is gitignored: its ABSENCE on a
-        // clean clone is expected and not a failure. What IS a failure is a
-        // committed example carrying an absolute path -- one machine's layout
-        // leaking into the repository. Checked against the file's own text,
-        // since the loader resolves the value before returning it.
+        // The file's own text, since the loader resolves a path before
+        // returning it. data_dir is the physics library, which is gitignored:
+        // its ABSENCE on a clean clone is expected, an absolute path is not.
+        // Every other file named must be there.
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        for line in text.lines() {
-            let line = line.trim();
-            if line.starts_with('#') || line.starts_with("c ") {
+        for (key, value) in named_paths(&text) {
+            if value.starts_with('/') || value.contains(":\\") {
+                failures.push(format!(
+                    "{}: {key} = {value} is an absolute path; committed examples must be relative",
+                    path.display(),
+                ));
                 continue;
             }
-            if let Some((key, value)) = line.split_once('=') {
-                let key = key
-                    .trim()
-                    .trim_start_matches(|c: char| !c.is_alphanumeric());
-                if !matches!(key, "data_dir" | "spectrum_csv" | "DATA_DIR" | "SPECTRUM") {
-                    continue;
-                }
-                let value = value.trim().trim_matches('"');
-                if value.starts_with('/') || value.contains(":\\") {
-                    failures.push(format!(
-                        "{}: {key} = {value} is an absolute path; committed examples must be relative",
-                        path.display(),
-                    ));
-                }
+            // An import's artifact is gitignored; the CAD file it is made from is not.
+            let file = path.parent().unwrap().join(&value);
+            let there = match value.strip_suffix(".geo/geometry.h5") {
+                Some(stem) => ["step", "stp", "igs"].iter().any(|ext| {
+                    path.parent()
+                        .unwrap()
+                        .join(format!("{stem}.{ext}"))
+                        .is_file()
+                }),
+                None => file.is_file(),
+            };
+            if key != "DATA_DIR" && !there {
+                failures.push(format!("{}: {key} {value} does not exist", path.display()));
             }
         }
     }
@@ -235,7 +292,23 @@ fn every_1d_example_has_a_source_to_run() {
 #[test]
 fn the_heavy_ion_example_runs() {
     let config = Path::new("examples/fwd_transport/gcr_heavy_ions.deck");
-    let cfg = srtc_rs::io::read_config(config).expect("read the heavy-ion example");
+    let mut cfg = srtc_rs::io::read_config(config).expect("read the heavy-ion example");
+    // The deck names the seed library `cargo build` writes; where only an
+    // evaluated one is present, run on that.
+    if !Path::new(&cfg.physics.data_dir)
+        .join("em_stopping.h5")
+        .is_file()
+    {
+        cfg.physics.data_dir = DATA_DIR.to_string();
+    }
+    let primaries: Vec<String> = cfg
+        .source
+        .particle_sources()
+        .expect("sources")
+        .iter()
+        .map(|spec| spec.particle.to_string())
+        .collect();
+    assert_eq!(primaries.len(), 5, "{primaries:?}");
     let data_dir = Path::new(&cfg.physics.data_dir);
     if !data_dir.join("em_stopping.h5").is_file() {
         srtc_rs::testsupport::note_skip(&format!(
@@ -253,11 +326,20 @@ fn the_heavy_ion_example_runs() {
             1,
         ))
         .expect("the heavy-ion example run");
-    assert!(
-        run.dose_rad_day.is_finite() && run.dose_rad_day > 0.0,
-        "heavy-ion example produced dose {}",
-        run.dose_rad_day
-    );
+    // Each primary must reach the detector; protons alone give a positive total.
+    let scored: Vec<String> = run
+        .dose_rows
+        .iter()
+        .filter(|row| row.dose_rad.is_finite() && row.dose_rad > 0.0)
+        .filter_map(|row| row.particle.map(|p| p.to_string()))
+        .collect();
+    println!("dose from {scored:?}");
+    for primary in &primaries {
+        assert!(
+            scored.contains(primary),
+            "no dose from {primary}; scored {scored:?}"
+        );
+    }
 }
 
 /// The README's quick start, run for real at trivial statistics.

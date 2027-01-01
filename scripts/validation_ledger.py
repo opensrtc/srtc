@@ -132,6 +132,10 @@ def suite_inputs(suite):
     if not (ROOT / test_file).is_file():
         sys.exit(f"validation_ledger: {test_file} does not exist (suite '{name}')")
     paths = {test_file, *suite.get("inputs", [])}
+    # Its limits as measured over several seeds (scripts/seed_bands.py).
+    seeds = f"tests/validation/seeds/{name}.tsv"
+    if tracked([seeds]):
+        paths.add(seeds)
     text = (ROOT / test_file).read_text()
     for lit in set(re.findall(r'"([A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)+)"', text)):
         if (ROOT / lit).exists() and tracked([lit]):

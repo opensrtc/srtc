@@ -91,12 +91,13 @@ fn radiative_fraction_matches_estar() {
             let got = tables
                 .electron_radiative_fraction(material(name), e)
                 .unwrap();
-            srtc_rs::testsupport::record_ratio(
+            let (lo, hi) = srtc_rs::testsupport::record_ratio(
                 &format!("{name} electron radiative share at {e} MeV, vs NIST ESTAR"),
                 got / r,
                 LO,
                 HI,
             );
+            assert!((lo..=hi).contains(&(got / r)), "{name} {e} MeV");
         }
     }
 }
@@ -120,14 +121,14 @@ fn water_radiative_share_is_additive_not_mean_z() {
     // MeV cm²/g -> 0.0852. The 800 rule at Z̄ = 3.33 gave 0.0536.
     let reference = 0.1832 / (1.968 + 0.1832);
     let ratio = got / reference;
-    srtc_rs::testsupport::record_ratio(
+    let (lo, hi) = srtc_rs::testsupport::record_ratio(
         "water electron radiative share at 10 MeV, vs NIST ESTAR",
         ratio,
         0.97,
         1.03,
     );
     assert!(
-        (0.97..=1.03).contains(&ratio),
+        (lo..=hi).contains(&ratio),
         "water radiative share at 10 MeV {got:.5} vs ESTAR {reference:.5} ({ratio:.4})"
     );
 }

@@ -373,7 +373,7 @@ fn production_runs_in_a_thin_sheet_have_no_geometry_artefact() {
     let dir = workdir("run");
     let mut failures = Vec::new();
     let mut check = |label: String, value: f64, reference: f64, (lo, hi): (f64, f64)| {
-        srtc_rs::testsupport::record_comparison(&label, value, reference, lo, hi);
+        let (lo, hi) = srtc_rs::testsupport::record_comparison(&label, value, reference, lo, hi);
         let r = value / reference;
         println!("{label}: {r:.4}  ({value:.4e} rad/day)");
         if !(lo..=hi).contains(&r) {
@@ -554,7 +554,7 @@ fn flat_detector_option_matches_the_geant4_finite_slab() {
             let slack = 2.0 * se / reference;
             let label =
                 format!("flat detector, {source} behind {um} um Al: srtc raytrace / Geant4");
-            srtc_rs::testsupport::record_comparison(
+            let (lo, hi) = srtc_rs::testsupport::record_comparison(
                 &label,
                 dose,
                 reference,
@@ -562,7 +562,7 @@ fn flat_detector_option_matches_the_geant4_finite_slab() {
                 hi + slack,
             );
             println!("{label}: {r:.4}  ({dose:.4e} rad/day)");
-            if !(lo - slack..=hi + slack).contains(&r) {
+            if !(lo..=hi).contains(&r) {
                 failures.push(format!("{label}: {r:.4} outside [{lo}, {hi}]"));
             }
         }

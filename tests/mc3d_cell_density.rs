@@ -85,10 +85,13 @@ fn stretching_a_deck_at_constant_areal_density_keeps_the_deposit() {
         let ignored = deposit(particle, energy, 1.0, 4.0);
         let ratio = foam / solid;
         println!(
-            "{particle}: foam / solid {ratio:.4}, at full density {:.4}",
+            "{particle}: foam / solid {ratio:.6}, at full density {:.4}",
             ignored / solid
         );
-        assert!((ratio - 1.0).abs() < 0.03, "{particle}: {ratio}");
+        // Both runs draw the same random numbers, so this is not statistics: the
+        // ratio is 1 to 2e-5 at seeds 7 to 10, where the deposit itself scatters
+        // by 0.2% (proton), 2% (electron) and 5% (photon).
+        assert!((ratio - 1.0).abs() < 1e-3, "{particle}: {ratio}");
         // Without the cell's density the stretched ball is four times as thick.
         assert!((ignored / solid - 1.0).abs() > 0.2, "{particle}");
     }

@@ -46,8 +46,8 @@ L7 real proton gap --> multigroup, Si detector, spectrum grid
 | **L0** | Weight and energy conserved (no collisions) | Yes | w_out = w_in | `adjoint_rustino_conservation` weight tests |
 | **L1** | Source / birth normalization | Yes | rustino gate PASS | `cargo test --test rustino_gate` |
 | **L1.5** | Power-law spectrum (stratified adjoint + forward) | Yes | flat pre-norm; power-law post-norm | `cargo test --test rustino_power_law_spectrum` |
-| **L2** | Solid-angle quadrature | Yes | GL weights sum to 4pi | `sn_azimuth_integrated_angular_weights_sum_four_pi` |
-| **L3** | Isotropic mu second moment | Yes | E[mu^2] ~ 1/3 | `isotropic_mu_sampling_second_moment` |
+| **L2** | Solid-angle quadrature | Yes | GL weights sum to 4pi | `sn_gauss_legendre_*` in `adjoint_rustino_conservation` |
+| **L3** | Isotropic mu second moment | Yes | E[mu^2] ~ 1/3 | `isotropic_scatter_cosine_has_the_isotropic_moments` |
 | **L4** | P0 self-scatter | MG data | 3D self0 matches the transport-corrected library value | `scatter_angular_validation` |
 | **L5** | Adjoint transpose | Analytic | reciprocity test | `adjoint_forward_reciprocity_3d` |
 | **L6** | Rustino 1D forward vs 3D adjoint slab | Yes | abs(delta) < 5% | `rustino_adjoint_1d_vs_3d_tight_at_thin_depths` |
@@ -136,7 +136,7 @@ passes — electron issues are separate from thin-Al proton gaps.
 | **E0** | Electron weight conserved (AnalyticXs, no CSD) | Yes | w_out = w_in | `electron_adjoint_weight_conserved_*` in `adjoint_rustino_conservation` |
 | **E1** | Electron zero-σ 1D forward vs 3D adjoint | Yes | abs(Δ) < 5% | `electron_adjoint_1d_vs_3d_*` in `adjoint_rustino_conservation` |
 | **E1.5** | Electron power-law spectrum (stratified) | Yes | flat pre-norm; power-law post-norm | `electron_power_law_spectrum_suite` |
-| **E3** | CrossSpeciesProduction in 3D electron transport | No | cross > 0 | `electron_transport_produces_cross_species_collisions` |
+| **E3** | CrossSpeciesProduction in 3D electron transport | No | ESTAR radiative yield, and sampled as often as the matrix says | `electron_bremsstrahlung_rate_matches_estar_and_is_sampled` |
 | **E4** | Brems-off eliminates cross-species channel | Mock | cross = 0 | `brems_off_eliminates_cross_species_production` (`cargo test -p srtc-rs mgxs`) |
 | **E5** | Out-group histogram vs transfer row (brems) | No | max bin err < 8% | `electron_cross_species_sampling_matches_transfer_row` |
 | **E6** | Continuous 1D forward vs MG adjoint 1D | No | finite doses; MG fwd/adj identity | `mono_electron_10mev_forward_1d_vs_mg_adjoint_1d` |

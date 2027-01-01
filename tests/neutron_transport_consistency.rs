@@ -249,7 +249,8 @@ fn band_sum(bounds: &[f64], v: &[f64], lo: f64, hi: f64) -> f64 {
 /// The MC neutron flux from a source at `e_mev` against the operator's own
 /// infinite-medium solution, band by band (bands holding < 2% of the flux
 /// are reported, not gated: their MC error is larger than the band).
-fn check_neutrons(e_mev: f64, n: usize) -> Option<(Operator, Vec<f64>, Vec<f64>)> {
+/// `run` names the run in the record: two tests make the 14 MeV one.
+fn check_neutrons(run: &str, e_mev: f64, n: usize) -> Option<(Operator, Vec<f64>, Vec<f64>)> {
     if !Path::new(DATA_DIR).join("multigroup_coupled.h5").is_file() {
         srtc_rs::testsupport::note_skip(&format!("multigroup library ({DATA_DIR}) unavailable"));
         return None;
@@ -258,7 +259,14 @@ fn check_neutrons(e_mev: f64, n: usize) -> Option<(Operator, Vec<f64>, Vec<f64>)
     let det = op.infinite_medium(op.group_of(e_mev));
     let (mc, mc_g) = run_mc_both(&op, e_mev, n).expect("MC run");
     let total: f64 = det.iter().sum();
+    // Zero on a charged-particle library (no iron neutron data below ~230 MeV),
+    // where every band would be passed over.
+    assert!(
+        total > 0.0,
+        "{e_mev} MeV: the library has no neutron cross section to check"
+    );
     let mut failures = Vec::new();
+    let mut gated_flux = 0.0;
     for (lo, hi) in BANDS {
         let (d, m) = (
             band_sum(&op.bounds_mev, &det, lo, hi),
@@ -269,14 +277,33 @@ fn check_neutrons(e_mev: f64, n: usize) -> Option<(Operator, Vec<f64>, Vec<f64>)
         }
         let r = m / d;
         let gated = d >= 0.02 * total;
+        if gated {
+            gated_flux += d;
+        }
         eprintln!(
             "{e_mev} MeV source | {lo:>7} - {hi:<5} MeV: operator Φ {d:.4e} cm  MC {m:.4e} cm  MC/operator {r:.3}{}",
             if gated { "" } else { "  (not gated)" }
         );
-        if gated && !(0.95..=1.05).contains(&r) {
-            failures.push(format!("{lo}-{hi} MeV {r:.3}"));
+        if gated {
+            let (least, most) = srtc_rs::testsupport::record_comparison(
+                &format!("infinite iron, {run}, {lo:?}-{hi:?} MeV neutron flux: MC / own operator"),
+                m,
+                d,
+                0.95,
+                1.05,
+            );
+            if !(least..=most).contains(&r) {
+                failures.push(format!(
+                    "{lo}-{hi} MeV {r:.3} (limits {least:.3}-{most:.3})"
+                ));
+            }
         }
     }
+    assert!(
+        gated_flux > 0.9 * total,
+        "{e_mev} MeV: the gated bands hold only {:.2} of the flux",
+        gated_flux / total
+    );
     let mt: f64 = mc.iter().sum();
     eprintln!(
         "{e_mev} MeV source | total: operator {total:.4e} MC {mt:.4e} ratio {:.3}",
@@ -295,7 +322,7 @@ fn check_neutrons(e_mev: f64, n: usize) -> Option<(Operator, Vec<f64>, Vec<f64>)
 /// captured: the collision rate and the elastic energy transfer alone.
 #[test]
 fn iron_infinite_medium_1_mev_matches_the_operator() {
-    check_neutrons(1.0, histories() / 2);
+    check_neutrons("1 MeV neutron source", 1.0, histories() / 2);
 }
 
 /// 14 MeV: (n,n′) continuum and (n,2n) — the multiplicity σ_s/σ_t > 1 that
@@ -303,25 +330,29 @@ fn iron_infinite_medium_1_mev_matches_the_operator() {
 /// (MC/operator 0.81 below 5 MeV).
 #[test]
 fn iron_infinite_medium_14_mev_matches_the_operator() {
-    check_neutrons(14.0, histories());
+    check_neutrons("14 MeV neutron source", 14.0, histories());
 }
 
 /// 100 MeV: the MT5 cascade, ν ≈ 2.5 neutrons per reaction.
 #[test]
 fn iron_infinite_medium_100_mev_matches_the_operator() {
-    check_neutrons(100.0, histories() / 2);
+    check_neutrons("100 MeV neutron source", 100.0, histories() / 2);
 }
 
 /// The photons the neutron field makes: the tracker's n→γ production and
 /// γ transport against the operator's own coupled balance, above 1 MeV.
 #[test]
 fn iron_infinite_medium_14_mev_photons_match_the_operator() {
-    let Some((op, det_n, mc_g)) = check_neutrons(14.0, histories()) else {
+    let Some((op, det_n, mc_g)) = check_neutrons(
+        "14 MeV neutron source of the photon test",
+        14.0,
+        histories(),
+    ) else {
         return;
     };
     let det_g = op.infinite_medium_photons(&det_n);
     let mut failures = Vec::new();
-    for (lo, hi) in [(1.0, 3.0), (3.0, 10.0)] {
+    for (lo, hi, most) in [(1.0, 3.0, 1.12), (3.0, 10.0, 1.07)] {
         let (d, m) = (
             band_sum(&op.bounds_g_mev, &det_g, lo, hi),
             band_sum(&op.bounds_g_mev, &mc_g, lo, hi),
@@ -330,10 +361,23 @@ fn iron_infinite_medium_14_mev_photons_match_the_operator() {
         eprintln!(
             "photons {lo} - {hi} MeV: operator Φ {d:.4e} cm  MC {m:.4e} cm  MC/operator {r:.3}"
         );
-        // 1–3 MeV reads 1.06 at 80 000 histories (open, a few per cent high);
-        // the seed-to-seed spread at the gate's 20 000 is about 0.02.
-        if !(0.93..=1.12).contains(&r) {
-            failures.push(format!("{lo}-{hi} MeV {r:.3}"));
+        // 1–3 MeV reads 1.06 at 80 000 histories (open, a few per cent high),
+        // 3–10 MeV 1.00; the seed-to-seed spread at the gate's 20 000 is about
+        // 0.02.
+        let (least, most) = srtc_rs::testsupport::record_comparison(
+            &format!(
+                "infinite iron, 14 MeV neutron source, {lo:?}-{hi:?} MeV photon flux: \
+                 MC / own operator"
+            ),
+            m,
+            d,
+            0.93,
+            most,
+        );
+        if !(least..=most).contains(&r) {
+            failures.push(format!(
+                "{lo}-{hi} MeV {r:.3} (limits {least:.3}-{most:.3})"
+            ));
         }
     }
     assert!(
@@ -407,6 +451,7 @@ fn tracker_neutron_rates_equal_the_operator() {
     let xs = MultigroupXs::for_coupled_all(&mg).unwrap();
     let m = mg.material(IRON).unwrap();
     let mut bad = Vec::new();
+    let mut checked = 0usize;
     for g in 0..op.nn {
         let from = op.n0 + g;
         let st = m.sigma_total[from];
@@ -414,6 +459,7 @@ fn tracker_neutron_rates_equal_the_operator() {
         if st <= 0.0 || st - self_el <= 0.0 {
             continue;
         }
+        checked += 1;
         let delta = (st - m.sigma_transport[from]).max(0.0);
         let flight = xs.sigma_total(from, IRON as usize) / RHO_FE;
         let scatter = xs.sigma_scatter(from, IRON as usize, TransportMode::Forward) / RHO_FE;
@@ -427,6 +473,9 @@ fn tracker_neutron_rates_equal_the_operator() {
             ));
         }
     }
+    // Iron has a cross section in every group of a library with neutron data; a
+    // charged-particle library has one above ~230 MeV only.
+    assert_eq!(checked, op.nn, "neutron groups with a cross section");
     assert!(
         bad.is_empty(),
         "tracker rates depart from the operator: {}",

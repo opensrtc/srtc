@@ -94,14 +94,14 @@ fn light_ion_production_by_96_mev_neutrons_against_measurement() {
                 "{name} (n,x{:<8}) at {NEUTRON_MEV} MeV: library {library_mb:7.1} mb, measured {:6.1} ± {:.1}, ratio {ratio:.3} (band {}–{})",
                 r.ion, r.measured_mb.0, r.measured_mb.1, r.band.0, r.band.1
             );
-            srtc_rs::testsupport::record_comparison(
+            let (lo, hi) = srtc_rs::testsupport::record_comparison(
                 &format!("{name} (n,x{}) at 96 MeV vs measurement", r.ion),
                 library_mb,
                 r.measured_mb.0,
                 r.band.0,
                 r.band.1,
             );
-            if !(r.band.0..=r.band.1).contains(&ratio) {
+            if !(lo..=hi).contains(&ratio) {
                 failures.push(format!("{name} {}: {ratio:.3}", r.ion));
             }
         }

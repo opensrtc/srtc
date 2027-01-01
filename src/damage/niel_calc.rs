@@ -327,18 +327,24 @@ mod tests {
     const SI_A: f64 = 28.0855;
     const SI_TD: f64 = 21.0;
 
-    /// Electrons in Si vs Akkerman 2001 Fig. 1 (±40% figure-reading band).
-    /// Measured 2026-11-28: ratio 1.099 @1 MeV, 0.902 @10 MeV. The band was
-    /// ±50%; brought to the ±40% the reading uncertainty documents.
+    /// Electrons against ECSS-E-HB-10-12A Table 8 (Akkerman et al.): Si from
+    /// the elemental formula, GaAs through the compendium and Bragg additivity.
+    /// Pinned known gap, cause unknown: this model reads 0.83-0.91 of the table,
+    /// as the shipped curves do (`builtin_electron_curves_match_ecss_table`,
+    /// same band).
     #[test]
-    fn electron_si_matches_akkerman_fig1() {
-        for (e, expect) in [(1.0, 2.5e-5), (10.0, 1.0e-4)] {
-            let v = electron_coulomb_niel_element(e, SI_Z, SI_A, SI_TD);
-            let ratio = v / expect;
-            assert!(
-                (0.6..=1.4).contains(&ratio),
-                "electron Si NIEL @{e} MeV = {v:.3e}, expected ~{expect:.1e} (ratio {ratio:.2})"
-            );
+    fn electron_si_and_gaas_match_ecss_table() {
+        let gaas: MaterialKind = "gallium_arsenide".parse().unwrap();
+        let gaas = coulomb_niel_curve(gaas, ParticleKind::Electron).unwrap();
+        for (e, si_ref, gaas_ref) in [(1.0, 3.21e-5, 2.40e-5), (10.0, 1.09e-4, 8.94e-5)] {
+            let si = electron_coulomb_niel_element(e, SI_Z, SI_A, SI_TD);
+            for (name, v, reference) in [("Si", si, si_ref), ("GaAs", gaas.eval(e), gaas_ref)] {
+                let ratio = v / reference;
+                assert!(
+                    (0.78..=1.0).contains(&ratio),
+                    "{name} electron NIEL @{e} MeV = {v:.3e}, {ratio:.3} of ECSS Table 8"
+                );
+            }
         }
     }
 
@@ -348,15 +354,17 @@ mod tests {
         assert_eq!(electron_coulomb_niel_element(0.05, SI_Z, SI_A, SI_TD), 0.0);
     }
 
-    /// Protons in Si @10 MeV: Coulomb-dominated, matches the published total
-    /// (6.6e-3 MeV·cm²/g — the same anchor the shipped curve pins).
+    /// Protons in Si at 10 MeV, Coulomb plus nuclear-inelastic, lie between the
+    /// two totals of ECSS-E-HB-10-12A Table 9 (Summers 7.89e-3, Akkerman
+    /// 9.62e-3). The Coulomb term is 79% of the sum.
     #[test]
-    fn proton_si_10mev_matches_published_total() {
-        let v = proton_coulomb_niel_element(10.0, SI_Z, SI_A, SI_TD);
-        let ratio = v / 6.6e-3;
+    fn proton_si_10mev_total_is_within_the_ecss_pair() {
+        let coulomb = proton_coulomb_niel_element(10.0, SI_Z, SI_A, SI_TD);
+        let nuclear = crate::damage::niel::proton_nuclear_niel_element(SI_Z, 10.0).unwrap();
+        let v = coulomb + nuclear;
         assert!(
-            (0.8..=1.25).contains(&ratio),
-            "proton Si NIEL @10 MeV = {v:.3e} (ratio to published {ratio:.2})"
+            (7.89e-3..=9.62e-3).contains(&v),
+            "proton Si NIEL @10 MeV = {coulomb:.3e} + {nuclear:.3e}"
         );
     }
 
@@ -373,17 +381,18 @@ mod tests {
         );
     }
 
-    /// Compendium-driven compound curve: GaAs sits ~2× below Si at 1 MeV for
-    /// electrons (Akkerman Fig. 1 ordering) when computed via the registry.
+    /// A compendium curve is its element's formula on the energy grid, and a
+    /// proton curve says that it is Coulomb-only.
     #[test]
     fn computed_curves_from_compendium() {
-        let si = coulomb_niel_curve(MaterialKind::Si, ParticleKind::Electron).expect("si curve");
-        let si_1mev = si.eval(1.0);
-        assert!(si_1mev > 0.0);
-        // Aluminum: no shipped curve — the computed path is the only source.
         let al = coulomb_niel_curve(MaterialKind::Al, ParticleKind::Proton).expect("al curve");
-        assert!(al.eval(10.0) > 0.0);
-        // Proton curves label their Coulomb-only status.
+        let want =
+            proton_coulomb_niel_element(10.0, 13, atomic_mass_u(13), displacement_threshold_ev(13));
+        assert!(
+            (al.eval(10.0) / want - 1.0).abs() < 2e-3,
+            "{}",
+            al.eval(10.0)
+        );
         assert!(al.label().contains("Coulomb-only"));
     }
 
@@ -436,6 +445,10 @@ mod tests {
         assert!(q_low > 0.7, "Q(1 keV) = {q_low}");
         assert!(q_high < 0.35, "Q(1 MeV) = {q_high}");
         assert!(q_low > q_high);
+        // A 5 MeV alpha in Si, pinned to the same value as the build-time copy
+        // in srtc-data/src/niel_nuclear.rs.
+        let q_alpha = lindhard_partition(5.0, 2, 4.0, SI_Z, SI_A);
+        assert!((q_alpha / 8.025e-4 - 1.0).abs() < 1e-3, "{q_alpha}");
     }
 }
 

@@ -6,6 +6,7 @@ import {
   eulerToMat,
   Frame,
   IDENTITY_FRAME,
+  matApply,
   matToEuler,
   V3,
 } from "./transform";
@@ -26,6 +27,12 @@ describe("euler <-> matrix", () => {
       [m[0] * 1 + m[1] * 0 + m[2] * 0, m[3] * 1 + m[4] * 0 + m[5] * 0, m[6] * 1 + m[7] * 0 + m[8] * 0],
       [0, 1, 0],
     );
+    // X first, then Z: +x stays and goes to +y, +y goes by +z to +z, +z goes by
+    // -y to +x. Rx·Ry·Rz would send +x to +z.
+    const two = eulerToMat([90, 0, 90]);
+    close(matApply(two, [1, 0, 0]), [0, 1, 0]);
+    close(matApply(two, [0, 1, 0]), [0, 0, 1]);
+    close(matApply(two, [0, 0, 1]), [1, 0, 0]);
   });
 
   it("round-trips a general rotation", () => {
@@ -119,6 +126,21 @@ describe("flattenTree", () => {
       ], [0, 0, 90]),
     ]);
     close((flattenTree(tree)[0] as { center: V3 }).center, [5, 10, 0]);
+  });
+
+  it("applies the outer rotation last when the two axes differ", () => {
+    // Inner: 90° about X takes (0, 2, 0) to (0, 0, 2), then +10x. Outer: 90° about
+    // Z takes (10, 0, 2) to (0, 10, 2), then +5x. The other order gives (5, 0, 12).
+    const tree = group("root", [0, 0, 0], [
+      group("outer", [5, 0, 0], [
+        group("inner", [10, 0, 0], [
+          { kind: "shape", id: "s", shape: box([0, 2, 0], "s") },
+        ], [90, 0, 0]),
+      ], [0, 0, 90]),
+    ]);
+    const out = flattenTree(tree)[0] as { center: V3; rotation?: V3 };
+    close(out.center, [5, 10, 2]);
+    close(out.rotation ?? [0, 0, 0], [90, 0, 90]);
   });
 
   it("rotates a cylinder's axis as a direction, not a point", () => {
@@ -215,6 +237,9 @@ describe("assembly chain → group tree", () => {
     }
 
     const flat = flattenTree(tree)[0] as { offset: V3; rotation?: V3 };
+    // By hand: +10x turned to +10y by the outer level, which sits at +5x.
+    close(flat.offset, [5, 10, 0]);
+    close(flat.rotation ?? [0, 0, 0], [0, 0, 90]);
     close(flat.offset, applyFrame(ref, [0, 0, 0]));
     close(flat.rotation ?? [0, 0, 0], matToEuler(ref.rot!));
   });

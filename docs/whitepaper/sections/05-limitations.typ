@@ -51,18 +51,18 @@ other is wrong by a factor of three before any physics is considered.
 
 == Protons behind very thin shields
 
-Below roughly 0.5 mm of aluminium the 1D forward solver under-predicts proton
-dose, reaching about 0.60 of Shield2Dose at 0.1 mm. Over the range where it is
-sound --- 0.5 to 10 mm --- it tracks the same reference at 0.86 to 0.97.
+Behind less than about 0.5 mm of aluminium, the proton dose depends strongly on
+the thickness of the detector, because many of the protons that get through stop
+inside it. Behind 0.1 mm, Geant4 gives 41.6 rad/day in 100 µm of silicon and
+65.6 in 10 µm; the 1D forward solver gives 42.4 and 62. Shield2Dose tabulates
+69.9 for a very thin detector.
 
-The deficit is held at its measured value by
-`reference_dose_depth::srtc_1d_forward_proton_thin_shield_pinned`, with
-`..._thin_shield_target` carrying the band the physics should reach.
+An earlier version of this document compared the 100 µm result with
+Shield2Dose and reported a deficit of 0.60. That was the detector, not the
+transport. With a 10 µm detector the ratio is 0.89, gated by
+`reference_dose_depth::srtc_1d_forward_matches_shield2dose_proton_thin_shield`.
 
-For a shield thinner than half a millimetre of aluminium, prefer a reference
-code. Note that this is the regime where the shield is thin compared with the
-detector and its mounting, so the geometry idealisation is doing more work than
-the transport.
+State the detector thickness with any dose behind a shield this thin.
 
 == Electrons beyond the primary range <sec-lim-electrons>
 
@@ -234,10 +234,6 @@ band whose run takes the sequential path, and those all need re-measuring.
 #table(
   columns: (1.9fr, 1.5fr, 1.6fr),
   [Limitation], [Measured], [Held by],
-
-  [Proton dose, aluminium thinner than 0.5 mm],
-  [0.60 of Shield2Dose at 0.1 mm],
-  [`reference_dose_depth`],
 
   [Photon-carried electron dose, production 3D adjoint],
   [about half of a forward run; AE9 0.81--0.87 of Geant4 to 5 mm Al],

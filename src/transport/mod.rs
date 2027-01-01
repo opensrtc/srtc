@@ -2097,6 +2097,8 @@ mod tests {
         }
     }
 
+    const RAD_PER_MEV_PER_G: f64 = 1.602_176_634e-8;
+
     fn run_shielded(
         shield: MaterialKind,
         depth_g_cm2: f64,
@@ -2269,7 +2271,7 @@ mod tests {
     #[test]
     fn step_cap_truncation_is_not_scored() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         let mut config = monoenergetic_config(
@@ -2297,46 +2299,9 @@ mod tests {
     }
 
     #[test]
-    fn areal_step_loses_energy() {
-        if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
-            return;
-        }
-        let mut particle = Particle {
-            kind: ParticleKind::Proton,
-            energy_mev: 10.0,
-            weight: 1.0,
-            hi_lineage: false,
-        };
-        let config = crate::io::read_config(std::path::Path::new(
-            "examples/fwd_transport/oltaris_al_si.toml",
-        ))
-        .unwrap();
-        let engine = TransportEngine::new(config).unwrap();
-        let loss = apply_continuous_loss(&engine, &mut particle, MaterialKind::Al, 0.1);
-        assert!(loss > 0.0);
-        assert!(particle.energy_mev < 10.0);
-    }
-
-    fn apply_continuous_loss(
-        engine: &TransportEngine,
-        particle: &mut Particle,
-        material: MaterialKind,
-        areal_g_cm2: f64,
-    ) -> f64 {
-        let dedx = engine
-            .tables
-            .stopping_power(particle.kind, material, particle.energy_mev)
-            .unwrap_or(0.0);
-        let loss = (dedx * areal_g_cm2).min(particle.energy_mev);
-        particle.energy_mev -= loss;
-        loss
-    }
-
-    #[test]
     fn equal_areal_metal_shielding_is_similar_to_aluminium() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         const DEPTH_G_CM2: f64 = 2.0;
@@ -2373,7 +2338,7 @@ mod tests {
     #[test]
     fn lower_z_materials_stop_protons_more_per_g_cm2() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         let tables = PhysicsTables::load("data/processed").unwrap();
@@ -2403,9 +2368,9 @@ mod tests {
     }
 
     #[test]
-    fn lower_z_mc_shielding_trends_better_than_aluminium() {
+    fn polyethylene_dose_of_protons_it_nearly_stops_is_pinned_low() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         const DEPTH_G_CM2: f64 = 2.0;
@@ -2422,33 +2387,39 @@ mod tests {
             HISTORIES,
         );
 
-        // Physics: at DEPTH_G_CM2 = 2.0 g/cm² the 50 MeV proton's CSDA range in PE
-        // (~2.05 g/cm² with correct NIST-PSTAR-consistent stopping) is almost exactly
-        // the shield thickness, so PE moderates the protons down to their Bragg peak
-        // right at the thin Si detector — high LET, ~2.3× the Al dose. Al (range
-        // ~2.9 g/cm²) still passes protons through at 12-24 MeV (low LET). This
-        // *inverts* the naive "lower-Z shields better" heuristic, which holds for
-        // total dose in an extended target but not for peak dose in a thin detector
-        // near end-of-range. (The prior ≤1.15 baseline only held because the old PE
-        // stopping table was ~8× too low, so PE didn't moderate at all — see the
-        // proton stopping-power fix. At a thin shield ≪ range the ratio is ~1.)
-        // Measured 2.077–2.081 (2026-11-28; 4 seed sets × 5 paired seeds, per-run
-        // RSE 0.18%). The old centre 2.28 ± 0.30 predates the per-material CSDA
-        // range tables and sat 5% from its lower edge.
+        // 2 g/cm² is just under the 50 MeV proton range in polyethylene and
+        // well under that in aluminium (2.9 g/cm²), so the protons leave at 8
+        // against 26 MeV, and the thin detector sees 2.54 times the dose when
+        // reactions are off.
+        //
+        // PINNED KNOWN GAP. Both libraries read far lower, because both hold a
+        // placeholder for elastic scattering in polyethylene, which takes 10%
+        // of a proton's energy each time: 0.28 b per atom in the seed library
+        // (2.08, 2026-11-28; 4 × 5 seeds, per-run RSE 0.18%), 0.67 b in the
+        // evaluated one (1.96, 2026-12-31), against about 0.1 b
+        // (`polyethylene_proton_elastic_is_a_nuclear_cross_section`). Expect
+        // about 2.5 when that is fixed.
+        let tables = PhysicsTables::load("data/processed").expect("tables");
+        let elastic: f64 = tables
+            .reaction_channels(ParticleKind::Proton, MaterialKind::Polyethylene, 100.0)
+            .iter()
+            .filter(|(name, _)| name.contains("_elastic"))
+            .map(|(_, sigma)| sigma)
+            .sum();
+        let expected = if elastic > 0.45 { 1.96 } else { 2.08 };
         assert_ratio_within(
             &pe,
-            2.08,
+            expected,
             0.06,
             3.0,
-            "polyethylene vs aluminium: PE moderates 50 MeV protons to their Bragg peak \
-             at the detector when shield ≈ range (end-of-range dose concentration)",
+            &format!("polyethylene vs aluminium, {elastic:.2} b elastic"),
         );
     }
 
     #[test]
     fn water_detector_scores_proton_dose() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         let config = monoenergetic_config(
@@ -2466,7 +2437,13 @@ mod tests {
                 11,
             ))
             .expect("transport run");
-        assert!(result.dose_rad_day > 0.0);
+        // No shield: fluence × water's stopping power at 50 MeV (Geant4's PSTAR).
+        let want = 0.05 * 12.38 * RAD_PER_MEV_PER_G;
+        assert!(
+            (result.dose_rad_day / want - 1.0).abs() < 0.02,
+            "{:.4e} rad vs {want:.4e}",
+            result.dose_rad_day
+        );
         let std_dev = result
             .dose_std_dev_rad
             .expect("water detector dose should have MC standard deviation");
@@ -2479,7 +2456,7 @@ mod tests {
     #[test]
     fn electron_transport_scores_bremsstrahlung_photon_dose() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         let config = monoenergetic_config(
@@ -2509,10 +2486,12 @@ mod tests {
         );
     }
 
+    /// An unshielded 10 MeV neutron beam scores fluence × silicon's kerma
+    /// factor; a library built without neutrons refuses the source.
     #[test]
-    fn neutron_transport_scores_expected_neutron_dose() {
+    fn neutron_source_scores_kerma_or_is_refused() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         let config = monoenergetic_config(
@@ -2521,8 +2500,15 @@ mod tests {
             MaterialKind::Si,
             10.0,
         );
-        let engine = TransportEngine::new(config).expect("transport engine");
+        let tables = PhysicsTables::load("data/processed").expect("tables");
+        let engine = TransportEngine::new(config);
+        if tables.neutrons_omitted() {
+            let err = engine.err().expect("no neutron data").to_string();
+            assert!(err.contains("charged-particle library"), "{err}");
+            return;
+        }
         let result = engine
+            .expect("transport engine")
             .run(RunRequest::new(
                 0.0,
                 2_000,
@@ -2536,57 +2522,101 @@ mod tests {
             .find(|row| row.particle == Some(ParticleKind::Neutron))
             .unwrap()
             .dose_rad;
+        // 0.05826 MeV cm²/g: silicon at 10 MeV in the JENDL-5 kerma tables.
+        let want = 0.01 * 0.05826 * RAD_PER_MEV_PER_G;
         assert!(
-            neutron_dose > 0.0,
-            "expected non-zero neutron dose, got {neutron_dose}"
+            (neutron_dose / want - 1.0).abs() < 0.02,
+            "{neutron_dose:.4e} rad vs {want:.4e}"
         );
     }
 
-    #[test]
-    fn electron_transport_loses_energy_and_scores_electron_dose() {
+    /// Exit counts of one species as `(bin centre, weight)`.
+    fn exit_spectrum(result: &RunResult, kind: ParticleKind) -> Vec<(f64, f64)> {
+        result
+            .spectrum_rows
+            .iter()
+            .filter(|row| row.particle == Some(kind) && !row.hi_secondary)
+            .map(|row| {
+                (
+                    (row.bin_low_mev * row.bin_high_mev).sqrt(),
+                    row.weighted_counts,
+                )
+            })
+            .collect()
+    }
+
+    fn fine_spectrum(config: &mut SimulationConfig, emin: f64, emax: f64) {
+        config.transport.spectrum_tally_emin_mev = Some(emin);
+        config.transport.spectrum_tally_emax_mev = Some(emax);
+        config.transport.spectrum_tally_bins = Some(5_000);
+    }
+
+    /// 5 MeV electrons behind 0.1 g/cm² of aluminium.
+    fn five_mev_electrons_behind_thin_aluminium() -> Option<RunResult> {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
-            return;
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
+            return None;
         }
-        let config = monoenergetic_config(
+        let mut config = monoenergetic_config(
             ParticleKind::Electron,
             MaterialKind::Al,
             MaterialKind::Water,
             5.0,
         );
+        fine_spectrum(&mut config, 0.1, 6.0);
         let engine = TransportEngine::new(config).expect("transport engine");
-        let result = engine
-            .run(RunRequest::new(
-                0.1,
-                2_000,
-                HistorySamplingMode::FixedPerBin,
-                21,
-            ))
-            .expect("transport run");
+        let request = RunRequest::new(0.1, 20_000, HistorySamplingMode::FixedPerBin, 21);
+        Some(engine.run(request).expect("transport run"))
+    }
+
+    #[test]
+    fn electrons_cross_thin_aluminium_and_score() {
+        let Some(result) = five_mev_electrons_behind_thin_aluminium() else {
+            return;
+        };
+        let exit = exit_spectrum(&result, ParticleKind::Electron);
+        let crossed: f64 = exit.iter().map(|(_, w)| w).sum();
+        // The source is 0.005 electrons/cm²; the range is 3.1 g/cm².
+        assert!((crossed / 0.005 - 1.0).abs() < 0.01, "crossed {crossed}");
         let electron_dose = result
             .dose_rows
             .iter()
             .find(|row| row.particle == Some(ParticleKind::Electron))
             .unwrap()
             .dose_rad;
-        assert!(electron_dose > 0.0);
+        assert!(electron_dose > 0.0 && electron_dose <= result.dose_rad_day);
+    }
+
+    /// Straggling spreads the loss and must leave its mean at the stopping
+    /// tables' value.
+    #[test]
+    #[ignore = "known fault: 5 MeV electrons lose 0.224 MeV in 0.1 g/cm2 Al, tables (and SRTC_E_1D_DISPERSION=0) 0.169; the straggled loss is clamped at 0, which cuts the gain half of the radiative Gaussian (sigma 0.22 MeV); transport/mod.rs:1310"]
+    fn electron_straggling_keeps_the_mean_loss() {
+        let Some(result) = five_mev_electrons_behind_thin_aluminium() else {
+            return;
+        };
+        let exit = exit_spectrum(&result, ParticleKind::Electron);
+        let crossed: f64 = exit.iter().map(|(_, w)| w).sum();
+        let mean = exit.iter().map(|(e, w)| e * w).sum::<f64>() / crossed;
+        let born = 5.0025;
+        let tables = PhysicsTables::load("data/processed").expect("tables");
+        let after = tables
+            .energy_after_g_cm2(ParticleKind::Electron, MaterialKind::Al, born, 0.1)
+            .expect("range table");
+        let (lost, want) = (born - mean, born - after);
+        // 0.22 MeV of spread over 20000 histories is 1% of the loss.
         assert!(
-            electron_dose <= result.dose_rad_day * 1.01,
-            "electron dose should not exceed total"
-        );
-        assert!(
-            result.dose_rad_day >= electron_dose,
-            "total dose should include electron contribution"
+            (lost / want - 1.0).abs() < 0.05,
+            "lost {lost} vs {want} MeV"
         );
     }
 
     #[test]
-    fn parallel_transport_matches_sequential_for_fixed_seed() {
+    fn parallel_transport_matches_sequential() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
-        std::env::set_var("SRTC_JOBS", "1");
         let config = monoenergetic_config(
             ParticleKind::Proton,
             MaterialKind::Al,
@@ -2595,87 +2625,80 @@ mod tests {
         );
         let engine = TransportEngine::new(config).expect("transport engine");
         let request = RunRequest::new(1.0, 2_000, HistorySamplingMode::FixedPerBin, 123);
-        let sequential = engine.run(request.clone()).expect("sequential run");
+        let sequential = engine.run_sequential(request.clone()).expect("sequential");
+        let parallel = engine.run_parallel(request, 96).expect("parallel run");
 
-        std::env::set_var("SRTC_JOBS", "96");
-        let parallel = engine.run(request).expect("parallel run");
-        std::env::remove_var("SRTC_JOBS");
-
-        // The sequential and parallel paths still seed differently (the ignored
-        // test in `tests/reproducibility.rs`), so this compares two independent
-        // samples: each run's dose RSD is 0.1–0.2%, and parallel/sequential − 1
-        // measured −1.2e-3…+1.2e-3 over six seeds (sd 1.0e-3, 2026-11-28). 1% is
-        // ~4σ of the difference; the old 5% was ~20σ.
+        // The two paths seed differently (the ignored test in
+        // `tests/reproducibility.rs`), so these are independent samples. On the
+        // evaluated library one run scatters by 0.5% and the difference by
+        // 0.7%; over 25 seeds of 40000 histories it averages 0.05% ± 0.03%
+        // (2026-12-31). 3% is 4σ.
         assert!(
-            (sequential.dose_rad_day - parallel.dose_rad_day).abs()
-                < sequential.dose_rad_day.max(1.0e-12) * 0.01,
-            "parallel dose {:.6e} should match sequential {:.6e} within 1%",
+            (parallel.dose_rad_day / sequential.dose_rad_day - 1.0).abs() < 0.03,
+            "parallel dose {:.6e} vs sequential {:.6e}",
             parallel.dose_rad_day,
             sequential.dose_rad_day
         );
     }
 
+    /// Behind 0.2 g/cm² of aluminium the 4π geometry passes on each exiting
+    /// electron its tabulated transmission of the straight-ahead weight.
     #[test]
     fn spherical_4pi_geometry_reduces_primary_electron_transmission() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
-        let straight = monoenergetic_config(
-            ParticleKind::Electron,
-            MaterialKind::Al,
-            MaterialKind::Si,
-            1.0,
-        );
-        let mut spherical = straight.clone();
-        spherical.transport.geometry = TransportGeometry::Spherical4Pi;
-
-        let straight = TransportEngine::new(straight)
-            .unwrap()
-            .run(RunRequest::new(
-                0.54,
-                8_000,
-                HistorySamplingMode::FixedPerBin,
-                22,
-            ))
-            .unwrap();
-        let spherical = TransportEngine::new(spherical)
-            .unwrap()
-            .run(RunRequest::new(
-                0.54,
-                8_000,
-                HistorySamplingMode::FixedPerBin,
-                22,
-            ))
-            .unwrap();
-        let straight_electron = straight
-            .dose_rows
+        let depth = 0.2;
+        let run = |geometry: TransportGeometry| {
+            let mut config = monoenergetic_config(
+                ParticleKind::Electron,
+                MaterialKind::Al,
+                MaterialKind::Si,
+                1.0,
+            );
+            config.transport.geometry = geometry;
+            fine_spectrum(&mut config, 0.1, 1.1);
+            let engine = TransportEngine::new(config).unwrap();
+            let request = RunRequest::new(depth, 20_000, HistorySamplingMode::FixedPerBin, 22);
+            let result = engine.run_sequential(request).unwrap();
+            (exit_spectrum(&result, ParticleKind::Electron), engine)
+        };
+        let (straight, engine) = run(TransportGeometry::StraightAhead);
+        let (spherical, _) = run(TransportGeometry::Spherical4Pi);
+        let layers = [ShieldLayer {
+            order: 1,
+            material: MaterialKind::Al,
+            thickness_g_cm2: depth,
+        }];
+        let sum = |rows: &[(f64, f64)]| rows.iter().map(|(_, w)| w).sum::<f64>();
+        let want: f64 = straight
             .iter()
-            .find(|row| row.particle == Some(ParticleKind::Electron))
-            .unwrap()
-            .dose_rad;
-        let spherical_electron = spherical
-            .dose_rows
-            .iter()
-            .find(|row| row.particle == Some(ParticleKind::Electron))
-            .unwrap()
-            .dose_rad;
-        // With in-transport dispersion (2026-07-31) the threshold suppression
-        // happens in transport for both geometries and the spherical ramp is
-        // recalibrated to near-zero shallow, so the old strict `< 0.85×`
-        // separation no longer holds; the surviving invariant is that the 4π
-        // correction never ADDS dose relative to straight-ahead.
+            .filter(|(_, w)| *w > 0.0)
+            .map(|(e, w)| {
+                w * geometry::electron_transmission(
+                    TransportGeometry::Spherical4Pi,
+                    *e,
+                    &layers,
+                    &engine.tables,
+                )
+            })
+            .sum();
+        let (straight, spherical) = (sum(&straight), sum(&spherical));
+        eprintln!("4π / straight {:.4}", spherical / straight);
         assert!(
-            spherical_electron <= straight_electron * 1.02,
-            "spherical electron angular correction should not exceed straight-ahead dose \
-             (straight={straight_electron:.4e}, spherical={spherical_electron:.4e})"
+            (spherical / want - 1.0).abs() < 0.005,
+            "{spherical} vs {want}"
         );
+        assert!(spherical < 0.95 * straight, "{spherical} vs {straight}");
     }
 
+    /// 1 MeV photons through 5 g/cm² of aluminium: exp(−μ·5) of them, 0.736, keep
+    /// their energy, and the per-species outputs add up to the total.
     #[test]
     fn photon_transport_attenuates_and_keeps_particle_outputs_separate() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         let mut config = monoenergetic_config(
@@ -2685,16 +2708,36 @@ mod tests {
             1.0,
         );
         config.geometry.detector_thickness_cm = 1.0;
+        fine_spectrum(&mut config, 0.01, 1.1);
         let engine = TransportEngine::new(config).expect("transport engine");
+        let n = 20_000;
         let result = engine
             .run(RunRequest::new(
                 5.0,
-                4_000,
+                n,
                 HistorySamplingMode::FixedPerBin,
                 31,
             ))
             .expect("transport run");
         assert!(result.dose_rad_day > 0.0);
+        // The source is 0.001 photons/cm² between 1 and 1.001 MeV; bins are
+        // 0.1% wide.
+        let uncollided = exit_spectrum(&result, ParticleKind::Photon)
+            .iter()
+            .filter(|(e, _)| *e > 0.999)
+            .map(|(_, w)| w)
+            .sum::<f64>()
+            / 0.001;
+        let mu = engine
+            .tables
+            .photon_total_cm2_g(MaterialKind::Al, 1.0005)
+            .expect("aluminium attenuation");
+        let want = (-5.0 * mu).exp();
+        let sigma = (want * (1.0 - want) / n as f64).sqrt();
+        assert!(
+            (uncollided - want).abs() < 4.5 * sigma,
+            "uncollided {uncollided} vs {want} ± {sigma}"
+        );
         let particle_sum: f64 = result
             .dose_rows
             .iter()
@@ -2715,7 +2758,7 @@ mod tests {
     #[test]
     fn rustino_traverses_al_shield_without_interactions() {
         if !crate::processed_libraries_present() {
-            eprintln!("skip: physics libraries (data/processed) unavailable");
+            crate::testsupport::note_skip("physics libraries (data/processed) unavailable");
             return;
         }
         use crate::io::Spectrum;
