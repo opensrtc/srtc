@@ -86,6 +86,45 @@ struct Job {
     dir: PathBuf,
     /// How many jobs its process runs: 1, or the size of its batch.
     batch: usize,
+    /// Asks the job to stop ([`JobRegistry::cancel`]). Only a job started with
+    /// [`RunOpts::stoppable`] listens.
+    cancel: Arc<tokio::sync::Notify>,
+    stoppable: bool,
+}
+
+/// How a single job's process is run, beyond the defaults every `srtc` run uses.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RunOpts {
+    /// The job can be stopped with [`JobRegistry::cancel`], and its process runs
+    /// in a process group of its own so that stopping it also stops whatever it
+    /// started (a script's `srtc` runs).
+    pub stoppable: bool,
+    /// Stop the job after this long.
+    pub timeout: Option<std::time::Duration>,
+}
+
+/// End a job's process group: ask first, then insist.
+///
+/// `kill(1)` and not a libc call, so this crate stays free of `unsafe`. The
+/// group id is the child's pid because the child was started with
+/// `process_group(0)`.
+#[cfg(unix)]
+async fn kill_group(pid: u32) {
+    let group = format!("-{pid}");
+    let signal = |sig: &'static str| {
+        let group = group.clone();
+        async move {
+            let _ = Command::new("kill")
+                .args([sig, "--", &group])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .await;
+        }
+    };
+    signal("-TERM").await;
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    signal("-KILL").await;
 }
 
 /// One job of a batch ([`JobRegistry::start_batch`]).
@@ -200,11 +239,12 @@ impl JobRegistry {
     pub fn snapshot(&self, id: &str, log_tail: usize, owner: &str) -> Option<Value> {
         let jobs = self.jobs.lock().unwrap();
         let j = jobs.get(id).filter(|j| j.owner == owner)?;
-        let tail = if j.log.len() > log_tail {
-            &j.log[j.log.len() - log_tail..]
-        } else {
-            &j.log[..]
-        };
+        // Cut on a character, not inside one: a script may print any text.
+        let mut from = j.log.len().saturating_sub(log_tail);
+        while !j.log.is_char_boundary(from) {
+            from += 1;
+        }
+        let tail = &j.log[from..];
         Some(json!({
             "id": j.id,
             "kind": j.kind,
@@ -213,6 +253,7 @@ impl JobRegistry {
             "result": j.result,
             "error": j.error,
             "created_unix": j.created_unix,
+            "stoppable": j.stoppable,
             "progress": (j.kind == "dose_depth_curve").then(|| curve_progress(&j.log)),
         }))
     }
@@ -297,11 +338,61 @@ impl JobRegistry {
         cwd: PathBuf,
         parse: ResultParser,
     ) -> String {
+        self.start_with_opts(
+            owner,
+            kind,
+            program,
+            args,
+            env,
+            cwd,
+            parse,
+            RunOpts::default(),
+        )
+    }
+
+    /// Like [`start_with_env`], with [`RunOpts`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_with_opts(
+        &self,
+        owner: &str,
+        kind: &str,
+        program: PathBuf,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+        cwd: PathBuf,
+        parse: ResultParser,
+        opts: RunOpts,
+    ) -> String {
         let id = self.insert(owner, kind, cwd.clone(), 1);
+        if opts.stoppable {
+            if let Some(j) = self.jobs.lock().unwrap().get_mut(&id) {
+                j.stoppable = true;
+            }
+        }
         let reg = self.clone();
         let id2 = id.clone();
-        tokio::spawn(async move { reg.run(id2, program, args, env, cwd, parse).await });
+        tokio::spawn(async move { reg.run(id2, program, args, env, cwd, parse, opts).await });
         id
+    }
+
+    /// Ask a running job to stop. `Err` says why it cannot be: not this owner's
+    /// job (reported as unknown), already finished, or not a stoppable kind.
+    pub fn cancel(&self, id: &str, owner: &str) -> Result<(), &'static str> {
+        let jobs = self.jobs.lock().unwrap();
+        let j = jobs
+            .get(id)
+            .filter(|j| j.owner == owner)
+            .ok_or("no such job")?;
+        if j.status != "running" {
+            return Err("the job has already finished");
+        }
+        if !j.stoppable {
+            return Err("this kind of job cannot be stopped");
+        }
+        // `notify_one` keeps a permit, so a job still waiting for a slot stops
+        // as soon as it starts.
+        j.cancel.notify_one();
+        Ok(())
     }
 
     fn insert(&self, owner: &str, kind: &str, dir: PathBuf, batch: usize) -> String {
@@ -323,6 +414,8 @@ impl JobRegistry {
                 spectra: None,
                 dir,
                 batch,
+                cancel: Arc::default(),
+                stoppable: false,
             },
         );
         Self::evict_terminal(&mut jobs, self.history_cap);
@@ -457,7 +550,20 @@ impl JobRegistry {
         env: Vec<(String, String)>,
         cwd: PathBuf,
         parse: ResultParser,
+        opts: RunOpts,
     ) {
+        let cancel = self
+            .jobs
+            .lock()
+            .unwrap()
+            .get(&id)
+            .map(|j| j.cancel.clone())
+            .unwrap_or_default();
+        // What the process is called in messages: `srtc`, `python3`.
+        let name = program
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "process".to_string());
         // Wait for a slot before spawning. The job is already visible as
         // "running", so a queued run shows up in the UI immediately rather than
         // looking like a lost request.
@@ -479,6 +585,10 @@ impl JobRegistry {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        #[cfg(unix)]
+        if opts.stoppable {
+            cmd.process_group(0);
+        }
 
         let mut child = match cmd.spawn() {
             Ok(c) => c,
@@ -509,7 +619,40 @@ impl JobRegistry {
             }
         });
 
+        let pid = child.id();
+        let deadline = async {
+            match opts.timeout {
+                Some(t) => tokio::time::sleep(t).await,
+                None => std::future::pending().await,
+            }
+        };
+        let stopped = tokio::select! {
+            _ = child.wait() => None,
+            _ = cancel.notified(), if opts.stoppable => Some("stopped by the user".to_string()),
+            _ = deadline => Some(format!(
+                "stopped: it ran longer than the limit of {} s",
+                opts.timeout.map(|t| t.as_secs()).unwrap_or(0)
+            )),
+        };
+        if stopped.is_some() {
+            #[cfg(unix)]
+            if let (true, Some(pid)) = (opts.stoppable, pid) {
+                kill_group(pid).await;
+            }
+            let _ = child.kill().await;
+        }
+        let _ = pid;
         let status = child.wait().await;
+        if let Some(why) = stopped {
+            // The readers end when every holder of the pipes has gone; a process
+            // the job left behind in another group must not hold this job open.
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                let _ = tokio::join!(out_task, err_task);
+            })
+            .await;
+            self.finish_fail(&id, &why);
+            return;
+        }
         let _ = tokio::join!(out_task, err_task);
 
         match status {
@@ -522,13 +665,13 @@ impl JobRegistry {
                 // captured srtc output (stderr) so the real cause reaches the client.
                 let reason = self.last_error_lines(&id);
                 let msg = if reason.is_empty() {
-                    format!("srtc exited unsuccessfully ({st})")
+                    format!("{name} exited unsuccessfully ({st})")
                 } else {
-                    format!("srtc exited unsuccessfully ({st}): {reason}")
+                    format!("{name} exited unsuccessfully ({st}): {reason}")
                 };
                 self.finish_fail(&id, &msg);
             }
-            Err(e) => self.finish_fail(&id, &format!("waiting on srtc: {e}")),
+            Err(e) => self.finish_fail(&id, &format!("waiting on {name}: {e}")),
         }
     }
 
@@ -537,7 +680,10 @@ impl JobRegistry {
         if let Some(j) = jobs.get_mut(id) {
             j.log.push_str(s);
             if j.log.len() > LOG_CAP {
-                let cut = j.log.len() - LOG_CAP;
+                let mut cut = j.log.len() - LOG_CAP;
+                while !j.log.is_char_boundary(cut) {
+                    cut += 1;
+                }
                 j.log.drain(..cut);
             }
         }
@@ -685,6 +831,8 @@ mod tests {
                 spectra: None,
                 dir: PathBuf::new(),
                 batch: 1,
+                cancel: Arc::default(),
+                stoppable: false,
             },
         );
         JobRegistry::evict_terminal(&mut jobs, reg.history_cap);

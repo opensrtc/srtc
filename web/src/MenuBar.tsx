@@ -14,7 +14,10 @@ export type DockPanel =
   // Saved mission profiles. Reached from the File menu rather than the numbered
   // FUNCTIONS below: it is a save/load surface like the project, not a step on
   // the workflow path.
-  | "mission";
+  | "mission"
+  // The Python script console. Not numbered: it is another way to do the whole
+  // path, not a step on it.
+  | "script";
 
 // Function entries in WORKFLOW order, numbered so the linear path reads off
 // the menu: define geometry, assign materials, place detectors, set the
@@ -173,6 +176,15 @@ export function MenuBar({
           {f.label}
         </button>
       ))}
+
+      <div className="menubar-sep" />
+      <button
+        className={`menubar-item${activePanel === "script" ? " open" : ""}`}
+        onClick={() => onTogglePanel("script")}
+        title="Run a Python script with the srtc package"
+      >
+        Script
+      </button>
 
       {/* Which mission profile the loaded environment came from. Sits after the
           workflow entries because it qualifies all of them: the spectra, the

@@ -186,6 +186,7 @@ still reported as running, which the browser's existing poll already handles.
 | `SRTC_LOCKOUT_MINUTES` | 15 | lockout duration |
 | `SRTC_ALLOWED_ORIGINS` | — | comma-separated cross-origin allowlist |
 | `SRTC_MAX_CONCURRENT_JOBS` | cores/2 | concurrent transport subprocesses |
+| `SRTC_SCRIPT_CONSOLE` | `local` | the Python script console; **always refused when `SRTC_AUTH=on`** (a script runs with the server's own access, and there is no per-user sandbox) |
 
 ## Testing
 
