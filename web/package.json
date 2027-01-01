@@ -11,8 +11,16 @@
     "build:docs": "node tools/build-docs.mjs"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@lezer/highlight": "^1.2.5",
     "@react-three/drei": "^9.114.0",
     "@react-three/fiber": "^8.17.10",
+    "codemirror": "^6.0.2",
     "rc-tree": "^5.13.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

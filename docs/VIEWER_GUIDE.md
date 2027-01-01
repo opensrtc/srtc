@@ -166,6 +166,9 @@ remote machine can't reach it, open the port in the host firewall
 | `SRTC_DEFAULT_PROTON_CSV` / `SRTC_DEFAULT_ELECTRON_CSV` | | AP9/AE9 350 km | Default Environment spectra |
 | `SRTC_HI_ENV_DIR` | `--hi-env-dir` | `test_spectrums/oltaris_bon2020_hi/spectrums` | Heavy-ion (BON2020) environment files |
 | `SRTC_DEFAULT_HI_ENV` | `--default-hi-env` | `hi_flux_boundary.dat` | Heavy-ion environment loaded on startup |
+| `SRTC_SCRIPT_CONSOLE` | `--script-console` | `local` | Who may run Python scripts (§7c): `local`, `on` or `off` |
+| `SRTC_PYTHON` | `--python` | `python3` | The Python that runs them |
+| `SRTC_SCRIPT_TIMEOUT_S` | `--script-timeout-s` | `86400` | Stop a script after this long (0: no limit) |
 | `VITE_API_BASE` (frontend build) | | `""` (same-origin) | Point the UI at a remote backend |
 
 ---
@@ -1205,6 +1208,66 @@ Full contract, schema and storage: `docs/MISSION_PROFILES.md`.
 
 ---
 
+## 7c. Python script console (Script)
+
+**Script** in the top menu opens a panel with a text box. Paste a Python script,
+press **Run** (or Ctrl+Enter), and it runs on the machine SRTC is installed on
+with the [`srtc` Python package](python/README.md). What it prints appears under
+the text box as it is printed. The files it writes are listed below that, each a
+download link, and pictures (PNG, JPEG, SVG) are shown. **Stop** ends the script
+and every `srtc` run it started.
+
+The text box is a code editor: Python is coloured, Tab indents, and it completes
+names as you type (Ctrl+Space asks for the list). It offers:
+
+- after `srtc.`, the package's classes and functions, each with how it is called
+  and the start of its help;
+- after a variable made from the package (`geo = srtc.Geometry()`, then `geo.`;
+  `result = srtc.adjoint(...)`, then `result.`), that object's methods and values;
+- inside a call's brackets, the call's keyword arguments;
+- inside quotes, the materials in the library and the detectors and parts of the
+  model open in the viewer; inside `os.environ["`, the variables listed below.
+
+The names come from the package this viewer's scripts import, read by Python when
+the panel opens, so they match the installed version. The editor reads the script's
+text and does not run it: a variable it cannot trace back to the package gets only
+Python's own completions.
+
+Nothing needs configuring for `import srtc`: the script is given this viewer's
+engine, physics library and custom materials, and, when the viewer runs from a
+source checkout, that checkout's copy of the package.
+
+| A script can read | What it is |
+|---|---|
+| its working directory | a new folder, `scripts/run-<time>/` under the work dir, holding the script as `script.py` |
+| `SRTC_VIEWER_DECK` | with **include the open model** ticked: the path of `model.deck`, the model open in the viewer. `srtc.DeckGeometry.from_file(os.environ["SRTC_VIEWER_DECK"])` |
+| `SRTC_REPO` | the source checkout, when the viewer runs from one (for its bundled spectra) |
+| `SRTC_BIN`, `SRTC_DATA_DIR`, `SRTC_CAD_BIN` | the viewer's own engine, library and CAD importer, which the package reads |
+
+Plots: matplotlib is set to draw to files (`MPLBACKEND=Agg`), so
+`plt.savefig("dose.png")` shows the picture in the panel. The script and the id
+of its run are kept in the browser, so a reload returns to the same run. A script
+is stopped after 24 hours unless `SRTC_SCRIPT_TIMEOUT_S` says otherwise.
+
+**Who may use it.** A script is not limited to SRTC: it can do whatever its
+author could do at a terminal on that machine, as the user the viewer runs as.
+So:
+
+- **A server with accounts (`SRTC_AUTH=on`) refuses scripts**, whatever else is
+  set. Nothing keeps one account's script out of another account's files.
+- **Without accounts, the default (`local`) answers only a browser on the same
+  machine**, opened at `http://localhost:<port>`. The viewer listens on the
+  network by default (§1, LAN access), and other machines are told why they are
+  refused.
+- `SRTC_SCRIPT_CONSOLE=on` allows any machine that can reach the viewer. Use it
+  only on a network where everyone may run code as you. `off` removes the feature.
+
+The Docker images do not contain Python, so the console is not available in the
+Docker deployments; use the Python package on the host instead
+(`srtc.Engine.docker`, [python/README.md](python/README.md)).
+
+---
+
 ## 8. HTTP API reference
 
 | Method | Path | Body / result |
@@ -1232,7 +1295,11 @@ Full contract, schema and storage: `docs/MISSION_PROFILES.md`.
 | GET | `/api/default-spectra` | `{proton[], electron[]}` |
 | POST | `/api/jobs/raytrace` | `{…, particle, curve, detector, spectrum[]}` → `{job_id}` |
 | POST | `/api/jobs/adjoint` | `{…, n_histories, surface_detector_id, volume_detector_id}` → `{job_id}` |
-| GET | `/api/jobs/:id` | `{status, log_tail, result, error}` |
+| GET | `/api/jobs/:id` | `{status, log_tail, result, error}`; `?log_tail=<bytes>` for more of the log (default 8000) |
+| GET | `/api/script/status` | `{available, reason?, python_version, package_version}`: may this client run scripts |
+| GET | `/api/script/api` | the `srtc` package for the editor: `{version, members: {name: {kind, sig, returns, doc, members?}}}` |
+| POST | `/api/jobs/script` | `{code, deck_text?}` → `{job_id, dir}`; 403 with the reason when refused |
+| POST | `/api/jobs/:id/cancel` | stop a running script (409 for any other job, or one that has finished) |
 | POST | `/api/jobs/:id/basis` | store the run's sources and units as `run_basis.json` in its folder |
 | GET | `/api/results/:id/result` | a past run's result, rebuilt from its folder: `{kind, result}` |
 | POST | `/api/results/:id/curve-doses` | `{curves[], environment?}` → `{doses: {name: {dose, label} or {error}}, shield[], layered}`: dose-depth curves folded through a past or just-finished raytrace's own rays, singly and layer by layer |
