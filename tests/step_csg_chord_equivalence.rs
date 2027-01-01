@@ -19,7 +19,9 @@
 //!     whole distribution must collapse to a delta.
 //!
 //! Needs no physics libraries. Skipped when `srtc-cad` is not built, since it
-//! carries a heavy static OpenCASCADE dependency.
+//! carries a heavy static OpenCASCADE dependency -- except under
+//! `SRTC_REQUIRE_DATA=1`, where a missing binary fails. `ci_run_tests.sh cad`
+//! builds the binary and runs this; the physics tier does not have it.
 
 #![cfg(feature = "geometry_3d")]
 
@@ -32,6 +34,7 @@ use srtc_rs::raytrace::{
     cube_thickness_histogram, thickness_distribution, McnpRaytraceModel, RayGrid, RaytraceRunner,
     ThicknessDistribution,
 };
+use srtc_rs::testsupport::note_skip;
 
 /// Aluminum's compendium id (`data/compendium/materials.csv`), not its Z.
 const AL_ID: usize = 182;
@@ -120,7 +123,7 @@ fn weighted_mean(pairs: &[(f64, f64)]) -> f64 {
 #[test]
 fn cube_distribution_matches_the_analytic_chord_histogram() {
     let Some(_) = cad_binary() else {
-        eprintln!("skipping: srtc-cad not built (cargo build --release -p srtc-cad)");
+        note_skip("srtc-cad not built (cargo build --release -p srtc-cad)");
         return;
     };
     let tmp = tempfile::tempdir().unwrap();
@@ -161,7 +164,7 @@ fn cube_distribution_matches_the_analytic_chord_histogram() {
 #[test]
 fn sphere_distribution_collapses_onto_its_radius() {
     let Some(_) = cad_binary() else {
-        eprintln!("skipping: srtc-cad not built (cargo build --release -p srtc-cad)");
+        note_skip("srtc-cad not built (cargo build --release -p srtc-cad)");
         return;
     };
     let tmp = tempfile::tempdir().unwrap();

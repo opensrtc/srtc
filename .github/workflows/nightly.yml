@@ -137,4 +137,4 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libssl-dev libhdf5-dev cmake ca-certificates
       - name: STEP import and CSG-vs-STEP ray parity
-        run: cargo test --release -p srtc-cad
+        run: ./scripts/ci_run_tests.sh cad

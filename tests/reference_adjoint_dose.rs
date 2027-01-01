@@ -224,11 +224,16 @@ fn srtc_3d_adjoint_electron_pinned_vs_geant4() {
             // lowered forward and adjoint alike. 4-seed spread 0.76–0.89.
             // Re-banded 2026-11-28 (seeds 1–5, 1000 histories): 0.788 ± 0.011
             // (sd; 200-history runs scale to the same σ). Band ≈ mean ± 4σ.
+            // Re-banded 2027-01-01 (issue #176): partial-wave electron scattering
+            // (#142, log M19) removed a deficit near the end of the range and
+            // raised this from 0.787 to 0.830 at the same seed. Seeds 1–5, 1000
+            // histories: 0.830 / 0.855 / 0.828 / 0.855 / 0.847, 0.843 (sd 0.013).
+            // Band ≈ mean ± 4σ.
             AdjBand {
                 species: "electron",
                 depth_mm: 1.0,
-                lo: 0.735,
-                hi: 0.84,
+                lo: 0.79,
+                hi: 0.90,
             },
             // Re-banded 2026-11-24 (ELECTRON_ADJOINT_CHMS_LOG.md M12): the
             // photon-carried dose now comes from the two-step estimator and

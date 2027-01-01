@@ -27,6 +27,9 @@ on:
       - "crates/srtc-cad/**"
       - "crates/geometry/**"
       - "examples/step/**"
+      - "tests/step_csg_chord_equivalence.rs"
+      - "python/src/srtc/cad.py"
+      - "python/tests/test_cad.py"
       - ".github/workflows/cad.yml"
   push:
     branches: [main]
@@ -34,6 +37,9 @@ on:
       - "crates/srtc-cad/**"
       - "crates/geometry/**"
       - "examples/step/**"
+      - "tests/step_csg_chord_equivalence.rs"
+      - "python/src/srtc/cad.py"
+      - "python/tests/test_cad.py"
       - ".github/workflows/cad.yml"
   workflow_dispatch:
 
@@ -82,4 +88,16 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libssl-dev libhdf5-dev cmake ca-certificates
       - name: STEP import and CSG-vs-STEP ray parity
-        run: cargo test --release -p srtc-cad
+        run: ./scripts/ci_run_tests.sh cad
+      # The Python side of a CAD import, on the same binary. The Python jobs in
+      # ci.yml have no srtc-cad, so there these tests skip.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Python CAD import
+        env:
+          SRTC_CAD_BIN: ${{ github.workspace }}/target/release/srtc-cad
+          SRTC_REQUIRE_CAD: "1"
+        run: |
+          python -m pip install "./python[test]"
+          python -m pytest python/tests/test_cad.py -m "not engine"

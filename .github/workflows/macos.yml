@@ -1,0 +1,90 @@
+name: macOS
+
+# The fast tier, the CAD import tests and the Python package on macOS. Everything
+# else runs on Ubuntu; the clean install (install.yml) is the only other macOS
+# job, and it builds neither srtc-cad nor any test. A CAD import that crashed on
+# exit and an uninstaller check that failed on every Mac both reached a release
+# that way (issues #149, #156, #165).
+#
+# Nightly, and on a pull request that touches what has broken here before. Not
+# part of branch protection: it builds OpenCASCADE on a 3-core runner.
+on:
+  pull_request:
+    paths:
+      - "crates/srtc-cad/**"
+      - "scripts/ci_run_tests.sh"
+      - "scripts/uninstall.sh"
+      - "scripts/*_test.sh"
+      - ".github/workflows/macos.yml"
+  schedule:
+    # An hour after nightly.yml.
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  SRTC_SKIP_DATA_BUILD: "1"
+
+jobs:
+  macos:
+    name: Fast tier, CAD and Python (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The toolchain comes from rust-toolchain.toml; see ci.yml.
+      - id: toolchain
+        run: |
+          channel=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml)
+          : "${channel:?could not read channel from rust-toolchain.toml}"
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: macos
+          cache-targets: true
+      # The packages scripts/bootstrap.sh installs, and cmake for OpenCASCADE.
+      - name: Install system dependencies
+        run: |
+          for pkg in hdf5 pkg-config cmake; do
+            brew list --versions "$pkg" >/dev/null 2>&1 || brew install "$pkg"
+          done
+          echo "HDF5_DIR=$(brew --prefix hdf5)" >> "$GITHUB_ENV"
+          echo "DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix hdf5)/lib" >> "$GITHUB_ENV"
+      - name: Fast tier, CAD included
+        env:
+          SRTC_CI_SKIP_WEB: "1"   # no platform dependence; ci.yml has it
+        run: ./scripts/ci_run_tests.sh fast
+
+      # Later steps run even if the fast tier failed, so one macOS problem does
+      # not hide the next.
+      - name: Download the published physics library
+        if: ${{ !cancelled() }}
+        run: |
+          cargo build --release --features geometry_3d
+          ./scripts/refresh_physics_data.sh --download --no-deploy --dir data/processed/jendl-5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: ${{ !cancelled() }}
+        with:
+          python-version: "3.12"
+      - name: Python package, engine and CAD import included
+        if: ${{ !cancelled() }}
+        env:
+          SRTC_BIN: ${{ github.workspace }}/target/release/srtc
+          SRTC_DATA_DIR: ${{ github.workspace }}/data/processed/jendl-5
+          SRTC_REQUIRE_ENGINE: "1"
+          SRTC_CAD_BIN: ${{ github.workspace }}/target/release/srtc-cad
+          SRTC_REQUIRE_CAD: "1"
+        run: |
+          python -m pip install "./python[test]"
+          python -m pytest python/tests

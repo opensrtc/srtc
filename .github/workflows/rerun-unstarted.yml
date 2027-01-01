@@ -1,0 +1,42 @@
+name: Re-run jobs that got no runner
+
+# GitHub sometimes never assigns a runner to a macOS job: after 15 minutes it is
+# cancelled with no step run, and the workflow is red for a commit nobody tested
+# (issue #165). This starts such a job again, at most twice. A job that ran and
+# failed is left alone.
+#
+# workflow_run always uses the copy of this file on main. It checks out nothing
+# and runs nothing from the triggering branch; `actions: write` is the permission
+# a re-run needs.
+on:
+  workflow_run:
+    workflows: [Install, macOS]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  rerun:
+    name: Re-run jobs that got no runner
+    # A run replaced by a newer push is `cancelled`, and must stay so. One whose
+    # job never got a runner is `failure`.
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+        run: |
+          jobs=$(gh api "$RUN/jobs" --paginate)
+          unstarted='[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length'
+          failed='[.jobs[] | select(.conclusion == "failure")] | length'
+          count() { jq -s "map($1) | add" <<<"$jobs"; }
+          echo "jobs that got no runner: $(count "$unstarted"); jobs that failed: $(count "$failed")"
+          if [ "$(count "$unstarted")" = 0 ]; then exit 0; fi
+          if [ "$(count "$failed")" != 0 ]; then
+            echo "Another job failed by itself, so the run needs a person; not re-run."
+            exit 0
+          fi
+          gh api -X POST "$RUN/rerun-failed-jobs"

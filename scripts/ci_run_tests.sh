@@ -3,6 +3,7 @@
 #
 # Usage:
 #   ./scripts/ci_run_tests.sh fast          # compile + unit/rustino tests (no ENDF)
+#   ./scripts/ci_run_tests.sh cad           # only the CAD part of fast (builds OpenCASCADE)
 #   ./scripts/ci_run_tests.sh physics       # requires ENDF + multigroup; production regressions
 #   ./scripts/ci_run_tests.sh all           # fast then physics
 #
@@ -91,6 +92,14 @@ run_cad_tests() {
   echo "==> [fast] srtc-cad tests (STEP import, CSG-vs-STEP ray parity)"
   echo "    first run builds static OpenCASCADE (~15 min); cached in target/OCCT after"
   $CARGO test "${RELEASE[@]}" -p srtc-cad
+
+  # The production thickness report over an imported cube and sphere. It needs the
+  # srtc-cad binary, which only this tier builds: in the physics tier it printed
+  # "skipping" and passed in every hosted run (issue #166). SRTC_REQUIRE_DATA
+  # makes a missing binary a failure.
+  echo "==> [cad] thickness report over imported parts vs closed form"
+  $CARGO build "${RELEASE[@]}" -p srtc-cad
+  SRTC_REQUIRE_DATA=1 $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test step_csg_chord_equivalence
 }
 
 # Viewer frontend unit tests (web/src/*.test.ts) — the geometry transform math
@@ -374,6 +383,18 @@ raw_data_test() {
   fi
 }
 
+# Physics targets that failed. The tier runs every target and fails at the end,
+# naming them all: it used to stop at the first, so on 2026-12-31 one stale band
+# early in the list kept the nightly from running anything after it (issue #176).
+FAILED=()
+keep_going() {
+  local name="$1"; shift
+  if ! "$@"; then
+    echo "==> [physics] FAILED: ${name} (continuing with the other targets)"
+    FAILED+=("$name")
+  fi
+}
+
 # ---- Physics shards -------------------------------------------------------
 #
 # Hosted CI runs the physics tier as PHYSICS_SHARDS parallel jobs, because one
@@ -466,7 +487,7 @@ run_physics() {
   # element, where atom and weight fractions coincide.
   if in_last_shard; then
     echo "==> [physics] hadron mixing Bragg-additivity"
-    raw_data_test hadron_mixing_additivity
+    keep_going hadron_mixing_additivity raw_data_test hadron_mixing_additivity
   fi
 
   # MF2 resolved-resonance reconstruction, checked against the 2200 m/s capture
@@ -475,7 +496,7 @@ run_physics() {
   # 1.4e-4 barn from 1 to 90 keV. Needs the raw ENDF tree.
   if in_last_shard; then
     echo "==> [physics] MF2 resonance reconstruction vs literature"
-    raw_data_test resonance_reconstruction
+    keep_going resonance_reconstruction raw_data_test resonance_reconstruction
   fi
 
   # Build-time physics must read the evaluation's own grid. A point cap applied
@@ -484,7 +505,7 @@ run_physics() {
   # capping the total starves elastic and capture as well. Needs the raw ENDF.
   if in_last_shard; then
     echo "==> [physics] TAB1 grid fidelity (no decimation before the collapse)"
-    raw_data_test tab1_grid_fidelity
+    keep_going tab1_grid_fidelity raw_data_test tab1_grid_fidelity
   fi
 
   # Existing integration targets exercised on the minimal (Al/Si) multigroup build.
@@ -734,7 +755,6 @@ run_physics() {
     raytrace_sphere_1d_parity
     raytrace_spectrum_parity
     raytrace_curve_deck
-    step_csg_chord_equivalence
     # Gated suites no CI job ran until 2026-12-06. The two adjoint transpose
     # toys need no data (discrete_brems_toy ~5 s, adjoint_csd_toy ~2 min); the
     # viewer's `srtc mc3d` point adjoint must match the validated spherical
@@ -804,10 +824,10 @@ run_physics() {
     if [[ ${#skips[@]} -gt 0 ]]; then
       echo "==> [physics] integration test ${t} (charged-particle library; skipping:$(printf ' %s' "${skips[@]}" | sed 's/ --skip//g'))"
       SKIPPED+=("$t:$(printf ' %s' "${skips[@]}" | sed 's/ --skip//g')")
-      $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t" -- "${skips[@]}"
+      keep_going "$t" $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t" -- "${skips[@]}"
     else
       echo "==> [physics] integration test ${t}"
-      $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t"
+      keep_going "$t" $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test "$t"
     fi
   done
 
@@ -816,7 +836,8 @@ run_physics() {
   # this target is slow, non-asserting --nocapture diagnostics.
   if in_last_shard; then
     echo "==> [physics] production electron backscatter is physical"
-    $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test electron_backscatter \
+    keep_going electron_backscatter \
+      $CARGO test "${RELEASE[@]}" "${FEATURES[@]}" --test electron_backscatter \
       production_electron_backscatter_is_physical
   fi
 
@@ -824,6 +845,11 @@ run_physics() {
     echo "==> [physics] NOT RUN on this library (run them on a full library with the raw"
     echo "    evaluations before merging a data change; docs/DEVELOPING.md):"
     printf '      %s\n' "${SKIPPED[@]}"
+  fi
+
+  if [[ ${#FAILED[@]} -gt 0 ]]; then
+    echo "==> [physics] ${#FAILED[@]} target(s) FAILED: ${FAILED[*]}" >&2
+    return 1
   fi
 }
 
@@ -844,13 +870,14 @@ case "$MODE" in
     exit 0
     ;;
   fast) run_fast ;;
+  cad) run_cad_tests ;;
   physics) run_physics ;;
   all)
     run_fast
     run_physics
     ;;
   *)
-    echo "Usage: $0 {fast|physics|all|print-materials|print-shard K}" >&2
+    echo "Usage: $0 {fast|cad|physics|all|print-materials|print-shard K}" >&2
     exit 1
     ;;
 esac

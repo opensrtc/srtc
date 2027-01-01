@@ -79,6 +79,9 @@ mod bridge {
             thickness_mm: f64,
         ) -> Result<()>;
         fn occt_version() -> String;
+
+        /// Flush C/C++ streams, then end the process without static destructors.
+        fn flush_and_exit(code: i32);
     }
 }
 
@@ -128,6 +131,19 @@ pub fn write_primitive_step(
 ) -> Result<(), cxx::Exception> {
     let _g = OCCT_LOCK.lock().unwrap();
     bridge::write_primitive_step(path, kind, outer_mm, thickness_mm)
+}
+
+/// End the process now, without running OpenCASCADE's static destructors.
+///
+/// On macOS they run in an order that crashes: its type registry is destroyed
+/// before a static map that still refers to it. Every output file must already
+/// be closed; nothing registered with `atexit` runs, HDF5's own cleanup included.
+pub fn exit_without_destructors(code: i32) -> ! {
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    bridge::flush_and_exit(code);
+    unreachable!("flush_and_exit returned")
 }
 
 /// OCCT version string, e.g. "7.8.1".

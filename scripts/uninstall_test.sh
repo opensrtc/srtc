@@ -70,6 +70,13 @@ if HOME="$FAKE_HOME/Cargo-home" PATH="/usr/bin:/bin" bash "$UNINSTALL" --keep-do
 then bad "a home directory is never removed, even if it looks like a checkout"
 else check "a home directory is never removed, even if it looks like a checkout" '[[ -f "$FAKE_HOME/Cargo-home/Cargo.toml" ]]'; fi
 
+# The same home reached through a symlink (macOS: everything under /var is one).
+ln -s "$FAKE_HOME/Cargo-home" "$TMP/home-link"
+if HOME="$TMP/home-link" PATH="/usr/bin:/bin" bash "$UNINSTALL" --keep-docker --dir "$FAKE_HOME/Cargo-home" --yes --force </dev/null >/dev/null 2>&1
+then bad "…nor when HOME is a symlink to it"
+else check "…nor when HOME is a symlink to it" '[[ -f "$FAKE_HOME/Cargo-home/Cargo.toml" ]]'; fi
+rm -f "$TMP/home-link"
+
 echo scratch > "$CO/notes.txt"
 if out="$(run --dir "$CO" --yes 2>&1)"; then bad "uncommitted work stops it"
 else check "uncommitted work stops it, and says what" '[[ -f "$CO/notes.txt" ]] && grep -q "1 changed or untracked" <<<"$out"'; fi
@@ -95,6 +102,28 @@ check "Rust is left without --rust"              '[[ -d "$FAKE_HOME/.cargo" ]]'
 
 out="$(run --dir "$CO" --yes 2>&1)" && rc=0 || rc=$?
 check "a second run finds nothing and succeeds"  '[[ "$rc" == 0 ]] && grep -q "Nothing to remove" <<<"$out"'
+
+# A viewer started the documented way, by a relative path from the checkout, is
+# stopped; one from a checkout whose name only starts the same is not. bash under
+# another name stands in for it, waiting on a pipe nobody writes to.
+setup
+mkfifo "$TMP/hold"; exec 9<>"$TMP/hold"
+start_viewer() {   # <checkout>; sets PID
+  mkdir -p "$1/target/release"
+  cp "$(command -v bash)" "$1/target/release/srtc-viewer"
+  ( cd "$1" && exec ./target/release/srtc-viewer -c 'read -r _' <&9 ) &
+  PID=$!
+}
+gone() { for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$1" 2>/dev/null || return 0; sleep 0.2; done; return 1; }
+start_viewer "$CO"; OURS=$PID
+start_viewer "$FAKE_HOME/srtc-2"; THEIRS=$PID
+trap 'kill "$OURS" "$THEIRS" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+sleep 0.5
+run --dir "$CO" --yes --force >/dev/null 2>&1 && rc=0 || rc=$?
+check "a viewer running from the checkout is stopped" '[[ "$rc" == 0 ]] && gone "$OURS"'
+check "a viewer from another checkout is left alone"  'kill -0 "$THEIRS" 2>/dev/null'
+kill "$THEIRS" 2>/dev/null || true
+exec 9>&-
 
 # The curl | bash path: the script arrives on stdin and removes ~/srtc.
 setup
