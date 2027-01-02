@@ -1518,17 +1518,21 @@ mod tests {
 
         let panics =
             |f: &dyn Fn()| std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_err();
-        let (p, n) = (ParticleKind::Proton, ParticleKind::Neutron);
+        let p = ParticleKind::Proton;
         let cu = material("copper");
         assert!(!part.holds(cu));
         assert!(panics(&|| _ = part.stopping_power(p, cu, 10.0)));
         assert!(panics(&|| _ = part.csda_range_g_cm2(p, cu, 10.0)));
         assert!(panics(&|| _ = part.photon_total_cm2_g(cu, 1.0)));
-        assert!(panics(&|| _ = part.neutron_kerma(cu, 1.0)));
-        assert!(panics(&|| _ = part.reaction_sigma_total_barn(n, cu, 1.0)));
+        // A charged-only library answers zero neutron kerma for every material.
+        assert_eq!(
+            panics(&|| _ = part.neutron_kerma(cu, 1.0)),
+            !full.neutrons_omitted
+        );
+        assert!(panics(&|| _ = part.reaction_sigma_total_barn(p, cu, 100.0)));
         assert!(panics(&|| _ = part.require_material(cu, false)));
-        assert!(!panics(&|| _ = part.reaction_sigma_total_barn(n, w, 1.0)));
-        assert!(panics(&|| _ = for_3d.reaction_sigma_total_barn(n, w, 1.0)));
+        assert!(!panics(&|| _ = part.reaction_sigma_total_barn(p, w, 100.0)));
+        assert!(panics(&|| _ = for_3d.reaction_sigma_total_barn(p, w, 100.0)));
     }
 
     /// The stopping-only loader must be a strictly cheaper route to the SAME
