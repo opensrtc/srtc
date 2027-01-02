@@ -201,7 +201,7 @@ impl TransportEngine {
         };
 
         // Only the bins the source actually populates are transported, which is
-        // the same filter `history_jobs` applies -- an empty bin has no flux to
+        // the same filter `history_plan` applies -- an empty bin has no flux to
         // be a response to, and its column is zero by construction.
         let live: Vec<usize> = (0..spectrum.interval_count())
             .filter(|&i| spectrum.bin_integral(i) > 0.0)
@@ -424,6 +424,34 @@ struct HistoryJob {
     flat_index: u64,
 }
 
+/// The histories of a run in order, worked out as they are needed: a list with
+/// an entry for each took 40 bytes a history.
+struct HistoryPlan {
+    /// `(primary, bin, flat index one past its last history)`.
+    blocks: Vec<(ParticleKind, usize, u64)>,
+}
+
+impl HistoryPlan {
+    fn len(&self) -> u64 {
+        self.blocks.last().map_or(0, |b| b.2)
+    }
+
+    fn jobs(&self, range: std::ops::Range<u64>) -> impl Iterator<Item = HistoryJob> + '_ {
+        let mut block = self.blocks.partition_point(|b| b.2 <= range.start);
+        range.map(move |flat_index| {
+            while self.blocks[block].2 <= flat_index {
+                block += 1;
+            }
+            let (primary_kind, bin_index, _) = self.blocks[block];
+            HistoryJob {
+                primary_kind,
+                bin_index,
+                flat_index,
+            }
+        })
+    }
+}
+
 /// Minimum history count before the parallel transport path is used.
 const PARALLEL_HISTORY_THRESHOLD: u64 = 256;
 
@@ -499,8 +527,18 @@ impl TransportEngine {
     }
 
     pub fn new(config: SimulationConfig) -> Result<Self> {
+        Self::with_materials(config, &[])
+    }
+
+    /// [`Self::new`], with the tables of `extra` materials loaded besides those
+    /// the configuration names.
+    pub fn with_materials(config: SimulationConfig, extra: &[MaterialKind]) -> Result<Self> {
         require_built_materials(&config)?;
-        let tables = PhysicsTables::load(&config.physics.data_dir)?;
+        let geometry = &config.geometry;
+        let mut materials = vec![geometry.shield_material, geometry.detector_material];
+        materials.extend(geometry.layers.iter().map(|l| l.material));
+        materials.extend(extra);
+        let tables = PhysicsTables::load_for(&config.physics.data_dir, &materials)?;
         // Every material this run transports through must have its own data.
         tables.require_material(config.geometry.shield_material, true)?;
         for layer in &config.geometry.layers {
@@ -787,8 +825,8 @@ impl TransportEngine {
         let max_steps = self.config.transport.max_steps_per_history;
         let step_fraction = self.config.transport.step_fraction;
         let mass_kg = self.config.scoring.detector_mass_kg(&self.config.geometry);
-        let history_jobs = self.history_jobs(request.history_count, request.sampling);
-        let total_histories = history_jobs.len() as u64;
+        let plan = self.history_plan(request.history_count, request.sampling);
+        let total_histories = plan.len();
         let progress = HistoryProgress::new(total_histories, request.shield_depth_g_cm2);
 
         let pool = rayon::ThreadPoolBuilder::new()
@@ -822,17 +860,18 @@ impl TransportEngine {
                 SpectrumSampleStats::default(),
             )
         };
-        let chunk_size = history_jobs.len().div_ceil(jobs.max(1) * 8).max(1);
+        let chunk_size = total_histories.div_ceil(jobs.max(1) as u64 * 8).max(1);
         let partials: Vec<_> = pool.install(|| {
-            history_jobs
-                .par_chunks(chunk_size)
+            (0..total_histories.div_ceil(chunk_size))
+                .into_par_iter()
                 .map(|chunk| {
                     // Accumulators are per-CHUNK (E4): the per-history variant
                     // allocated fresh spectrum-tally vectors for every history.
                     let mut acc = identity();
-                    for job in chunk {
+                    let start = chunk * chunk_size;
+                    for job in plan.jobs(start..(start + chunk_size).min(total_histories)) {
                         self.run_one_history(
-                            job,
+                            &job,
                             request.history_count,
                             request.sampling,
                             &layers,
@@ -898,42 +937,32 @@ impl TransportEngine {
         })
     }
 
-    fn history_jobs(&self, history_count: u64, sampling: HistorySamplingMode) -> Vec<HistoryJob> {
-        let mut jobs = Vec::new();
-        let mut flat_index = 0_u64;
+    fn history_plan(&self, history_count: u64, sampling: HistorySamplingMode) -> HistoryPlan {
+        let mut blocks = Vec::new();
+        let mut end = 0_u64;
+        let mut add = |kind: ParticleKind, bin: usize| {
+            if history_count > 0 {
+                end += history_count;
+                blocks.push((kind, bin, end));
+            }
+        };
         for (primary_kind, spectrum, _) in &self.primary_sources.entries {
             match sampling {
                 HistorySamplingMode::FixedPerBin => {
                     for bin_index in 0..spectrum.interval_count() {
-                        if spectrum.bin_integral(bin_index) <= 0.0 {
-                            continue;
-                        }
-                        for _ in 0..history_count {
-                            jobs.push(HistoryJob {
-                                primary_kind: *primary_kind,
-                                bin_index,
-                                flat_index,
-                            });
-                            flat_index += 1;
+                        if spectrum.bin_integral(bin_index) > 0.0 {
+                            add(*primary_kind, bin_index);
                         }
                     }
                 }
                 HistorySamplingMode::Population => {
-                    if spectrum.integral() <= 0.0 {
-                        continue;
-                    }
-                    for _ in 0..history_count {
-                        jobs.push(HistoryJob {
-                            primary_kind: *primary_kind,
-                            bin_index: 0,
-                            flat_index,
-                        });
-                        flat_index += 1;
+                    if spectrum.integral() > 0.0 {
+                        add(*primary_kind, 0);
                     }
                 }
             }
         }
-        jobs
+        HistoryPlan { blocks }
     }
 
     fn run_one_sampled_history<R: Rng>(

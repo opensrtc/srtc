@@ -77,6 +77,13 @@ pub struct HiDepthOptions {
     pub detector_thickness_cm: f64,
 }
 
+impl HiDepthOptions {
+    /// The materials whose tables the sweep reads.
+    pub fn materials(&self) -> [MaterialKind; 2] {
+        [self.material, self.detector_material]
+    }
+}
+
 pub struct HiDepthSweepOptions {
     pub common: HiDepthOptions,
     pub data_dir: PathBuf,
@@ -401,7 +408,7 @@ pub fn compute_hi_depth(tables: &PhysicsTables, opts: &HiDepthOptions) -> Result
 }
 
 pub fn run_hi_depth_sweep(opts: HiDepthSweepOptions) -> Result<()> {
-    let tables = PhysicsTables::load(&opts.data_dir)
+    let tables = PhysicsTables::load_for(&opts.data_dir, &opts.common.materials())
         .with_context(|| format!("loading physics tables from {}", opts.data_dir.display()))?;
     let sweep = compute_hi_depth(&tables, &opts.common)?;
 

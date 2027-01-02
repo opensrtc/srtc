@@ -36,14 +36,14 @@ struct SourceCells {
 }
 
 impl SourceCells {
-    fn record(&mut self, delta: impl Iterator<Item = f64>) {
+    fn record(&mut self, delta: impl Iterator<Item = (usize, f64)>) {
         let r = self.rel_var.get(self.cell).copied().unwrap_or(0.0);
         if r <= 0.0 {
             return;
         }
         let n_bins = self.sq.len();
         let mut total = 0.0;
-        for (i, d) in delta.enumerate().filter(|&(_, d)| d != 0.0) {
+        for (i, d) in delta.filter(|&(_, d)| d != 0.0) {
             let sum = self.sum.entry(self.cell);
             sum.or_insert_with(|| vec![0.0; n_bins])[i] += d;
             self.sq[i] += r * d * d;
@@ -122,19 +122,20 @@ impl HistoryBatchStats {
         }
     }
 
-    /// Record one history's score in bin `i` as `delta(i)`; returns the total.
-    pub(crate) fn record(&mut self, delta: impl Fn(usize) -> f64) -> f64 {
+    /// Record one history from the bins it scored in, as `(bin, score)` in
+    /// ascending bin order; returns the total. Bins left out scored zero, which
+    /// adds nothing to any sum, so this is bit-identical to recording them all.
+    pub(crate) fn record(&mut self, scores: impl Iterator<Item = (usize, f64)> + Clone) -> f64 {
         self.n_histories += 1;
         let mut total = 0.0;
-        for (i, (s, q)) in self.sum.iter_mut().zip(&mut self.sum_sq).enumerate() {
-            let d = delta(i);
-            *s += d;
-            *q += d * d;
+        for (i, d) in scores.clone() {
+            self.sum[i] += d;
+            self.sum_sq[i] += d * d;
             total += d;
         }
         self.total_sum_sq += total * total;
         if let Some(src) = &mut self.source {
-            src.record((0..self.sum.len()).map(delta));
+            src.record(scores);
         }
         total
     }
@@ -161,18 +162,7 @@ impl HistoryBatchStats {
     /// Record one history contribution `delta` (per-bin vector for this history).
     pub fn record_history(&mut self, delta: &[f64]) {
         debug_assert_eq!(delta.len(), self.sum.len());
-        self.record(|i| delta[i]);
-    }
-
-    /// Record one history's contribution as the elementwise difference
-    /// `current - snapshot`, folding it in place instead of materializing a
-    /// delta `Vec` (this runs once per history per detector — the temporary
-    /// was measurable allocator churn at production group counts). Returns
-    /// the summed delta.
-    pub fn record_history_delta(&mut self, current: &[f64], snapshot: &[f64]) -> f64 {
-        debug_assert_eq!(current.len(), self.sum.len());
-        debug_assert_eq!(snapshot.len(), self.sum.len());
-        self.record(|i| current[i] - snapshot[i])
+        self.record(delta.iter().copied().enumerate());
     }
 
     /// Standard error of the mean of the bin-integrated total (`None` before
@@ -199,6 +189,55 @@ impl HistoryBatchStats {
             *q += o;
         }
         self.total_sum_sq += other.total_sum_sq;
+    }
+}
+
+/// The bins one history has scored in, each with what the running tally held
+/// before its first score there.
+///
+/// A history scores in a few bins of hundreds. Copying the whole tally at its
+/// start and differencing every bin at its end cost the same for a history that
+/// scored nothing, and pulled the tally through the cache each time.
+#[derive(Debug, Clone)]
+pub(crate) struct HistoryTouched<T> {
+    history: u32,
+    /// The history that last scored in each bin.
+    last: Vec<u32>,
+    touched: Vec<(u32, T)>,
+}
+
+impl<T: Copy> HistoryTouched<T> {
+    pub fn new(n_bins: usize) -> Self {
+        Self {
+            history: 1,
+            last: vec![0; n_bins],
+            touched: Vec::new(),
+        }
+    }
+
+    /// Start a history.
+    pub fn begin(&mut self) {
+        self.touched.clear();
+        self.history = self.history.wrapping_add(1);
+        if self.history == 0 {
+            self.last.fill(0);
+            self.history = 1;
+        }
+    }
+
+    /// Call before every score in `bin`, with the running tally's value there.
+    #[inline]
+    pub fn note(&mut self, bin: usize, before: T) {
+        if self.last[bin] != self.history {
+            self.last[bin] = self.history;
+            self.touched.push((bin as u32, before));
+        }
+    }
+
+    /// The bins touched, ascending: the order the sums over bins are formed in.
+    pub fn sorted(&mut self) -> &[(u32, T)] {
+        self.touched.sort_unstable_by_key(|t| t.0);
+        &self.touched
     }
 }
 
@@ -297,23 +336,51 @@ mod tests {
         assert!((total / combined_sem(&sem) - 2f64.sqrt()).abs() < 1e-12);
     }
 
-    /// `record_history_delta(cur, snap)` must be bit-identical to
-    /// `record_history(&(cur - snap))` — it replaced the per-history
-    /// temporary Vec in the detector hot path.
+    /// Recording only the touched bins must give the bits of copying the whole
+    /// tally at the start of a history and differencing every bin at its end,
+    /// source error included.
     #[test]
-    fn record_history_delta_matches_record_history() {
-        let cur = [3.5, -1.0, 0.0, 42.0];
-        let snap = [1.25, -4.0, 0.0, 40.5];
-        let delta: Vec<f64> = cur.iter().zip(&snap).map(|(c, s)| c - s).collect();
-
-        let mut a = HistoryBatchStats::new(4);
-        a.record_history(&delta);
-        let mut b = HistoryBatchStats::new(4);
-        let total = b.record_history_delta(&cur, &snap);
-
-        assert_eq!(a.n_histories, b.n_histories);
-        assert_eq!(a.sum, b.sum);
-        assert_eq!(a.sum_sq, b.sum_sq);
-        assert_eq!(total, delta.iter().sum::<f64>());
+    fn touched_bins_match_a_full_snapshot() {
+        const BINS: usize = 50;
+        let mut lcg = 7u64;
+        let mut next = move || {
+            lcg = lcg
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (lcg >> 33) as usize
+        };
+        let mut dense = HistoryBatchStats::new(BINS);
+        let mut sparse = HistoryBatchStats::new(BINS);
+        for h in [&mut dense, &mut sparse] {
+            h.track_source(vec![0.04, 0.0, 0.3].into());
+        }
+        let mut tally = vec![0.0f64; BINS];
+        let mut touched = HistoryTouched::new(BINS);
+        for h in 0..2000 {
+            let snapshot = tally.clone();
+            touched.begin();
+            for _ in 0..next() % 9 {
+                let bin = next() % BINS;
+                touched.note(bin, tally[bin]);
+                tally[bin] += next() as f64 * 1.0e-7;
+            }
+            dense.set_source_cell(h % 3);
+            sparse.set_source_cell(h % 3);
+            let all: Vec<f64> = tally.iter().zip(&snapshot).map(|(c, s)| c - s).collect();
+            dense.record_history(&all);
+            let bins = touched.sorted().iter();
+            let total = sparse.record(bins.map(|&(i, s)| (i as usize, tally[i as usize] - s)));
+            assert_eq!(
+                total.to_bits(),
+                all.iter().fold(0.0, |a, d| a + d).to_bits()
+            );
+        }
+        let bits = |v: Vec<f64>| v.into_iter().map(f64::to_bits).collect::<Vec<_>>();
+        assert_eq!(bits(dense.sum.clone()), bits(sparse.sum.clone()));
+        assert_eq!(bits(dense.mean_and_sem().1), bits(sparse.mean_and_sem().1));
+        assert_eq!(
+            dense.total_sem().map(f64::to_bits),
+            sparse.total_sem().map(f64::to_bits)
+        );
     }
 }

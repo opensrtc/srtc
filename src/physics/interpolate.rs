@@ -48,6 +48,96 @@ pub fn interpolate_logx_linear_y_sorted(points: &[(f64, f64)], x: f64) -> Option
     None
 }
 
+/// A curve for [`interpolate_logx_linear_y_sorted`] with the logarithm of every
+/// abscissa stored beside it, `[x, ln x, y]`. The same answer to the last bit
+/// for one logarithm a lookup instead of three, and none where the caller has
+/// `ln x` already.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LogCurve {
+    nodes: Vec<[f64; 3]>,
+}
+
+impl LogCurve {
+    /// `points` sorted by `x`.
+    pub fn new(points: &[(f64, f64)]) -> Self {
+        Self {
+            nodes: points.iter().map(|&(x, y)| [x, x.ln(), y]).collect(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
+    pub fn first_x(&self) -> Option<f64> {
+        self.nodes.first().map(|n| n[0])
+    }
+
+    pub fn last_x(&self) -> Option<f64> {
+        self.nodes.last().map(|n| n[0])
+    }
+
+    #[inline]
+    pub fn at(&self, x: f64) -> Option<f64> {
+        interpolate_nodes(&self.nodes, x, || x.ln(), |n| n[2])
+    }
+
+    /// [`Self::at`] for a caller that looks the same `x` up in many curves.
+    #[inline]
+    pub fn at_ln(&self, x: f64, ln_x: f64) -> Option<f64> {
+        interpolate_nodes(&self.nodes, x, || ln_x, |n| n[2])
+    }
+}
+
+/// [`interpolate_logx_linear_y_sorted`] on rows that start `[x, ln x, ..]`, for
+/// the column (or columns) that `y` reads.
+#[inline]
+pub(crate) fn interpolate_nodes<const N: usize, Y>(
+    nodes: &[[f64; N]],
+    x: f64,
+    ln_x: impl FnOnce() -> f64,
+    y: impl Fn(&[f64; N]) -> Y,
+) -> Option<Y>
+where
+    Y: Lerp,
+{
+    let (first, last) = (nodes.first()?, nodes.last()?);
+    if x <= 0.0 {
+        return None;
+    }
+    if x <= first[0] {
+        return Some(y(first));
+    }
+    if x >= last[0] {
+        return Some(y(last));
+    }
+    // See `interpolate_logx_linear_y_sorted` for the window and the zero node.
+    let start = nodes.partition_point(|n| n[0] < x).saturating_sub(1);
+    let pair = nodes[start..]
+        .windows(2)
+        .find(|w| w[0][0] <= x && x <= w[1][0] && w[0][0] > 0.0)?;
+    let t = (ln_x() - pair[0][1]) / (pair[1][1] - pair[0][1]);
+    Some(Y::lerp(y(&pair[0]), y(&pair[1]), t))
+}
+
+pub(crate) trait Lerp {
+    fn lerp(a: Self, b: Self, t: f64) -> Self;
+}
+
+impl Lerp for f64 {
+    #[inline]
+    fn lerp(a: f64, b: f64, t: f64) -> f64 {
+        a + t * (b - a)
+    }
+}
+
+impl<const M: usize> Lerp for [f64; M] {
+    #[inline]
+    fn lerp(a: Self, b: Self, t: f64) -> Self {
+        std::array::from_fn(|i| f64::lerp(a[i], b[i], t))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,6 +185,7 @@ mod tests {
             (20.0, 6.0),
             (300.0, 1.0),
         ];
+        let curve = LogCurve::new(&points);
         let mut x = 1.0e-4;
         while x < 1.0e3 {
             let (a, b) = (
@@ -102,6 +193,12 @@ mod tests {
                 full_scan(&points, x),
             );
             assert_eq!(a.map(f64::to_bits), b.map(f64::to_bits), "x = {x}");
+            let c = curve.at(x);
+            assert_eq!(
+                c.map(f64::to_bits),
+                b.map(f64::to_bits),
+                "stored ln, x = {x}"
+            );
             x *= 1.0371;
         }
         for &(x, _) in &points {
@@ -110,6 +207,12 @@ mod tests {
                 full_scan(&points, x),
             );
             assert_eq!(a.map(f64::to_bits), b.map(f64::to_bits), "node {x}");
+            let c = curve.at_ln(x, x.ln());
+            assert_eq!(
+                c.map(f64::to_bits),
+                b.map(f64::to_bits),
+                "stored ln, node {x}"
+            );
         }
     }
 }

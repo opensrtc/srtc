@@ -14,13 +14,14 @@
 use anyhow::{ensure, Context, Result};
 use hdf5::types::VarLenUnicode;
 use rayon::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::str::FromStr;
 
 use super::tables::{
     ChannelEmission, ChannelYields, EmissionSpectra, HadronicTables, ReactionPoints,
 };
+use crate::physics::tables::MaterialScope;
 use crate::physics::types::{MaterialKind, ParticleKind, ProductRow};
 
 /// A string column: one code per row into `labels`, which are distinct.
@@ -86,7 +87,7 @@ impl Labels {
 fn group_rows<K: Copy + Eq + std::hash::Hash>(
     n: usize,
     key: impl Fn(usize) -> Option<K>,
-) -> Vec<(K, Vec<std::ops::Range<usize>>)> {
+) -> Groups<K> {
     let mut index: HashMap<K, usize> = HashMap::new();
     let mut groups: Vec<(K, Vec<std::ops::Range<usize>>)> = Vec::new();
     let mut start = 0;
@@ -108,14 +109,56 @@ fn group_rows<K: Copy + Eq + std::hash::Hash>(
     groups
 }
 
-fn floats(group: &hdf5::Group, name: &str, n: usize) -> Result<Vec<f64>> {
-    let v: Vec<f64> = group.dataset(name)?.read_raw()?;
-    ensure!(v.len() == n, "{name}: {} rows, expected {n}", v.len());
-    Ok(v)
+/// Rows in groups, as [`group_rows`] gives them.
+type Groups<K> = Vec<(K, Vec<std::ops::Range<usize>>)>;
+
+/// The rows of a float column that some group needs. The columns are most of
+/// the file and a run on two materials needs a few percent of them, in
+/// contiguous blocks (rows are written material by material).
+struct Floats {
+    /// `(first row, values)`, ascending and apart.
+    blocks: Vec<(usize, Vec<f64>)>,
 }
 
-/// Load `hadronic.h5` into its runtime tables.
-pub fn load_hadronic(path: &Path) -> Result<HadronicTables> {
+impl Floats {
+    fn read<K>(group: &hdf5::Group, name: &str, n: usize, groups: &Groups<K>) -> Result<Self> {
+        /// Rows closer than this are read together: a chunk of the file, which
+        /// is decompressed whole anyway.
+        const CHUNK: usize = 65_536;
+        let data = group.dataset(name)?;
+        ensure!(
+            data.size() == n,
+            "{name}: {} rows, expected {n}",
+            data.size()
+        );
+        let mut rows: Vec<_> = groups.iter().flat_map(|g| g.1.iter().cloned()).collect();
+        rows.sort_by_key(|r| r.start);
+        let mut spans: Vec<std::ops::Range<usize>> = Vec::new();
+        for r in rows {
+            match spans.last_mut() {
+                Some(s) if r.start < s.end + CHUNK => s.end = s.end.max(r.end),
+                _ => spans.push(r),
+            }
+        }
+        let blocks = spans
+            .into_iter()
+            .map(|s| {
+                let values = data.read_slice_1d::<f64, _>(s.start..s.end)?;
+                Ok((s.start, values.to_vec()))
+            })
+            .collect::<Result<_>>()?;
+        Ok(Self { blocks })
+    }
+
+    /// The values of one of the groups' row ranges.
+    fn rows(&self, r: &std::ops::Range<usize>) -> &[f64] {
+        let (start, values) = &self.blocks[self.blocks.partition_point(|b| b.0 <= r.start) - 1];
+        &values[r.start - start..r.end - start]
+    }
+}
+
+/// Load the materials of `hadronic.h5` in `scope` into their runtime tables.
+pub fn load_hadronic(path: &Path, scope: &MaterialScope) -> Result<HadronicTables> {
     let file = hdf5::File::open(path).with_context(|| format!("opening {}", path.display()))?;
 
     let g = file.group("reactions")?;
@@ -127,31 +170,55 @@ pub fn load_hadronic(path: &Path) -> Result<HadronicTables> {
         projectile.codes.len() == n && target.len() == n,
         "reactions: columns of different lengths"
     );
-    let (energy, sigma) = (floats(&g, "energy_mev", n)?, floats(&g, "sigma_barn", n)?);
     let kinds = projectile.particles();
-    // Keyed by the particle, not its label: two labels may name one particle.
     // Materials this process does not know (another session's user-defined
     // materials) are skipped.
     let top = target.iter().copied().max().unwrap_or(0);
     let materials: Vec<Option<MaterialKind>> =
         (0..=top).map(|id| MaterialKind::from_id(id).ok()).collect();
-    let reactions: ReactionPoints = group_rows(n, |i| {
+    // Keyed by the particle, not its label: two labels may name one particle.
+    let mut groups = group_rows(n, |i| {
         Some((
             kinds[projectile.codes[i] as usize]?,
             materials[target[i] as usize]?,
             channel.codes[i],
         ))
-    })
-    .into_iter()
-    .map(|((p, m, c), rows)| {
-        let points = rows
-            .into_iter()
-            .flatten()
-            .map(|i| (energy[i], sigma[i]))
-            .collect();
-        ((p, m, channel.labels[c as usize].clone()), points)
-    })
-    .collect();
+    });
+    let mut ion_isotope_by_z = HashMap::new();
+    for ((p, _, _), _) in &groups {
+        if let ParticleKind::HeavyIon { z, a } = *p {
+            ion_isotope_by_z.insert(z, a);
+        }
+    }
+    groups.retain(|((_, m, _), _)| scope.holds(*m));
+    // A channel belongs to one material, so these are all the run can sample.
+    let sampled: HashSet<String> = groups
+        .iter()
+        .map(|((_, _, c), _)| channel.labels[*c as usize].clone())
+        .collect();
+    let wanted = |labels: &Labels| -> Vec<bool> {
+        let everything = scope.is_everything();
+        let keep = |l: &String| everything || sampled.contains(l);
+        labels.labels.iter().map(keep).collect()
+    };
+    let energy = Floats::read(&g, "energy_mev", n, &groups)?;
+    let sigma = Floats::read(&g, "sigma_barn", n, &groups)?;
+    let reactions: ReactionPoints = groups
+        .into_iter()
+        .map(|((p, m, c), rows)| {
+            let points = rows
+                .iter()
+                .flat_map(|r| {
+                    energy
+                        .rows(r)
+                        .iter()
+                        .copied()
+                        .zip(sigma.rows(r).iter().copied())
+                })
+                .collect();
+            ((p, m, channel.labels[c as usize].clone()), points)
+        })
+        .collect();
 
     let g = file.group("products")?;
     let channel = Labels::read(&g, "channel")?;
@@ -161,21 +228,29 @@ pub fn load_hadronic(path: &Path) -> Result<HadronicTables> {
         product.codes.len() == n,
         "products: columns differ in length"
     );
-    let multiplicity = floats(&g, "multiplicity", n)?;
-    let fraction = floats(&g, "energy_fraction", n)?;
+    let want = wanted(&channel);
+    let groups = group_rows(n, |i| {
+        let c = channel.codes[i];
+        want[c as usize].then_some(c)
+    });
+    let multiplicity = Floats::read(&g, "multiplicity", n, &groups)?;
+    let fraction = Floats::read(&g, "energy_fraction", n, &groups)?;
     let kinds = product.particles();
     let mut products: HashMap<String, Vec<ProductRow>> = HashMap::new();
-    for (c, rows) in group_rows(n, |i| Some(channel.codes[i])) {
+    for (c, rows) in groups {
         let label = &channel.labels[c as usize];
         let rows: Vec<ProductRow> = rows
-            .into_iter()
-            .flatten()
-            .filter_map(|i| {
+            .iter()
+            .flat_map(|r| {
+                let values = multiplicity.rows(r).iter().zip(fraction.rows(r));
+                r.clone().zip(values)
+            })
+            .filter_map(|(i, (&multiplicity, &energy_fraction))| {
                 Some(ProductRow {
                     channel: label.clone(),
                     product: kinds[product.codes[i] as usize]?,
-                    multiplicity: multiplicity[i],
-                    energy_fraction: fraction[i],
+                    multiplicity,
+                    energy_fraction,
                 })
             })
             .collect();
@@ -190,16 +265,26 @@ pub fn load_hadronic(path: &Path) -> Result<HadronicTables> {
     let product = Labels::read(&g, "product")?;
     let n = channel.codes.len();
     ensure!(product.codes.len() == n, "mf6: columns differ in length");
-    let (energy, value) = (floats(&g, "energy_mev", n)?, floats(&g, "value", n)?);
+    let want = wanted(&channel);
     let kinds = product.particles();
+    let groups = group_rows(n, |i| {
+        let c = channel.codes[i];
+        want[c as usize].then_some(())?;
+        Some((c, kinds[product.codes[i] as usize]?))
+    });
+    let energy = Floats::read(&g, "energy_mev", n, &groups)?;
+    let value = Floats::read(&g, "value", n, &groups)?;
     let mut yields: HashMap<String, ChannelYields> = HashMap::new();
-    for ((c, p), rows) in group_rows(n, |i| {
-        Some((channel.codes[i], kinds[product.codes[i] as usize]?))
-    }) {
+    for ((c, p), rows) in groups {
         let mut curve: Vec<(f64, f64)> = rows
-            .into_iter()
-            .flatten()
-            .map(|i| (energy[i], value[i]))
+            .iter()
+            .flat_map(|r| {
+                energy
+                    .rows(r)
+                    .iter()
+                    .copied()
+                    .zip(value.rows(r).iter().copied())
+            })
             .collect();
         curve.sort_by(|a, b| a.0.total_cmp(&b.0));
         yields
@@ -219,13 +304,16 @@ pub fn load_hadronic(path: &Path) -> Result<HadronicTables> {
             product.codes.len() == n,
             "mf6_spectra: columns differ in length"
         );
-        let incident = floats(&g, "incident_mev", n)?;
-        let secondary = floats(&g, "secondary_mev", n)?;
-        let density = floats(&g, "density", n)?;
+        let want = wanted(&channel);
         let kinds = product.particles();
         let groups = group_rows(n, |i| {
-            Some((channel.codes[i], kinds[product.codes[i] as usize]?))
+            let c = channel.codes[i];
+            want[c as usize].then_some(())?;
+            Some((c, kinds[product.codes[i] as usize]?))
         });
+        let incident = Floats::read(&g, "incident_mev", n, &groups)?;
+        let secondary = Floats::read(&g, "secondary_mev", n, &groups)?;
+        let density = Floats::read(&g, "density", n, &groups)?;
         // Mostly allocation, so a few threads are quicker than many: 96 spent
         // 100 CPU-seconds in the kernel and finished later than 4.
         let min_len = groups.len().div_ceil(4).max(1);
@@ -234,9 +322,13 @@ pub fn load_hadronic(path: &Path) -> Result<HadronicTables> {
             .with_min_len(min_len)
             .map(|(key, rows)| {
                 let points: Vec<(f64, f64, f64)> = rows
-                    .into_iter()
-                    .flatten()
-                    .map(|i| (incident[i], secondary[i], density[i]))
+                    .iter()
+                    .flat_map(|r| {
+                        let energies = incident.rows(r).iter().zip(secondary.rows(r));
+                        energies
+                            .zip(density.rows(r))
+                            .map(|((&i, &s), &d)| (i, s, d))
+                    })
                     .collect();
                 (key, EmissionSpectra::from_points(&points))
             })
@@ -251,9 +343,10 @@ pub fn load_hadronic(path: &Path) -> Result<HadronicTables> {
         }
     }
 
-    Ok(HadronicTables::from_grouped(
-        reactions, products, yields, emission,
-    ))
+    Ok(
+        HadronicTables::from_grouped(reactions, products, yields, emission)
+            .with_scope(scope, ion_isotope_by_z),
+    )
 }
 
 #[cfg(test)]
@@ -334,7 +427,8 @@ mod tests {
             if !dir.join("hadronic.h5").is_file() {
                 continue;
             }
-            let fast = load_hadronic(&dir.join("hadronic.h5")).expect("load columns");
+            let fast = load_hadronic(&dir.join("hadronic.h5"), &MaterialScope::default())
+                .expect("load columns");
             fast.assert_same(&by_rows(dir));
             checked += 1;
         }
