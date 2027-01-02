@@ -485,11 +485,11 @@ Notable known gaps (not regressions):
   (`DeterministicEngine::with_exit_geometry`; source electrons weighted by the path's
   electron transmission at their exit energy, photons × 0.35, photon-made electrons in the
   electron SPECTRUM but not the dose, because the photon response is already the kerma). Against Geant4 under AE9:
-  point rows 0.86–1.28 (14 rows, gated), deep Al 8 mm 1.32, Fe/Cu 5–10 mm 0.97–1.05, W
-  5/10 mm 0.81/0.93. Pinned open: W 1/2 mm 0.48/0.53 (high-Z wall electrons unseen by a kerma response), PE
+  point rows 0.82–1.07 (15 rows, gated), deep Al 8 mm 1.32, Fe/Cu 5–10 mm 0.97–1.05, W
+  5/10 mm 0.81/0.93. Pinned open: W 1/2 mm 0.40/0.53 (high-Z wall electrons unseen by a kerma response), PE
   20/50 mm 2.00/1.85 (end-of-range source electrons, 10–30 keV photons). Walls behind a gap
   (2026-12-22): the correction takes each ray's standoff (`path::standoff`), fitted to
-  `reference/cavity_ae9`, 0.88–1.19 (was 1.16–4.28; the 1D curve is still a solid ball). The
+  `reference/cavity_ae9`, 0.84–1.21 (was 1.16–4.28; the 1D curve is still a solid ball). The
   adjoint takes no exit correction (`shield_mm` is ignored in adjoint runs). `DeterministicEngine::build`
   alone is still straight-ahead (parity tests); `SRTC_RAYTRACE_STRAIGHT_AHEAD=1` for
   diagnosis. The old "20× deep-electron adjoint deficit" on the Al/Fe/W multilayer was the
@@ -510,7 +510,7 @@ Notable known gaps (not regressions):
   GEO bi-Maxwellian (`test_spectrums/geo_worst_case_plasma_*.csv`) and a Geant4 reference for
   it (`reference/thin_al_dose/thin_al_plasma.csv`), gated in `dose_depth_thin_shield`. Protons
   agree at 0.1–2 µm (raytrace 0.99–1.03, 1D 1.04–1.08, adjoint 0.92–1.16). Electrons read HIGH
-  and are pinned: raytrace 1.11 at 1 µm → 1.29 at 10 → 2.44 at 100 → 4.35 at 200 µm (1D the
+  and are pinned: raytrace 1.11 at 1 µm → 1.27 at 10 → 2.26 at 100 → 3.86 at 200 µm (1D the
   same or worse), adjoint 0.8–1.0 to 100 µm (1.1–1.8 before 2026-12-29). The 1D and raytrace legs need the ball's slant paths folded
   in (`shell_paths_um`); a point behind the shell thickness reads plasma protons 1.3–3.7× high
   (`docs/PLASMA_SPECTRA.md`)
@@ -518,8 +518,8 @@ Notable known gaps (not regressions):
   (`thin_slab_point_detector`: `srtc raytrace` within 0.2% of the closed form, point adjoint
   within 1–3% of it, 11% for AP9). Against the Geant4 FINITE-SLAB reference
   (`thin_al_slab.csv`, sheet over 10 µm Si, one-sided field) the raytrace protons agree
-  (0.90–1.03) and electrons are pinned high, more than behind a shell (AE9 1.16 / 1.50 / 1.71
-  at 10 µm / 100 µm / 1 mm; plasma 3.3 at 100 µm). A point detector's fixed chord over-reads
+  (0.90–1.03) and electrons are pinned high, more than behind a shell (AE9 1.14 / 1.40 / 1.36
+  at 10 µm / 100 µm / 1 mm; plasma 3.0 at 100 µm). A point detector's fixed chord over-reads
   particles that STOP in a flat detector (plasma protons 1.1–1.6×); `RAYTRACE
   DETECTOR_NORMAL_X/Y/Z` declares a flat detector (each ray crosses thickness / |cos|; gated
   through the CLI, plasma protons 0.98–1.03; raytrace only, not the adjoint or the viewer).
@@ -529,15 +529,20 @@ Notable known gaps (not regressions):
   `srtc run` does not apply
 - Electron 1D `Spherical4Pi` (2026-12-01): the correction ramp has a material term (the
   shield's scattering charge Z_s = Σ w Z(Z+1)/A ÷ Σ w Z/A − 1) and is fitted to the Geant4
-  POINT rows (`reference/point_ae9/`: shell geometry, detector radius extrapolated to 0 —
-  what a point engine computes). PE / Al / Fe / Cu / W at 0.2–3 mm read 0.89–1.17 (gated,
-  `point_e_1d_matches_geant4_point_rows`; PE 7 mm left out, its extrapolation is bad).
-  Against the r ≥ 0.1 mm BALL shell rows it therefore reads 1.1–1.9 high (pinned) and
-  vs Shield2Dose 0.97 / 0.95 / 1.21 at Al 1 / 2 / 4 mm (no point row past 3 mm). Radiation
+  POINT rows (`reference/point_ae9/`: shell geometry, the dose at the centre — what a point
+  engine computes; single scattering since 2027-01-01, the `FTFP_BERT_EMZ` rows before read
+  up to 1.3 high in balls that small). PE / Al / Fe / Cu / W at 0.2–3 mm read 0.88–1.14
+  (gated, `point_e_1d_matches_geant4_point_rows`). It is a fit to single materials: behind
+  layers of light and heavy materials the 1D and the raytrace read 0.67–1.8 of Geant4
+  (`reference/layered_ae9`, pinned in `layered_shields`) and warn
+  (`geometry::common::is_mixed_shield`), while the 3D adjoint reads 0.96–1.21. Do not add
+  constants for that; the remedy is real scattering, layer by layer.
+  Against the r ≥ 0.1 mm BALL shell rows it reads 0.94–1.69 (pinned) and
+  vs Shield2Dose 0.79 / 0.77 / 1.09 at Al 1 / 2 / 4 mm (no point row past 3 mm). Radiation
   lengths are composition-derived (`materials::ElectronConstants`), not from the
   atom-averaged `effective_z` (PE X₀ was 66 g/cm² for 44.8). The 3D point ADJOINT reads
   Fe/Cu ~1.3 and W 0.5 mm 2.45 of the ball rows but 0.88 of the Fe 0.5 mm point row (log M17).
-  Deep PE 20 / 50 mm 1D photon dose in a thick (mean-chord) slab reads 0.74 / 0.72 (pinned
+  Deep PE 20 / 50 mm 1D photon dose in a thick (mean-chord) slab reads 0.83 / 0.68 (pinned
   known-low; 0.63 / 0.56 before 2026-12-02, when the electron step's bremsstrahlung share
   became each material's own radiative / total stopping instead of the 800 rule at the
   atom-averaged Z, `tests/electron_radiative_split.rs`)

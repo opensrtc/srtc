@@ -15,8 +15,8 @@
 //! records "W e⁻ ~0.05 @2 mm (high-Z brems buildup gap)" from a hand
 //! measurement in 2026-07. Nothing enforced it. This suite first measured
 //! 0.07–0.09 at 0.97 and 3.86 g/cm² — against a reference later found to be
-//! under-sampled; against the regenerated shell rows the 1D now reads 0.74 at
-//! 0.5 mm and 0.97 at 2 mm (2026-12-31, `forward_electron_tungsten_deficit_is_pinned`)
+//! under-sampled; against the regenerated shell rows the 1D now reads 1.69 at
+//! 0.5 mm and 1.01 at 2 mm (2027-01-01, `forward_electron_tungsten_ball_rows_are_pinned`)
 //! and is pinned there. Tungsten is
 //! where the dose behind the shield stops being surviving primaries and becomes
 //! bremsstrahlung made inside the shield, so it indicts the radiative chain
@@ -595,7 +595,11 @@ fn forward_electron_matches_geant4_in_iron() {
     // bremsstrahlung splitting, ±0.6–7% at every row).
     // 1 mm moved +6% (8.89 → 9.45 rad/day). Seeds 1–4: 1.303 (0.019) / 1.330
     // (0.012). Bands mean ± max(4σ, 5%).
-    for (mm, lo, hi) in [(5u64, 1.227, 1.379), (10, 1.263, 1.396)] {
+    //
+    // 2027-01-01: bremsstrahlung losses in the 1D became separate photons and the
+    // ramp was refitted to single-scattering point rows; 1.087 (sd 0.017) / 1.242 (0.014).
+    // Bands mean ± 5% over eight seeds.
+    for (mm, lo, hi) in [(5u64, 1.01, 1.165), (10, 1.18, 1.305)] {
         let g4 = row(&curve, mm);
         let depth = mm as f64 / 10.0 * FE.density_g_cm3 / 10.0;
         let srtc = forward_electron_dose(&FE, &spectrum, mm as f64 / 10.0);
@@ -613,7 +617,7 @@ fn forward_electron_matches_geant4_in_iron() {
 }
 
 /// Pinned so it cannot silently drift: behind tungsten the 1D forward electron
-/// dose is 0.74 of Geant4 at 0.5 mm and 0.97 at 2 mm (shell rows, 2026-12-31).
+/// dose is 1.69 of Geant4 at 0.5 mm and 1.01 at 2 mm (ball rows, 2027-01-01).
 ///
 /// Until 2026-11-24 this read "an order of magnitude below Geant4 at both
 /// depths" (0.07–0.09) — against a reference that was itself wrong. The
@@ -655,8 +659,14 @@ fn forward_electron_matches_geant4_in_iron() {
 /// mm-radius ball row) is gone: the 1D computes the point dose, 1.7–1.9 of the
 /// ball in tungsten, and the point rows have their own gate
 /// (`point_e_1d_matches_geant4_point_rows`).
+///
+/// 2027-01-01, eight seeds: 1.688 (sd 0.024) at 0.5 mm and 1.007 (0.032) at 2 mm. At
+/// 0.5 mm two changes add: bremsstrahlung losses as separate photons instead of a
+/// Gaussian cut at zero, which had made MeV electrons lose too much, and then
+/// the refitted ramp (1.26 times). The same dose is 1.03 of the point row, so what is
+/// pinned here is the distance from the ball to the point.
 #[test]
-fn forward_electron_tungsten_deficit_is_pinned() {
+fn forward_electron_tungsten_ball_rows_are_pinned() {
     if !prerequisites_present() {
         return;
     }
@@ -666,7 +676,7 @@ fn forward_electron_tungsten_deficit_is_pinned() {
         !curve.is_empty(),
         "no Geant4 electron reference for tungsten"
     );
-    for (mm, hist_factor, lo, hi) in [(5u64, 1, 0.635, 0.825), (20, 20, 0.81, 1.16)] {
+    for (mm, hist_factor, lo, hi) in [(5u64, 1, 1.57, 1.81), (20, 20, 0.86, 1.16)] {
         let g4 = row(&curve, mm);
         let depth = mm as f64 / 10.0 * W.density_g_cm3 / 10.0;
         let shield_mm = mm as f64 / 10.0;
@@ -878,23 +888,28 @@ fn forward_electron_matches_geant4_in_polyethylene_and_copper_shallow() {
     // (0.016) at 3 / 5 / 10 mm (point rows: 1.12 / 1.00 at 3 / 5 mm); Cu 1.432
     // (0.013) / 1.268 (0.010) / 1.522 (0.021) at 0.3 / 0.5 / 1 mm (point rows:
     // 1.01 / 0.91 / 1.02). Bands mean ± max(4σ, 5%).
+    //
+    // 2027-01-01: bremsstrahlung losses in the 1D became separate photons and the
+    // ramp was refitted to single-scattering point rows; PE 1.161 / 1.159 / 1.546,
+    // Cu 1.191 / 1.092 / 1.478 (sd 0.010-0.018).
+    // Bands mean ± 5% over eight seeds.
     for (shield, file, depths) in [
         (
             &PE,
             "pe",
             vec![
-                (30u64, 1.345, 1.49, " [ball row]"),
-                (50, 1.37, 1.515, " [ball row]"),
-                (100, 1.815, 2.005, " [ball row]"),
+                (30u64, 1.1, 1.22, " [ball row]"),
+                (50, 1.1, 1.22, " [ball row]"),
+                (100, 1.465, 1.625, " [ball row]"),
             ],
         ),
         (
             &CU,
             "cu",
             vec![
-                (3u64, 1.36, 1.505, " [ball row]"),
-                (5, 1.205, 1.33, " [ball row]"),
-                (10, 1.44, 1.605, " [ball row]"),
+                (3u64, 1.13, 1.255, " [ball row]"),
+                (5, 1.03, 1.15, " [ball row]"),
+                (10, 1.4, 1.555, " [ball row]"),
             ],
         ),
     ] {
@@ -963,6 +978,9 @@ fn forward_electron_matches_geant4_in_polyethylene_and_copper_shallow() {
 /// (`scripts/run_shell_ae9_vr.py`, ±0.7–1.1% here); 20 mm moved 0.152 → 0.130
 /// rad/day (the old row was ±10%). Seeds 1–4: 0.871 (0.013) / 0.683 (0.004).
 /// Bands mean ± max(4σ, 5%).
+///
+/// 2027-01-01: 0.829 (0.003) / 0.677 (0.003), eight seeds; 20 mm moved with the
+/// electron ramp, further from Geant4.
 #[test]
 fn forward_electron_deep_polyethylene_matches_geant4() {
     if !prerequisites_present() {
@@ -970,7 +988,7 @@ fn forward_electron_deep_polyethylene_matches_geant4() {
     }
     let spectrum = read_spectrum("ae9_electron.txt");
     let curve = shell_e_curve("pe");
-    for (mm_tenths, lo, hi) in [(200u64, 0.821, 0.922), (500, 0.649, 0.717)] {
+    for (mm_tenths, lo, hi) in [(200u64, 0.785, 0.872), (500, 0.649, 0.717)] {
         let g4 = row(&curve, mm_tenths);
         let mm = mm_tenths as f64 / 10.0;
         let srtc = forward_electron_dose(&PE, &spectrum, mm);
@@ -1031,6 +1049,11 @@ fn forward_matches_geant4_in_aluminium() {
     // bremsstrahlung splitting, ±0.6–7% at every row).
     // 5 mm moved −11% (0.953 ± 7% → 0.851 ± 1.1%). Seeds 1–4: 1.153 (0.006) /
     // 1.169 (0.008) / 1.411 (0.003) / 1.624 (0.030). Bands mean ± max(4σ, 5%).
+    //
+    // 2027-01-01: bremsstrahlung losses in the 1D became separate photons and the
+    // ramp was refitted to single-scattering point rows; 0.939 / 0.959 / 1.177 /
+    // 1.583 (sd 0.009-0.020).
+    // Bands mean ± 5% over eight seeds, up to 1.05 where the mean is below 1.
     let curve = shell_e_curve("al");
     assert!(
         !curve.is_empty(),
@@ -1038,10 +1061,10 @@ fn forward_matches_geant4_in_aluminium() {
     );
     let spectrum = read_spectrum("ae9_electron.txt");
     for (mm_tenths, lo, hi) in [
-        (10u64, 1.095, 1.211),
-        (20, 1.111, 1.228),
-        (30, 1.34, 1.481),
-        (50, 1.504, 1.743),
+        (10u64, 0.89, 1.05),
+        (20, 0.895, 1.05),
+        (30, 1.115, 1.24),
+        (50, 1.5, 1.665),
     ] {
         let g4 = row(&curve, mm_tenths);
         let mm = mm_tenths as f64 / 10.0;
@@ -1340,23 +1363,16 @@ fn emit_site_csv() {
     eprintln!("wrote {}", out.display());
 }
 
-/// Geant4 POINT rows (`point_ae9/`): dose at the centre of a sphere behind
-/// exactly R, extrapolated to zero detector radius
-/// (`geant4/sphere_dose/scripts/run_point_reference.py`, log M17).
+/// Geant4 POINT rows (`point_ae9/`): dose at the centre of a sphere behind exactly
+/// R, from single-scattering runs with small Si balls
+/// (`geant4/sphere_dose/scripts/run_point_ss_reference.py`).
 const POINT_E_REF: &str = "geant4/sphere_dose/reference/point_ae9";
 
-/// Gate: 1D `Spherical4Pi` AE9 electron dose in a thin (0.01 mm) Si slab
-/// against the Geant4 POINT rows — the reference the material-aware
-/// correction ramp was fitted to (`src/physics/geometry/spherical_4pi.rs`,
-/// 2026-12-01). Measured over seeds 1–4: PE 1.11–1.14 / 0.97–1.03 at 3 / 5
-/// mm; Al 0.99–1.02 / 0.96–1.00 / 0.90–0.93 / 1.03–1.10 at 0.5 / 1 / 2 / 3
-/// mm; Fe 1.04–1.07 / 0.98–1.00 / 0.90–0.92 at 0.3 / 0.5 / 1 mm; Cu 0.97–1.05
-/// / 0.89–0.93 / 1.00–1.04 at 0.3 / 0.5 / 1 mm; W 1.13–1.17 / 0.97–0.98 at
-/// 0.2 / 0.3 mm. Before the material term the same rows read Al 0.76–0.88,
-/// PE 0.60–0.77, W 1.65–2.03.
-///
-/// PE 7 mm is left out: its extrapolation to r = 0 runs the wrong way (header
-/// of `ae9_electron_pe.csv`) and the 1D reads 1.51 of it.
+/// Gate: 1D `Spherical4Pi` AE9 electron dose in a thin (0.01 mm) Si slab against the
+/// Geant4 POINT rows, which the correction ramp is fitted to
+/// (`src/physics/geometry/spherical_4pi.rs`), so this holds a fit, not a
+/// prediction. The fifteen rows read 0.88-1.14 (2027-01-01, means of eight seeds); with the ramp before,
+/// 1.12-1.41 and W 0.5 mm 0.82.
 #[test]
 fn point_e_1d_matches_geant4_point_rows() {
     if !prerequisites_present() {
@@ -1376,9 +1392,6 @@ fn point_e_1d_matches_geant4_point_rows() {
         keys.sort_unstable();
         for k in keys {
             let mm = k as f64 / 10.0;
-            if tag == "pe" && k == 70 {
-                continue;
-            }
             let srtc = forward_dose_det(
                 shield,
                 ParticleKind::Electron,

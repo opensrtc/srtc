@@ -1,0 +1,19 @@
+# POINT reference for shields of several materials: e- dose at the centre of a layered sphere,
+# AE9 electrons (spectra/ae9_electron.txt). Layers outside in, material:mm.
+# Geant4 11.4 sphere_dose GEOMETRY=shell, SHIELD_LAYERS, FTFP_BERT__SS (every elastic collision
+# simulated), track-length deposit (edep_tl) in a Si ball of radius 0.1 mm:
+# scripts/run_point_ss_reference.py --layered, 2027-01-01.
+# The point value is NOT Geant4 alone: the ball x (SRTC 3D adjoint dose at the centre / its mean over
+# the same ball, the last column). sem: both errors. The 3D adjoint over the ball itself is
+# srtc_3d_ball_rad_day, for comparison with ball_0.1_rad_day, which is Geant4 alone.
+# The last row is one 1 mm aluminium wall cut in two: point_ae9 has 2.7109e+02 for it uncut.
+particle,layers,geant4_point_rad_day,sem_rad_day,ball_0.1_rad_day,ball_0.1_sem,srtc_3d_ball_rad_day,srtc_3d_ball_sem,srtc_point_over_ball_0.1
+e-,aluminum:1+tungsten:0.1,6.7856e+01,4.35e+00,4.1145e+01,2.55e+00,4.6115e+01,4.85e-01,1.649
+e-,tungsten:0.1+aluminum:1,3.8441e+01,2.80e+00,3.4231e+01,2.13e+00,3.8189e+01,6.41e-01,1.123
+e-,aluminum:1+copper:0.3,5.7840e+01,4.01e+00,4.3206e+01,2.70e+00,4.4294e+01,3.39e-01,1.339
+e-,copper:0.3+aluminum:1,3.5723e+01,2.37e+00,3.1701e+01,1.98e+00,3.7051e+01,2.66e-01,1.127
+e-,polyethylene:2+tungsten:0.2,2.3738e+01,1.68e+00,1.3155e+01,8.25e-01,1.4783e+01,2.25e-01,1.804
+e-,tungsten:0.2+polyethylene:2,1.1016e+01,8.92e-01,1.0738e+01,6.74e-01,1.0712e+01,1.68e-01,1.026
+e-,aluminum:0.5+polyethylene:2+tungsten:0.1,4.4148e+01,2.90e+00,2.6738e+01,1.68e+00,3.2315e+01,1.47e-01,1.651
+e-,tungsten:0.1+polyethylene:2+aluminum:0.5,3.5868e+01,2.33e+00,3.2909e+01,2.06e+00,3.1534e+01,3.76e-01,1.090
+e-,aluminum:0.5+aluminum:0.5,2.7594e+02,1.74e+01,2.3184e+02,1.40e+01,2.3995e+02,1.31e+00,1.190

@@ -46,6 +46,7 @@ A deck with `TRANSPORT METHOD=RAYTRACE` can also be run through the primary
 | `dose_proton` … `dose_neutron`, `dose_ion` | Per-species dose (ions summed) |
 | `unique_paths` | Distinct material stacks actually propagated |
 | `frac_below_1mm_al`, `min_al_equiv_mm`, `p05_al_equiv_mm`, `p50_al_equiv_mm`, `mean_al_equiv_mm` | Shielding-distribution summary (aluminium-equivalent mm, for reporting only) |
+| `mixed_shield_dose_share` | Share of the dose that electrons deliver through layers of light and heavy materials, whose order this engine does not see; above 0.1 the run warns and the 3D adjoint should be used (`docs/RAYTRACE_DETERMINISTIC.md`) |
 
 Sidecars beside the output: `.spectra.csv` (transmitted spectra per species),
 `.let.csv` (silicon LET spectrum, when anything charged arrives) and

@@ -240,20 +240,23 @@ fn srtc_1d_forward_matches_shield2dose_electron() {
             // 2026-11-28: 1.014 / 0.923 / 1.068 against the solid-row ramp;
             // 0.865 / 0.785 / 0.900 since the shell recalibration; 0.971 /
             // 0.953 / 1.212 since the point-row fit (2026-12-01, above).
+            // 2027-01-01: 0.785 / 0.773 / 1.090 (sd 0.006 / 0.008 / 0.024, eight
+            // seeds) since the ramp was refitted to single-scattering point rows.
+            // PINNED: Shield2Dose itself reads 18 / 26% above the Geant4 ball rows at 1 / 2 mm.
             DepthBand {
                 shield_mm: 1.0,
-                lo: 0.92,
-                hi: 1.02,
+                lo: 0.745,
+                hi: 0.825,
             },
             DepthBand {
                 shield_mm: 2.0,
-                lo: 0.905,
-                hi: 1.0,
+                lo: 0.735,
+                hi: 0.815,
             },
             DepthBand {
                 shield_mm: 4.0,
-                lo: 1.15,
-                hi: 1.275,
+                lo: 0.98,
+                hi: 1.2,
             },
         ],
     );

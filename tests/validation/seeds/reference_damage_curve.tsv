@@ -1,20 +1,20 @@
 # Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
 lo	hi	mean	sd	seeds	case
-0.9758	1.044	1.018	0.0048	8	electron damage, 100 um Si behind 1 um Al: 1D / Geant4
-0.9723	1.057	1.028	0.0056	8	electron damage, 100 um Si behind 10 um Al: 1D / Geant4
-0.9701	1.074	1.041	0.0062	8	electron damage, 100 um Si behind 100 um Al: 1D / Geant4
-0.9737	1.05	1.022	0.0053	8	electron damage, 100 um Si behind 5 um Al: 1D / Geant4
-0.9698	1.079	1.046	0.0063	8	electron damage, 100 um Si behind 50 um Al: 1D / Geant4
-0.9803	1.031	1.01	0.0039	8	electron damage, 100 um Si behind 500 um Al: 1D / Geant4
-0.8475	1.029	0.8714	0.0047	8	electron damage, 100 um Si touching 1000 um Al: 1D / Geant4
-0.9121	1.043	0.951	0.0078	8	electron damage, 100 um Si touching 2000 um Al: 1D / Geant4
-0.9803	1.117	1.095	0.003	8	electron-source, neutrons left out, damage, 100 um Si in a cavity behind 2 mm al: adjoint / Geant4
-1.385	2.213	1.75	0.089	8	neutron damage, 100 um Si behind 10 mm al: 1D / Geant4 [PINNED high]
-1.424	1.8	1.601	0.038	8	neutron damage, 100 um Si behind 100 mm al: 1D / Geant4 [PINNED high]
-1.414	1.879	1.63	0.048	8	neutron damage, 100 um Si behind 200 mm al: 1D / Geant4 [PINNED high]
-1.414	1.927	1.651	0.053	8	neutron damage, 100 um Si behind 200 mm pe: 1D / Geant4 [PINNED high]
-1.394	2.176	1.742	0.083	8	neutron damage, 100 um Si behind 30 mm al: 1D / Geant4 [PINNED high]
-1.076	1.357	1.208	0.029	8	neutron damage, 100 um Si behind 50 mm fe: 1D / Geant4 [PINNED high]
+0.9747	1.046	1.019	0.0051	8	electron damage, 100 um Si behind 1 um Al: 1D / Geant4
+0.9712	1.06	1.029	0.0059	8	electron damage, 100 um Si behind 10 um Al: 1D / Geant4
+0.9679	1.077	1.042	0.0066	8	electron damage, 100 um Si behind 100 um Al: 1D / Geant4
+0.9711	1.055	1.024	0.0058	8	electron damage, 100 um Si behind 5 um Al: 1D / Geant4
+0.973	1.076	1.047	0.0056	8	electron damage, 100 um Si behind 50 um Al: 1D / Geant4
+0.9559	1.023	0.9771	0.0042	8	electron damage, 100 um Si behind 500 um Al: 1D / Geant4
+0.7989	1.031	0.8233	0.0048	8	electron damage, 100 um Si touching 1000 um Al: 1D / Geant4
+0.8597	1.029	0.8845	0.0049	8	electron damage, 100 um Si touching 2000 um Al: 1D / Geant4
+0.9803	1.119	1.096	0.0035	8	electron-source, neutrons left out, damage, 100 um Si in a cavity behind 2 mm al: adjoint / Geant4
+1.384	2.209	1.749	0.088	8	neutron damage, 100 um Si behind 10 mm al: 1D / Geant4 [PINNED high]
+1.413	1.822	1.605	0.042	8	neutron damage, 100 um Si behind 100 mm al: 1D / Geant4 [PINNED high]
+1.437	1.836	1.624	0.041	8	neutron damage, 100 um Si behind 200 mm al: 1D / Geant4 [PINNED high]
+1.422	1.909	1.648	0.05	8	neutron damage, 100 um Si behind 200 mm pe: 1D / Geant4 [PINNED high]
+1.395	2.182	1.745	0.084	8	neutron damage, 100 um Si behind 30 mm al: 1D / Geant4 [PINNED high]
+1.076	1.36	1.21	0.029	8	neutron damage, 100 um Si behind 50 mm fe: 1D / Geant4 [PINNED high]
 1.195	1.447	1.315	0.025	8	neutron damage, 100 um Si in a cavity behind 100 mm al: adjoint / Geant4
 1.325	1.522	1.42	0.02	8	neutron damage, 100 um Si in a cavity behind 200 mm pe: adjoint / Geant4
 0.9803	1.059	1.038	0.002	8	proton damage, 10 um Si behind 1 um Al: 1D / Geant4
@@ -25,16 +25,16 @@ lo	hi	mean	sd	seeds	case
 0.9173	1.189	1.09	0.019	8	proton damage, 10 um Si behind 500 um Al: 1D / Geant4
 0.9249	1.111	1.027	0.016	8	proton damage, 100 um Si behind 1 mm al: 1D / Geant4
 0.9803	1.075	1.053	0.0019	8	proton damage, 100 um Si behind 1 um Al: 1D / Geant4
-0.9409	1.095	1.03	0.012	8	proton damage, 100 um Si behind 10 mm al: 1D / Geant4
+0.9412	1.095	1.03	0.012	8	proton damage, 100 um Si behind 10 mm al: 1D / Geant4
 0.9803	1.17	1.147	0.0032	8	proton damage, 100 um Si behind 10 um Al: 1D / Geant4
-0.9	1.233	1.065	0.032	8	proton damage, 100 um Si behind 100 mm al: 1D / Geant4
+0.9	1.22	1.065	0.03	8	proton damage, 100 um Si behind 100 mm al: 1D / Geant4
 0.936	1.249	1.169	0.015	8	proton damage, 100 um Si behind 100 um Al: 1D / Geant4
-0.8973	1.41	1.125	0.055	8	proton damage, 100 um Si behind 200 mm al: 1D / Geant4
-0.8492	1.059	0.8987	0.01	8	proton damage, 100 um Si behind 200 mm pe: 1D / Geant4
+0.9	1.362	1.116	0.047	8	proton damage, 100 um Si behind 200 mm al: 1D / Geant4
+0.8383	1.072	0.8985	0.012	8	proton damage, 100 um Si behind 200 mm pe: 1D / Geant4
 0.9298	1.088	1.011	0.015	8	proton damage, 100 um Si behind 3 mm al: 1D / Geant4
-0.935	1.123	1.049	0.014	8	proton damage, 100 um Si behind 30 mm al: 1D / Geant4
+0.9362	1.122	1.05	0.014	8	proton damage, 100 um Si behind 30 mm al: 1D / Geant4
 0.9803	1.152	1.129	0.0024	8	proton damage, 100 um Si behind 5 um Al: 1D / Geant4
-0.9	1.267	1.094	0.033	8	proton damage, 100 um Si behind 50 mm fe: 1D / Geant4
+0.9	1.25	1.089	0.031	8	proton damage, 100 um Si behind 50 mm fe: 1D / Geant4
 0.9238	1.258	1.162	0.018	8	proton damage, 100 um Si behind 50 um Al: 1D / Geant4
 0.9542	1.071	1.021	0.0094	8	proton damage, 100 um Si behind 500 um Al: 1D / Geant4
 1.1	1.215	1.156	0.011	8	proton-source total damage, 100 um Si in a cavity behind 100 mm al: adjoint / Geant4

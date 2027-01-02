@@ -1,7 +1,7 @@
 # Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
 lo	hi	mean	sd	seeds	case
-0.996	1.085	1.063	0.0033	8	raytrace vs 3D adjoint, electron, Al Cube 1 mm
-1.053	1.097	1.075	0.0034	8	raytrace vs 3D adjoint, electron, Al Sphere 1 mm
+0.8442	0.8809	0.8623	0.0036	8	raytrace vs 3D adjoint, electron, Al Cube 1 mm
+0.8522	0.8888	0.8703	0.0036	8	raytrace vs 3D adjoint, electron, Al Sphere 1 mm
 0.915	1.095	1.001	0.018	8	raytrace vs 3D adjoint, proton, Al Cube 10 mm
-0.9112	1.132	1.015	0.022	8	raytrace vs 3D adjoint, proton, Al Cube 30 mm
-0.9205	1.081	0.9973	0.016	8	raytrace vs 3D adjoint, proton, Al Sphere 10 mm
+0.9109	1.132	1.015	0.022	8	raytrace vs 3D adjoint, proton, Al Cube 30 mm
+0.9206	1.081	0.9973	0.016	8	raytrace vs 3D adjoint, proton, Al Sphere 10 mm

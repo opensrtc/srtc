@@ -1143,6 +1143,34 @@ impl TransportEngine {
         tail - tail_mean + xi_mev * Self::sample_standard_normal(rng)
     }
 
+    /// Radiative loss [MeV] of one electron step whose mean is `mean_mev`, as
+    /// separate photons. The fraction y of the energy `energy_mev` that a photon
+    /// takes follows dN/dy ∝ (4/3·(1−y) + y²)/y (Bethe–Heitler, full
+    /// screening), and ∫y·dN = `mean_mev`/`energy_mev` sets how many there are;
+    /// photons below y₀ = 10⁻³ are taken at their mean. A symmetric Gaussian of
+    /// the same variance is far wider than the mean loss of a step: cut off at
+    /// zero, it raised the mean loss of 5 MeV electrons by a third.
+    fn sample_electron_radiative_loss<R: Rng>(rng: &mut R, mean_mev: f64, energy_mev: f64) -> f64 {
+        const Y0: f64 = 1.0e-3;
+        if mean_mev <= 0.0 || energy_mev <= 0.0 {
+            return 0.0;
+        }
+        let soft = mean_mev * (4.0 / 3.0 * Y0 - 2.0 / 3.0 * Y0 * Y0 + Y0.powi(3) / 3.0);
+        let photons =
+            mean_mev / energy_mev * (4.0 / 3.0 * (-Y0.ln() - (1.0 - Y0)) + 0.5 * (1.0 - Y0 * Y0));
+        let mut loss = soft;
+        for _ in 0..Self::sample_poisson(rng, photons) {
+            loss += energy_mev
+                * loop {
+                    let y = Y0.powf(rng.gen::<f64>());
+                    if rng.gen::<f64>() * 4.0 / 3.0 < 4.0 / 3.0 * (1.0 - y) + y * y {
+                        break y;
+                    }
+                };
+        }
+        loss
+    }
+
     fn transport_history<R: Rng>(
         &self,
         stack: &mut Vec<(Particle, usize, f64)>,
@@ -1275,48 +1303,51 @@ impl TransportEngine {
                     );
                     let actual_step = step_g_cm2.min(reaction_path).min(step_budget);
                     let e_in = particle.energy_mev;
+                    // Energy the step would end at without straggling: the
+                    // hardest photon an electron emits in it.
+                    let mut photon_endpoint_mev = particle.energy_mev;
                     let (_collision_loss, radiative_loss) = if particle.kind.is_charged()
                         && dedx > 0.0
                     {
                         let effective = actual_step.min(step_budget);
-                        let mut raw_loss = (dedx * effective).min(particle.energy_mev);
+                        let mean_loss = (dedx * effective).min(particle.energy_mev);
+                        photon_endpoint_mev -= mean_loss;
                         if particle.kind == ParticleKind::Electron {
-                            // Energy-loss straggling (SRTC_E_1D_DISPERSION=0
-                            // disables): Landau-shaped collision fluctuation
-                            // (restricted Gaussian + Poisson 1/T² tail —
-                            // sample_electron_collision_fluctuation) plus a
-                            // Gaussian radiative term. Zero-mean by
-                            // construction: the CSDA mean loss is untouched.
-                            if e_dispersion {
-                                let xi =
-                                    geometry::common::electron_landau_xi_mev(material, effective);
-                                let mut delta = Self::sample_electron_collision_fluctuation(
-                                    rng,
-                                    xi,
-                                    particle.energy_mev,
-                                );
-                                let sigma_rad =
-                                    geometry::common::electron_radiative_straggling_sigma_mev(
-                                        material,
-                                        particle.energy_mev,
-                                        effective,
-                                    );
-                                if sigma_rad > 0.0 {
-                                    delta += sigma_rad * Self::sample_standard_normal(rng);
-                                }
-                                raw_loss = (raw_loss + delta).clamp(0.0, particle.energy_mev);
-                            }
                             let (collision, radiative) = bremsstrahlung::split_continuous_loss(
                                 &self.tables,
                                 material,
                                 particle.energy_mev,
-                                raw_loss,
+                                mean_loss,
                             );
-                            particle.energy_mev -= collision + radiative;
-                            (collision, radiative)
+                            // Energy-loss straggling (SRTC_E_1D_DISPERSION=0
+                            // disables) about the CSDA mean: Landau-shaped
+                            // collision fluctuation (restricted Gaussian +
+                            // Poisson 1/T² tail) plus discrete bremsstrahlung.
+                            // The photons themselves are emitted at the mean
+                            // radiative loss, by weight (`bremsstrahlung::sample`).
+                            let loss = if e_dispersion {
+                                let xi =
+                                    geometry::common::electron_landau_xi_mev(material, effective);
+                                collision
+                                    + Self::sample_electron_collision_fluctuation(
+                                        rng,
+                                        xi,
+                                        particle.energy_mev,
+                                    )
+                                    + Self::sample_electron_radiative_loss(
+                                        rng,
+                                        radiative,
+                                        particle.energy_mev,
+                                    )
+                            } else {
+                                mean_loss
+                            }
+                            .clamp(0.0, particle.energy_mev);
+                            particle.energy_mev -= loss;
+                            (loss - radiative, radiative)
                         } else {
-                            particle.energy_mev -= raw_loss;
-                            (raw_loss, 0.0)
+                            particle.energy_mev -= mean_loss;
+                            (mean_loss, 0.0)
                         }
                     } else {
                         (0.0, 0.0)
@@ -1374,7 +1405,11 @@ impl TransportEngine {
                         });
                     }
 
-                    if cuts.is_cut(&self.tables, particle.kind, material, particle.energy_mev) {
+                    // An electron that ends the step below its cut still emits
+                    // the step's photons.
+                    let stopped =
+                        cuts.is_cut(&self.tables, particle.kind, material, particle.energy_mev);
+                    if stopped && particle.kind != ParticleKind::Electron {
                         particle.energy_mev = 0.0;
                         reacted = true;
                         break;
@@ -1414,7 +1449,8 @@ impl TransportEngine {
                     }
                     let hi_lineage = particle.hi_lineage;
                     self.sample_bremsstrahlung_into(
-                        &mut particle,
+                        &particle,
+                        photon_endpoint_mev,
                         material,
                         actual_step,
                         radiative_loss,
@@ -1444,6 +1480,11 @@ impl TransportEngine {
                     }
                     for secondary in reaction_buffer.drain(..) {
                         stack.push((secondary, layer_index, remaining_g_cm2));
+                    }
+                    if stopped {
+                        particle.energy_mev = 0.0;
+                        reacted = true;
+                        break;
                     }
 
                     if reaction_path <= actual_step + f64::EPSILON
@@ -1735,7 +1776,8 @@ impl TransportEngine {
 
     fn sample_bremsstrahlung_into<R: Rng>(
         &self,
-        particle: &mut Particle,
+        particle: &Particle,
+        max_photon_mev: f64,
         material: MaterialKind,
         step_g_cm2: f64,
         energy_loss_mev: f64,
@@ -1748,10 +1790,10 @@ impl TransportEngine {
         if particle.kind != ParticleKind::Electron || energy_loss_mev <= 0.0 {
             return;
         }
-        let mut state = (particle.kind, particle.energy_mev, particle.weight);
+        let mut electron = (particle.kind, max_photon_mev, particle.weight);
         let mut secondaries = Vec::new();
         interaction::electron::sample(
-            &mut state,
+            &mut electron,
             material,
             step_g_cm2,
             energy_loss_mev,
@@ -1759,7 +1801,6 @@ impl TransportEngine {
             rng,
             &mut secondaries,
         );
-        particle.energy_mev = state.1;
         append_particles(out, &secondaries, hi_lineage);
     }
 
@@ -2590,7 +2631,6 @@ mod tests {
     /// Straggling spreads the loss and must leave its mean at the stopping
     /// tables' value.
     #[test]
-    #[ignore = "known fault: 5 MeV electrons lose 0.224 MeV in 0.1 g/cm2 Al, tables (and SRTC_E_1D_DISPERSION=0) 0.169; the straggled loss is clamped at 0, which cuts the gain half of the radiative Gaussian (sigma 0.22 MeV); transport/mod.rs:1310"]
     fn electron_straggling_keeps_the_mean_loss() {
         let Some(result) = five_mev_electrons_behind_thin_aluminium() else {
             return;

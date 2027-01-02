@@ -230,7 +230,7 @@ Geant4 across 0.5–50 mm (0.71–1.13×)**, RMS log-ratio 1.205→~1.04.
 
 *Superseded:* the ramp has since been refit on the shell rows (2026-11-28) and
 then, with a material term, on the point rows (`reference/point_ae9/`,
-2026-12-01); its knobs are now `SRTC_CS_RISE`, `SRTC_CS_M13`, `SRTC_CS_ZPOW`
+2026-12-01, and again on their single-scattering replacements, 2027-01-01); its knobs are now `SRTC_CS_RISE`, `SRTC_CS_M13`, `SRTC_CS_ZPOW`
 and `SRTC_CS_FULL` (`src/physics/geometry/spherical_4pi.rs`).
 
 Three-way electron check (SRTC 1D vs Geant4 adjoint vs SRTC 3D adjoint MC,
@@ -250,20 +250,36 @@ behind gaps of 0.3–29 mm, 1–10% standard error. With the wall far away the d
 
 ## Point rows — `reference/point_ae9/`
 
-`scripts/run_point_reference.py` produces the dose a point engine computes (SRTC
-1D `Spherical4Pi`, the 3D point adjoint, OLTARIS, Shield2Dose): GEOMETRY=shell,
-the track-length deposit (`edep_tl`) at detector radii 0.1, 0.05 and 0.025 mm,
-each run in 2×10⁵-event seed chunks until `--target-rsd` or `--max-events`, then
-ln D fitted linear in r and extrapolated to r = 0. The point is 1.25–1.9× the
-0.1 mm ball. Rows: PE 3 / 5 / 7, Al 0.5 / 1 / 2 / 3, Fe 0.3 / 0.5 / 1, Cu 0.3 /
-0.5 / 1, W 0.2 / 0.3 mm (AE9 electrons), 2.9–4.9% standard error except PE
-7 mm (10%, and its 0.05 mm radius reads below the 0.1 mm one, so the slope has
-the wrong sign — not used). A top-up of more events at the 0.05 / 0.025 mm
-radii is pooled per radius by event weight and the fit redone
-(`scripts/merge_point_topup.py`); the CSV header
-says which rows were.
+The dose a point engine computes (SRTC 1D `Spherical4Pi`, the 3D point adjoint,
+OLTARIS, Shield2Dose): the centre of a sphere behind exactly R of shield, AE9
+electrons. `scripts/run_point_ss_reference.py` runs GEOMETRY=shell with every
+elastic collision simulated (`FTFP_BERT__SS`) and scores the track-length deposit in
+Si balls of 0.1, 0.05 and 0.025 mm radius. Rows: PE 3 / 5, Al 0.5 / 1 / 2 / 3, Fe 0.3 /
+0.5 / 1, Cu 0.3 / 0.5 / 1, W 0.2 / 0.3 / 0.5 mm, 3–4% standard error (W 0.3: 9%, its
+balls disagree; W 0.5: 7%).
+
+The step from a ball to the point is SRTC's: each ball is multiplied by the 3D
+adjoint's centre ÷ ball-mean dose, and the balls are averaged. Extrapolating the
+balls alone to r = 0 gives 0.85–1.11 of that (6–9% errors), except W 0.2 and 0.5 mm
+(0.84, 0.73), where the dose is too steep for a straight line.
+
+*Replaced 2027-01-01.* The earlier rows used `FTFP_BERT_EMZ`. Its
+condensed-history scattering reads high in a ball much smaller than the wall: 3 MeV
+electrons cannot stop in 1 mm of Al, so the primary fluence inside must equal the
+field outside, and EMZ gives 1.20 / 1.43 / 1.85 of it at 0.1 / 0.05 / 0.025 mm where
+single scattering gives 1.00. Those rows were 1.03–1.32 of these. The same may hold
+for the other EMZ rows with small detectors (`shell_ae9`, `cavity_ae9`); they have not
+been rerun.
+
+`RANGE_ROULETTE` and the energy bands only move computing time to where it counts.
+A band's variance is pooled over the balls of its wall and never taken below one
+unseen hit: a band without hits otherwise looks exactly known and is starved.
+`--layered` runs shields of several materials (`SHIELD_LAYERS`).
 
 ```bash
-python3 scripts/run_point_reference.py --material G4_Al --depths 1,2,3 \
-    --spectrum spectra/ae9_electron.txt --out reference/point_ae9/ae9_electron_al.csv
+python3 scripts/run_point_ss_reference.py --app build/sphere_dose --out ~/ss --hours 5
+python3 scripts/run_point_ss_reference.py --layered --app build/sphere_dose --out ~/ssl --hours 1
 ```
+
+`reference/layered_ae9/` holds eight shields of two or three materials and, as a check, 1 mm of
+aluminium cut in two (276 ± 17 against 271 uncut). Each is one 0.1 mm ball at 6%.

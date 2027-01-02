@@ -930,6 +930,7 @@ run_physics() {
     annihilation_photons_3d
     neutron_adjoint
     raytrace_cube_analytic
+    raytrace_chord_distributions
     raytrace_cube_3d_parity
     raytrace_mcnp_geometry
     raytrace_multi_material

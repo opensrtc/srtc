@@ -22,22 +22,25 @@
 //!
 //! m is the plateau strength the correction reaches once X passes X_r, rising
 //! with Z: high-Z shields scatter more per unit of energy lost, so more of the
-//! lateral loss the full correction describes is real. Fitted 2026-12-01
-//! (X_r 0.0096, m₁₃ 0.48, p 0.61, X_f 0.155) by least squares on the logarithm
-//! of the dose ratio, weighted by Geant4 and 1D standard errors, against the
-//! Geant4 POINT rows (`geant4/sphere_dose/reference/point_ae9/`: GEOMETRY=shell,
-//! track-length deposit at detector radii 0.1 / 0.05 / 0.025 mm extrapolated to
-//! r = 0 — the quantity of a point engine) at PE 3 / 5 mm, Al 0.5–3 mm, Fe
-//! 0.3–1 mm, Cu 0.3–1 mm and W 0.2 / 0.3 mm: all 14 read 0.93–1.14. PE 7 mm is
-//! left out and reads 1.51: its extrapolation runs the wrong way (point/ball 0.97,
-//! where every other low-Z row is 1.25–1.45) at 10% RSD.
+//! lateral loss the full correction describes is real. Fitted 2027-01-01 (X_r
+//! 0.0084, m₁₃ 0.622, p 0.622, X_f 0.174) by least squares on the logarithm of the
+//! dose ratio against fifteen point rows made with single scattering
+//! (`geant4/sphere_dose/reference/point_ae9/`): PE 3 / 5 mm, Al 0.5-3, Fe 0.3-1, Cu
+//! 0.3-1 and W 0.2-0.5 mm read 0.88-1.14. Each wall left out of the fit in turn
+//! reads 0.81-1.15, except W 0.5 mm: 0.35. Do not trust it for thicker tungsten.
+//! The numbers of 2026-12-01 (0.0096, 0.48, 0.61, 0.155) were fitted to condensed-history
+//! rows that read up to 1.3× high; against these rows today's engine reads 1.12-1.41
+//! with them (W 0.5 mm 0.82).
 //!
-//! Before 2026-12-01 the ramp was a function of X alone, fitted to the
-//! aluminium r = 0.1 mm shell rows; against the point rows it read Al 0.76–0.88,
-//! Fe/Cu 0.98–1.24, PE 0.60–0.84 and W 1.65–2.03. Radiation lengths are now
-//! computed from each material's element composition
-//! (`materials::ElectronConstants`); the former single atom-averaged Z gave
-//! polyethylene X₀ = 66 g/cm² for the PDG's 44.8.
+//! What it is not. It is a fitted blend of two limits, not a scattering
+//! calculation. It is bounded by them, but they can be 100× apart.
+//!   - It sees X and Z_s of the whole stack, not the ORDER of the layers, and it
+//!     was fitted to single materials (see `tests/layered_shields.rs`).
+//!   - One strength serves every arrival energy. The dose agrees, but the electron
+//!     spectrum reads high below 0.2 MeV (mostly 1.2-2.7×) and low at 0.5-1.2 MeV
+//!     (0.6-0.8).
+//!
+//! The 3D engines follow the scattering itself and have no such number.
 //!
 //! Invariants tested in `raytrace_tests`:
 //! - Spherical4Pi electron dose < StraightAhead electron dose for same depth.
@@ -97,7 +100,26 @@ pub fn ramp_strength(rad_lengths: f64, scattering_z: f64) -> f64 {
     if rad_lengths <= 0.0 {
         return 0.0;
     }
-    let p = cs_params();
+    ramp(rad_lengths, scattering_z, cs_params())
+}
+
+/// The ramp as fitted before 2027-01-01. Only the raytrace's far-wall strength
+/// (`raytrace::deterministic::standoff_strength`) uses it: that fit to Geant4's
+/// cavity rows was made on top of these numbers.
+pub(crate) fn ramp_strength_2026(rad_lengths: f64, scattering_z: f64) -> f64 {
+    const P: CsParams = CsParams {
+        rise: 0.0096,
+        m13: 0.48,
+        z_pow: 0.61,
+        full: 0.155,
+    };
+    if rad_lengths <= 0.0 {
+        return 0.0;
+    }
+    ramp(rad_lengths, scattering_z, &P)
+}
+
+fn ramp(rad_lengths: f64, scattering_z: f64, p: &CsParams) -> f64 {
     if rad_lengths >= p.full {
         return 1.0;
     }
@@ -149,10 +171,10 @@ fn cs_params() -> &'static CsParams {
                 .unwrap_or(d)
         };
         CsParams {
-            rise: ev("SRTC_CS_RISE", 0.0096).max(1e-12),
-            m13: ev("SRTC_CS_M13", 0.48),
-            z_pow: ev("SRTC_CS_ZPOW", 0.61),
-            full: ev("SRTC_CS_FULL", 0.155).max(1e-12),
+            rise: ev("SRTC_CS_RISE", 0.0084).max(1e-12),
+            m13: ev("SRTC_CS_M13", 0.622),
+            z_pow: ev("SRTC_CS_ZPOW", 0.622),
+            full: ev("SRTC_CS_FULL", 0.174).max(1e-12),
         }
     })
 }
@@ -169,7 +191,7 @@ mod tests {
     #[test]
     fn correction_strength_one_for_thick_shield() {
         for z in [4.75, 13.0, 74.0] {
-            assert_eq!(correction_strength(0.16, z), 1.0);
+            assert_eq!(correction_strength(0.18, z), 1.0);
         }
     }
 

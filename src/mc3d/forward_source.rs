@@ -86,7 +86,8 @@ impl WhiteBoundarySource {
     }
 
     /// Sample a forward primary: uniform in the source void, isotropic direction,
-    /// group ∝ `spectrum.current[g]`, weight = selected group strength.
+    /// group ∝ `spectrum.current[g]`, weight = the total over the groups (so the
+    /// mean weight born in a group is that group's current).
     pub fn sample_particle(
         &self,
         geometry: &Geometry,
@@ -94,13 +95,8 @@ impl WhiteBoundarySource {
         rng: &mut impl Rng,
     ) -> Option<Particle> {
         let group = sample_group_from_strength(&self.spectrum.current, rng);
-        let weight = self
-            .spectrum
-            .current
-            .get(group)
-            .copied()
-            .filter(|w| *w > 0.0)
-            .unwrap_or(1.0);
+        let total: f64 = self.spectrum.current.iter().filter(|w| **w > 0.0).sum();
+        let weight = if total > 0.0 { total } else { 1.0 };
         self.sample_particle_in_group(geometry, xs, group, weight, rng)
     }
 
@@ -932,7 +928,6 @@ mod tests {
 
     /// The mean weight born in each group is that group's current.
     #[test]
-    #[ignore = "known fault: currents 1 and 9 are born as 0.1 and 8.1 per history: the group is drawn in proportion to its current AND weighted by it; forward_source.rs:96-103"]
     fn white_boundary_births_carry_each_groups_current() {
         let (geom, layout) = build_shield_slab_geometry(0.5, 0.01, 5.0);
         let xs = AnalyticXs::new(

@@ -132,14 +132,19 @@ pub fn geometry_importance_adjustment(
     };
 
     if ratio > 1.0 {
-        // More important: split to populate it. Daughter weight = weight/ratio.
-        let n = ratio.round().max(1.0) as usize;
+        // More important: split to populate it, into daughters of weight/ratio.
+        // A fractional ratio is made up by chance (2.4: three daughters 40% of
+        // the time, else two), so the mean weight carried on is the whole weight.
+        let daughter_weight = weight / ratio;
+        let n = ratio.floor() as usize + usize::from(rng.gen::<f64>() < ratio.fract());
         if n <= 1 {
-            return WeightAdjustment::Continue { new_weight: weight };
+            return WeightAdjustment::Continue {
+                new_weight: daughter_weight,
+            };
         }
         WeightAdjustment::Split {
             n_daughters: n,
-            daughter_weight: weight / ratio,
+            daughter_weight,
         }
     } else if ratio < 1.0 {
         // Less important: roulette with survival probability = ratio.
@@ -322,7 +327,6 @@ mod tests {
 
     /// Splitting must hand on the whole weight at any importance ratio.
     #[test]
-    #[ignore = "known fault: round(ratio) daughters of weight/ratio each: ratio 1.5 / 2.4 / 2.5 carry 1.333 / 0.833 / 1.2 of the weight, not 1; weight.rs:136-145"]
     fn importance_splitting_conserves_weight_at_any_ratio() {
         let mut r = rng();
         for mode in [TransportMode::Forward, TransportMode::Adjoint] {

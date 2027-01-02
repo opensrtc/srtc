@@ -1,11 +1,11 @@
 # Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
 lo	hi	mean	sd	seeds	case
-0.9221	1.024	0.9714	0.01	8	1D forward electron dose, Al 1 mm, vs Shield2Dose
-0.4855	0.8727	0.651	0.043	8	1D forward electron dose, Al 10 mm, vs Shield2Dose
-0.9086	1	0.953	0.0089	8	1D forward electron dose, Al 2 mm, vs Shield2Dose
-1.143	1.297	1.218	0.015	8	1D forward electron dose, Al 4 mm, vs Shield2Dose
+0.757	0.8138	0.7849	0.0055	8	1D forward electron dose, Al 1 mm, vs Shield2Dose
+0.5371	0.8456	0.6739	0.033	8	1D forward electron dose, Al 10 mm, vs Shield2Dose
+0.735	0.8133	0.7732	0.0077	8	1D forward electron dose, Al 2 mm, vs Shield2Dose
+0.9796	1.212	1.09	0.024	8	1D forward electron dose, Al 4 mm, vs Shield2Dose
 0.848	1.02	0.8975	0.01	8	1D forward proton dose, Al 0.1 mm, vs Shield2Dose
 0.8527	0.8875	0.8699	0.0034	8	1D forward proton dose, Al 0.5 mm, vs Shield2Dose
 0.8474	0.897	0.8718	0.0048	8	1D forward proton dose, Al 1 mm, vs Shield2Dose
-0.891	1.05	0.9533	0.013	8	1D forward proton dose, Al 10 mm, vs Shield2Dose
+0.8909	1.05	0.9533	0.013	8	1D forward proton dose, Al 10 mm, vs Shield2Dose
 0.8957	0.9422	0.9186	0.0045	8	1D forward proton dose, Al 2 mm, vs Shield2Dose

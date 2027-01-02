@@ -62,12 +62,13 @@ struct Case {
 //
 //   proton   Sphere 10 mm  0.997 ± 0.009    Cube 10 mm 1.002 ± 0.008
 //   proton   Cube   30 mm  1.011 ± 0.012
-//   electron Sphere  1 mm  1.068 ± 0.006    Cube  1 mm 1.060 ± 0.004
+//   electron Sphere  1 mm  0.870 ± 0.004    Cube  1 mm 0.862 ± 0.004  (2027-01-01)
 //
 // Protons: agreement ± about (2% + 4σ). Electrons: PINNED KNOWN GAP, not a pass. The
-// 1D curve reads 6-7% over the 3D point adjoint behind 1 mm of Al (15% before
-// the adjoint's new electron scattering, issue #142); cause unknown. Their
-// bands are the measured value ± 6%, and the sphere's leaves out 1.00.
+// 1D curve reads 13% under the 3D point adjoint behind 1 mm of Al. It read 7% over
+// before its ramp was refitted to single-scattering point rows, of which it reads
+// 0.92 at this wall: one ramp for five materials cannot fit every thickness. Their
+// bands are the measured value ± 6%, and leave out 1.00.
 //
 // Rows dropped 2026-12-04 to save time last read: proton spheres 1 / 3 / 30 mm
 // 1.011 / 1.010 / 1.001, cubes 1 / 3 mm 1.012 / 1.015; electron sphere / cube
@@ -98,15 +99,15 @@ const CASES: [Case; 5] = [
         particle: "electron",
         shape: Shape::Sphere,
         size_mm: 1.0,
-        lo: 1.004,
-        hi: 1.132,
+        lo: 0.818,
+        hi: 0.922,
     },
     Case {
         particle: "electron",
         shape: Shape::Cube,
         size_mm: 1.0,
-        lo: 0.996,
-        hi: 1.124,
+        lo: 0.81,
+        hi: 0.914,
     },
 ];
 

@@ -1,16 +1,34 @@
 # Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
 lo	hi	mean	sd	seeds	case
-0.9068	0.9435	0.925	0.0026	8	effect of the order, Electron dose, Al 1 + W 0.1 mm over W 0.1 + Al 1 mm: raytrace / 1D [PINNED low]
-0.98	1.045	1.017	0.0053	8	effect of the order, Electron dose, Al 2 + PE 3 mm over PE 3 + Al 2 mm: raytrace / 1D
-0.9797	1.02	0.9994	0.00062	8	effect of the order, Proton dose, Al 1 + W 0.1 mm over W 0.1 + Al 1 mm: raytrace / 1D
+0.8816	0.9198	0.9005	0.0037	8	1D ELECTRON behind aluminum 0.5+aluminum 0.5 mm, vs Geant4
+0.6851	0.7128	0.6988	0.0017	8	1D ELECTRON behind aluminum 0.5+polyethylene 2+tungsten 0.1 mm, vs Geant4 [PINNED, blind to the order]
+0.6956	0.7238	0.7096	0.0023	8	1D ELECTRON behind aluminum 1+copper 0.3 mm, vs Geant4 [PINNED, blind to the order]
+0.7021	0.7306	0.7162	0.0025	8	1D ELECTRON behind aluminum 1+tungsten 0.1 mm, vs Geant4 [PINNED, blind to the order]
+1.14	1.187	1.164	0.0029	8	1D ELECTRON behind copper 0.3+aluminum 1 mm, vs Geant4 [PINNED, blind to the order]
+0.7931	0.8252	0.809	0.003	8	1D ELECTRON behind polyethylene 2+tungsten 0.2 mm, vs Geant4 [PINNED, blind to the order]
+1.248	1.299	1.273	0.0038	8	1D ELECTRON behind tungsten 0.1+aluminum 1 mm, vs Geant4 [PINNED, blind to the order]
+0.8544	0.889	0.8715	0.0029	8	1D ELECTRON behind tungsten 0.1+polyethylene 2+aluminum 0.5 mm, vs Geant4 [PINNED, blind to the order]
+1.745	1.817	1.781	0.0061	8	1D ELECTRON behind tungsten 0.2+polyethylene 2 mm, vs Geant4 [PINNED, blind to the order]
+0.9803	1.046	1.025	0.0018	8	effect of the order, Electron dose, Al 1 + W 0.1 mm over W 0.1 + Al 1 mm: raytrace / 1D
+0.9531	1.02	0.9722	0.0016	8	effect of the order, Electron dose, Al 2 + PE 3 mm over PE 3 + Al 2 mm: raytrace / 1D
+0.9798	1.02	0.9994	0.00062	8	effect of the order, Proton dose, Al 1 + W 0.1 mm over W 0.1 + Al 1 mm: raytrace / 1D
 1.02	1.05	1.035	0.0012	8	effect of the order, Proton dose, Al 2 + PE 3 mm over PE 3 + Al 2 mm: raytrace / 1D [PINNED high]
-0.9803	1.045	1.024	0.0034	8	raytrace ELECTRON behind Al 1 + Cu 0.2 + PE 2 mm, vs 1D through the layers
-0.9803	1.024	1.004	0.0035	8	raytrace ELECTRON behind Al 1 + W 0.1 mm, vs 1D through the layers
-0.9803	1.023	1.002	0.0025	8	raytrace ELECTRON behind Al 2 + PE 3 mm, vs 1D through the layers
-0.9609	1.026	0.9858	0.0049	8	raytrace ELECTRON behind PE 3 + Al 2 mm, vs 1D through the layers
-0.9803	1.107	1.085	0.0027	8	raytrace ELECTRON behind W 0.1 + Al 1 mm, vs 1D through the layers
-0.9709	1.02	0.9903	0.0021	8	raytrace PROTON behind Al 1 + Cu 0.2 + PE 2 mm, vs 1D through the layers
+0.9335	1.02	0.9522	0.0026	8	raytrace ELECTRON behind Al 1 + Cu 0.2 + PE 2 mm, vs 1D through the layers
+0.9404	1.02	0.9593	0.002	8	raytrace ELECTRON behind Al 1 + W 0.1 mm, vs 1D through the layers
+0.9051	1.023	0.9256	0.004	8	raytrace ELECTRON behind Al 2 + PE 3 mm, vs 1D through the layers
+0.9334	1.02	0.9521	0.0032	8	raytrace ELECTRON behind PE 3 + Al 2 mm, vs 1D through the layers
+0.9178	1.02	0.9362	0.0019	8	raytrace ELECTRON behind W 0.1 + Al 1 mm, vs 1D through the layers
+0.8578	0.8925	0.875	0	8	raytrace ELECTRON behind aluminum 0.5+aluminum 0.5 mm, vs Geant4
+0.6547	0.6813	0.6679	0	8	raytrace ELECTRON behind aluminum 0.5+polyethylene 2+tungsten 0.1 mm, vs Geant4 [PINNED, blind to the order]
+0.6717	0.699	0.6852	0	8	raytrace ELECTRON behind aluminum 1+copper 0.3 mm, vs Geant4 [PINNED, blind to the order]
+0.6787	0.7063	0.6924	0	8	raytrace ELECTRON behind aluminum 1+tungsten 0.1 mm, vs Geant4 [PINNED, blind to the order]
+1.14	1.187	1.164	0	8	raytrace ELECTRON behind copper 0.3+aluminum 1 mm, vs Geant4 [PINNED, blind to the order]
+0.7557	0.7863	0.7708	0	8	raytrace ELECTRON behind polyethylene 2+tungsten 0.2 mm, vs Geant4 [PINNED, blind to the order]
+1.163	1.211	1.187	0	8	raytrace ELECTRON behind tungsten 0.1+aluminum 1 mm, vs Geant4 [PINNED, blind to the order]
+0.7871	0.819	0.8029	0	8	raytrace ELECTRON behind tungsten 0.1+polyethylene 2+aluminum 0.5 mm, vs Geant4 [PINNED, blind to the order]
+1.683	1.752	1.717	0	8	raytrace ELECTRON behind tungsten 0.2+polyethylene 2 mm, vs Geant4 [PINNED, blind to the order]
+0.9707	1.02	0.9902	0.0021	8	raytrace PROTON behind Al 1 + Cu 0.2 + PE 2 mm, vs 1D through the layers
 0.9724	1.02	0.9919	0.0012	8	raytrace PROTON behind Al 1 + W 0.1 mm, vs 1D through the layers
-0.9803	1.033	1.013	0.0021	8	raytrace PROTON behind Al 2 + PE 3 mm, vs 1D through the layers
-0.9588	1.02	0.978	0.0015	8	raytrace PROTON behind PE 3 + Al 2 mm, vs 1D through the layers
-0.973	1.02	0.9925	0.00097	8	raytrace PROTON behind W 0.1 + Al 1 mm, vs 1D through the layers
+0.9803	1.033	1.012	0.0021	8	raytrace PROTON behind Al 2 + PE 3 mm, vs 1D through the layers
+0.9586	1.02	0.9778	0.0015	8	raytrace PROTON behind PE 3 + Al 2 mm, vs 1D through the layers
+0.9729	1.02	0.9924	0.00097	8	raytrace PROTON behind W 0.1 + Al 1 mm, vs 1D through the layers

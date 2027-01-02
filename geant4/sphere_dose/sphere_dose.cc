@@ -42,6 +42,15 @@
 //   SOURCE_SAMPLING    loguniform: draw primary energies log-uniformly over the
 //                      spectrum table with weight f(E) E ln(Emax/Emin) / Phi
 //                      (all geometries). Default: analog sampling of the spectrum.
+//   SHIELD_LAYERS      GEOMETRY=shell, a shield of several materials from the outside
+//                      in, e.g. "G4_Al:1,G4_W:0.2" (mm); replaces SHIELD_MATERIAL
+//                      and SPHERE_RADIUS_MM.
+//   RANGE_ROULETTE     N > 1 (GEOMETRY=shell, electrons): an electron in the shield
+//                      whose range is shorter than its distance to the detector
+//                      ball survives with probability 1/N and weight N, once.
+//                      Unbiased, photons it still radiates included. Spares the
+//                      collision-by-collision tracking (PHYSLIST=FTFP_BERT__SS) of
+//                      electrons that can no longer arrive (default 1 = off).
 //   STEP_LOG           write every step of every particle to this CSV (single-
 //                      history comparisons with SRTC; a few thousand events)
 //   BREM_SPLIT         eBrem secondary splitting factor (default 1 = analog).
@@ -349,9 +358,21 @@ public:
   std::string fGeom;         // "sphere" (default) | "shell" | "box" (slab)
   double fRouter_mm;         // outer shield radius: R (sphere) or R_det + R (shell)
   double fShieldT_mm, fDetT_mm, fSlabL_mm, fSrcGap_mm;
+  std::vector<std::pair<std::string, double>> fLayers; // SHIELD_LAYERS, outside in [mm]
+  std::vector<const G4Material*> fShieldMaterials;
   Detector() {
     fGeom = envs("GEOMETRY", "sphere");
     fRshield_mm = envd("SPHERE_RADIUS_MM", 1.0);
+    std::stringstream layers(envs("SHIELD_LAYERS", ""));
+    for (std::string l; std::getline(layers, l, ',');) {
+      const auto c = l.find(':');
+      if (fGeom != "shell" || c == std::string::npos) { std::cerr << "bad SHIELD_LAYERS\n"; std::exit(2); }
+      fLayers.emplace_back(l.substr(0, c), std::stod(l.substr(c + 1)));
+    }
+    if (!fLayers.empty()) {
+      fRshield_mm = 0.0;
+      for (const auto& l : fLayers) fRshield_mm += l.second;
+    }
     fRdet_mm    = envd("DET_RADIUS_MM", 0.05);
     fRouter_mm  = fGeom == "shell" ? fRdet_mm + fRshield_mm : fRshield_mm;
     if (fGeom == "cavity") fRouter_mm = envd("CAVITY_RADIUS_MM", 10.0) + fRshield_mm;
@@ -368,7 +389,8 @@ public:
     auto* vac = nist->FindOrBuildMaterial("G4_Galactic");
     // Shield material selectable via SHIELD_MATERIAL (NIST name, e.g. G4_Al,
     // G4_Fe, G4_W) for the Fe/W shielding-curve references.
-    auto* al  = nist->FindOrBuildMaterial(envs("SHIELD_MATERIAL", "G4_Al"));
+    auto* al  = nist->FindOrBuildMaterial(fLayers.empty() ? envs("SHIELD_MATERIAL", "G4_Al") : fLayers[0].first);
+    fShieldMaterials = {al};
     // Detector material (NIST name): G4_Si by default; G4_GALLIUM_ARSENIDE,
     // G4_Ge, ... for the displacement-damage references.
     auto* si  = nist->FindOrBuildMaterial(envs("DET_MATERIAL", "G4_Si"));
@@ -400,6 +422,16 @@ public:
     new G4PVPlacement(nullptr, {}, alLog, "al", wLog, false, 0);
 
     G4LogicalVolume* mother = alLog;
+    double r_mm = fRouter_mm;
+    for (size_t i = 1; i < fLayers.size(); ++i) {
+      r_mm -= fLayers[i - 1].second;
+      auto* m = nist->FindOrBuildMaterial(fLayers[i].first);
+      if (!m) { std::cerr << "unknown material in SHIELD_LAYERS\n"; std::exit(2); }
+      fShieldMaterials.push_back(m);
+      auto* in = new G4LogicalVolume(new G4Sphere("layer", 0, r_mm * mm, 0, twopi, 0, pi), m, "layer");
+      new G4PVPlacement(nullptr, {}, in, "layer", mother, false, 0);
+      mother = in;
+    }
     if (fGeom == "cavity") {
       auto* cs = new G4Sphere("cav", 0, envd("CAVITY_RADIUS_MM", 10.0) * mm, 0, twopi, 0, pi);
       mother = new G4LogicalVolume(cs, vac, "cav");
@@ -553,8 +585,45 @@ public:
   }
 };
 
+// RANGE_ROULETTE. The range is Geant4's own (restricted, so longer than the CSDA
+// range) with 30% on top for straggling; it only chooses who plays the roulette,
+// the weights keep every mean unchanged.
+// Behind several materials the range is the longest (in mm) in any of them.
+static void rangeRoulette(const G4Step* step, double rdet_mm, const std::vector<const G4Material*>& shield) {
+  static const double n = envd("RANGE_ROULETTE", 1.0);
+  static const bool on = n > 1.0 && envs("GEOMETRY", "") == "shell";
+  G4Track* t = step->GetTrack();
+  if (!on || t->GetDefinition() != G4Electron::Definition() || t->GetTrackStatus() != fAlive) return;
+  const G4Material* mat = t->GetMaterial();
+  if (mat->GetDensity() < 0.1 * g / cm3) return; // the vacuum outside: no range to spend
+  const double w0 = G4RunManager::GetRunManager()->GetCurrentEvent()->GetPrimaryVertex(0)->GetWeight();
+  if (t->GetWeight() > 1.5 * w0) return; // has played
+  const double dist = t->GetPosition().mag() / mm - rdet_mm;
+  if (dist <= 0.0) return;
+  constexpr int NT = 600;
+  const double lo = std::log(1e-3), hi = std::log(12.0);
+  static thread_local std::vector<double> tab;
+  if (tab.empty()) {
+    G4EmCalculator calc;
+    for (int i = 0; i < NT; ++i) {
+      double r = 0.0;
+      for (const auto* m : shield)
+        r = std::max(r, calc.GetRangeFromRestricteDEDX(
+                            std::exp(lo + (hi - lo) * i / (NT - 1)) * MeV, G4Electron::Definition(), m) / mm);
+      tab.push_back(1.3 * r);
+    }
+  }
+  const double e = t->GetKineticEnergy() / MeV;
+  if (e >= 12.0) return;
+  const int i = e <= 1e-3 ? 0 : std::min(NT - 1, int(std::ceil((std::log(e) - lo) / (hi - lo) * (NT - 1))));
+  if (tab[i] >= dist) return;
+  if (G4UniformRand() * n < 1.0) t->SetWeight(t->GetWeight() * n);
+  else t->SetTrackStatus(fStopAndKill);
+}
+
 void Stepping::UserSteppingAction(const G4Step* step) {
   if (gSteps.on) gSteps.add(step);
+  rangeRoulette(step, fDet->fRdet_mm, fDet->fShieldMaterials);
   // Single-primary track dump: the primary proton (track 1, parent 0), post-step
   // depth + pre-step KE, mirroring the SRTC waypoint dump columns.
   if (gDump.on && step->GetTrack()->GetTrackID() == 1

@@ -154,6 +154,8 @@ name = "neutron_adjoint"
 [[suite]]
 name = "raytrace_cube_analytic"
 [[suite]]
+name = "raytrace_chord_distributions"
+[[suite]]
 name = "raytrace_cube_3d_parity"
 [[suite]]
 name = "raytrace_mcnp_geometry"

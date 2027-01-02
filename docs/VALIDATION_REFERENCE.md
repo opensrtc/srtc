@@ -345,6 +345,7 @@ Global flags (all subcommands): `--jobs`, `--seed`, `--histories-per-bin`, `--pr
 | `src/raytrace/analytic.rs` | Cube slant depth τ(θ, φ) and histogram helpers |
 | `src/raytrace/runner.rs` | 4π sectoring dose integration |
 | `tests/raytrace_cube_analytic.rs` | Pointwise and grid verification vs analytic τ |
+| `tests/raytrace_chord_distributions.rs` | Sphere and cube chords vs closed forms: off-centre detector, distribution from the centre, isotropic field (mean 4V/S, 4th moment) |
 | `tests/comparisons/raytrace_validation/` | Ray-trace vs 1D/3D parity notes |
 
 ### Artifacts / logs
@@ -401,7 +402,8 @@ high-Z stopping/straggling and nuclear data — flagged for follow-up.
 > aluminium shell rows. See `docs/VALIDATION.md`.
 > Since 2026-12-01 the 1D ramp has a material term fitted to the Geant4 POINT
 > rows (`reference/point_ae9/`), against which it reads Fe 1.05 / 0.99 / 0.91
-> at 0.3 / 0.5 / 1 mm and W 1.15 / 0.97 at 0.2 / 0.3 mm.
+> at 0.3 / 0.5 / 1 mm and W 1.15 / 0.97 at 0.2 / 0.3 mm. Since 2027-01-01 those rows
+> are single scattering and the ramp is refitted: `docs/VALIDATION.md`.
 
 | depth | G4 Fe | SRTC Fe | ratio | G4 W | SRTC W | ratio |
 |---|---|---|---|---|---|---|
