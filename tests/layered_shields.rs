@@ -7,7 +7,10 @@
 //! AP9 protons. Each pair of materials is run in both orders: the dose behind
 //! tungsten inside aluminium is not that behind aluminium inside tungsten, and
 //! an engine that only counted g/cm² would give the two the same; the ratio of the
-//! two orders is gated for that.
+//! two orders is gated for that, and catches it for protons.
+//!
+//! Agreement between the two says little about electrons, whose correction they
+//! share: `layered_electrons_against_geant4` holds both to Geant4, which they miss.
 //!
 //! Left out: shields whose dose bremsstrahlung carries (1 mm Al + 0.5 mm W and
 //! beyond), where the two engines differ by up to 2.5x either way and neither is a
@@ -46,10 +49,90 @@ fn spectrum_rows(name: &str) -> Vec<(f64, f64)> {
 /// (slug, areal density [g/cm²]) from the outside in.
 type Stack = [(&'static str, f64)];
 
+/// Dose [rad/day] of the 1D engine and of the raytrace behind `stack`
+/// (material, g/cm²), outside in, in silicon `detector_cm` thick.
+fn both_engines(
+    tables: &PhysicsTables,
+    dir: &str,
+    particle: ParticleKind,
+    spectrum: &str,
+    stack: &[(MaterialKind, f64)],
+    detector_cm: f64,
+) -> (f64, f64) {
+    let rows = spectrum_rows(spectrum);
+    let points: String = rows.iter().map(|(e, v)| format!("{e:e} {v:e}\n")).collect();
+    let layers: String = stack
+        .iter()
+        .enumerate()
+        .map(|(i, (m, t))| {
+            format!(
+                "LAYER ORDER={} MATERIAL={} THICKNESS_G_CM2={t}\n",
+                i + 1,
+                m.slug()
+            )
+        })
+        .collect();
+    let name = if particle == ParticleKind::Proton {
+        "PROTON"
+    } else {
+        "ELECTRON"
+    };
+    let deck = format!(
+        "SPECTRUM PARTICLE={name} UNIT=PER_DAY_CM2_MEV FORM=DIFFERENTIAL INTERP=LOG_LINEAR\n\
+         {points}END_SPECTRUM\n{layers}\
+         DETECTOR MATERIAL=silicon THICKNESS_CM={detector_cm} AREA_CM2=1.0\n\
+         PHYSICS DATA_DIR={dir} PROVIDER=JENDL\n\
+         TRANSPORT GEOMETRY=SPHERICAL_4PI\nEND\n"
+    );
+    let cfg = parse_novice_deck(&deck).expect("deck");
+    let spec = &cfg.source.particle_sources().expect("sources")[0];
+    let source = Spectrum::from_spec(spec).expect("spectrum");
+    let cuts = ParticleCuts::from_transport(&cfg.transport);
+    let areal = cfg.geometry.detector_thickness_cm * MaterialKind::Si.density_g_cm3();
+    let materials: Vec<MaterialKind> = stack.iter().map(|(m, _)| *m).collect();
+    let ray = DeterministicEngine::build(
+        tables,
+        &materials,
+        MaterialKind::Si,
+        areal,
+        cuts,
+        vec![SourceCharacteristics::from_spectrum(&source, particle, 512).expect("source")],
+    )
+    .expect("engine")
+    .with_exit_geometry(TransportGeometry::Spherical4Pi);
+    // Segments run from the detector outwards.
+    let segments: Vec<MaterialSegment> = materials
+        .iter()
+        .zip(stack)
+        .rev()
+        .map(|(m, (_, t))| MaterialSegment {
+            material: *m,
+            thickness_g_cm2: *t,
+        })
+        .collect();
+    let traced = ray.propagate_segments(&segments).expect("ray").dose_rad_day;
+    let mc = TransportEngine::new(cfg)
+        .expect("1D engine")
+        .run(RunRequest {
+            shield_depth_g_cm2: stack.iter().map(|(_, t)| t).sum(),
+            history_count: histories(),
+            sampling: HistorySamplingMode::FixedPerBin,
+            seed: std::env::var("SRTC_LAYERED_SEED")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1),
+            debug: false,
+        })
+        .expect("1D run")
+        .dose_rad_day;
+    (mc, traced)
+}
+
 /// `orders`: `(i, j, lo, hi, tag)`, two stacks of the same materials in opposite
-/// order, and the band on (raytrace dose i / j) / (1D dose i / j). An engine blind
-/// to the order has a raytrace ratio of 1 and falls outside every band. Seeds 1–3
-/// (2026-12-31) move the quotient by under 0.007.
+/// order, and the band on (raytrace dose i / j) / (1D dose i / j). For protons an
+/// engine blind to the order has a raytrace ratio of 1 and falls outside the
+/// tungsten band. For electrons both engines are nearly blind, so there it only
+/// holds one to the other. Eight seeds move the quotient by under 0.007.
 fn compare(
     particle: ParticleKind,
     spectrum: &str,
@@ -62,71 +145,18 @@ fn compare(
         return;
     }
     let tables = PhysicsTables::load(&dir).expect("physics tables");
-    let rows = spectrum_rows(spectrum);
-    let points: String = rows.iter().map(|(e, v)| format!("{e:e} {v:e}\n")).collect();
     let mut doses = Vec::new();
     for &(label, stack, lo, hi) in stacks {
-        let layers: String = stack
-            .iter()
-            .enumerate()
-            .map(|(i, (m, t))| format!("LAYER ORDER={} MATERIAL={m} THICKNESS_G_CM2={t}\n", i + 1))
-            .collect();
         let name = if particle == ParticleKind::Proton {
             "PROTON"
         } else {
             "ELECTRON"
         };
-        let deck = format!(
-            "SPECTRUM PARTICLE={name} UNIT=PER_DAY_CM2_MEV FORM=DIFFERENTIAL INTERP=LOG_LINEAR\n\
-             {points}END_SPECTRUM\n{layers}\
-             DETECTOR MATERIAL=silicon THICKNESS_CM=0.01 AREA_CM2=1.0\n\
-             PHYSICS DATA_DIR={dir} PROVIDER=JENDL\n\
-             TRANSPORT GEOMETRY=SPHERICAL_4PI\nEND\n"
-        );
-        let cfg = parse_novice_deck(&deck).expect("deck");
-        let spec = &cfg.source.particle_sources().expect("sources")[0];
-        let source = Spectrum::from_spec(spec).expect("spectrum");
-        let cuts = ParticleCuts::from_transport(&cfg.transport);
-        let areal = cfg.geometry.detector_thickness_cm * MaterialKind::Si.density_g_cm3();
-        let materials: Vec<MaterialKind> = stack
+        let layers: Vec<(MaterialKind, f64)> = stack
             .iter()
-            .map(|(m, _)| MaterialKind::from_str(m).expect("material"))
+            .map(|(m, t)| (MaterialKind::from_str(m).expect("material"), *t))
             .collect();
-        let ray = DeterministicEngine::build(
-            &tables,
-            &materials,
-            MaterialKind::Si,
-            areal,
-            cuts,
-            vec![SourceCharacteristics::from_spectrum(&source, particle, 512).expect("source")],
-        )
-        .expect("engine")
-        .with_exit_geometry(TransportGeometry::Spherical4Pi);
-        // Segments run from the detector outwards.
-        let segments: Vec<MaterialSegment> = materials
-            .iter()
-            .zip(stack)
-            .rev()
-            .map(|(m, (_, t))| MaterialSegment {
-                material: *m,
-                thickness_g_cm2: *t,
-            })
-            .collect();
-        let traced = ray.propagate_segments(&segments).expect("ray").dose_rad_day;
-        let mc = TransportEngine::new(cfg)
-            .expect("1D engine")
-            .run(RunRequest {
-                shield_depth_g_cm2: stack.iter().map(|(_, t)| t).sum(),
-                history_count: histories(),
-                sampling: HistorySamplingMode::FixedPerBin,
-                seed: std::env::var("SRTC_LAYERED_SEED")
-                    .ok()
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(1),
-                debug: false,
-            })
-            .expect("1D run")
-            .dose_rad_day;
+        let (mc, traced) = both_engines(&tables, &dir, particle, spectrum, &layers, 0.01);
         let ratio = traced / mc;
         eprintln!("{name} {label}: raytrace {traced:.4e} / 1D {mc:.4e} = {ratio:.3}");
         let (lo, hi) = srtc_rs::testsupport::record_comparison(
@@ -184,10 +214,10 @@ fn layered_electrons_match_1d_through_the_same_layers() {
             ("Al 1 + Cu 0.2 + PE 2 mm", AL_CU_PE, 0.85, 1.20),
         ],
         &[
-            // PINNED: the raytrace sees less of the tungsten's place than the 1D
-            // (dose ratio 1.03 against 1.11; cause unknown).
-            (0, 1, 0.905, 0.945, " [PINNED low]"),
-            (2, 3, 0.98, 1.05, ""),
+            // Both are blind to the order (`layered_electrons_against_geant4`), so
+            // this holds them to each other, not to what is right.
+            (0, 1, 0.96, 1.09, ""),
+            (2, 3, 0.93, 1.05, ""),
         ],
     );
 }
@@ -211,4 +241,85 @@ fn layered_protons_match_1d_through_the_same_layers() {
             (2, 3, 1.02, 1.05, " [PINNED high]"),
         ],
     );
+}
+
+/// Both engines against Geant4 single scattering at the centre of two- and
+/// three-layer spheres, AE9 electrons
+/// (`geant4/sphere_dose/reference/layered_ae9/ae9_electron.csv`, ±6–7%).
+///
+/// PINNED, not right: 1 is right. The electron correction takes the stack's total
+/// radiation lengths and scattering charge, so it gives a stack and its reverse the
+/// same dose, where Geant4's differ by up to 2.2 times. It reads low with the heavy
+/// layer inside and mostly high with it outside. `srtc run` and `srtc raytrace` warn
+/// (`is_mixed_shield`); the 3D adjoint reads 0.96–1.21 of the same rows. The last
+/// stack is one material cut in two and has no such fault.
+#[test]
+fn layered_electrons_against_geant4() {
+    let text = std::fs::read_to_string("geant4/sphere_dose/reference/layered_ae9/ae9_electron.csv")
+        .expect("layered reference");
+    let dir = std::env::var("SRTC_DATA_DIR").unwrap_or_else(|_| "data/processed/jendl-5".into());
+    if !std::path::Path::new(&dir).join("em_stopping.h5").is_file() {
+        srtc_rs::testsupport::note_skip(&format!("physics libraries ({dir}) unavailable"));
+        return;
+    }
+    let tables = PhysicsTables::load(&dir).expect("physics tables");
+    // Ratios to Geant4 of 2027-01-01: (1D, raytrace), held to ±10%.
+    let pinned = [
+        ("aluminum:1+tungsten:0.1", 0.715, 0.692),
+        ("tungsten:0.1+aluminum:1", 1.275, 1.187),
+        ("aluminum:1+copper:0.3", 0.71, 0.685),
+        ("copper:0.3+aluminum:1", 1.162, 1.164),
+        ("polyethylene:2+tungsten:0.2", 0.807, 0.771),
+        ("tungsten:0.2+polyethylene:2", 1.784, 1.717),
+        ("aluminum:0.5+polyethylene:2+tungsten:0.1", 0.7, 0.668),
+        ("tungsten:0.1+polyethylene:2+aluminum:0.5", 0.874, 0.803),
+        ("aluminum:0.5+aluminum:0.5", 0.9, 0.875),
+    ];
+    let mut rows = 0;
+    for line in text.lines().filter(|l| l.starts_with("e-,")) {
+        let f: Vec<&str> = line.split(',').collect();
+        let geant4: f64 = f[2].parse().unwrap();
+        let stack: Vec<(MaterialKind, f64)> = f[1]
+            .split('+')
+            .map(|layer| {
+                let (m, mm) = layer.split_once(':').unwrap();
+                let m = MaterialKind::from_str(m).expect("material");
+                (m, mm.parse::<f64>().unwrap() * 0.1 * m.density_g_cm3())
+            })
+            .collect();
+        let (one_d, traced) = both_engines(
+            &tables,
+            &dir,
+            ParticleKind::Electron,
+            "ae9_electron",
+            &stack,
+            0.001, // thin: the reference is a point
+        );
+        let &(_, want_1d, want_ray) = pinned.iter().find(|p| p.0 == f[1]).expect("a pinned row");
+        for (engine, dose, want) in [("1D", one_d, want_1d), ("raytrace", traced, want_ray)] {
+            let label = f[1].replace(':', " ");
+            let (lo, hi) = srtc_rs::testsupport::record_comparison(
+                &format!(
+                    "{engine} ELECTRON behind {label} mm, vs Geant4{}",
+                    if f[1] == "aluminum:0.5+aluminum:0.5" {
+                        ""
+                    } else {
+                        " [PINNED, blind to the order]"
+                    }
+                ),
+                dose,
+                geant4,
+                0.9 * want,
+                1.1 * want,
+            );
+            let ratio = dose / geant4;
+            eprintln!("{engine} behind {label}: {dose:.4e} / Geant4 {geant4:.4e} = {ratio:.3}");
+            assert!(
+                (lo..=hi).contains(&ratio),
+                "{engine} {label}: {ratio:.3} outside [{lo:.3}, {hi:.3}]"
+            );
+        }
+        rows += 1;
+    }
+    assert_eq!(rows, pinned.len());
 }

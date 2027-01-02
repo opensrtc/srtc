@@ -96,8 +96,9 @@ voxels of about 1 mm, set by hand, and a mesh that fine costs tens of gigabytes
 production adjoint reads 0.72 to 0.91 in iron, 0.57 to 0.79 in copper, and 0.46
 to 0.50 in tungsten past 1.9 g/cm#super[2], where aluminium reads 0.81 to 0.87
 (`dose_depth_materials`, `reference_fe_w_dose_depth`). The 1D forward solver in
-tungsten reads 0.15 of Geant4 at 0.5 mm and 2.1 at 2 mm, pinned by
-`dose_depth_materials::forward_electron_tungsten_deficit_is_pinned`; the figure
+tungsten reads 1.69 of Geant4 at 0.5 mm and 1.01 at 2 mm (a 0.1 mm silicon ball;
+1.03 of the point value at 0.5 mm), pinned by
+`dose_depth_materials::forward_electron_tungsten_ball_rows_are_pinned`; the figure
 this section would have carried before 2026-11-24, 0.07 to 0.09 at both depths,
 was measured against Geant4 rows generated with so few events that each was
 decided by a handful of hits, two and twenty times too high.

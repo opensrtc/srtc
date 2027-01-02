@@ -57,7 +57,7 @@ spectrum is too hard. See [`DEFERRED_ADJOINT_ELECTRON.md`](DEFERRED_ADJOINT_ELEC
 | OLTARIS (same method, iron spheres, 2026-11-28) | **1D forward**, AP9 proton dose in thin Si at the centre of solid Fe spheres (straight-ahead to ρR), 0.8–8 / 16–39 / 79 / 197 g/cm²; Geant4 (full spectrum, 10 m slab) ÷ OLTARIS in brackets | **1.01 – 1.03 / 1.04 – 1.05 / 1.00 / 0.81** (Geant4 1.01 / 1.02 – 1.03 / 0.97 / 0.72); was 0.78 at 79 before the >200 MeV proton tables | `tests/comparisons/oltaris_3way/comparison_spheres.csv` |
 | OLTARIS (same method, tungsten spheres) | Same, solid W spheres, 0.2–10 / 19–39 / 97 / 193 g/cm² | **1.01 – 1.02 / 1.05 – 1.06 / 1.04 / 0.89** (Geant4 1.01 – 1.05 / 1.04 / 0.98 / 0.87); was 0.67 at 193; Fe 394 and W 965 g/cm² are noise-limited in both codes | `tests/comparisons/oltaris_3way/comparison_spheres.csv` |
 | Shield2Dose (IRENE AP9/AE9, 350 km × 53°) | Proton dose vs aluminium depth, 0.5–10 mm | **0.87 – 0.96** — Shield2Dose itself reads 9–11% above the shell-convention Geant4 rows (same geometry: a detector behind exactly R); see *Very thin shields* below | `reference_dose_depth` |
-| Shield2Dose | Electron dose vs aluminium depth, 1 / 2 / 4 mm (2026-11-28, after the `Spherical4Pi` shell recalibration) | **0.87 / 0.79 / 0.90** — was 1.01 / 0.92 / 1.07; Shield2Dose reads 18 / 26% above the shell Geant4 rows at 1 / 2 mm | `reference_dose_depth` |
+| Shield2Dose | Electron dose vs aluminium depth, 1 / 2 / 4 mm (2027-01-01, after the ramp was refitted to single-scattering point rows) | **0.79 / 0.77 / 1.09** — was 0.97 / 0.95 / 1.22; Shield2Dose reads 18 / 26% above the shell Geant4 rows at 1 / 2 mm | `reference_dose_depth` |
 | Geant4 forward slab | 100 MeV proton pencil beam, silicon energy deposition, 1–30 mm Al | **0.99 – 1.05** | `reference_slab_spectra` |
 | PHITS 3.33 forward cell tallies | 100 MeV proton pencil, Si sphere behind 1 cm Al — F4 cell flux / F6 cell dose | **1.00 / 0.98** (2026-12-26) | `reference_forward_3d` |
 | PHITS 3.33 forward cell tallies (2026-12-06) | **3D forward**, 100 MeV neutrons on a 10 cm iron sphere, cell flux in a 1 cm Si sphere at its centre, pencil / isotropic incidence, by energy band | neutrons above 200 keV **0.91–1.29 / 0.88–1.13** (2026-12-26), secondary protons **0.95–1.05 / 0.75–0.89**, photons **1.01–1.02 / 0.92–0.94**; 10–200 keV **1.09 / 0.98** (2026-12-29; was 1.40 / 1.59, issue #31), pencil 50–90 MeV 1.29. Was 0.34–0.72 / ≈0.17 for the scattered neutrons, photons 0.16 / 0.07 | `reference_phits_neutron_iron` |
@@ -91,9 +91,9 @@ spectrum is too hard. See [`DEFERRED_ADJOINT_ELECTRON.md`](DEFERRED_ADJOINT_ELEC
 | Geant4 forward sphere (regenerated 2026-11-25, 3e7–3e8 events) | **1D forward**, AE9 electron dose behind polyethylene, 3 / 5 / 10 / 20 / 50 mm (2026-11-27) | **1.03 / 1.01 / 1.24 / 1.10 / 1.24** — was 1.46 / 1.20 / 1.17 / 1.00 / 1.33 on a 4-point placeholder electron stopping curve, and 1.47 / 1.20 / 1.19 / 2.28 / 3.57 before the 11-25 photon fix. **Against the shell rows** (2026-11-28, mean-chord Si slab, after the ramp recalibration): **1.01 / 0.91 / 1.10 / 0.50 / 0.56** — the deep two are the 1D's photon-carried dose in a 2.7 / 6.7 mm slab, half its 0.1 mm-slab value (the 3D forward shows no such drop) | `dose_depth_materials` |
 | SRTC 3D adjoint (internal consistency) | **Raytrace** (per-material transport, 180 × 90 rays) vs 3D adjoint in all 409 sited parts of an all-aluminium STEP truck, AP9 (2026-11-28) | **1.026** median (10–90 % 1.007–1.063); 1.02 behind < 2 g/cm², 1.03–1.07 behind 10–81 g/cm² (was 0.67–0.84 before the > 200 MeV Geant4 tables) | `scania_truck_all_parts` |
 | Geant4 forward sphere, **shell convention** (new 2026-11-28, 4×10⁷–5×10⁸ events, 2.4–3.0%) | AP9 proton dose behind 100 / 200 / 300 mm Al, Si detector slab of the reference ball's mean chord: **3D adjoint** (seeds 1–4) / **1D forward** (two seeds) | **1.04 / 1.06 / 1.16** (2026-12-25; 0.90 / 0.87 / 0.89 before the secondary-hadron fixes) **· 0.97 / 0.96 / 1.09** — the 3D adjoint from 2026-12-04, after the MF6 LAW=7 integration fix (was 0.96 / 0.95 / 1.04; see *Deep proton dose* below); the 1D not re-measured since. Against the solid rows with a thin 0.43 mm slab they read 1.10 / 1.28 / 1.81 and 0.89 / 0.77 / 0.77; see *Deep proton dose* below | `reference_deep_proton` |
-| Geant4 forward sphere, **shell convention, thin shields** (new 2026-12-08, production cut 1 µm, ±0.1–3.5%; Si ball of radius max(7.5 µm protons / 25 µm electrons, shell/10)) | Dose in silicon behind 1 / 2 / 5 / 10 / 20 / 50 / 100 / 200 / 500 / 1000 µm of aluminium, **1D forward** · **3D adjoint**. AP9 protons (from 0.1 MeV) and AE9 electrons (from 0.04 MeV); neither spectrum holds a plasma population | Protons **0.98 / 1.00 / 1.01 / 0.99 / 0.96 / 0.95 / 0.97 / 0.98 / 0.99 / 0.93 · 1.00 / 1.00 / 1.00 / 1.00 / 1.00 / 0.99 / 0.98 / 1.00 / 1.01 / 0.96**. Electrons **1.05 / 1.06 / 1.14 / 1.29 / 1.43 / 1.25 / 1.15 / 1.18 / 1.15 / 1.24 · 1.04 / 1.07 / 1.10 / 1.19 / 1.22 / 1.12 / 1.01 / 0.97 / 0.90 / 0.95** — both legs read high where electrons under about 100 keV carry the dose; pinned | `dose_depth_thin_shield` (1, 10, 100, 1000 µm gated; every row in `tests/comparisons/site_plots/thin_al_dose.csv`) |
-| Geant4 forward sphere, shell convention, thin shields, **plasma environment** (new 2026-12-12; worst-case GEO bi-Maxwellian, ECSS-E-ST-10-04C Table 8-1, from 1 keV; same geometry and settings as the row above) | Dose in silicon behind aluminium: protons at 0.1 / 0.2 / 0.5 / 1 / 2 µm, electrons at 1 / 2 / 5 / 10 / 20 / 50 / 100 / 200 µm. **raytrace** · **3D adjoint** (1D on a subset), the raytrace and 1D with the ball's slant paths folded in | Protons **1.03 / 1.03 / 1.00 / 0.99 / 1.02 · 0.99–1.02 / 1.00–1.05 / 0.96–1.00 / 0.92–1.04 / 1.11–1.16**; 1D 1.08 at 0.1 µm, 1.04 at 1 µm. Electrons **1.11 / 1.14 / 1.21 / 1.29 / 1.43 / 1.82 / 2.44 / 4.35 · 1.11–1.24 / 1.16–1.27 / 1.19–1.34 / 1.26–1.48 / 1.38–1.56 / 1.66–1.82 / 1.34–1.63 / 1.12–1.48**; 1D 1.19 / 1.39 / 2.71 at 1 / 10 / 100 µm — every engine reads the soft electrons high, the raytrace and 1D increasingly with depth; pinned | `dose_depth_thin_shield` (`plasma_matches_geant4_behind_thin_aluminium`) |
-| Geant4 **finite slab** (new 2026-12-12): a flat aluminium sheet over 10 µm of silicon, vacuum behind, isotropic field on the sheet side only; plasma, AP9 and AE9; production cut 1 µm, ±0.1–1% (plasma electrons ±6% at 200 µm) | Dose in the silicon layer, **raytrace** with the detector as a planar layer | Plasma protons at 0.1 / 0.2 / 0.5 / 1 / 2 µm **1.02 / 1.03 / 1.00 / 0.98 / 0.99**. AP9 at 1 / 10 / 100 / 1000 µm **0.90 / 0.90 / 0.94 / 1.01**. Plasma electrons at 1 / 10 / 100 / 200 µm **0.95 / 1.25 / 3.29 / 5.76**; AE9 at 1 / 10 / 100 / 1000 µm **0.86 / 1.16 / 1.50 / 1.71** — electrons pinned high. Under the point-detector convention plasma protons read 1.61–1.11 | `dose_depth_thin_shield` (`raytrace_matches_geant4_behind_a_flat_thin_sheet`) |
+| Geant4 forward sphere, **shell convention, thin shields** (new 2026-12-08, production cut 1 µm, ±0.1–3.5%; Si ball of radius max(7.5 µm protons / 25 µm electrons, shell/10)) | Dose in silicon behind 1 / 2 / 5 / 10 / 20 / 50 / 100 / 200 / 500 / 1000 µm of aluminium, **1D forward** · **3D adjoint**. AP9 protons (from 0.1 MeV) and AE9 electrons (from 0.04 MeV); neither spectrum holds a plasma population | Protons **0.98 / 1.00 / 1.01 / 0.99 / 0.96 / 0.95 / 0.97 / 0.98 / 0.99 / 0.93 · 1.00 / 1.00 / 1.00 / 1.00 / 1.00 / 0.99 / 0.98 / 1.00 / 1.01 / 0.96**. Electrons **1.05 / 1.06 / 1.14 / 1.29 / 1.43 / 1.25 / 1.15 / 1.18 / 1.15 / 1.24** (since 2027-01-01 1.05 / 1.29 / 1.11 / 1.01 at the gated 1 / 10 / 100 / 1000 µm) **· 1.04 / 1.07 / 1.10 / 1.19 / 1.22 / 1.12 / 1.01 / 0.97 / 0.90 / 0.95** — both legs read high where electrons under about 100 keV carry the dose; pinned | `dose_depth_thin_shield` (1, 10, 100, 1000 µm gated; every row in `tests/comparisons/site_plots/thin_al_dose.csv`) |
+| Geant4 forward sphere, shell convention, thin shields, **plasma environment** (new 2026-12-12; worst-case GEO bi-Maxwellian, ECSS-E-ST-10-04C Table 8-1, from 1 keV; same geometry and settings as the row above) | Dose in silicon behind aluminium: protons at 0.1 / 0.2 / 0.5 / 1 / 2 µm, electrons at 1 / 2 / 5 / 10 / 20 / 50 / 100 / 200 µm. **raytrace** · **3D adjoint** (1D on a subset), the raytrace and 1D with the ball's slant paths folded in | Protons **1.03 / 1.03 / 1.00 / 0.99 / 1.02 · 0.99–1.02 / 1.00–1.05 / 0.96–1.00 / 0.92–1.04 / 1.11–1.16**; 1D 1.08 at 0.1 µm, 1.04 at 1 µm. Electrons **1.11 / 1.14 / 1.20 / 1.27 / 1.40 / 1.74 / 2.26 / 3.86** (raytrace, 2027-01-01) **· 1.11–1.24 / 1.16–1.27 / 1.19–1.34 / 1.26–1.48 / 1.38–1.56 / 1.66–1.82 / 1.34–1.63 / 1.12–1.48**; 1D 1.19 / 1.38 / 2.52 at 1 / 10 / 100 µm — every engine reads the soft electrons high, the raytrace and 1D increasingly with depth; pinned | `dose_depth_thin_shield` (`plasma_matches_geant4_behind_thin_aluminium`) |
+| Geant4 **finite slab** (new 2026-12-12): a flat aluminium sheet over 10 µm of silicon, vacuum behind, isotropic field on the sheet side only; plasma, AP9 and AE9; production cut 1 µm, ±0.1–1% (plasma electrons ±6% at 200 µm) | Dose in the silicon layer, **raytrace** with the detector as a planar layer | Plasma protons at 0.1 / 0.2 / 0.5 / 1 / 2 µm **1.02 / 1.03 / 1.00 / 0.98 / 0.99**. AP9 at 1 / 10 / 100 / 1000 µm **0.90 / 0.90 / 0.94 / 1.01**. Plasma electrons at 1 / 10 / 100 / 200 µm **0.95 / 1.23 / 3.02 / 5.05**; AE9 at 1 / 10 / 100 / 1000 µm **0.86 / 1.14 / 1.40 / 1.36** (2027-01-01) — electrons pinned high. Under the point-detector convention plasma protons read 1.61–1.11 | `dose_depth_thin_shield` (`raytrace_matches_geant4_behind_a_flat_thin_sheet`) |
 | Same Geant4 finite-slab rows | **1D `infinite_slab`** (one-sided current, ¼ of the fluence), and the raytrace's flat-detector option through the command line (`RAYTRACE DETECTOR_NORMAL_Z=1`) | 1D: plasma protons **1.04–1.07**, AP9 at 1 / 10 / 100 / 1000 µm **0.90 / 0.92 / 0.93 / 1.01**, electrons to 5 µm **0.88–1.21**; against a closed form for crossing protons **0.99** (was 0.38 before two fixes of 2026-12-12: oblique histories dropped, detector slant ignored). Deeper 1D electrons read high (AE9 1.84 at 100 µm), not gated. Flat-detector CLI: plasma protons **0.98–1.03**, AP9 **0.90–1.02**, electrons to 5 µm **0.86–1.10** | `dose_depth_thin_shield` (`slab_1d_*`), `thin_slab_point_detector` (`flat_detector_option_matches_the_geant4_finite_slab`) |
 | Closed form: path distribution from a point inside a box (new 2026-12-12) | `srtc raytrace` and the `srtc mc3d` point adjoint on a 5 cm × 5 cm × 1 µm aluminium sheet, detector points at the centre, 0.2 µm under a face, 1 µm from an edge; plasma, AP9, AE9 | Raytrace ÷ closed form **1.000–1.002** at every point and source. Adjoint ÷ raytrace **1.01–1.03**; AP9 protons 1.11–1.12 (pinned, the same at all three points) | `thin_slab_point_detector` |
 | same, **single-energy lines**, dose per unit fluence | Rows where the shield is well inside the particle's range. Protons 1 MeV behind 1–5 µm, 3 MeV behind 1–50 µm; electrons 100 keV behind 1–20 µm, 30 keV behind 1–2 µm | Protons: 3D adjoint **0.96–1.00** (1 MeV), **0.82–1.12** (3 MeV, one 16%-wide energy group); 1D **0.75–0.81** (1 MeV, where the 10 µm silicon chord is most of the residual range) and **0.90–0.98** (3 MeV). Electrons: 100 keV **0.66–0.78** (1D) and **0.65–1.29** (adjoint); 30 keV **1.6–2.1** and **1.3–1.5**. Near the end of a line's range neither engine is usable (30 keV electrons behind 5 µm read 6–10×; 10 keV electrons behind 1 µm 0.001 and 6.7×) | site CSV, not gated |
@@ -217,7 +217,39 @@ to inference.
   detector sits behind exactly R. The Geant4 **point** rows (`point_ae9/`,
   `scripts/run_point_reference.py`: the shell geometry tallied at detector radii
   0.1 / 0.05 / 0.025 mm by track length, ln D extrapolated linearly to r = 0)
-  are that quantity, 1.25–1.9× the 0.1 mm ball.
+  are that quantity, 1.25–1.9× the 0.1 mm ball. (Replaced 2027-01-01, see *Point
+  rows with single scattering* below.)
+- **Point rows with single scattering, and the ramp refitted (2027-01-01).** The
+  Geant4 point rows were made with `FTFP_BERT_EMZ`, whose condensed-history scattering
+  reads high in a silicon ball much smaller than the wall: for 3 MeV electrons, which
+  cannot stop in 1 mm of Al, 1.20 / 1.43 / 1.85 of the exact fluence at 0.1 / 0.05 /
+  0.025 mm radius. They are replaced by single-scattering runs
+  (`FTFP_BERT__SS`, `scripts/run_point_ss_reference.py`), which give 1.00. The old rows
+  were 1.03–1.32 of the new. The step from ball to point is the 3D adjoint's, so a point
+  value is not Geant4 alone; the balls are in the same files. The four ramp numbers
+  are refitted to them (X_r 0.0084, m₁₃ 0.622, p 0.622, X_f 0.174). Dose ÷ new rows:
+
+| Wall (mm) | 1D until now | loss fix only | 1D now | Raytrace until now | Raytrace now |
+|---|---|---|---|---|---|
+| PE 3 / 5 | 1.30 / 1.31 | 1.33 / 1.29 | 1.08 / 1.04 | 1.29 / 1.28 | 1.06 / 1.01 |
+| Al 0.5 / 1 / 2 / 3 | 1.11 / 1.14 / 1.11 / 1.25 | 1.13 / 1.16 / 1.14 / 1.35 | 0.97 / 0.92 / 0.88 / 1.07 | 1.13 / 1.12 / 1.04 / 1.38 | 0.95 / 0.89 / 0.82 / 1.07 |
+| Fe 0.3 / 0.5 / 1 | 1.12 / 1.09 / 1.22 | 1.15 / 1.12 / 1.39 | 0.92 / 0.91 / 1.12 | 1.12 / 1.16 / 1.27 | 0.90 / 0.92 / 1.01 |
+| Cu 0.3 / 0.5 / 1 | 1.11 / 1.15 / 1.15 | 1.16 / 1.20 / 1.41 | 0.95 / 0.97 / 1.12 | 1.18 / 1.21 / 1.23 | 0.94 / 0.96 / 0.99 |
+| W 0.2 / 0.3 / 0.5 | 1.16 / 1.03 / 0.43 | 1.36 / 1.32 / 0.82 | 1.11 / 1.14 / 1.03 | 1.31 / 1.25 / 0.71 | 1.06 / 1.05 / 0.86 |
+
+  "Loss fix only" is the 1D with bremsstrahlung losses drawn as separate photons and the
+  old ramp. The Gaussian before it was cut off at zero, which made electrons lose too much,
+  most in tungsten. "Now" is the mean of eight seeds, the other 1D columns one seed
+  (sd 1–3%). W 0.3 mm (1.03 to 1.14) and Al 2 mm (1.11 to 0.88) moved
+  away from Geant4.
+
+  It is a fit to single materials. Leaving a wall out of the fit predicts it at
+  0.81–1.15, except W 0.5 mm (0.35). The spectrum behind the dose is still wrong: mostly
+  1.2–2.7 times high below 0.2 MeV and 0.6–0.8 at 0.5–1.2 MeV. Behind layers of light and
+  heavy materials the 1D and the raytrace read 0.67–1.8 of Geant4, where the 3D adjoint
+  reads 0.96–1.21, and both warn: `docs/RAYTRACE_DETERMINISTIC.md`, "Layers of different
+  materials". The rows behind a gap (`cavity_ae9`) are still condensed history and may
+  read high.
 - **The `Spherical4Pi` electron ramp has a material term (2026-12-01).** Against
   the point rows a ramp in radiation lengths alone (last fitted to the aluminium
   shell rows) read Al 0.76–0.88, Fe/Cu 0.98–1.24, PE 0.60–0.77 and W 1.65–2.03:
@@ -228,7 +260,7 @@ to inference.
   shield's scattering-to-stopping charge (the element's Z; 4.75 for
   polyethylene; a stack's from its layers' sums), fitted by weighted least
   squares on all point rows but PE 7 mm (X_r 0.0096, m₁₃ 0.48, p 0.61, X_f
-  0.155). Every gated row reads 0.89–1.17 over four seeds. Radiation lengths are
+  0.155; refitted 2027-01-01, above). Every gated row read 0.89–1.17 over four seeds. Radiation lengths are
   now composition-derived (1/X₀ = Σ wᵢ/X₀ᵢ): the single atom-averaged Z gave
   polyethylene 66 g/cm² and water ~59 for the PDG's 44.8 and 36.1, which moved
   the deep PE 20 mm photon-carried dose from 0.50 to 0.63 of Geant4; the electron
@@ -236,9 +268,9 @@ to inference.
   (2026-12-02, was the 800 rule at the atom-averaged Z, 29% low in PE at 10 MeV)
   moved it on to 0.74, and 50 mm 0.56 → 0.72. Against the
   ball rows the point-calibrated 1D now reads high by the point ÷ ball factor
-  (table above), and against Shield2Dose 0.97 / 0.95 / 1.21 at Al 1 / 2 / 4 mm
+  (table above), and against Shield2Dose 0.97 / 0.95 / 1.21 at Al 1 / 2 / 4 mm (0.79 / 0.77 / 1.09 since 2027-01-01)
   — there is no point row past Al 3 mm (1.06), so the 4 mm value is unchecked.
-- **Tungsten**, 1D forward, reads 0.73 of the 0.5 mm ball row (it read 0.34 while
+- **Tungsten**, 1D forward, reads 0.73 of the 0.5 mm ball row (1.69 since 2027-01-01, and 1.03 of the point; it read 0.34 while
   the ramp saturated at X = 0.14) and 0.85 at 2 mm (a 7-hit reference row,
   ±47%). The 3D **adjoint** reads Fe 1.30 / 1.34, Cu 1.36 / 1.32, W 2.45 at
   0.5 mm, PE 1.09 / 1.17 of the ball rows, where it read
@@ -456,7 +488,7 @@ to inference.
   where the radiating electrons are soft and should radiate over tens of
   degrees. Photon transport itself matches Geant4 (photon-only source:
   PE 1.01, Fe 1.00). The polar angle is now Geant4's default generator
-  (G4ModifiedTsai) in the forward tracker (condensed-history fork and
+  (G4ModifiedTsai; `G4Generator2BS` since 2027-01-01, see log M20) in the forward tracker (condensed-history fork and
   matrix path), the adjoint γ→e conversion, the adjoint skin source (a
   sampled μ-bin transfer) and the production bremsstrahlung mesh (L = 1, 2
   moments scaled by ⟨P₁⟩, ⟨P₂⟩, Funk–Hecke). `SRTC_BREMS_ANGLE=collinear`

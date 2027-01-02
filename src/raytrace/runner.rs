@@ -7,7 +7,7 @@ use anyhow::{bail, Context, Result};
 use glam::DVec3;
 
 use super::curve::{default_curve_density, from_csv_with_header, CurveLoadOptions, DoseDepthCurve};
-use super::deterministic::{hollow_weight, ArrivingField, DeterministicEngine, RayResult};
+use super::deterministic::{hollow_weight, ArrivingField, DeterministicEngine, RayResult, Species};
 use super::grid::{RayGrid, WeightedDirection};
 use super::path::{
     cube_layered_z_path, cube_uniform_path, slab_stack_path, spherical_shell_path, MaterialSegment,
@@ -17,6 +17,7 @@ use super::spectrum::{SpectrumAtDetector, SpectrumDepthTable};
 use crate::io::{
     GeometryConfig, McnpGeometryConfig, RaytraceConfig, RaytraceGeometry, RaytraceMode, ShieldLayer,
 };
+use crate::physics::geometry::common::is_mixed_shield;
 use crate::physics::MaterialKind;
 
 /// Emit `[raytrace] ray i/n (p%)` progress about every 2% of the fan —
@@ -417,9 +418,20 @@ impl<'a> RaytraceRunner<'a> {
         let mut min_depth = f64::INFINITY;
         let mut max_depth = f64::NEG_INFINITY;
         let mut total_weight = 0.0;
+        let electron = Species::Electron.index();
+        let mut mixed_electron_dose = 0.0;
+        let mixed: Vec<bool> = reps
+            .iter()
+            .map(|(segments, _)| {
+                is_mixed_shield(segments.iter().map(|s| (s.material, s.thickness_g_cm2)))
+            })
+            .collect();
         for (ray, (path, &key)) in rays.iter().zip(paths.iter().zip(&key_of_ray)) {
             let w = ray.solid_angle_weight;
             averaged.add_scaled(&results[key].0, w);
+            if mixed[key] {
+                mixed_electron_dose += w * results[key].0.dose_by_species[electron];
+            }
             // Flat detector: this ray crosses thickness / |cos| of it.
             if let (Some(normal), Some((by_species, by_ion))) = (flat_normal, flat_dose.as_mut()) {
                 let cosine = ray.direction.dot(normal).abs().max(1.0e-6);
@@ -442,6 +454,11 @@ impl<'a> RaytraceRunner<'a> {
         }
         let scale = 1.0 / total_weight;
         averaged.scale(scale);
+        let mixed_shield_dose_share = if averaged.dose_rad_day > 0.0 {
+            mixed_electron_dose * scale / averaged.dose_rad_day
+        } else {
+            0.0
+        };
         if let Some((by_species, by_ion)) = flat_dose {
             averaged.dose_by_species = by_species.map(|d| d * scale);
             averaged.dose_by_ion = by_ion.iter().map(|d| d * scale).collect();
@@ -454,6 +471,7 @@ impl<'a> RaytraceRunner<'a> {
             curve_dose_rad_day: curve_dose.map(|d| d * scale),
             n_rays: rays.len(),
             unique_paths: reps.len(),
+            mixed_shield_dose_share,
             mean_depth_g_cm2: weighted_depth * scale,
             min_depth_g_cm2: min_depth,
             max_depth_g_cm2: max_depth,
@@ -487,6 +505,9 @@ pub struct DeterministicFanResult {
     pub n_rays: usize,
     /// Distinct material stacks actually propagated.
     pub unique_paths: usize,
+    /// Share of the dose that electrons deliver along rays through a mixed shield
+    /// ([`is_mixed_shield`]), where the electron correction is unreliable.
+    pub mixed_shield_dose_share: f64,
     pub mean_depth_g_cm2: f64,
     pub min_depth_g_cm2: f64,
     pub max_depth_g_cm2: f64,

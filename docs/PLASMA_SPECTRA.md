@@ -60,8 +60,8 @@ dose at 1 µm, 180 times at 100 µm and 20 times at 200 µm. SRTC ÷ Geant4, gat
 | | raytrace | 1D | 3D adjoint |
 |---|---|---|---|
 | protons 0.1 / 0.2 / 0.5 / 1 / 2 µm | 1.03 / 1.03 / 1.00 / 0.99 / 1.02 | 1.08 / – / – / 1.04 / – | 0.99–1.02 / 1.00–1.05 / 0.96–1.00 / 0.92–1.04 / 1.11–1.16 |
-| electrons 1 / 2 / 5 / 10 µm | 1.11 / 1.14 / 1.21 / 1.29 | 1.19 / – / – / 1.39 | 1.11–1.24 / 1.16–1.27 / 1.19–1.34 / 1.26–1.48 |
-| electrons 20 / 50 / 100 / 200 µm | 1.43 / 1.82 / 2.44 / 4.35 | – / – / 2.71 / – | 1.38–1.56 / 1.66–1.82 / 1.34–1.63 / 1.12–1.48 |
+| electrons 1 / 2 / 5 / 10 µm | 1.11 / 1.14 / 1.20 / 1.27 | 1.19 / – / – / 1.38 | 1.11–1.24 / 1.16–1.27 / 1.19–1.34 / 1.26–1.48 |
+| electrons 20 / 50 / 100 / 200 µm | 1.40 / 1.74 / 2.26 / 3.86 | – / – / 2.52 / – | 1.38–1.56 / 1.66–1.82 / 1.34–1.63 / 1.12–1.48 |
 
 Protons agree. **Electrons read high in every engine, and the 1D engine and the
 raytrace increasingly so with depth** (pinned, not fixed): what crosses 100 µm is
@@ -96,11 +96,11 @@ treated as the planar layer it is:
 |---|---|---|---|---|
 | plasma protons (0.1 / 0.5 / 2 µm) | 1.02 / 1.00 / 0.99 | | | |
 | AP9 protons | 0.90 | 0.90 | 0.94 | 1.01 |
-| plasma electrons | 0.95 | 1.25 | 3.29 | – |
-| AE9 electrons | 0.86 | 1.16 | 1.50 | 1.71 |
+| plasma electrons | 0.95 | 1.23 | 3.02 | – |
+| AE9 electrons | 0.86 | 1.14 | 1.40 | 1.36 |
 
 Protons agree. Electrons read high with depth, more than behind a shell (AE9 at
-1 mm: 1.71 flat, 1.20 shell), because the electron exit correction is fitted to a
+1 mm: 1.36 flat, 0.97 shell), because the electron exit correction is fitted to a
 point at the centre of a sphere. Pinned, not fixed.
 
 **Say when the detector is flat.** By default a point detector's `detector

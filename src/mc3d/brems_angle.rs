@@ -9,45 +9,57 @@
 //! the photon-carried dose behind 20 mm of polyethylene read 1.73× Geant4's
 //! photon kerma, 1.31 / 1.19 / 1.26 behind Al 8 / Fe 10 / W 5 mm (issue #23).
 //!
-//! The polar angle is Geant4's default generator, G4ModifiedTsai: `u` from
-//! `−ln(r₁r₂)/a` with `a = 1.6` (probability 0.25) or `1.6/3`, rejected above
-//! `uMax = 2·E_total/mₑc²`, and `cos θ = 1 − 2u²/uMax²`. It depends on the
-//! electron's energy only. `SRTC_BREMS_ANGLE=collinear` restores the old
-//! along-the-electron emission (A/B diagnostic).
+//! The polar angle is Geant4's `G4Generator2BS` (Koch–Motz 2BS, sampled as in
+//! EGS4), which its most accurate electromagnetic physics uses and so every
+//! Geant4 reference here does. It is evaluated for a photon of 0.3 of the
+//! electron's energy on iron: the mean angle moves by 5% or less over the
+//! photon's energy and from Al to W. Until 2027-01-01 the older universal
+//! `G4ModifiedTsai` was meant, but divided by its constant instead of
+//! multiplying, which made the angles almost twice too wide.
+//! `SRTC_BREMS_ANGLE=collinear` restores the along-the-electron emission (A/B
+//! diagnostic).
 
 use rand::Rng;
 
 const ELECTRON_MASS_MEV: f64 = 0.510_998_95;
 
-/// Whether bremsstrahlung is emitted at the Tsai angle (default) rather than
+/// Whether bremsstrahlung is emitted at an angle (default) rather than
 /// collinear (`SRTC_BREMS_ANGLE=collinear`). Read once.
-pub fn tsai_on() -> bool {
+pub fn angles_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("SRTC_BREMS_ANGLE").as_deref() != Ok("collinear"))
 }
 
 /// Sample `cos θ` between a bremsstrahlung photon and the electron of kinetic
-/// energy `e_kin_mev` that emits it (G4ModifiedTsai).
+/// energy `e_kin_mev` that emits it (2BS).
 pub fn sample_cos_theta(e_kin_mev: f64, rng: &mut impl Rng) -> f64 {
-    let u_max = 2.0 * (e_kin_mev.max(0.0) + ELECTRON_MASS_MEV) / ELECTRON_MASS_MEV;
-    let u = loop {
-        let a = if rng.gen::<f64>() < 0.25 {
-            1.6
-        } else {
-            1.6 / 3.0
-        };
-        let r = rng.gen::<f64>().max(f64::MIN_POSITIVE) * rng.gen::<f64>().max(f64::MIN_POSITIVE);
-        let u = -r.ln() / a;
-        if u <= u_max {
-            break u;
-        }
+    // The electron keeps this share of its total energy.
+    const KEPT: f64 = 0.7;
+    // Screening, 8.116224e-5·(Z(Z+1))^(1/3) for Z = 26.
+    const SCREEN: f64 = 7.215e-4;
+    // y = (γθ)² at small angles; cos θ = 1 − 2y/y_max.
+    let density = |y: f64| {
+        let y2 = (1.0 + y) * (1.0 + y);
+        let x = 4.0 * y * KEPT / y2;
+        4.0 * x - (1.0 + KEPT) * (1.0 + KEPT) - (1.0 + KEPT * KEPT - x) * (SCREEN / y2).ln()
     };
-    (1.0 - 2.0 * u * u / (u_max * u_max)).clamp(-1.0, 1.0)
+    let gamma = 1.0 + e_kin_mev.max(1.0e-6) / ELECTRON_MASS_MEV;
+    let beta = ((gamma - 1.0) * (gamma + 1.0)).sqrt() / gamma;
+    let y_max = 2.0 * beta * (1.0 + beta) * gamma * gamma;
+    let peak = density(0.0).max(density(y_max));
+    loop {
+        // 1/(1 + y)² on [0, y_max].
+        let q = rng.gen::<f64>();
+        let y = q * y_max / (1.0 + y_max * (1.0 - q));
+        if rng.gen::<f64>() * peak <= density(y) {
+            return (1.0 - 2.0 * y / y_max).clamp(-1.0, 1.0);
+        }
+    }
 }
 
-/// Emission `cos θ` for the tracker: Tsai, or 1 (collinear) when disabled.
+/// Emission `cos θ` for the tracker: 2BS, or 1 (collinear) when disabled.
 pub fn emission_cos_theta(e_kin_mev: f64, rng: &mut impl Rng) -> f64 {
-    if tsai_on() {
+    if angles_on() {
         sample_cos_theta(e_kin_mev, rng)
     } else {
         1.0
@@ -78,7 +90,7 @@ pub fn mu_bin_transfer(e_mev: f64, n: usize, per_bin: usize, seed: u64) -> Vec<f
     t
 }
 
-/// `(⟨P₁(cos θ)⟩, ⟨P₂(cos θ)⟩)` of the Tsai emission angle at kinetic energy
+/// `(⟨P₁(cos θ)⟩, ⟨P₂(cos θ)⟩)` of the emission angle at kinetic energy
 /// `e_mev` — the factors an axially symmetric emission kernel multiplies a
 /// spherical-harmonic expansion of the electron flux by, order by order
 /// (Funk–Hecke). Deterministic sample of `n`.
@@ -107,35 +119,25 @@ mod tests {
             / n as f64
     }
 
-    /// The angle narrows as the electron gets harder, and where it is small it
-    /// scales as mₑc²/E_total.
+    /// Mean angle [degrees] of Geant4 11.4.1's `G4Generator2BS`, its formula run
+    /// on its own for a photon of 0.3 of the kinetic energy: between its Al and
+    /// W values. The corrected Tsai angles are 52, 29 and 4.5 at 0.1, 1 and
+    /// 10 MeV, and with the constant inverted 67, 50 and 8.8.
     #[test]
-    fn tsai_angle_narrows_with_energy() {
+    fn mean_angle_is_geant4s_2bs() {
         let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(7);
-        let [t01, t1, t10, t100, t1000] =
-            [0.1, 1.0, 10.0, 100.0, 1000.0].map(|e| mean_theta(e, &mut rng));
-        assert!(t01 > t1 && t1 > t10, "{t01} {t1} {t10}");
-        // u has a spread of 0.9 of its mean, so each mean is good to 0.2%.
-        let scaled = t100 * (100.0 + ELECTRON_MASS_MEV) / (t1000 * (1000.0 + ELECTRON_MASS_MEV));
-        assert!(
-            (scaled - 1.0).abs() < 0.012,
-            "θ·E at 100 / 1000 MeV: {scaled}"
-        );
-    }
-
-    /// Geant4 (G4ModifiedTsai::SampleCosTheta) takes `u = −ln(ξ₁ξ₂)·a`, a = 1.6
-    /// with probability 1/4 and 1.6/3 otherwise, so ⟨u⟩ = 2·(0.25·1.6 +
-    /// 0.75·1.6/3) = 1.6 and, at small angles, ⟨θ⟩ = ⟨u⟩·mₑc²/E_total.
-    #[test]
-    #[ignore = "known fault: 10 MeV mean angle 0.152 rad, Geant4 0.078; brems_angle.rs:43 divides by a instead of multiplying (mean u 3.125, not 1.6)"]
-    fn tsai_mean_angle_is_geant4s() {
-        let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(7);
-        for e in [10.0, 100.0] {
-            let expect = 1.6 * ELECTRON_MASS_MEV / (e + ELECTRON_MASS_MEV);
-            let got = mean_theta(e, &mut rng);
+        for (e, al, w) in [
+            (0.1, 62.83, 63.90),
+            (0.3, 51.31, 51.99),
+            (1.0, 32.58, 33.43),
+            (3.0, 16.52, 16.98),
+            (10.0, 6.11, 6.30),
+            (50.0, 1.34, 1.39),
+        ] {
+            let got = mean_theta(e, &mut rng).to_degrees();
             assert!(
-                (got / expect - 1.0).abs() < 0.015,
-                "{e} MeV ⟨θ⟩ {got} vs {expect}"
+                got > al * 0.98 && got < w * 1.02,
+                "{e} MeV: {got}°, Geant4 {al}° (Al) to {w}° (W)"
             );
         }
     }

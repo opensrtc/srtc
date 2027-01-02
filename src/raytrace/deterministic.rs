@@ -617,16 +617,20 @@ pub struct DeterministicEngine {
 /// `solid` is the ramp strength, fitted to solid balls: there an electron scattered
 /// near the detector is still on its way out, because the ball curves away from
 /// it. Behind a gap the wall is nearly flat on the scale of its own thickness, a
-/// scattered electron has further to go and more are lost. The strength then
-/// covers `0.60 + 0.34 solid` of what separates `solid` from 1, reached as
-/// [`hollow_weight`] goes to 1.
+/// scattered electron has further to go and more are lost. The strength then goes
+/// from `solid` to the far-wall strength as [`hollow_weight`] goes to 1.
 ///
-/// Fitted 2026-12-22 to twenty Geant4 rows behind a cavity
-/// (`geant4/sphere_dose/reference/cavity_ae9`: PE, Al, Fe, Cu and W, gaps of 0.3 to
-/// 29 mm), which read 0.88-1.19; with the solid strength they read 1.16-4.28.
-fn standoff_strength(solid: f64, standoff: f64) -> f64 {
-    let share = (0.60 + 0.34 * solid) * hollow_weight(standoff);
-    solid + (1.0 - solid) * share.clamp(0.0, 1.0)
+/// The far-wall strength covers `0.60 + 0.34 s` of what separates s from 1, with s
+/// = `fitted_on`, the solid ramp of its day: fitted 2026-12-22 to twenty Geant4
+/// rows behind a cavity (`geant4/sphere_dose/reference/cavity_ae9`: PE, Al, Fe, Cu
+/// and W, gaps of 0.3 to 29 mm), which read 0.88-1.19; with the solid strength they
+/// read 1.16-4.28. The solid ramp was refitted on 2027-01-01 to single-scattering
+/// rows. The cavity rows are still condensed history (`FTFP_BERT_EMZ`), so this
+/// limit was left where it was.
+fn standoff_strength(solid: f64, fitted_on: f64, standoff: f64) -> f64 {
+    let share = (0.60 + 0.34 * fitted_on).clamp(0.0, 1.0);
+    let far = fitted_on + (1.0 - fitted_on) * share;
+    solid + (far - solid) * hollow_weight(standoff)
 }
 
 /// How far a standoff (`path::standoff`) is towards the far-wall limit, 0 to 1.
@@ -742,9 +746,12 @@ impl DeterministicEngine {
             e = tables.e_of_r(edges, range - path);
         }
         let full = (angular * range_factor).clamp(0.0, 1.0);
-        let solid =
-            crate::physics::geometry::spherical_4pi::ramp_strength(rad_lengths, scattering_z);
-        let strength = standoff_strength(solid, standoff);
+        use crate::physics::geometry::spherical_4pi::{ramp_strength, ramp_strength_2026};
+        let strength = standoff_strength(
+            ramp_strength(rad_lengths, scattering_z),
+            ramp_strength_2026(rad_lengths, scattering_z),
+            standoff,
+        );
         (1.0 - strength * (1.0 - full)).clamp(0.0, 1.0)
     }
 
@@ -1224,6 +1231,8 @@ impl DeterministicEngine {
         // costs about one substep of the march it serves.
         let proton_op = build_charged_step(&self.grid, &mat.proton, d_tau);
         let electron_op = build_charged_step(&self.grid, &mat.electron, d_tau);
+        let proton_born = build_born_step(&self.grid, &mat.proton, d_tau);
+        let electron_born = build_born_step(&self.grid, &mat.electron, d_tau);
 
         // Path still ahead of an electron born in this segment, for the
         // spherical exit correction: the rest of this segment, then `behind`.
@@ -1284,7 +1293,13 @@ impl DeterministicEngine {
                         *w *= survival.min(1.0);
                     }
                     Species::Electron => {
-                        self.inject_bremsstrahlung(material, e_in, e_end, *w, &mut inj);
+                        self.inject_bremsstrahlung(
+                            material,
+                            e_in,
+                            e_end,
+                            *w,
+                            &mut inj[Species::Photon.index()],
+                        );
                     }
                     _ => unreachable!(),
                 }
@@ -1330,21 +1345,26 @@ impl DeterministicEngine {
             // counts it twice (W 1 mm: 1.6e-4 rad/day against Geant4's 6.5e-5,
             // 7.4e-5 without). They are still real flux at the detector, so
             // they go to their own state for the electron spectrum.
-            let mut photon_electrons = None;
-            if self.spherical_exit() {
-                let kept = std::mem::replace(&mut inj[Species::Electron.index()], vec![0.0; n]);
-                self.photon_substep(mat, d_tau, &mut states[Species::Photon.index()], &mut inj);
-                photon_electrons =
-                    Some(std::mem::replace(&mut inj[Species::Electron.index()], kept));
-            } else {
-                self.photon_substep(mat, d_tau, &mut states[Species::Photon.index()], &mut inj);
+            let mut made = vec![0.0; n];
+            self.photon_substep(
+                mat,
+                d_tau,
+                &mut states[Species::Photon.index()],
+                &mut inj[Species::Photon.index()],
+                &mut made,
+            );
+            if !self.spherical_exit() {
+                for (e, m) in inj[Species::Electron.index()].iter_mut().zip(&mut made) {
+                    *e += std::mem::take(m);
+                }
             }
 
             // -- neutron removal --
+            let born = &mut inj[Species::Neutron.index()];
             for (g, phi) in states[Species::Neutron.index()].iter_mut().enumerate() {
-                if *phi > 0.0 {
-                    *phi *= (-mat.neutron_sigma[g] * d_tau).exp();
-                }
+                let x = mat.neutron_sigma[g] * d_tau;
+                *phi *= (-x).exp();
+                born[g] *= mean_survival(x);
             }
 
             // -- advect binned charged states --
@@ -1353,42 +1373,33 @@ impl DeterministicEngine {
 
             // -- spherical exit correction on electrons born here --
             if self.spherical_exit() {
-                // What is injected below is placed at the END of this substep.
-                // Of the electrons born uniformly across it, only those within
-                // their range of that plane cross it: min(1, R/Δτ). Without
-                // this a 20 keV electron (range ~1e-3 g/cm²) made anywhere in
-                // the last substep (~0.06 g/cm² of a 10 mm iron path) was
-                // counted at the detector, and the electron spectrum below
-                // 0.1 MeV read 9–46× Geant4.
-                let crossing = |g: usize| {
-                    let r = mat.electron.range_at(edges, self.mids[g]) - mat.electron.r_floor;
-                    (r / d_tau).clamp(0.0, 1.0)
-                };
                 ahead[0].1 = (tau - (sub as f64 + 1.0) * d_tau).max(0.0);
-                for (g, w) in inj[Species::Electron.index()].iter_mut().enumerate() {
-                    if *w > 0.0 {
-                        *w *= crossing(g) * self.born_electron_transmission(g, &ahead, standoff);
+                let born = inj[Species::Electron.index()].iter_mut().zip(&mut made);
+                for (g, (w, made)) in born.enumerate() {
+                    if *w > 0.0 || *made > 0.0 {
+                        let exit = self.born_electron_transmission(g, &ahead, standoff);
+                        *w *= exit;
+                        // The photons that made these had not yet taken their
+                        // cone factor (it is applied at the detector), so
+                        // these do here.
+                        *made *= SPHERICAL_PHOTON_TRANSMISSION * exit;
                     }
                 }
                 apply_charged_step(&electron_op, &mut states[PHOTON_ELECTRONS]);
-                if let Some(made) = photon_electrons {
-                    // The photons that made them had not yet taken their cone
-                    // factor (it is applied at the detector), so these do here.
-                    for (g, w) in made.into_iter().enumerate() {
-                        if w > 0.0 {
-                            states[PHOTON_ELECTRONS][g] += w
-                                * SPHERICAL_PHOTON_TRANSMISSION
-                                * crossing(g)
-                                * self.born_electron_transmission(g, &ahead, standoff);
-                        }
-                    }
-                }
+                add_born(&electron_born, &made, &mut states[PHOTON_ELECTRONS]);
             }
 
             // -- add this substep's productions --
-            for (state, add) in states.iter_mut().zip(inj.iter()) {
-                for (s, a) in state.iter_mut().zip(add.iter()) {
-                    *s += a;
+            for (sp, born) in SPECIES.into_iter().zip(&inj) {
+                let state = &mut states[sp.index()];
+                match sp {
+                    Species::Proton => add_born(&proton_born, born, state),
+                    Species::Electron => add_born(&electron_born, born, state),
+                    Species::Photon | Species::Neutron => {
+                        for (s, b) in state.iter_mut().zip(born) {
+                            *s += b;
+                        }
+                    }
                 }
             }
         }
@@ -1420,7 +1431,13 @@ impl DeterministicEngine {
                     self.inject_delta_rays(e_in, e_end, phi, inj);
                 }
                 Species::Electron => {
-                    self.inject_bremsstrahlung(material, e_in, e_end, phi, inj);
+                    self.inject_bremsstrahlung(
+                        material,
+                        e_in,
+                        e_end,
+                        phi,
+                        &mut inj[Species::Photon.index()],
+                    );
                 }
                 _ => {}
             }
@@ -1488,14 +1505,13 @@ impl DeterministicEngine {
         e_in: f64,
         e_end: f64,
         weight: f64,
-        inj: &mut [Vec<f64>; 4],
+        photons: &mut [f64],
     ) {
         if weight <= 0.0 || e_in <= e_end {
             return;
         }
         let e_end = e_end.max(self.grid.e_min());
         let n_sub = ((e_in / e_end).ln() / 0.3_f64).ceil().clamp(1.0, 6.0) as usize;
-        let photons = &mut inj[Species::Photon.index()];
         let k_floor = self.cuts.photon_energy_cut_mev.max(1.0e-4);
         for j in 0..n_sub {
             let hi = (e_in.ln() + (e_end / e_in).ln() * j as f64 / n_sub as f64).exp();
@@ -1534,61 +1550,72 @@ impl DeterministicEngine {
         }
     }
 
-    /// One photon substep: free flight against the total cross section, then
-    /// process split among the sampled partials; Compton re-injects the
-    /// downgraded photon + recoil electron (Klein–Nishina), pair injects two
-    /// electrons and two 0.511 MeV photons, photoelectric absorbs.
+    /// One photon substep: free flight against the total cross section, for the
+    /// photons entering it and then for those `born` in it, which cross only
+    /// part of it. Electrons made are added to `electrons`.
     fn photon_substep(
         &self,
         mat: &MaterialTables,
         d_tau: f64,
         photons: &mut [f64],
-        inj: &mut [Vec<f64>; 4],
+        born: &mut [f64],
+        electrons: &mut [f64],
     ) {
-        for g in 0..photons.len() {
-            let phi = photons[g];
-            if phi <= 0.0 {
-                continue;
+        for (g, phi) in photons.iter_mut().enumerate() {
+            if *phi > 0.0 && mat.photon_mu[g] > 0.0 {
+                let interacted = *phi * (1.0 - (-mat.photon_mu[g] * d_tau).exp());
+                *phi -= interacted;
+                self.photon_products(mat, g, interacted, born, electrons);
             }
-            let mu = mat.photon_mu[g];
-            if mu <= 0.0 {
-                continue;
+        }
+        // Downwards: products never have more energy than the photon.
+        for g in (0..born.len()).rev() {
+            if born[g] > 0.0 && mat.photon_mu[g] > 0.0 {
+                let interacted = born[g] * (1.0 - mean_survival(mat.photon_mu[g] * d_tau));
+                born[g] -= interacted;
+                self.photon_products(mat, g, interacted, born, electrons);
             }
-            let interacted = phi * (1.0 - (-mu * d_tau).exp());
-            if interacted <= 0.0 {
-                continue;
-            }
-            photons[g] -= interacted;
+        }
+    }
 
-            let compton = interacted * mat.photon_compton_frac[g];
-            if compton > 0.0 {
-                for &(t, frac) in &self.compton.photon_rows[g] {
-                    inj[Species::Photon.index()][t] += compton * frac;
-                }
-                for &(t, frac) in &self.compton.electron_rows[g] {
-                    inj[Species::Electron.index()][t] += compton * frac;
+    /// Products of `interacted` weight of photons in fine bin `g`, split among
+    /// the partials: Compton gives the downgraded photon and the recoil electron
+    /// (Klein–Nishina), pair production two electrons and two 0.511 MeV photons.
+    /// The photoelectric share is absorbed (the MC spawns nothing either).
+    fn photon_products(
+        &self,
+        mat: &MaterialTables,
+        g: usize,
+        interacted: f64,
+        photons: &mut [f64],
+        electrons: &mut [f64],
+    ) {
+        let compton = interacted * mat.photon_compton_frac[g];
+        if compton > 0.0 {
+            for &(t, frac) in &self.compton.photon_rows[g] {
+                photons[t] += compton * frac;
+            }
+            for &(t, frac) in &self.compton.electron_rows[g] {
+                electrons[t] += compton * frac;
+            }
+        }
+        let pair = interacted * mat.photon_pair_frac[g];
+        if pair > 0.0 {
+            let kinetic = (self.grid.mid(g) - pair_production::THRESHOLD_MEV).max(0.0);
+            let e_electron = 0.5 * kinetic;
+            if e_electron > self.cuts.electron_energy_cut_mev {
+                if let Some(b) = self.grid.bin_of(e_electron) {
+                    electrons[b] += 2.0 * pair;
                 }
             }
-            let pair = interacted * mat.photon_pair_frac[g];
-            if pair > 0.0 {
-                let e_mid = self.grid.mid(g);
-                let kinetic = (e_mid - pair_production::THRESHOLD_MEV).max(0.0);
-                let e_electron = 0.5 * kinetic;
-                if e_electron > self.cuts.electron_energy_cut_mev {
-                    if let Some(b) = self.grid.bin_of(e_electron) {
-                        inj[Species::Electron.index()][b] += 2.0 * pair;
-                    }
-                }
-                // The positron's two 0.511 MeV annihilation photons, emitted at
-                // the vertex like the MC's `pair_production::interact`.
-                let e_ann = pair_production::ANNIHILATION_PHOTON_MEV;
-                if e_ann > self.cuts.photon_energy_cut_mev {
-                    if let Some(b) = self.grid.bin_of(e_ann) {
-                        inj[Species::Photon.index()][b] += 2.0 * pair;
-                    }
+            // The positron's two 0.511 MeV annihilation photons, emitted at
+            // the vertex like the MC's `pair_production::interact`.
+            let e_ann = pair_production::ANNIHILATION_PHOTON_MEV;
+            if e_ann > self.cuts.photon_energy_cut_mev {
+                if let Some(b) = self.grid.bin_of(e_ann) {
+                    photons[b] += 2.0 * pair;
                 }
             }
-            // Photoelectric share is absorbed (the MC spawns nothing either).
         }
     }
 
@@ -1759,6 +1786,62 @@ fn build_charged_step(grid: &EnergyGrid, tables: &ChargedTables, d_tau: f64) -> 
         e_out_mid,
         survival,
         remap,
+    }
+}
+
+/// Mean of `exp(-x·u)` over u in [0, 1]: the share of particles born evenly
+/// across a substep of optical depth `x` that reach its end.
+fn mean_survival(x: f64) -> f64 {
+    if x < 1e-8 {
+        1.0
+    } else {
+        -(-x).exp_m1() / x
+    }
+}
+
+/// Where charged particles born evenly across a substep are at its end, as
+/// (target bin, fraction) per birth bin. Born at range R they have crossed
+/// between 0 and `d_tau`, so they arrive spread evenly in range over
+/// [R − d_tau, R]; what falls below the tracking floor has stopped.
+///
+/// Placing them at the end of the substep at their birth energy instead counted
+/// 20 keV electrons (range ~1e-3 g/cm²) from the whole of it, and read a slab's
+/// photon-carried dose up to 10% above that of the same slab cut in two.
+fn build_born_step(
+    grid: &EnergyGrid,
+    tables: &ChargedTables,
+    d_tau: f64,
+) -> Vec<Vec<(usize, f64)>> {
+    let edges = grid.edges();
+    let range = &tables.range_at_edge;
+    let lambda: Vec<f64> = (0..grid.n_bins())
+        .map(|g| tables.lambda_at(edges, grid.mid(g)))
+        .collect();
+    (0..grid.n_bins())
+        .map(|g| {
+            let born = tables.range_at(edges, grid.mid(g));
+            let stop = (born - d_tau).max(tables.r_floor);
+            let mut shares = Vec::new();
+            for t in (0..=g).rev() {
+                let top = range[t + 1].min(born);
+                if top <= stop {
+                    break;
+                }
+                let survival = (lambda[t] - lambda[g]).exp().min(1.0);
+                shares.push((t, (top - range[t].max(stop)) / d_tau * survival));
+            }
+            shares
+        })
+        .collect()
+}
+
+fn add_born(arrivals: &[Vec<(usize, f64)>], born: &[f64], state: &mut [f64]) {
+    for (shares, &w) in arrivals.iter().zip(born) {
+        if w > 0.0 {
+            for &(t, share) in shares {
+                state[t] += w * share;
+            }
+        }
     }
 }
 
@@ -2440,7 +2523,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "known fault: one slab of 1.2 g/cm2 W reads 0.31% above the same slab cut in two, should be under 0.2%: photons are added unattenuated at the end of their substep, deterministic.rs:1388"]
     fn splitting_a_segment_changes_nothing_for_tungsten_electrons() {
         let Some(tables) = load_tables() else { return };
         let w = MaterialKind::from_id(269).expect("tungsten id");
@@ -2449,15 +2531,40 @@ mod tests {
     }
 
     /// Past the source electrons' range the dose is photons and the electrons
-    /// they make.
+    /// they make. Cutting the slab halves its substeps, and products placed at
+    /// the end of the substep they are born in read 10% (Al) and 6% (W) high.
     #[test]
-    #[ignore = "known fault: one slab reads 10.0% (Al 3 g/cm2) and 6.3% (W 4 g/cm2) above the same slab cut in two, should be under 0.2%: step error of photon-made electrons, added at the end of their substep, deterministic.rs:1388"]
     fn splitting_a_segment_changes_nothing_past_the_electron_range() {
         let Some(tables) = load_tables() else { return };
         let w = MaterialKind::from_id(269).expect("tungsten id");
-        let changes = [(MaterialKind::Al, 3.0), (w, 4.0)]
-            .map(|(m, tau)| split_change(&tables, m, ParticleKind::Electron, 3.0, tau));
-        assert!(changes.iter().all(|c| c.abs() < 2e-3), "{changes:?}");
+        // Measured 2027-01-01: 4e-4 and -6.5e-3. Tungsten still moves with the
+        // substep and, less, with the energy bins (1.2% from 64 substeps to 256).
+        for (m, tau, limit) in [(MaterialKind::Al, 3.0, 2e-3), (w, 4.0, 0.01)] {
+            let change = split_change(&tables, m, ParticleKind::Electron, 3.0, tau);
+            assert!(change.abs() < limit, "{m:?} τ={tau}: {change:.2e}");
+        }
+    }
+
+    /// Soft photons made in the last substep are most of the photon dose behind
+    /// a thin slab, so it shows best how they are attenuated on their way out:
+    /// not at all read 29% (W) and 15% (Al) above the cut slab.
+    #[test]
+    fn splitting_a_thin_slab_leaves_its_photon_dose_unchanged() {
+        let Some(tables) = load_tables() else { return };
+        let w = MaterialKind::from_id(269).expect("tungsten id");
+        for (m, tau) in [(w, 0.4), (MaterialKind::Al, 0.3)] {
+            let eng = engine(
+                &tables,
+                &[m],
+                vec![mono_source(ParticleKind::Electron, 3.0)],
+            );
+            let photon = |pieces: usize| {
+                let path = vec![seg(m, tau / pieces as f64); pieces];
+                eng.propagate_segments(&path).unwrap().dose_by_species[Species::Photon.index()]
+            };
+            let change = photon(1) / photon(2) - 1.0;
+            assert!(change.abs() < 5e-3, "{m:?} τ={tau}: {change:.2e}");
+        }
     }
 
     #[test]

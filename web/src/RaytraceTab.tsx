@@ -19,7 +19,7 @@ import type { HeavyIonSelection } from "./HeavyIonPanel";
 import { OutputExport } from "./OutputExport";
 import { ProgressBar } from "./ProgressBar";
 import { RunProblems } from "./RunProblems";
-import { DetectorMaterialMap, adjointMaterialProblems, deckMaterialWarnings, runProblems, sceneMaterials, shieldingVerdict } from "./runValidation";
+import { DetectorMaterialMap, adjointMaterialProblems, deckMaterialWarnings, mixedShieldWarning, runProblems, sceneMaterials, shieldingVerdict } from "./runValidation";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { SpectrumViewer } from "./SpectrumViewer";
 import type { MaterialEntry } from "./api";
@@ -406,6 +406,8 @@ export function RaytraceTab({
         dose = Number(r?.dose_rad_day) || 0;
         const idose = Number(r?.dose_ion);
         if (Number.isFinite(idose) && idose > 0) ionDose = idose;
+        const mixed = Number(r?.mixed_shield_dose_share);
+        if (mixed > 0.1) warns.push(mixedShieldWarning(d.name, mixed));
         unit = r?.dose_unit || unit;
         meanDepth = Number(r?.mean_depth_g_cm2) || meanDepth;
         nRays = r?.n_rays ?? nRays;

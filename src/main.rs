@@ -21,6 +21,7 @@ use srtc_rs::io::{
 };
 use srtc_rs::library_coverage::{require_built, BuildLock};
 use srtc_rs::parallel::default_jobs;
+use srtc_rs::physics::geometry::common::{is_mixed_shield, MIXED_SHIELD_WARNING};
 use srtc_rs::physics::{MaterialKind, ParticleKind, PhysicsTables};
 use srtc_rs::provenance;
 use srtc_rs::tally::ParticleDoseRow;
@@ -3911,6 +3912,18 @@ fn run_case(options: RunOptions) -> Result<()> {
         }
     }
 
+    let layers = &cfg.geometry.layers;
+    if cfg.transport.geometry == TransportGeometry::Spherical4Pi
+        && cfg
+            .source
+            .particle_sources()?
+            .iter()
+            .any(|s| s.particle == ParticleKind::Electron)
+        && is_mixed_shield(layers.iter().map(|l| (l.material, l.thickness_g_cm2)))
+    {
+        eprintln!("srtc: warning: {MIXED_SHIELD_WARNING}");
+    }
+
     let engine = TransportEngine::new(cfg.clone())?;
     let result = engine.run(RunRequest {
         shield_depth_g_cm2: options.depth_g_cm2,
@@ -4442,6 +4455,14 @@ fn run_deterministic_raytrace(
         fan.unique_paths,
     );
 
+    if fan.mixed_shield_dose_share > 0.1 {
+        eprintln!(
+            "srtc raytrace: warning: {:.0}% of this dose is {}",
+            100.0 * fan.mixed_shield_dose_share,
+            MIXED_SHIELD_WARNING
+        );
+    }
+
     let (curve_depth_unit, curve_dose_unit) = curve
         .map(|c| (c.units().depth.clone(), c.units().dose.clone()))
         .unwrap_or_else(|| ("-".to_string(), "-".to_string()));
@@ -4463,8 +4484,8 @@ fn run_deterministic_raytrace(
     );
 
     let csv = format!(
-        "dose_rad_day,dose_unit,n_rays,mean_depth_g_cm2,min_depth_g_cm2,max_depth_g_cm2,n_azimuth,n_polar,geometry,curve_depth_unit,curve_dose_unit,method,curve_dose_rad_day,dose_proton,dose_electron,dose_photon,dose_neutron,dose_ion,unique_paths,frac_below_1mm_al,min_al_equiv_mm,p05_al_equiv_mm,p50_al_equiv_mm,mean_al_equiv_mm\n\
-         {:.6e},rad/day,{},{:.6e},{:.6e},{:.6e},{},{},{:?},{},{},deterministic,{},{:.6e},{:.6e},{:.6e},{:.6e},{:.6e},{},{:.6e},{:.6e},{:.6e},{:.6e},{:.6e}\n",
+        "dose_rad_day,dose_unit,n_rays,mean_depth_g_cm2,min_depth_g_cm2,max_depth_g_cm2,n_azimuth,n_polar,geometry,curve_depth_unit,curve_dose_unit,method,curve_dose_rad_day,dose_proton,dose_electron,dose_photon,dose_neutron,dose_ion,unique_paths,frac_below_1mm_al,min_al_equiv_mm,p05_al_equiv_mm,p50_al_equiv_mm,mean_al_equiv_mm,mixed_shield_dose_share\n\
+         {:.6e},rad/day,{},{:.6e},{:.6e},{:.6e},{},{},{:?},{},{},deterministic,{},{:.6e},{:.6e},{:.6e},{:.6e},{:.6e},{},{:.6e},{:.6e},{:.6e},{:.6e},{:.6e},{:.4}\n",
         averaged.dose_rad_day,
         fan.n_rays,
         fan.mean_depth_g_cm2,
@@ -4487,6 +4508,7 @@ fn run_deterministic_raytrace(
         thickness.quantile_mm(0.05),
         thickness.quantile_mm(0.50),
         thickness.mean_al_equiv_mm,
+        fan.mixed_shield_dose_share,
     );
 
     let mut spectra_csv = String::from("particle,bin_low_MeV,bin_high_MeV,fluence\n");

@@ -1245,11 +1245,11 @@ fn brems_skin_adjoint_dose_in(
     let n_total = m.n_total;
     let (e0, ne, g0, ng) = (m.electron_base(), m.n_e(), m.photon_base(), m.n_g());
     let per_bin = MU_BINS as f64;
-    // Emission angle about the electron (`brems_angle`): the Tsai kernel folded
+    // Emission angle about the electron (`brems_angle`): the 2BS kernel folded
     // over the μ bins, as the forward tracker emits; collinear under
     // `SRTC_BREMS_ANGLE=collinear`. Collinear emission beamed the inward skin
     // electrons' photons at the detector (issue #23).
-    let kernel: Option<Vec<Vec<f64>>> = crate::mc3d::brems_angle::tsai_on().then(|| {
+    let kernel: Option<Vec<Vec<f64>>> = crate::mc3d::brems_angle::angles_on().then(|| {
         let gse = MultigroupData::electron_structure(m);
         (0..ne)
             .map(|g| {

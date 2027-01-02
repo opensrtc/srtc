@@ -106,11 +106,41 @@ numbers). Point rows (`reference/point_ae9`, centre of a sphere behind R):
 
 | Shield | Depth (mm) | Corrected | Straight ahead |
 |---|---|---|---|
-| Polyethylene | 3 / 5 | 1.11 / 1.00 | 1.17 / 1.11 |
-| Aluminium | 0.5 / 1 / 2 / 3 | 1.01 / 0.97 / 0.86 / 1.13 | 1.46 / 1.76 / 1.74 / 2.62 |
-| Iron | 0.3 / 0.5 / 1 | 1.04 / 1.05 / 0.96 | 2.83 / 3.19 / 3.94 |
-| Copper | 0.3 / 0.5 / 1 | 1.03 / 0.98 / 1.10 | 3.09 / 3.34 / 5.50 |
-| Tungsten | 0.2 / 0.3 | 1.28 / 1.19 | 8.87 / 11.32 |
+| Polyethylene | 3 / 5 | 1.06 / 1.01 | 1.36 / 1.41 |
+| Aluminium | 0.5 / 1 / 2 / 3 | 0.95 / 0.89 / 0.82 / 1.07 | 1.63 / 2.01 / 2.08 / 3.14 |
+| Iron | 0.3 / 0.5 / 1 | 0.89 / 0.92 / 1.01 | 3.03 / 3.51 / 5.13 |
+| Copper | 0.3 / 0.5 / 1 | 0.94 / 0.96 / 0.99 | 3.53 / 4.08 / 6.09 |
+| Tungsten | 0.2 / 0.3 / 0.5 | 1.06 / 1.05 / 0.86 | 9.05 / 11.83 / 24.4 |
+
+Rows and correction strength of 2027-01-01: single scattering, and the 1D's refit to
+it, which this engine shares. The strength is fitted to single materials and does
+not see the order of layers.
+
+### Layers of different materials (2027-01-01): use the 3D adjoint
+
+The correction takes a path's total radiation lengths and scattering charge. It
+cannot see which layer faces the detector, and that matters: Geant4 gives a stack and
+its reverse doses up to 2.2 times apart. AE9 electrons at the centre of layered
+spheres, ratio to Geant4 single scattering (`reference/layered_ae9`, ±6–8%; the 3D
+adjoint is compared inside Geant4's own 0.1 mm ball):
+
+| Layers, outside in (mm) | Geant4 (rad/day) | 3D adjoint | 1D | Raytrace |
+|---|---|---|---|---|
+| Al 1 + W 0.1 | 67.9 | 1.12 | 0.72 | 0.69 |
+| W 0.1 + Al 1 | 38.4 | 1.12 | 1.28 | 1.19 |
+| Al 1 + Cu 0.3 | 57.8 | 1.03 | 0.71 | 0.69 |
+| Cu 0.3 + Al 1 | 35.7 | 1.17 | 1.16 | 1.16 |
+| PE 2 + W 0.2 | 23.7 | 1.12 | 0.81 | 0.77 |
+| W 0.2 + PE 2 | 11.0 | 1.00 | 1.78 | 1.72 |
+| Al 0.5 + PE 2 + W 0.1 | 44.1 | 1.21 | 0.70 | 0.67 |
+| W 0.1 + PE 2 + Al 0.5 | 35.9 | 0.96 | 0.87 | 0.80 |
+| Al 0.5 + Al 0.5 (check) | 276 | 1.03 | 0.90 | 0.88 |
+
+`srtc run` and `srtc raytrace` warn about such shields and the viewer repeats it. The
+raytrace's `mixed_shield_dose_share` is the share of the dose affected; the warning
+starts at 0.1. Nothing was fitted to these rows: a fourth or fifth constant would
+only hold for stacks like these. The remedy is to follow the scattering layer by layer,
+which the 3D engines do.
 
 ### Walls that stand off from the detector (2026-12-22)
 
@@ -127,7 +157,10 @@ does not change it. The strength s of the ramp becomes
 
     s + (1 − s)(0.60 + 0.34 s) w,   w = (1 − e^(−1.5 h)) / (1 − e^(−1.5)),   h = standoff
 
-fitted to the twenty rows of `reference/cavity_ae9`. Raytrace ÷ Geant4 (1–10%
+fitted to the twenty rows of `reference/cavity_ae9`. Since 2027-01-01 that formula, on
+the solid strength of its day, gives the far-wall limit (h = 1), and w blends from the
+refitted solid strength to it: the rows then read 0.84–1.21. Those rows are still
+condensed history and may read high. The table is of 2026-12-22. Raytrace ÷ Geant4 (1–10%
 standard error):
 
 | Wall | Gap (mm) | Before | Now |

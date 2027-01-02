@@ -1,8 +1,8 @@
 # Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
 lo	hi	mean	sd	seeds	case
 0.94	1.164	1.048	0.022	8	3D adjoint electron dose, Iron sphere 0.5 mm, vs Geant4
-0.93	1.136	1.043	0.018	8	3D adjoint electron dose, Iron sphere 1 mm, vs Geant4
-0.98	1.181	1.08	0.019	8	3D adjoint electron dose, Tungsten sphere 0.5 mm, vs Geant4
+0.93	1.137	1.044	0.018	8	3D adjoint electron dose, Iron sphere 1 mm, vs Geant4
+0.98	1.204	1.097	0.021	8	3D adjoint electron dose, Tungsten sphere 0.5 mm, vs Geant4
 0.9626	1.039	0.9992	0.0073	8	3D adjoint proton dose, Iron sphere 0.5 mm, vs Geant4
 0.9568	1.05	1.005	0.0087	8	3D adjoint proton dose, Iron sphere 1 mm, vs Geant4
 0.8925	1.106	0.9934	0.022	8	3D adjoint proton dose, Iron sphere 10 mm, vs Geant4

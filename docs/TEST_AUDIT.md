@@ -78,6 +78,7 @@ fault, not scatter.
 | `rustino_forward_1d_3d.rs` | PRODUCTION-HELPER | `validation::rustino_forward_1d_3d_compare`; PHITS deck writer smoke |
 | `rustino_power_law_spectrum.rs` | PRODUCTION-HELPER | `validation::rustino_power_law::run_rustino_power_law_checks` |
 | `raytrace_cube_analytic.rs` | GEOMETRY-ONLY | `RaytraceRunner`, analytic slant-depth formula |
+| `raytrace_chord_distributions.rs` | GEOMETRY-ONLY | CSG ray trace of a sphere and a cube: off-centre chords, chord distributions, 4V/S |
 | `raytrace_cube_3d_parity.rs` | GEOMETRY-ONLY + PRODUCTION | raytrace mean depth; one test vs 3D adjoint MC |
 | `raytrace_curve_deck.rs` | GEOMETRY-ONLY | deck/curve I/O resolution |
 | `raytrace_mcnp_geometry.rs` | GEOMETRY-ONLY | MCNP CSG parse + `RaytraceRunner` |

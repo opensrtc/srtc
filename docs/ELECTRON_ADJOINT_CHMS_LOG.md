@@ -1516,3 +1516,29 @@ through the same walls, thin detector, SRTC ÷ `FTFP_BERT_EMZ` (errors about 1�
 
 **Open.** Al stops about 1% deep, and its 1 MeV backscatter is 4% low. Against the EMZ rows
 2 MeV at 1 mm still reads 0.89: that row is 11% above single scattering.
+
+## M20 — Engine faults, and an exit ramp fitted to single scattering (2027-01-01)
+
+**Bremsstrahlung angle.** The code meant `G4ModifiedTsai` but divided by its constant, so
+angles were almost twice too wide. Geant4's most accurate electromagnetic physics, which
+every reference here uses, has the newer `G4Generator2BS`; all four places that emit now
+use it. Deep photon-carried dose behind Fe and W rises by about 10%, away from Geant4 in
+most `adjoint_electron_deep_dose` rows: the wide angle was hiding part of an excess.
+
+**Other faults.** Splitting by importance or weight now keeps the mean weight for any
+ratio (`weight.rs`). A white boundary source no longer weights a group twice
+(`forward_source.rs`). The 1D draws radiative loss as single photons instead of a Gaussian
+cut at zero, which lost 5 MeV electrons a third more energy than the tables. The raytrace
+makes reaction products evenly along a step.
+
+**The 1D and raytrace ramp.** Refitted to the single-scattering point rows
+(`VALIDATION.md`, "Point rows with single scattering"). Compared one electron at a time
+(0.05–1 MeV, Al, Fe and W, 18 cases), the 3D forward engine agrees with Geant4 single
+scattering: depth 0.97–1.03, sideways spread 0.96–1.02; backscatter from Al below 0.3 MeV is
+10% low. The 1D spectrum's excess below 0.2 MeV is the ramp's, which has one strength for all
+energies. A term for arrival energy removes much of it but was not added: it would be one
+more fitted number without physics in it.
+
+**Open.** Behind W 0.5 mm the 3D adjoint reads 1.44 of the new point row and 2–3 times
+Geant4 below 0.1 MeV, although single electrons scatter correctly. Not explained. Next: the
+forward 3D spectrum beside the adjoint's, and source electrons apart from photon-made ones.

@@ -373,6 +373,9 @@ const GATED_UM: [f64; 4] = [1.0, 10.0, 100.0, 1000.0];
 /// | AP9 protons | 0.98, 0.99, 0.94–0.98, 0.93–0.95 | 0.98–1.01, 0.99–1.01, 0.96–1.00, 0.96–0.99 |
 /// | AE9 electrons | 1.04–1.05, 1.28–1.30, 1.12–1.17, 1.24–1.25 | 0.98–1.03, 0.96–1.00, 0.90–0.98, 1.01–1.07 |
 ///
+/// The 1D electrons read 1.05, 1.29, 1.11, 1.01 (means of eight seeds) since
+/// its ramp was refitted on 2027-01-01.
+///
 /// The adjoint's electrons are of 2026-12-31 at 16 000 histories (sd 0.02–0.03;
 /// at the 2 000 before, one seed in four left the band), band ± 4 sd.
 ///
@@ -390,7 +393,7 @@ fn band(particle: &str, leg: &str, shell_um: f64) -> (f64, f64) {
     match (particle, leg) {
         ("proton", "1d") => (0.88, 1.04),
         ("proton", _) => (0.92, 1.06),
-        ("electron", "1d") => [(0.99, 1.10), (1.20, 1.38), (1.05, 1.25), (1.15, 1.33)][depth],
+        ("electron", "1d") => [(0.99, 1.10), (1.20, 1.38), (1.02, 1.19), (0.93, 1.09)][depth],
         ("electron", _) => [(0.89, 1.12), (0.90, 1.07), (0.81, 1.08), (0.90, 1.16)][depth],
         other => panic!("no band for {other:?}"),
     }
@@ -558,8 +561,9 @@ fn emit_site_csv() {
 ///
 /// * AP9 protons 0.97 / 0.99 / 1.00 / 0.99 / 0.97 / 0.95 / 0.95 / 0.96 / 0.97 /
 ///   0.93: gated as agreement.
-/// * AE9 electrons 0.97 / 0.98 / 1.06 / 1.21 / 1.34 / 1.20 / 1.12 / 1.14 / 1.12 /
-///   1.20: PINNED, the same over-read as the 1D leg where electrons under
+/// * AE9 electrons 0.97 / 0.98 / 1.06 / 1.21 / 1.33 / 1.17 / 1.07 / 1.06 / 0.95 /
+///   0.97 (2027-01-01; 1.20 / 1.12 / 1.14 / 1.12 / 1.20 at 50-1000 um with the ramp
+///   before). High at 10-100 um: PINNED, the same over-read as the 1D leg where electrons under
 ///   about 100 keV carry the dose.
 #[test]
 fn raytrace_trapped_spectra_match_geant4_behind_thin_aluminium() {
@@ -573,10 +577,10 @@ fn raytrace_trapped_spectra_match_geant4_behind_thin_aluminium() {
         (1.13, 1.30),
         (1.25, 1.44),
         (1.11, 1.28),
-        (1.04, 1.20),
-        (1.06, 1.22),
-        (1.04, 1.20),
-        (1.10, 1.30),
+        (1.00, 1.15),
+        (0.98, 1.13),
+        (0.88, 1.05),
+        (0.90, 1.05),
     ];
     let tables = PhysicsTables::load(Path::new(DATA_DIR)).expect("physics tables");
     let floor = TransportConfig::default().min_energy_mev;
@@ -715,8 +719,8 @@ fn plasma_legs(
 ///
 /// | leg | SRTC / Geant4 |
 /// |---|---|
-/// | raytrace | 1.11 / 1.14 / 1.21 / 1.29 / 1.43 / 1.82 / 2.44 / 4.35 |
-/// | 1D (1, 10, 100 um) | 1.19 / 1.39 / 2.71 |
+/// | raytrace (2027-01-01) | 1.11 / 1.14 / 1.20 / 1.27 / 1.40 / 1.74 / 2.26 / 3.86 |
+/// | 1D (1, 10, 100 um; 2027-01-01) | 1.19 / 1.38 / 2.52 |
 /// | 3D adjoint, four seeds (2026-12-29) | 0.93-0.97 / 0.87-0.94 / 0.86-0.98 / 0.84-0.99 / 0.83-0.93 / 0.82-0.94 / 0.78-0.87 / 0.66-0.94 |
 ///
 /// The hot population is a 27.5 keV Maxwellian, so what crosses 100 um of
@@ -756,14 +760,14 @@ fn plasma_band(particle: &str, leg: &str, shell_um: f64) -> (f64, f64) {
                 (1.12, 1.29),
                 (1.20, 1.38),
                 (1.33, 1.53),
-                (1.69, 1.95),
-                (2.15, 2.75),
-                (3.30, 5.60),
+                (1.62, 1.87),
+                (2.05, 2.48),
+                (3.30, 4.40),
             ],
         ),
         ("electron", "1d") => at(
             &[1.0, 10.0, 100.0],
-            &[(1.10, 1.28), (1.29, 1.50), (2.40, 3.05)],
+            &[(1.10, 1.28), (1.29, 1.50), (2.30, 2.75)],
         ),
         ("electron", _) => at(
             &E_UM,
@@ -870,8 +874,8 @@ fn slab_raytrace_dose(
 ///   the detector are not modelled by straight rays).
 /// * **Electrons are PINNED at an over-read that grows with depth**, larger
 ///   than behind a shell: the electron exit correction is fitted to a point at
-///   the centre of a sphere. Plasma 0.95 at 1 um, 1.25 at 10 um, 3.3 at 100 um;
-///   AE9 0.86 at 1 um, 1.16 at 10 um, 1.50 at 100 um, 1.71 at 1 mm.
+///   the centre of a sphere. Plasma 0.95 at 1 um, 1.23 at 10 um, 3.0 at 100 um;
+///   AE9 0.86 at 1 um, 1.14 at 10 um, 1.40 at 100 um, 1.36 at 1 mm.
 /// * **The point-detector convention over-reads a flat detector** wherever the
 ///   particles stop in it: plasma protons 1.61 at 0.1 um falling to 1.11 at
 ///   2 um, against 1.02 and 0.99 with the planar detector. Pinned for the
@@ -887,25 +891,25 @@ fn slab_expected(source: &str, shell_um: f64) -> Option<(f64, Option<f64>)> {
         ],
         "plasma_e" => &[
             (1.0, 0.952, None),
-            (2.0, 0.997, None),
-            (5.0, 1.103, None),
-            (10.0, 1.250, None),
-            (20.0, 1.507, None),
-            (50.0, 2.174, None),
-            (100.0, 3.289, None),
-            (200.0, 5.763, None),
+            (2.0, 0.994, None),
+            (5.0, 1.094, None),
+            (10.0, 1.229, None),
+            (20.0, 1.464, None),
+            (50.0, 2.059, None),
+            (100.0, 3.021, None),
+            (200.0, 5.047, None),
         ],
         "ae9" => &[
             (1.0, 0.859, None),
             (2.0, 0.882, None),
-            (5.0, 0.974, None),
-            (10.0, 1.155, None),
-            (20.0, 1.328, None),
-            (50.0, 1.404, None),
-            (100.0, 1.502, None),
-            (200.0, 1.613, None),
-            (500.0, 1.702, None),
-            (1000.0, 1.710, None),
+            (5.0, 0.969, None),
+            (10.0, 1.140, None),
+            (20.0, 1.298, None),
+            (50.0, 1.347, None),
+            (100.0, 1.404, None),
+            (200.0, 1.442, None),
+            (500.0, 1.373, None),
+            (1000.0, 1.361, None),
         ],
         "ap9" => &[
             (1.0, 0.904, None),

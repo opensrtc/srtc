@@ -3,16 +3,16 @@ lo	hi	mean	sd	seeds	case
 0.9547	1.04	0.9963	0.0083	8	1D infinite slab, 10 MeV protons through 1 um Al: dose / closed form
 0.9536	1.04	0.9944	0.0082	8	1D infinite slab, 200 MeV protons through 1 um Al: dose / closed form
 0.9538	1.04	0.9947	0.0082	8	1D infinite slab, 50 MeV protons through 1 um Al: dose / closed form
-0.8558	1.042	0.8915	0.0072	8	1D infinite slab, ae9 behind 1 um Al sheet: SRTC / Geant4
-0.8858	1.04	0.9209	0.007	8	1D infinite slab, ae9 behind 2 um Al sheet: SRTC / Geant4
-0.9507	1.091	1.037	0.01	8	1D infinite slab, ae9 behind 5 um Al sheet: SRTC / Geant4
+0.8547	1.044	0.8915	0.0074	8	1D infinite slab, ae9 behind 1 um Al sheet: SRTC / Geant4
+0.8848	1.041	0.9204	0.0071	8	1D infinite slab, ae9 behind 2 um Al sheet: SRTC / Geant4
+0.9469	1.095	1.036	0.011	8	1D infinite slab, ae9 behind 5 um Al sheet: SRTC / Geant4
 0.8742	1.04	0.9092	0.007	8	1D infinite slab, ap9 behind 1 um Al sheet: SRTC / Geant4
 0.8708	1.042	0.9073	0.0073	8	1D infinite slab, ap9 behind 10 um Al sheet: SRTC / Geant4
 0.8638	1.09	0.9412	0.016	8	1D infinite slab, ap9 behind 100 um Al sheet: SRTC / Geant4
 0.9307	1.09	1.014	0.015	8	1D infinite slab, ap9 behind 1000 um Al sheet: SRTC / Geant4
 0.9803	1.042	1.021	0.0019	8	1D infinite slab, plasma_e behind 1 um Al sheet: SRTC / Geant4
-0.9803	1.097	1.075	0.0016	8	1D infinite slab, plasma_e behind 2 um Al sheet: SRTC / Geant4
-0.9803	1.233	1.208	0.0028	8	1D infinite slab, plasma_e behind 5 um Al sheet: SRTC / Geant4
+0.9803	1.097	1.075	0.0015	8	1D infinite slab, plasma_e behind 2 um Al sheet: SRTC / Geant4
+0.9803	1.233	1.208	0.0029	8	1D infinite slab, plasma_e behind 5 um Al sheet: SRTC / Geant4
 0.9803	1.089	1.067	0.00056	8	1D infinite slab, plasma_p behind 0.1 um Al sheet: SRTC / Geant4
 0.9803	1.095	1.074	0.0013	8	1D infinite slab, plasma_p behind 0.2 um Al sheet: SRTC / Geant4
 0.9803	1.068	1.047	0.0028	8	1D infinite slab, plasma_p behind 0.5 um Al sheet: SRTC / Geant4
@@ -21,43 +21,43 @@ lo	hi	mean	sd	seeds	case
 0.9803	1.02	1.001	2.2e-05	8	1D straight ahead, 10 MeV protons through 1 um Al: dose / closed form
 0.9803	1.02	1	3.7e-05	8	1D straight ahead, 200 MeV protons through 1 um Al: dose / closed form
 0.9803	1.02	1	2.2e-05	8	1D straight ahead, 50 MeV protons through 1 um Al: dose / closed form
-0.99	1.071	1.049	0.003	8	ae9 behind 1 um Al, Si dose: 1D / Geant4
+0.99	1.071	1.049	0.0032	8	ae9 behind 1 um Al, Si dose: 1D / Geant4
 0.89	1.156	1.022	0.026	8	ae9 behind 1 um Al, Si dose: 3D adjoint / Geant4
 0.95	1.02	0.9691	0	8	ae9 behind 1 um Al, Si dose: raytrace / Geant4
-1.251	1.343	1.296	0.0089	8	ae9 behind 10 um Al, Si dose: 1D / Geant4
+1.241	1.34	1.29	0.0096	8	ae9 behind 10 um Al, Si dose: 1D / Geant4
 0.8886	1.156	1.013	0.027	8	ae9 behind 10 um Al, Si dose: 3D adjoint / Geant4
-1.188	1.237	1.212	0	8	ae9 behind 10 um Al, Si dose: raytrace / Geant4
-1.095	1.217	1.154	0.012	8	ae9 behind 100 um Al, Si dose: 1D / Geant4
+1.182	1.231	1.207	0	8	ae9 behind 10 um Al, Si dose: raytrace / Geant4
+1.051	1.161	1.105	0.011	8	ae9 behind 100 um Al, Si dose: 1D / Geant4
 0.8455	1.152	0.9869	0.032	8	ae9 behind 100 um Al, Si dose: 3D adjoint / Geant4
-1.097	1.142	1.119	0	8	ae9 behind 100 um Al, Si dose: raytrace / Geant4
-1.166	1.317	1.239	0.015	8	ae9 behind 1000 um Al, Si dose: 1D / Geant4
-0.8971	1.354	1.102	0.048	8	ae9 behind 1000 um Al, Si dose: 3D adjoint / Geant4
-1.176	1.225	1.2	0	8	ae9 behind 1000 um Al, Si dose: raytrace / Geant4
+1	1.096	1.074	0	8	ae9 behind 100 um Al, Si dose: raytrace / Geant4
+0.9504	1.064	1.011	0.01	8	ae9 behind 1000 um Al, Si dose: 1D / Geant4
+0.8973	1.354	1.102	0.048	8	ae9 behind 1000 um Al, Si dose: 3D adjoint / Geant4
+0.9508	1.02	0.9699	0	8	ae9 behind 1000 um Al, Si dose: raytrace / Geant4
 0.9647	1.02	0.9841	0	8	ae9 behind 2 um Al, Si dose: raytrace / Geant4
-1.317	1.371	1.344	0	8	ae9 behind 20 um Al, Si dose: raytrace / Geant4
-1.113	1.159	1.136	0	8	ae9 behind 200 um Al, Si dose: raytrace / Geant4
-0.9803	1.078	1.057	0	8	ae9 behind 5 um Al, Si dose: raytrace / Geant4
-1.173	1.222	1.197	0	8	ae9 behind 50 um Al, Si dose: raytrace / Geant4
-1.097	1.142	1.119	0	8	ae9 behind 500 um Al, Si dose: raytrace / Geant4
-0.842	0.8761	0.8589	0	8	ae9 behind a flat 1 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-1.132	1.179	1.155	0	8	ae9 behind a flat 10 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-1.472	1.533	1.502	0	8	ae9 behind a flat 100 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-1.676	1.745	1.71	0	8	ae9 behind a flat 1000 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-0.865	0.9001	0.8824	0	8	ae9 behind a flat 2 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-1.302	1.355	1.328	0	8	ae9 behind a flat 20 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-1.58	1.645	1.613	0	8	ae9 behind a flat 200 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-0.9552	1.02	0.9744	0	8	ae9 behind a flat 5 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-1.376	1.433	1.404	0	8	ae9 behind a flat 50 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-1.668	1.737	1.702	0	8	ae9 behind a flat 500 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.3	1.354	1.327	0	8	ae9 behind 20 um Al, Si dose: raytrace / Geant4
+0.9803	1.076	1.055	0	8	ae9 behind 200 um Al, Si dose: raytrace / Geant4
+0.9803	1.078	1.056	0	8	ae9 behind 5 um Al, Si dose: raytrace / Geant4
+1.145	1.192	1.168	0	8	ae9 behind 50 um Al, Si dose: raytrace / Geant4
+0.9283	1.02	0.9469	0	8	ae9 behind 500 um Al, Si dose: raytrace / Geant4
+0.8417	0.8758	0.8586	0	8	ae9 behind a flat 1 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.117	1.163	1.14	0	8	ae9 behind a flat 10 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.376	1.433	1.404	0	8	ae9 behind a flat 100 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.334	1.389	1.361	0	8	ae9 behind a flat 1000 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+0.8639	0.8989	0.8812	0	8	ae9 behind a flat 2 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.272	1.325	1.298	0	8	ae9 behind a flat 20 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.413	1.471	1.442	0	8	ae9 behind a flat 200 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+0.9497	1.02	0.9687	0	8	ae9 behind a flat 5 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.32	1.375	1.347	0	8	ae9 behind a flat 50 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.346	1.401	1.373	0	8	ae9 behind a flat 500 um Al sheet, Si dose: raytrace (planar detector) / Geant4
 0.9557	1.02	0.9749	0.0018	8	ap9 behind 1 um Al, Si dose: 1D / Geant4
 0.9525	1.051	1.001	0.0096	8	ap9 behind 1 um Al, Si dose: 3D adjoint / Geant4
-0.9545	1.02	0.9736	1.4e-09	8	ap9 behind 1 um Al, Si dose: raytrace / Geant4
+0.9545	1.02	0.9736	1.3e-09	8	ap9 behind 1 um Al, Si dose: raytrace / Geant4
 0.9687	1.023	0.9904	0.0043	8	ap9 behind 10 um Al, Si dose: 1D / Geant4
 0.94	1.073	1.009	0.012	8	ap9 behind 10 um Al, Si dose: 3D adjoint / Geant4
 0.9655	1.02	0.9848	2.5e-08	8	ap9 behind 10 um Al, Si dose: raytrace / Geant4
 0.8439	1.082	0.9552	0.024	8	ap9 behind 100 um Al, Si dose: 1D / Geant4
 0.923	1.069	0.9933	0.015	8	ap9 behind 100 um Al, Si dose: 3D adjoint / Geant4
-0.9289	1.02	0.9475	9.6e-07	8	ap9 behind 100 um Al, Si dose: raytrace / Geant4
+0.9289	1.02	0.9475	9.7e-07	8	ap9 behind 100 um Al, Si dose: raytrace / Geant4
 0.8776	1.04	0.9334	0.011	8	ap9 behind 1000 um Al, Si dose: 1D / Geant4
 0.9201	1.061	0.9877	0.014	8	ap9 behind 1000 um Al, Si dose: 3D adjoint / Geant4
 0.911	1.02	0.9293	2.4e-05	8	ap9 behind 1000 um Al, Si dose: raytrace / Geant4
@@ -70,40 +70,40 @@ lo	hi	mean	sd	seeds	case
 0.8867	0.9226	0.9045	3.8e-09	8	ap9 behind a flat 1 um Al sheet, Si dose: raytrace (planar detector) / Geant4
 0.8846	0.9204	0.9023	7.3e-08	8	ap9 behind a flat 10 um Al sheet, Si dose: raytrace (planar detector) / Geant4
 0.9173	1.005	0.9357	2.4e-06	8	ap9 behind a flat 100 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-0.9803	1.029	1.009	5.2e-05	8	ap9 behind a flat 1000 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+0.9803	1.029	1.008	5.5e-05	8	ap9 behind a flat 1000 um Al sheet, Si dose: raytrace (planar detector) / Geant4
 0.8856	0.9215	0.9034	8.4e-09	8	ap9 behind a flat 2 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-0.8901	0.9261	0.9079	2e-07	8	ap9 behind a flat 20 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+0.8901	0.9261	0.9079	2.1e-07	8	ap9 behind a flat 20 um Al sheet, Si dose: raytrace (planar detector) / Geant4
 0.9368	1.02	0.9556	6.8e-06	8	ap9 behind a flat 200 um Al sheet, Si dose: raytrace (planar detector) / Geant4
 0.8838	0.9196	0.9015	2.7e-08	8	ap9 behind a flat 5 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-0.9039	0.9406	0.9221	8.1e-07	8	ap9 behind a flat 50 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-0.9599	1.02	0.9791	2.2e-05	8	ap9 behind a flat 500 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-1.169	1.217	1.192	0.00022	8	plasma_e behind 1 um Al, Si dose: 1D / Geant4
+0.9039	0.9406	0.9221	8.2e-07	8	ap9 behind a flat 50 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+0.9598	1.02	0.979	2.2e-05	8	ap9 behind a flat 500 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.168	1.216	1.192	0.00023	8	plasma_e behind 1 um Al, Si dose: 1D / Geant4
 0.9001	1.123	1.011	0.022	8	plasma_e behind 1 um Al, Si dose: 3D adjoint / Geant4
-1.086	1.131	1.108	0	8	plasma_e behind 1 um Al, Si dose: raytrace / Geant4
-1.364	1.42	1.392	0.00046	8	plasma_e behind 10 um Al, Si dose: 1D / Geant4
+1.085	1.13	1.108	0	8	plasma_e behind 1 um Al, Si dose: raytrace / Geant4
+1.35	1.406	1.377	0.00065	8	plasma_e behind 10 um Al, Si dose: 1D / Geant4
 0.8942	1.122	1.003	0.023	8	plasma_e behind 10 um Al, Si dose: 3D adjoint / Geant4
-1.262	1.314	1.287	0	8	plasma_e behind 10 um Al, Si dose: raytrace / Geant4
-2.652	2.76	2.705	0.0051	8	plasma_e behind 100 um Al, Si dose: 1D / Geant4
+1.249	1.3	1.274	0	8	plasma_e behind 10 um Al, Si dose: raytrace / Geant4
+2.465	2.565	2.515	0.0059	8	plasma_e behind 100 um Al, Si dose: 1D / Geant4
 0.8288	1.074	0.9431	0.025	8	plasma_e behind 100 um Al, Si dose: 3D adjoint / Geant4
-2.388	2.485	2.436	0	8	plasma_e behind 100 um Al, Si dose: raytrace / Geant4
+2.219	2.309	2.263	0	8	plasma_e behind 100 um Al, Si dose: raytrace / Geant4
 0.9062	1.121	1.015	0.02	8	plasma_e behind 2 um Al, Si dose: 3D adjoint / Geant4
-1.114	1.16	1.137	0	8	plasma_e behind 2 um Al, Si dose: raytrace / Geant4
+1.112	1.158	1.135	0	8	plasma_e behind 2 um Al, Si dose: raytrace / Geant4
 0.8504	1.175	0.9994	0.034	8	plasma_e behind 20 um Al, Si dose: 3D adjoint / Geant4
-1.403	1.46	1.431	0	8	plasma_e behind 20 um Al, Si dose: raytrace / Geant4
-0.8085	1.3	1.051	0.048	8	plasma_e behind 200 um Al, Si dose: 3D adjoint / Geant4
-4.262	4.435	4.347	0	8	plasma_e behind 200 um Al, Si dose: raytrace / Geant4
+1.373	1.43	1.401	0	8	plasma_e behind 20 um Al, Si dose: raytrace / Geant4
+0.8084	1.3	1.051	0.048	8	plasma_e behind 200 um Al, Si dose: 3D adjoint / Geant4
+3.78	3.934	3.856	0	8	plasma_e behind 200 um Al, Si dose: raytrace / Geant4
 0.8999	1.126	1.013	0.022	8	plasma_e behind 5 um Al, Si dose: 3D adjoint / Geant4
-1.181	1.23	1.205	0	8	plasma_e behind 5 um Al, Si dose: raytrace / Geant4
+1.175	1.224	1.199	0	8	plasma_e behind 5 um Al, Si dose: raytrace / Geant4
 0.8594	1.129	0.9848	0.028	8	plasma_e behind 50 um Al, Si dose: 3D adjoint / Geant4
-1.783	1.856	1.819	0	8	plasma_e behind 50 um Al, Si dose: raytrace / Geant4
-0.9337	1.02	0.9524	0	8	plasma_e behind a flat 1 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-1.225	1.275	1.25	0	8	plasma_e behind a flat 10 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-3.224	3.355	3.289	0	8	plasma_e behind a flat 100 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-0.9769	1.02	0.9965	0	8	plasma_e behind a flat 2 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-1.477	1.537	1.507	0	8	plasma_e behind a flat 20 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-5.649	5.878	5.763	0	8	plasma_e behind a flat 200 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-1.081	1.126	1.103	0	8	plasma_e behind a flat 5 um Al sheet, Si dose: raytrace (planar detector) / Geant4
-2.131	2.218	2.174	0	8	plasma_e behind a flat 50 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.705	1.775	1.74	0	8	plasma_e behind 50 um Al, Si dose: raytrace / Geant4
+0.9329	1.02	0.9516	0	8	plasma_e behind a flat 1 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.205	1.254	1.229	0	8	plasma_e behind a flat 10 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+2.962	3.082	3.021	0	8	plasma_e behind a flat 100 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+0.9744	1.02	0.9939	0	8	plasma_e behind a flat 2 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.435	1.494	1.464	0	8	plasma_e behind a flat 20 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+4.948	5.149	5.047	0	8	plasma_e behind a flat 200 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+1.072	1.117	1.094	0	8	plasma_e behind a flat 5 um Al sheet, Si dose: raytrace (planar detector) / Geant4
+2.019	2.101	2.059	0	8	plasma_e behind a flat 50 um Al sheet, Si dose: raytrace (planar detector) / Geant4
 0.9803	1.1	1.077	3.7e-05	8	plasma_p behind 0.1 um Al, Si dose: 1D / Geant4
 0.8541	1.1	0.9638	0.024	8	plasma_p behind 0.1 um Al, Si dose: 3D adjoint / Geant4
 0.9803	1.051	1.029	0	8	plasma_p behind 0.1 um Al, Si dose: raytrace / Geant4

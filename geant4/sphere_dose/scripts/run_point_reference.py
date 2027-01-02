@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Geant4 POINT reference: the dose at the centre of a sphere behind exactly R.
 
+SUPERSEDED for reference/point_ae9 by run_point_ss_reference.py: with FTFP_BERT_EMZ the
+small balls used here read high. Kept because run_cavity_reference.py uses its chunks.
+
 Why: the shell-convention rows (reference/shell_*) tally a Si ball of radius
 max(0.1, R/10) mm inside R of shield. A chord that reaches that ball off-axis
 crosses MORE than R of shield (0.59 mm to graze a 0.1 mm ball behind 0.5 mm),

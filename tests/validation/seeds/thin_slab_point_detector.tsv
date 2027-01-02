@@ -1,10 +1,10 @@
 # Written by scripts/seed_bands.py, which states the rule. Ratios over independent seeds.
 lo	hi	mean	sd	seeds	case
-0.9803	1.023	1.003	0.00067	8	AE9 electrons, point 0.2 um under the top face: 3D adjoint / srtc raytrace
+0.9803	1.025	1.004	0.0012	8	AE9 electrons, point 0.2 um under the top face: 3D adjoint / srtc raytrace
 0.9803	1.02	1.002	0	8	AE9 electrons, point 0.2 um under the top face: srtc raytrace / closed form
-0.9803	1.023	1.002	0.00036	8	AE9 electrons, point 1 um from a side face: 3D adjoint / srtc raytrace
+0.9803	1.023	1.003	0.00061	8	AE9 electrons, point 1 um from a side face: 3D adjoint / srtc raytrace
 0.9803	1.02	1	0	8	AE9 electrons, point 1 um from a side face: srtc raytrace / closed form
-0.9803	1.024	1.004	0.00061	8	AE9 electrons, point centre: 3D adjoint / srtc raytrace
+0.9803	1.026	1.005	0.00045	8	AE9 electrons, point centre: 3D adjoint / srtc raytrace
 0.9803	1.02	1.001	0	8	AE9 electrons, point centre: srtc raytrace / closed form
 1.089	1.134	1.111	0.0035	8	AP9 protons, point 0.2 um under the top face: 3D adjoint / srtc raytrace
 0.9803	1.02	1.001	3.1e-09	8	AP9 protons, point 0.2 um under the top face: srtc raytrace / closed form
@@ -12,26 +12,26 @@ lo	hi	mean	sd	seeds	case
 0.9803	1.02	1	2.4e-09	8	AP9 protons, point 1 um from a side face: srtc raytrace / closed form
 1.093	1.138	1.115	0.0034	8	AP9 protons, point centre: 3D adjoint / srtc raytrace
 0.9803	1.02	1.001	3.3e-09	8	AP9 protons, point centre: srtc raytrace / closed form
-0.84	1.02	0.8569	0	8	flat detector, ae9 behind 1 um Al: srtc raytrace / Geant4
-0.8617	1.02	0.8789	0	8	flat detector, ae9 behind 2 um Al: srtc raytrace / Geant4
-0.95	1.02	0.9691	0	8	flat detector, ae9 behind 5 um Al: srtc raytrace / Geant4
+0.8398	1.02	0.8566	0	8	flat detector, ae9 behind 1 um Al: srtc raytrace / Geant4
+0.8606	1.02	0.8779	0	8	flat detector, ae9 behind 2 um Al: srtc raytrace / Geant4
+0.9447	1.02	0.9637	0	8	flat detector, ae9 behind 5 um Al: srtc raytrace / Geant4
 0.8865	1.02	0.9043	0	8	flat detector, ap9 behind 1 um Al: srtc raytrace / Geant4
 0.8847	1.02	0.9025	0	8	flat detector, ap9 behind 10 um Al: srtc raytrace / Geant4
 0.9174	1.02	0.9358	2.4e-06	8	flat detector, ap9 behind 100 um Al: srtc raytrace / Geant4
-0.9803	1.039	1.018	5.3e-05	8	flat detector, ap9 behind 1000 um Al: srtc raytrace / Geant4
-0.9265	1.02	0.9451	0	8	flat detector, plasma_e behind 1 um Al: srtc raytrace / Geant4
-0.9675	1.02	0.9869	0	8	flat detector, plasma_e behind 2 um Al: srtc raytrace / Geant4
-0.9803	1.116	1.094	0	8	flat detector, plasma_e behind 5 um Al: srtc raytrace / Geant4
+0.9803	1.039	1.018	5.7e-05	8	flat detector, ap9 behind 1000 um Al: srtc raytrace / Geant4
+0.9259	1.02	0.9444	0	8	flat detector, plasma_e behind 1 um Al: srtc raytrace / Geant4
+0.9652	1.02	0.9846	0	8	flat detector, plasma_e behind 2 um Al: srtc raytrace / Geant4
+0.9803	1.107	1.085	0	8	flat detector, plasma_e behind 5 um Al: srtc raytrace / Geant4
 0.9803	1.042	1.021	0	8	flat detector, plasma_p behind 0.1 um Al: srtc raytrace / Geant4
 0.9803	1.047	1.026	0	8	flat detector, plasma_p behind 0.2 um Al: srtc raytrace / Geant4
 0.9797	1.02	0.9994	0	8	flat detector, plasma_p behind 0.5 um Al: srtc raytrace / Geant4
 0.9643	1.02	0.9836	0	8	flat detector, plasma_p behind 1 um Al: srtc raytrace / Geant4
 0.97	1.02	0.9894	0	8	flat detector, plasma_p behind 2 um Al: srtc raytrace / Geant4
-0.9803	1.071	1.049	0.00025	8	plasma electrons, point 0.2 um under the top face: 3D adjoint / srtc raytrace
+0.9803	1.072	1.051	0.00029	8	plasma electrons, point 0.2 um under the top face: 3D adjoint / srtc raytrace
 0.9803	1.02	1.001	0	8	plasma electrons, point 0.2 um under the top face: srtc raytrace / closed form
-0.9803	1.057	1.036	0.00012	8	plasma electrons, point 1 um from a side face: 3D adjoint / srtc raytrace
+0.9803	1.058	1.037	0.00014	8	plasma electrons, point 1 um from a side face: 3D adjoint / srtc raytrace
 0.9803	1.02	1	0	8	plasma electrons, point 1 um from a side face: srtc raytrace / closed form
-0.9803	1.071	1.049	0.00024	8	plasma electrons, point centre: 3D adjoint / srtc raytrace
+0.9803	1.072	1.05	0.00031	8	plasma electrons, point centre: 3D adjoint / srtc raytrace
 0.9803	1.02	1	0	8	plasma electrons, point centre: srtc raytrace / closed form
 0.9751	1.02	0.9947	0.0028	8	plasma protons, point 0.2 um under the top face: 3D adjoint / srtc raytrace
 0.9803	1.02	0.9999	0	8	plasma protons, point 0.2 um under the top face: srtc raytrace / closed form

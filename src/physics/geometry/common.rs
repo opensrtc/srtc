@@ -71,6 +71,32 @@ pub fn stack_scattering_z(layers: &[ShieldLayer]) -> f64 {
     }
 }
 
+/// Whether a stack is one the `Spherical4Pi` electron correction was not made for:
+/// two materials, each at least 5% of its g/cm², whose scattering charges differ by
+/// 1.5 times or more. The correction sees the stack's sums, not which layer faces
+/// the detector, and there Geant4 disagrees by up to 1.8 times either way
+/// (`geant4/sphere_dose/reference/layered_ae9`). Aluminium beside silicon, or iron
+/// beside copper, is not mixed.
+pub fn is_mixed_shield(layers: impl Iterator<Item = (MaterialKind, f64)> + Clone) -> bool {
+    let total: f64 = layers.clone().map(|(_, t)| t).sum();
+    let (mut lo, mut hi) = (f64::INFINITY, 0.0f64);
+    for (material, t) in layers {
+        if t > 0.0 && t >= 0.05 * total {
+            let z = material.electron_constants().scattering_z();
+            lo = lo.min(z);
+            hi = hi.max(z);
+        }
+    }
+    hi >= 1.5 * lo
+}
+
+/// What `srtc run` and `srtc raytrace` say about [`is_mixed_shield`].
+pub const MIXED_SHIELD_WARNING: &str =
+    "electron dose behind layers of light and heavy materials: this engine does not see their \
+     order. Against Geant4 (layered spheres, trapped electrons) it reads 0.7 to 1.8 times the \
+     right dose, usually low with the heavy layer inside and high with it outside. \
+     Use the 3D adjoint (`srtc mc3d`) for these";
+
 /// Total shield thickness in units of the material radiation length X₀.
 pub fn total_radiation_lengths(layers: &[ShieldLayer]) -> f64 {
     layers
@@ -219,7 +245,7 @@ pub const ELECTRON_DETOUR_MAX: f64 = 2.0;
 // ---------------------------------------------------------------------------
 
 /// In-transport electron dispersion for the 1D CE stack: per-step MS detour on
-/// the depth advance plus Gaussian energy-loss straggling. Default ON;
+/// the depth advance plus energy-loss straggling. Default ON;
 /// `SRTC_E_1D_DISPERSION=0` reverts to the deterministic straight-path CSDA
 /// (diagnostic). Straggling alone keeps paths straight, so the semi-analytic
 /// exit correction keeps its range/path factor; only the separately gated
@@ -299,22 +325,6 @@ pub fn electron_landau_xi_mev(material: MaterialKind, dx_g_cm2: f64) -> f64 {
     }
     let z_over_a = material.electron_constants().z_over_a;
     0.1534 * z_over_a * dx_g_cm2
-}
-
-/// Radiative (bremsstrahlung) straggling σ [MeV] for an electron path step:
-/// (dx/X₀)·E²·∫y·f(y)dy ≈ 0.472·(dx/X₀)·E² (Bethe–Heitler f(y)=4/3(1−y)+y²,
-/// number spectrum ∝1/y). The radiative fluctuation is also asymmetric in
-/// reality (few discrete brems quanta); the Gaussian carries the correct
-/// variance — documented approximation.
-pub fn electron_radiative_straggling_sigma_mev(
-    material: MaterialKind,
-    kinetic_energy_mev: f64,
-    dx_g_cm2: f64,
-) -> f64 {
-    if kinetic_energy_mev <= 0.0 || dx_g_cm2 <= 0.0 {
-        return 0.0;
-    }
-    (0.472 * dx_g_cm2 / radiation_length_g_cm2(material)).sqrt() * kinetic_energy_mev
 }
 
 /// Forward electron transmission through `layers` for a particle that accepts

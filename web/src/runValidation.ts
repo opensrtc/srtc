@@ -217,6 +217,16 @@ export function deckMaterialWarnings(scene: SceneModel | null, shapes: HasMateri
   return warnings;
 }
 
+/// Said after a raytrace whose electron dose came through layers of light and heavy
+/// materials (`mixed_shield_dose_share` of the result, above 0.1).
+export function mixedShieldWarning(detector: string, share: number): string {
+  return (
+    `Detector "${detector}": ${Math.round(100 * share)}% of the dose is electrons through layers of light and heavy ` +
+    "materials. The raytrace does not see the order of layers and can read 0.7 to 1.8 times the right dose there. " +
+    "Use the adjoint for this detector."
+  );
+}
+
 // Async shielding check, evaluated per detector at run time (needs a 4π ray cast).
 // `rays` comes from the existing `/api/geometry/rays` endpoint (traceRays).
 //   - blocking: no material in ANY direction (detector sits in open vacuum).

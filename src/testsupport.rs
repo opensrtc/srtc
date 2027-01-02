@@ -136,7 +136,7 @@ mod tests {
 pub fn record_comparison(case: &str, srtc: f64, reference: f64, lo: f64, hi: f64) -> (f64, f64) {
     let (lo, hi) = seed_limits(case, lo, hi);
     write_record(case, Some((srtc, reference)), srtc / reference, lo, hi);
-    (lo, hi)
+    to_assert(lo, hi)
 }
 
 /// [`record_comparison`] for a check that only has the ratio in hand.
@@ -144,6 +144,16 @@ pub fn record_comparison(case: &str, srtc: f64, reference: f64, lo: f64, hi: f64
 pub fn record_ratio(case: &str, ratio: f64, lo: f64, hi: f64) -> (f64, f64) {
     let (lo, hi) = seed_limits(case, lo, hi);
     write_record(case, None, ratio, lo, hi);
+    to_assert(lo, hi)
+}
+
+/// While the limits are being measured (`SRTC_SEED_STUDY=1`) nothing is held to
+/// them: a comparison outside its old limits would end the test, and the ones
+/// after it would go unmeasured. `seed_bands.py` lists every limit it widens.
+fn to_assert(lo: f64, hi: f64) -> (f64, f64) {
+    if std::env::var_os("SRTC_SEED_STUDY").is_some() {
+        return (f64::NEG_INFINITY, f64::INFINITY);
+    }
     (lo, hi)
 }
 

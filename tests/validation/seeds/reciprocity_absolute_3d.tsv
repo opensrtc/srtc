@@ -2,7 +2,7 @@
 lo	hi	mean	sd	seeds	case
 1.175	1.223	1.199	0.0029	8	3D adjoint AE9 electron dose, point ÷ 0.1 mm Si ball, Aluminum 1 mm
 1.328	1.383	1.355	0.005	8	3D adjoint AE9 electron dose, point ÷ 0.1 mm Si ball, Iron 0.5 mm
-0.9128	1.098	1.001	0.019	8	3D electron adjoint vs forward fold, Aluminum 1 MeV, 0.7 mm sphere
-0.7981	1.437	1.071	0.07	8	3D electron adjoint vs forward fold, Aluminum 1 MeV, 1.4 mm sphere
-0.9364	1.067	0.9988	0.013	8	3D electron adjoint vs forward fold, Iron 2 MeV, 0.5 mm sphere
-0.9358	1.128	1.055	0.014	8	3D electron adjoint vs forward fold, Tungsten 2 MeV, 0.25 mm sphere
+0.9016	1.108	0.9992	0.021	8	3D electron adjoint vs forward fold, Aluminum 1 MeV, 0.7 mm sphere
+0.82	1.404	1.101	0.058	8	3D electron adjoint vs forward fold, Aluminum 1 MeV, 1.4 mm sphere
+0.9277	1.079	1.001	0.015	8	3D electron adjoint vs forward fold, Iron 2 MeV, 0.5 mm sphere
+0.92	1.157	1.061	0.018	8	3D electron adjoint vs forward fold, Tungsten 2 MeV, 0.25 mm sphere

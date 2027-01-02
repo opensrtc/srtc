@@ -656,44 +656,45 @@ const STRAIGHT: srtc_rs::io::TransportGeometry = srtc_rs::io::TransportGeometry:
 /// The raytrace's electron dose against the Geant4 POINT rows under AE9
 /// (`reference/point_ae9`: centre of a sphere behind exactly R of shield, the
 /// quantity a ray through R computes). With the spherical exit correction
-/// (`DeterministicEngine::with_exit_geometry`, what `srtc raytrace` runs) the 14
-/// rows read 0.86–1.28; straight ahead they read 1.11–11.3 (issue #79). The
+/// (`DeterministicEngine::with_exit_geometry`, what `srtc raytrace` runs) the 15
+/// rows read 0.82–1.07; straight ahead they read 1.4–24 (issue #79). The
 /// engine has no random numbers, so these are exact for a given library:
 ///
-///   PE 3 / 5 mm            1.11 / 1.00
-///   Al 0.5 / 1 / 2 / 3 mm  1.01 / 0.97 / 0.86 / 1.13
-///   Fe 0.3 / 0.5 / 1 mm    1.04 / 1.05 / 0.96
-///   Cu 0.3 / 0.5 / 1 mm    1.03 / 0.98 / 1.10
-///   W 0.2 / 0.3 mm         1.28 / 1.19
+///   PE 3 / 5 mm            1.06 / 1.01
+///   Al 0.5 / 1 / 2 / 3 mm  0.95 / 0.89 / 0.82 / 1.07
+///   Fe 0.3 / 0.5 / 1 mm    0.89 / 0.92 / 1.01
+///   Cu 0.3 / 0.5 / 1 mm    0.94 / 0.96 / 0.99
+///   W 0.2 / 0.3 / 0.5 mm   1.06 / 1.05 / 0.86
 ///
-/// PE 7 mm is left out for the reason the 1D gate leaves it out: that row's
-/// extrapolation to r = 0 runs the wrong way (header of `ae9_electron_pe.csv`).
+/// The rows and the strength fitted to them are of 2027-01-01 (single scattering);
+/// with the strength before, the engine read 1.05–1.39 of them, W 0.5 mm 0.65.
 #[test]
 fn electron_dose_matches_geant4_point_rows() {
     let Some(rows) = ae9_electron_rows("point_ae9", SPHERICAL) else {
         return;
     };
     // The listed value ±7%: no random numbers, so only the code or the library
-    // moves a row. W 0.2 / 0.3 mm exclude 1: pinned high.
+    // moves a row. Those whose band excludes 1 are pinned.
     let band = |label, listed: f64| (label, listed * 0.93, listed * 1.07);
     assert_ae9_rows(
         "vs Geant4 point",
         &rows,
         &[
-            band("pe 3 mm", 1.11),
-            band("pe 5 mm", 1.00),
-            band("al 0.5 mm", 1.01),
-            band("al 1 mm", 0.97),
-            band("al 2 mm", 0.86),
-            band("al 3 mm", 1.13),
-            band("fe 0.3 mm", 1.04),
-            band("fe 0.5 mm", 1.05),
-            band("fe 1 mm", 0.96),
-            band("cu 0.3 mm", 1.03),
-            band("cu 0.5 mm", 0.98),
-            band("cu 1 mm", 1.10),
-            band("w 0.2 mm", 1.28),
-            band("w 0.3 mm", 1.19),
+            band("pe 3 mm", 1.06),
+            band("pe 5 mm", 1.01),
+            band("al 0.5 mm", 0.95),
+            band("al 1 mm", 0.89),
+            band("al 2 mm", 0.82),
+            band("al 3 mm", 1.07),
+            band("fe 0.3 mm", 0.89),
+            band("fe 0.5 mm", 0.92),
+            band("fe 1 mm", 1.01),
+            band("cu 0.3 mm", 0.94),
+            band("cu 0.5 mm", 0.96),
+            band("cu 1 mm", 0.99),
+            band("w 0.2 mm", 1.06),
+            band("w 0.3 mm", 1.05),
+            band("w 0.5 mm", 0.86),
         ],
     );
 }
@@ -764,8 +765,8 @@ fn electron_dose_behind_a_gap_matches_geant4_cavity_rows() {
 /// ball and called 2.00 at PE 20 mm a transport over-read.
 ///
 /// Al 8 mm agrees. The other six are PINNED at today's reading ±7% (no random
-/// numbers): Al 2 mm 1.21 and Fe 1 mm 1.50 high, where source electrons still
-/// arrive across the gap; PE 20 mm 0.87, Fe 5 mm 0.76, W 2 / 5 mm 0.42 / 0.59
+/// numbers): Al 2 mm 1.16 and Fe 1 mm 1.44 high, where source electrons still
+/// arrive across the gap; PE 20 mm 0.83, Fe 5 mm 0.76, W 2 / 5 mm 0.42 / 0.59
 /// low, where the kerma response cannot see the electrons the wall feeds the
 /// silicon.
 #[test]
@@ -821,9 +822,9 @@ fn deep_electron_dose_against_geant4_thin_detector_rows() {
         "vs Geant4 thin detector [PINNED]",
         &out,
         &[
-            pin("pe 20 mm", 0.87),
-            pin("al 2 mm", 1.21),
-            pin("fe 1 mm", 1.50),
+            pin("pe 20 mm", 0.83),
+            pin("al 2 mm", 1.16),
+            pin("fe 1 mm", 1.44),
             pin("fe 5 mm", 0.76),
             pin("w 2 mm", 0.42),
             pin("w 5 mm", 0.59),
@@ -846,7 +847,7 @@ fn deep_electron_dose_pinned_against_geant4_ball_rows() {
         &[
             pin("fe 10 mm", 1.05),
             pin("cu 5 mm", 1.01),
-            pin("w 1 mm", 0.48),
+            pin("w 1 mm", 0.40),
             pin("w 10 mm", 0.93),
             pin("pe 50 mm", 1.86),
         ],
@@ -854,7 +855,7 @@ fn deep_electron_dose_pinned_against_geant4_ball_rows() {
 }
 
 /// What the correction is correcting: the same rows with electrons carried
-/// straight ahead read 1.1× (polyethylene) to 11× (tungsten) Geant4, and every
+/// straight ahead read 1.4× (polyethylene) to 24× (tungsten) Geant4, and every
 /// one reads higher than with the correction. Kept so the uncorrected engine's
 /// error stays a measured number rather than a memory.
 #[test]
@@ -879,9 +880,9 @@ fn straight_ahead_electron_dose_overreads_geant4_point_rows() {
         r.1 / r.4
     };
     for (label, lo, hi) in [
-        ("al 1 mm", 1.55, 1.95),
-        ("fe 1 mm", 3.5, 4.4),
-        ("w 0.3 mm", 10.0, 12.5),
+        ("al 1 mm", 1.80, 2.22),
+        ("fe 1 mm", 4.6, 5.7),
+        ("w 0.3 mm", 10.6, 13.1),
     ] {
         let r = ratio(label);
         assert!(
