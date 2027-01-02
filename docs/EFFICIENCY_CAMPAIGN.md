@@ -605,3 +605,38 @@ it now shares `load_only`.
   cloning the cached pointwise tables, and ~0.22 s per detector of pass setup
   (0.05 s of it the sampling tables, rebuilt for every detector and source).
   For a 400-detector board that setup is the next cost to remove.
+
+## P7 — memory: load only the run's materials, small per-history state (2027-01-02)
+
+Every result is unchanged, digit for digit: 23 commands (`run`, `raytrace`,
+`dose-depth-curve` with heavy ions and damage, `hi-depth-sweep`, `debug-trace`,
+`data inspect`, and `mc3d` forward, adjoint and surface-coupled) were run with the
+binary before and after and every output file compared.
+
+| Change | Where |
+|---|---|
+| A run reads the materials it names, plus silicon (LET is in silicon), not all 79 | `PhysicsTables::load_for`; `load_for_3d` also leaves out the nuclear reactions, which 3D takes from the multigroup matrices |
+| Tallies record the bins a history scored in, instead of copying and scanning every bin after each history | `variance::HistoryTouched`, `tally`, `mc3d/detector.rs` |
+| The list of histories is computed, not stored | `transport::HistoryPlan` |
+| Curves keep `ln E` beside each node, so a lookup takes one logarithm instead of three; a photon lookup reads two rows of one table instead of four tables | `interpolate::LogCurve`, `PhotonTables` |
+
+A lookup in a material that was not loaded **panics**. The lookups answer "no data"
+as zero stopping or no interaction, so returning that would be a wrong dose.
+
+| | Peak memory before → after | Time before → after |
+|---|---|---|
+| 1D, short run | 735 → 195 MB | 3.0 → 1.25 s |
+| Raytrace | 735 → 195 MB | 2.4 → 0.7 s |
+| Dose-depth curve, heavy ions and damage | 1400 → 220 MB | 7.3 → 1.8 s |
+| 3D forward / adjoint, short run | 1240 → 566 MB | 3.9 → 3.0 s |
+
+1D transport alone, one core, loading subtracted: protons 3.6 → 2.5 s, electrons
+4.6 → 3.6 s, alloy stack 8.3 → 6.5 s (21–29% less).
+
+**3D table layout left alone.** From 1 to 48 cores the CPU time per history rises
+about 10% (adjoint) to 20% (forward), which the all-core clock speed accounts for, and
+memory does not grow with threads. 3D is not waiting for shared cache.
+
+What is left in the 195 MB is mostly the index columns of `hadronic.h5` (one table of
+10 million rows for every material), read whole to find a run's rows. Grouping that file
+by material would remove it, but changes the library format.

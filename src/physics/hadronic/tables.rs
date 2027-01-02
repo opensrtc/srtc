@@ -9,6 +9,8 @@
 use rand::Rng;
 use std::collections::HashMap;
 
+use crate::physics::interpolate::LogCurve;
+use crate::physics::tables::MaterialScope;
 use crate::physics::types::{MaterialKind, ParticleKind, ProductRow, ReactionRow};
 
 use super::tabulated::{
@@ -143,6 +145,7 @@ pub struct HadronicTables {
     /// isotope without its own table (a fragment such as ⁵³Mn) reads the same-Z
     /// table at equal energy per nucleon; see [`Self::resolve`].
     ion_isotope_by_z: HashMap<u8, u16>,
+    scope: MaterialScope,
 }
 
 /// Linear interpolation of a sorted `(energy, value)` curve, clamped to
@@ -207,7 +210,10 @@ impl HadronicTables {
             reaction_curves
                 .entry((projectile, target))
                 .or_default()
-                .push(ReactionChannelCurve { channel, points });
+                .push(ReactionChannelCurve {
+                    channel,
+                    points: LogCurve::new(&points),
+                });
         }
         // E4 determinism (docs/EFFICIENCY_CAMPAIGN.md): the loop above iterates a
         // HashMap, so the channel order inside each curve list followed the
@@ -249,7 +255,40 @@ impl HadronicTables {
             yields,
             emission,
             ion_isotope_by_z,
+            scope: MaterialScope::default(),
         }
+    }
+
+    /// Tables of a run that reads no reactions: asking for one panics.
+    pub(crate) fn without_data(scope: &MaterialScope) -> Self {
+        Self {
+            scope: scope.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// Mark tables read for `scope`. `ion_isotope_by_z` is the whole library's:
+    /// the isotope that stands for a Z does not depend on what a run loads.
+    pub(super) fn with_scope(
+        mut self,
+        scope: &MaterialScope,
+        ion_isotope_by_z: HashMap<u8, u16>,
+    ) -> Self {
+        self.scope = scope.clone();
+        self.ion_isotope_by_z = ion_isotope_by_z;
+        self
+    }
+
+    fn curves(
+        &self,
+        projectile: ParticleKind,
+        target: MaterialKind,
+    ) -> Option<&Vec<ReactionChannelCurve>> {
+        let found = self.reaction_curves.get(&(projectile, target.library()));
+        if found.is_none() {
+            self.scope.assert_holds_reactions(target);
+        }
+        found
     }
 
     /// The projectile whose table answers for `projectile` on `target`, and the
@@ -263,16 +302,13 @@ impl HadronicTables {
         target: MaterialKind,
         energy_mev: f64,
     ) -> (ParticleKind, f64) {
-        if self
-            .reaction_curves
-            .contains_key(&(projectile, target.library()))
-        {
+        if self.curves(projectile, target).is_some() {
             return (projectile, energy_mev);
         }
         if let ParticleKind::HeavyIon { z, a } = projectile {
             if let Some(&a_tab) = self.ion_isotope_by_z.get(&z) {
                 let tab = ParticleKind::HeavyIon { z, a: a_tab };
-                if self.reaction_curves.contains_key(&(tab, target.library())) {
+                if self.curves(tab, target).is_some() {
                     return (tab, energy_mev * f64::from(a_tab) / f64::from(a));
                 }
             }
@@ -288,7 +324,7 @@ impl HadronicTables {
         energy_mev: f64,
     ) -> Vec<(String, f64)> {
         let (projectile, energy_mev) = self.resolve(projectile, target, energy_mev);
-        let Some(curves) = self.reaction_curves.get(&(projectile, target.library())) else {
+        let Some(curves) = self.curves(projectile, target) else {
             return Vec::new();
         };
         reaction_channels_at_energy(curves, energy_mev)
@@ -298,8 +334,7 @@ impl HadronicTables {
     /// `target` (any channel at any energy).
     pub fn has_target(&self, projectile: ParticleKind, target: MaterialKind) -> bool {
         let (projectile, _) = self.resolve(projectile, target, 1.0);
-        self.reaction_curves
-            .get(&(projectile, target.library()))
+        self.curves(projectile, target)
             .is_some_and(|c| !c.is_empty())
     }
 
@@ -312,7 +347,7 @@ impl HadronicTables {
         energy_mev: f64,
     ) -> f64 {
         let (projectile, energy_mev) = self.resolve(projectile, target, energy_mev);
-        let Some(curves) = self.reaction_curves.get(&(projectile, target.library())) else {
+        let Some(curves) = self.curves(projectile, target) else {
             return 0.0;
         };
         total_sigma_barn(curves, energy_mev)
@@ -326,7 +361,7 @@ impl HadronicTables {
         rng: &mut R,
     ) -> Option<&[ProductRow]> {
         let (projectile, energy_mev) = self.resolve(projectile, target, energy_mev);
-        let curves = self.reaction_curves.get(&(projectile, target.library()))?;
+        let curves = self.curves(projectile, target)?;
         let channel = sample_channel(curves, energy_mev, rng)?;
         self.products.get(channel).map(Vec::as_slice)
     }
@@ -350,7 +385,7 @@ impl HadronicTables {
         &[(ParticleKind, YieldCurve)],
         &[(ParticleKind, EmissionSpectra)],
     )> {
-        let curves = self.reaction_curves.get(&(projectile, target.library()))?;
+        let curves = self.curves(projectile, target)?;
         let channel = sample_channel(curves, energy_mev, rng)?;
         let products = self.products.get(channel).map(Vec::as_slice).unwrap_or(&[]);
         let yields = self.yields.get(channel).map(Vec::as_slice).unwrap_or(&[]);
@@ -390,6 +425,26 @@ impl HadronicTables {
         assert_eq!(self.ion_isotope_by_z, other.ion_isotope_by_z);
     }
 
+    /// These tables hold exactly `full`'s data for the materials in their scope.
+    #[cfg(test)]
+    pub(crate) fn assert_part_of(&self, full: &Self) {
+        let mut wanted = full.reaction_curves.clone();
+        wanted.retain(|(_, m), _| self.scope.holds(*m));
+        assert!(!wanted.is_empty(), "no reactions to compare");
+        assert!(self.reaction_curves == wanted, "reaction curves differ");
+        assert_eq!(self.ion_isotope_by_z, full.ion_isotope_by_z);
+        // Particles of a channel come in any order.
+        fn part<T: PartialEq>(a: Option<&Vec<T>>, b: Option<&Vec<T>>) -> bool {
+            let (a, b) = (a.map_or(&[][..], |v| v), b.map_or(&[][..], |v| v));
+            a.len() == b.len() && a.iter().all(|x| b.contains(x))
+        }
+        for c in wanted.values().flatten().map(|curve| &curve.channel) {
+            assert!(self.products.get(c) == full.products.get(c), "{c}");
+            assert!(part(self.yields.get(c), full.yields.get(c)), "{c}");
+            assert!(part(self.emission.get(c), full.emission.get(c)), "{c}");
+        }
+    }
+
     pub fn channel_products(&self, channel: &str) -> &[ProductRow] {
         self.products.get(channel).map(Vec::as_slice).unwrap_or(&[])
     }
@@ -399,9 +454,7 @@ impl HadronicTables {
         projectile: ParticleKind,
         target: MaterialKind,
     ) -> Option<&[ReactionChannelCurve]> {
-        self.reaction_curves
-            .get(&(projectile, target.library()))
-            .map(Vec::as_slice)
+        self.curves(projectile, target).map(Vec::as_slice)
     }
 }
 

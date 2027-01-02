@@ -20,7 +20,7 @@ use rand::Rng;
 use super::mgxs::CrossSections;
 use super::particle::Particle;
 use super::ParticleType;
-use crate::variance::HistoryBatchStats;
+use crate::variance::{HistoryBatchStats, HistoryTouched};
 
 /// Discriminator for a detector's geometric kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,17 +156,6 @@ fn write_vec(group: &hdf5::Group, name: &str, data: &[f64]) -> hdf5::Result<()> 
     Ok(())
 }
 
-/// Copy `src` into `dst` reusing `dst`'s allocation (per-history hot path —
-/// `dst = src.clone()` frees and reallocates every call).
-fn copy_into(dst: &mut Vec<f64>, src: &[f64]) {
-    if dst.len() == src.len() {
-        dst.copy_from_slice(src);
-    } else {
-        dst.clear();
-        dst.extend_from_slice(src);
-    }
-}
-
 // ---------------------------------------------------------------------------
 // PointDetector
 // ---------------------------------------------------------------------------
@@ -187,7 +176,8 @@ pub struct PointDetector {
     pub response_function: Vec<f64>,
     pub energy_groups: usize,
     pub(crate) history_fluence: HistoryBatchStats,
-    snap_fluence: Vec<f64>,
+    /// Groups the current history has scored in: `fluence` before it.
+    touched: HistoryTouched<f64>,
 }
 
 impl PointDetector {
@@ -204,17 +194,19 @@ impl PointDetector {
             response_function: vec![1.0; energy_groups],
             energy_groups,
             history_fluence: HistoryBatchStats::new(energy_groups),
-            snap_fluence: vec![0.0; energy_groups],
+            touched: HistoryTouched::new(energy_groups),
         }
     }
 
     pub fn begin_history(&mut self) {
-        copy_into(&mut self.snap_fluence, &self.fluence);
+        self.touched.begin();
     }
 
     pub fn finish_history(&mut self) -> f64 {
+        let fluence = &self.fluence;
+        let touched = self.touched.sorted().iter();
         self.history_fluence
-            .record_history_delta(&self.fluence, &self.snap_fluence)
+            .record(touched.map(|&(i, before)| (i as usize, fluence[i as usize] - before)))
     }
 
     /// MCNP point-detector next-event estimator: the expected contribution of
@@ -306,6 +298,7 @@ impl Detector for PointDetector {
         };
         let group = energy_group(particle, xs, self.energy_groups);
         if let Some(slot) = self.fluence.get_mut(group) {
+            self.touched.note(group, *slot);
             *slot += contribution;
             self.fluence_sq[group] += contribution * contribution;
         }
@@ -371,7 +364,8 @@ pub struct SurfaceDetector {
     pub particle_type: ParticleType,
     /// Per-history outward+inward combined current for variance estimation.
     pub(crate) history_current: HistoryBatchStats,
-    snap_current: [Vec<f64>; 2],
+    /// Groups the current history has crossed in: `current_tally` before it.
+    touched: HistoryTouched<[f64; 2]>,
 }
 
 impl SurfaceDetector {
@@ -398,23 +392,26 @@ impl SurfaceDetector {
             species_filter: None,
             particle_type: ParticleType::Photon,
             history_current: HistoryBatchStats::new(energy_groups),
-            snap_current: [g(), g()],
+            touched: HistoryTouched::new(energy_groups),
         }
     }
 
     pub fn begin_history(&mut self) {
-        copy_into(&mut self.snap_current[0], &self.current_tally[0]);
-        copy_into(&mut self.snap_current[1], &self.current_tally[1]);
+        self.touched.begin();
     }
 
     /// Finalize history batch stats; returns integrated outward current this history.
     pub fn finish_history(&mut self) -> f64 {
-        // Fold the combined two-side delta straight into the batch stats
-        // (identical math to the former temporary `delta_combined` Vec).
-        let (now, then) = (&self.current_tally, &self.snap_current);
-        let side = |s: usize, i: usize| now[s][i] - then[s][i];
-        self.history_current.record(|i| side(0, i) + side(1, i));
-        (0..self.energy_groups).map(|i| side(1, i)).sum()
+        let now = &self.current_tally;
+        let touched = self.touched.sorted().iter();
+        // `[side][group]` now, less the same before the history.
+        let side = |s: usize, &(i, before): &(u32, [f64; 2])| now[s][i as usize] - before[s];
+        self.history_current.record(
+            touched
+                .clone()
+                .map(|t| (t.0 as usize, side(0, t) + side(1, t))),
+        );
+        touched.map(|t| side(1, t)).sum()
     }
 
     /// Export the accumulated angular spectrum as a normalised surface source.
@@ -483,8 +480,10 @@ impl Detector for SurfaceDetector {
         let angle_bin = ((cos.abs() * N_ANGLE_BINS as f64) as usize).min(N_ANGLE_BINS - 1);
 
         let contribution = particle.weight;
-        if let Some(slot) = self.current_tally[side].get_mut(group) {
-            *slot += contribution;
+        if group < self.energy_groups {
+            let before = [self.current_tally[0][group], self.current_tally[1][group]];
+            self.touched.note(group, before);
+            self.current_tally[side][group] += contribution;
             self.current_sq[side][group] += contribution * contribution;
         }
         if let Some(slot) = self.angular_tally[angle_bin].get_mut(group) {
@@ -827,8 +826,8 @@ pub struct VolumetricDetector {
     pub region_bounds: Option<[f64; 6]>,
     pub(crate) history_flux: HistoryBatchStats,
     pub(crate) history_dose: HistoryBatchStats,
-    snap_flux: Vec<f64>,
-    snap_dose: Vec<f64>,
+    /// Groups the current history has scored in: `[flux, dose]` before it.
+    touched: HistoryTouched<[f64; 2]>,
     /// Optional flux tally resolved in the cosine between the flight direction
     /// and the INWARD radial about the origin (`μ = −Ω·r̂`, +1 = heading for the
     /// centre): `radial_mu_flux[bin · energy_groups + group]`, `radial_mu_bins`
@@ -865,8 +864,7 @@ impl VolumetricDetector {
             region_bounds: None,
             history_flux: HistoryBatchStats::new(energy_groups),
             history_dose: HistoryBatchStats::new(energy_groups),
-            snap_flux: vec![0.0; energy_groups],
-            snap_dose: vec![0.0; energy_groups],
+            touched: HistoryTouched::new(energy_groups),
             radial_mu_bins: 0,
             radial_mu_flux: Vec::new(),
         }
@@ -880,15 +878,19 @@ impl VolumetricDetector {
     }
 
     pub fn begin_history(&mut self) {
-        copy_into(&mut self.snap_flux, &self.flux);
-        copy_into(&mut self.snap_dose, &self.dose);
+        self.touched.begin();
     }
 
     pub fn finish_history(&mut self) -> f64 {
-        self.history_flux
-            .record_history_delta(&self.flux, &self.snap_flux);
+        let (flux, dose) = (&self.flux, &self.dose);
+        let touched = self.touched.sorted().iter();
+        self.history_flux.record(
+            touched
+                .clone()
+                .map(|&(i, before)| (i as usize, flux[i as usize] - before[0])),
+        );
         self.history_dose
-            .record_history_delta(&self.dose, &self.snap_dose)
+            .record(touched.map(|&(i, before)| (i as usize, dose[i as usize] - before[1])))
     }
 
     /// Configure a `nx×ny×nz` spatial tally from geometry-derived region bounds.
@@ -951,6 +953,11 @@ impl Detector for VolumetricDetector {
             return 0.0;
         };
         let group = energy_group(particle, xs, self.energy_groups);
+
+        if group < self.energy_groups {
+            self.touched
+                .note(group, [self.flux[group], self.dose[group]]);
+        }
 
         // Track-length flux estimator: weight * length / volume.
         let flux_contrib = particle.weight * track_length / self.region_volume.max(super::EPSILON);
@@ -1354,6 +1361,7 @@ impl DetectorBank {
             let contrib = d.next_event_estimate(particle, geometry, xs);
             let group = energy_group(particle, xs, d.energy_groups);
             if let Some(slot) = d.fluence.get_mut(group) {
+                d.touched.note(group, *slot);
                 *slot += contrib;
                 d.fluence_sq[group] += contrib * contrib;
             }

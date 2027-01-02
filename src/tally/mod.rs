@@ -1,5 +1,5 @@
 use crate::physics::ParticleKind;
-use crate::variance::HistoryBatchStats;
+use crate::variance::{HistoryBatchStats, HistoryTouched};
 use crate::{J_PER_KG_TO_RAD, MEV_TO_J};
 
 #[derive(Debug, Clone)]
@@ -178,7 +178,7 @@ pub struct SpectrumTally {
     bins: usize,
     counts: Vec<f64>,
     history_counts: HistoryBatchStats,
-    snap_counts: Vec<f64>,
+    touched: HistoryTouched<f64>,
 }
 
 impl SpectrumTally {
@@ -189,22 +189,19 @@ impl SpectrumTally {
             bins,
             counts: vec![0.0; bins],
             history_counts: HistoryBatchStats::new(bins),
-            snap_counts: vec![0.0; bins],
+            touched: HistoryTouched::new(bins),
         }
     }
 
     pub fn begin_history(&mut self) {
-        self.snap_counts.clone_from(&self.counts);
+        self.touched.begin();
     }
 
     pub fn finish_history(&mut self) {
-        let delta: Vec<f64> = self
-            .counts
-            .iter()
-            .zip(self.snap_counts.iter())
-            .map(|(c, s)| c - s)
-            .collect();
-        self.history_counts.record_history(&delta);
+        let counts = &self.counts;
+        let touched = self.touched.sorted().iter();
+        self.history_counts
+            .record(touched.map(|&(i, before)| (i as usize, counts[i as usize] - before)));
     }
 
     pub fn score(&mut self, energy_mev: f64, weight: f64) {
@@ -214,6 +211,7 @@ impl SpectrumTally {
         let f = (energy_mev / self.emin_mev).ln() / (self.emax_mev / self.emin_mev).ln();
         let index = (f * self.bins as f64).floor() as usize;
         if let Some(bin) = self.counts.get_mut(index) {
+            self.touched.note(index, *bin);
             *bin += weight;
         }
     }

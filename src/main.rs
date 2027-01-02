@@ -1680,12 +1680,13 @@ fn dose_depth_curve(opts: DoseDepthCurveOptions) -> Result<()> {
             let detector: MaterialKind = opts.detector_material.parse().map_err(|_| {
                 anyhow::anyhow!("invalid detector material {:?}", opts.detector_material)
             })?;
-            let tables = PhysicsTables::load(&data_abs).with_context(|| {
-                format!(
-                    "loading physics tables from {} (heavy-ion leg)",
-                    data_abs.display()
-                )
-            })?;
+            let tables =
+                PhysicsTables::load_for(&data_abs, &[shield, detector]).with_context(|| {
+                    format!(
+                        "loading physics tables from {} (heavy-ion leg)",
+                        data_abs.display()
+                    )
+                })?;
             let sweep = srtc_rs::raytrace::compute_hi_depth(
                 &tables,
                 &srtc_rs::raytrace::HiDepthOptions {
@@ -2057,7 +2058,7 @@ impl DamagePart {
         if let Some(p) = csvs.1 {
             cell.niel.electron = NielCurve::from_csv(p)?;
         }
-        let tables = PhysicsTables::load(data_dir)
+        let tables = PhysicsTables::load_for(data_dir, &[cell.kind])
             .with_context(|| format!("loading {} for the damage part", data_dir.display()))?;
         tables.require_material(cell.kind, false)?;
         Ok(Some(Self {
@@ -2670,10 +2671,6 @@ fn run_parsed(cli: Cli) -> Result<()> {
 
             let hi = match environment.as_ref() {
                 Some(file) => {
-                    let tables =
-                        srtc_rs::physics::PhysicsTables::load(&data_abs).with_context(|| {
-                            format!("loading physics tables from {}", data_abs.display())
-                        })?;
                     let opts = srtc_rs::raytrace::HiDepthOptions {
                         environment: file.clone(),
                         format: parse_hi_format(format.as_deref())?,
@@ -2687,6 +2684,11 @@ fn run_parsed(cli: Cli) -> Result<()> {
                         .map_err(|_| anyhow::anyhow!("invalid material {detector_material:?}"))?,
                         detector_thickness_cm,
                     };
+                    let tables =
+                        srtc_rs::physics::PhysicsTables::load_for(&data_abs, &opts.materials())
+                            .with_context(|| {
+                                format!("loading physics tables from {}", data_abs.display())
+                            })?;
                     let engine = srtc_rs::raytrace::build_hi_engine(&tables, &opts)
                         .context("building the heavy-ion engine for export-kernel")?;
                     Some((engine, tables))
@@ -4399,7 +4401,9 @@ fn run_deterministic_raytrace(
         build_missing_if_asked(data_dir, &ids, &layers)?;
         require_built(data_dir, &ids, &layers)?;
     }
-    let tables = PhysicsTables::load(&cfg.physics.data_dir).with_context(|| {
+    let mut materials: Vec<MaterialKind> = runner.scene_materials().to_vec();
+    materials.push(cfg.geometry.detector_material);
+    let tables = PhysicsTables::load_for(&cfg.physics.data_dir, &materials).with_context(|| {
         format!(
             "loading physics libraries from '{}' — the raytrace needs \
              PHYSICS DATA_DIR=<data/processed/jendl-5>",
@@ -4967,9 +4971,27 @@ impl Mc3dInputs {
         if self.xs_path != config.xs_path {
             return Ok(false);
         }
+        let responses = mc3d_response_materials(config);
+        if !responses.into_iter().all(|m| self.stopping.holds(m)) {
+            return Ok(false);
+        }
         let (deck, deck_dir) = read_mc3d_deck(&config.geometry_path)?;
         Ok(deck == self.deck && deck_dir == self.deck_dir)
     }
+}
+
+/// The materials a 3D run's dose and damage responses are folded for, which need
+/// not be in its geometry. A name that is not a material is reported where the
+/// response is built.
+#[cfg(feature = "geometry_3d")]
+fn mc3d_response_materials(
+    config: &srtc_rs::mc3d::config::TransportConfig,
+) -> Vec<srtc_rs::physics::MaterialKind> {
+    let dose = config.weight.detector_response_material.iter();
+    let dose = dose.filter_map(|m| m.parse().ok());
+    let damage = config.displacement_damage.materials.iter();
+    let damage = damage.filter_map(|m| srtc_rs::damage::resolve_damage_cell(m).ok());
+    dose.chain(damage.map(|cell| cell.kind)).collect()
 }
 
 /// A deck's text, and its folder when that decides which mesh files it means.
@@ -5055,7 +5077,10 @@ fn load_mc3d_inputs(
             Ok(mg) if !geometry_material_ids.is_empty() => Ok(mg),
             _ => MultigroupData::load(&config.xs_path),
         };
-        (mg, PhysicsTables::load(&config.xs_path))
+        let mut materials = mc3d_response_materials(config);
+        let ids = wanted.iter().copied();
+        materials.extend(ids.filter_map(|id| srtc_rs::physics::MaterialKind::from_id(id).ok()));
+        (mg, PhysicsTables::load_for_3d(&config.xs_path, &materials))
     };
     // Hashing the library takes seconds, as long as loading it, so the two run
     // side by side. Nothing loaded is used, and no load error is reported,
@@ -7509,7 +7534,7 @@ fn run_data_command(command: DataCommand, jobs: usize) -> Result<()> {
             particle,
             material,
         } => {
-            let tables = PhysicsTables::load(&data_dir)?;
+            let tables = PhysicsTables::load_for(&data_dir, &[material])?;
             for energy in [1.0, 10.0, 100.0, 1000.0] {
                 let stopping = tables
                     .stopping_power(particle, material, energy)
@@ -7576,7 +7601,7 @@ fn debug_trace(
         .map_err(|_| anyhow::anyhow!("invalid material {material:?}"))?;
     let cfg = read_config(config)?;
     let e_cut = cfg.transport.min_energy_mev;
-    let engine = TransportEngine::new(cfg)?;
+    let engine = TransportEngine::with_materials(cfg, &[mat])?;
 
     let is_charged = !matches!(kind, ParticleKind::Neutron | ParticleKind::Photon);
     let thickness_g_cm2 = thickness.unwrap_or_else(|| {
@@ -7903,7 +7928,8 @@ fn write_ddd_for_run(
     // cell deposits its residual non-ionizing energy, not NIEL·areal. Without
     // it, soft spectra behind µm shields overcount stopping protons ~5× (the
     // thin-solar-cell finding, docs/NIEL_EXPLORATION.md §7).
-    let tables = PhysicsTables::load(Path::new(&cfg.physics.data_dir)).ok();
+    let detector = cfg.geometry.detector_material;
+    let tables = PhysicsTables::load_for(Path::new(&cfg.physics.data_dir), &[detector]).ok();
     let areal = cfg.geometry.detector_thickness_cm * cfg.geometry.detector_material.density_g_cm3();
     let ddd = match &tables {
         Some(t) => srtc_rs::damage::displacement_damage_dose_capped(

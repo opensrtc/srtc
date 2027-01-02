@@ -7,11 +7,12 @@ pub fn reaction_channels_at_energy(
     curves: &[ReactionChannelCurve],
     energy_mev: f64,
 ) -> Vec<(String, f64)> {
+    let ln_energy = energy_mev.ln();
     curves
         .iter()
         .filter_map(|curve| {
             curve
-                .sigma_barn_at(energy_mev)
+                .sigma_barn_at(energy_mev, ln_energy)
                 .map(|sigma| (curve.channel.clone(), sigma))
         })
         .collect()
@@ -19,9 +20,10 @@ pub fn reaction_channels_at_energy(
 
 /// Sum of σ [barn] over the channels open at `energy_mev`.
 pub fn total_sigma_barn(curves: &[ReactionChannelCurve], energy_mev: f64) -> f64 {
+    let ln_energy = energy_mev.ln();
     curves
         .iter()
-        .filter_map(|curve| curve.sigma_barn_at(energy_mev))
+        .filter_map(|curve| curve.sigma_barn_at(energy_mev, ln_energy))
         .sum()
 }
 
@@ -36,9 +38,10 @@ pub fn sample_channel<'a, R: Rng>(
     if total <= 0.0 {
         return None;
     }
+    let ln_energy = energy_mev.ln();
     let mut pick = rng.gen::<f64>() * total;
     for curve in curves {
-        let Some(sigma) = curve.sigma_barn_at(energy_mev) else {
+        let Some(sigma) = curve.sigma_barn_at(energy_mev, ln_energy) else {
             continue;
         };
         if pick <= sigma {

@@ -26,7 +26,7 @@ use std::str::FromStr;
 
 use super::hadronic::heavy_ion::Ion;
 use super::hadronic::HadronicTables;
-use super::interpolate::interpolate_logx_linear_y_sorted;
+use super::interpolate::LogCurve;
 use super::lepton::photon::mechanisms::{compton, pair_production, photoelectric};
 use super::lepton::photon::PhotonProcess;
 use super::lepton::photon::PhotonTables;
@@ -49,9 +49,72 @@ pub fn helium_mass_mev(a: u16) -> f64 {
     }
 }
 
-#[derive(Debug, Clone)]
-struct StoppingCurve {
-    points: Vec<(f64, f64)>,
+/// Which materials, and whether the nuclear reactions, a set of tables was
+/// asked to hold. A run names what it uses and the rest stays on disk: the
+/// whole library is 79 materials and 700 MB in memory.
+///
+/// Asking for something left out is a fault in the caller. It panics: the
+/// lookups answer "no data" as zero stopping or no interaction, which is a
+/// wrong dose and not an error.
+#[derive(Debug, Clone, Default)]
+pub struct MaterialScope {
+    /// Sorted; `None` holds every material.
+    only: Option<std::sync::Arc<[MaterialKind]>>,
+    without_reactions: bool,
+}
+
+impl MaterialScope {
+    fn of(materials: &[MaterialKind], reactions: bool) -> Self {
+        let mut only: Vec<MaterialKind> = materials.iter().map(|m| m.library()).collect();
+        // LET is always LET in silicon (`raytrace::let_si_kev_um`).
+        only.push(MaterialKind::Si);
+        only.sort_by_key(|m| m.id());
+        only.dedup();
+        Self {
+            only: Some(only.into()),
+            without_reactions: !reactions,
+        }
+    }
+
+    pub(crate) fn is_everything(&self) -> bool {
+        self.only.is_none()
+    }
+
+    pub(crate) fn holds(&self, material: MaterialKind) -> bool {
+        self.only.as_ref().is_none_or(|only| {
+            let id = material.library().id();
+            only.binary_search_by_key(&id, |m| m.id()).is_ok()
+        })
+    }
+
+    /// Called where a lookup found nothing: is that the library's answer?
+    #[cold]
+    pub(crate) fn assert_holds(&self, material: MaterialKind) {
+        assert!(
+            self.holds(material),
+            "physics data for {material:?} (id {}) were not loaded for this run",
+            material.id()
+        );
+    }
+
+    #[cold]
+    pub(crate) fn assert_holds_reactions(&self, material: MaterialKind) {
+        assert!(
+            !self.without_reactions,
+            "nuclear reaction data were not loaded for this run"
+        );
+        self.assert_holds(material);
+    }
+
+    /// Key for `library_cache`, which keeps each scope's tables apart.
+    fn cache_part(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let Some(only) = &self.only else { return 0 };
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.without_reactions.hash(&mut h);
+        only.iter().for_each(|m| m.id().hash(&mut h));
+        h.finish().max(1)
+    }
 }
 
 /// Cumulative CSDA range of one particle in one material, `R(E) = ∫ dE / S(E)`,
@@ -167,23 +230,23 @@ impl RangeTable {
 
 #[derive(Debug, Clone)]
 pub struct PhysicsTables {
-    stopping_curves: FxMap<(ParticleKind, MaterialKind), StoppingCurve>,
+    stopping_curves: FxMap<(ParticleKind, MaterialKind), LogCurve>,
     /// Per-(particle, material) CSDA range tables, built from `stopping_curves`
     /// once at load (see [`RangeTable`]); alpha and ³He tables come from the
     /// alpha curve. Ions with z > 2 have none: their stopping is scaled off the
     /// proton curve, and their range is integrated directly.
     range_tables: FxMap<(ParticleKind, MaterialKind), RangeTable>,
     /// Electron elastic transport cross section [cm^2/g] vs energy [MeV], by material.
-    electron_transport: FxMap<MaterialKind, Vec<(f64, f64)>>,
+    electron_transport: FxMap<MaterialKind, LogCurve>,
     /// Electron RADIATIVE mass stopping power [MeV cm²/g] vs energy [MeV], by
     /// material (`em_stopping.h5` `<id>/electron_radiative`: the weight-fraction
     /// sum of its elements' Seltzer–Berger radiative stopping). Read only through
     /// [`electron_radiative_fraction`](Self::electron_radiative_fraction).
-    electron_radiative: FxMap<MaterialKind, Vec<(f64, f64)>>,
+    electron_radiative: FxMap<MaterialKind, LogCurve>,
     /// Neutron kerma factor [MeV·cm²/g] vs neutron energy, per material
     /// (`em_stopping.h5` `<id>/neutron_kerma`, built per nuclide by
     /// `srtc_data::kerma`): read by [`neutron_kerma`](Self::neutron_kerma).
-    neutron_kerma: FxMap<MaterialKind, Vec<(f64, f64)>>,
+    neutron_kerma: FxMap<MaterialKind, LogCurve>,
     hadronic: HadronicTables,
     photons: PhotonTables,
     /// A charged-particle library (`neutron_data = "omitted"` in its provider
@@ -191,12 +254,16 @@ pub struct PhysicsTables {
     /// neutrons made by proton reactions cross every material without
     /// interacting and deposit nothing. Not an error, and not a substitution.
     neutrons_omitted: bool,
+    scope: MaterialScope,
 }
 
 /// Electron elastic transport cross section per material, energy-sorted.
 /// Optional: libraries older than the table read as empty.
-fn load_electron_transport(path: &Path) -> Result<FxMap<MaterialKind, Vec<(f64, f64)>>> {
-    let mut out: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
+fn load_electron_transport(
+    path: &Path,
+    scope: &MaterialScope,
+) -> Result<FxMap<MaterialKind, LogCurve>> {
+    let mut out: FxMap<MaterialKind, LogCurve> = FxMap::default();
     if !path.is_file() {
         return Ok(out);
     }
@@ -206,19 +273,105 @@ fn load_electron_transport(path: &Path) -> Result<FxMap<MaterialKind, Vec<(f64, 
         let Ok(material) = MaterialKind::from_id(name.parse()?) else {
             continue;
         };
+        if !scope.holds(material) {
+            continue;
+        }
         let group = materials.group(&name)?;
         let energy: Vec<f64> = group.dataset("energy_mev")?.read_raw()?;
         let transport: Vec<f64> = group.dataset("transport_cm2_g")?.read_raw()?;
         let mut points: Vec<(f64, f64)> = energy.into_iter().zip(transport).collect();
         points.sort_by(|a, b| a.0.total_cmp(&b.0));
         if !points.is_empty() {
-            out.insert(material, points);
+            out.insert(material, LogCurve::new(&points));
         }
     }
     Ok(out)
 }
 
+/// The curves of `em_stopping.h5`, each sorted by energy.
+struct StoppingTables {
+    curves: FxMap<(ParticleKind, MaterialKind), LogCurve>,
+    electron_radiative: FxMap<MaterialKind, LogCurve>,
+    neutron_kerma: FxMap<MaterialKind, LogCurve>,
+}
+
+impl StoppingTables {
+    fn new(rows: &[srtc_data::types::StoppingRow], scope: &MaterialScope) -> Self {
+        #[derive(PartialEq, Eq, Hash)]
+        enum Curve {
+            Stopping(ParticleKind),
+            Radiative,
+            Kerma,
+        }
+        let mut points: FxMap<(Curve, MaterialKind), Vec<(f64, f64)>> = FxMap::default();
+        for row in rows {
+            let curve = match row.particle.as_str() {
+                "neutron_kerma" => Curve::Kerma,
+                "electron_radiative" => Curve::Radiative,
+                name => match ParticleKind::from_str(name) {
+                    Ok(particle) => Curve::Stopping(particle),
+                    Err(_) => continue,
+                },
+            };
+            // Skip materials this process doesn't know, e.g. user-defined ones
+            // synthesized by another session (SRTC_USER_MATERIALS_DIR unset here).
+            let Ok(material) = MaterialKind::from_id(row.material_id) else {
+                continue;
+            };
+            if scope.holds(material) {
+                points
+                    .entry((curve, material))
+                    .or_default()
+                    .push((row.energy_mev, row.dedx_mev_cm2_g));
+            }
+        }
+        let mut out = Self {
+            curves: FxMap::default(),
+            electron_radiative: FxMap::default(),
+            neutron_kerma: FxMap::default(),
+        };
+        for ((curve, material), mut points) in points {
+            points.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let table = LogCurve::new(&points);
+            match curve {
+                Curve::Stopping(p) => drop(out.curves.insert((p, material), table)),
+                Curve::Radiative => drop(out.electron_radiative.insert(material, table)),
+                Curve::Kerma => drop(out.neutron_kerma.insert(material, table)),
+            }
+        }
+        out
+    }
+}
+
 impl PhysicsTables {
+    /// A curve of `material`, or what a missing one means (see [`MaterialScope`]).
+    #[inline]
+    fn of<'a, T>(
+        &self,
+        table: &'a FxMap<MaterialKind, T>,
+        material: MaterialKind,
+    ) -> Option<&'a T> {
+        let found = table.get(&material.library());
+        if found.is_none() {
+            self.scope.assert_holds(material);
+        }
+        found
+    }
+
+    #[inline]
+    fn of_particle<'a, T>(
+        &self,
+        table: &'a FxMap<(ParticleKind, MaterialKind), T>,
+        particle: ParticleKind,
+        material: MaterialKind,
+    ) -> Option<&'a T> {
+        let found = table.get(&(particle, material.library()));
+        if found.is_none() {
+            self.scope.assert_holds(material);
+        }
+        found
+    }
+
     /// Load ONLY the stopping-power tables, leaving every other table empty.
     ///
     /// For callers whose entire question is dE/dx — LET evaluation
@@ -234,24 +387,10 @@ impl PhysicsTables {
         let data_dir = data_dir.as_ref();
         let rows = srtc_data::load_stopping_library(data_dir)
             .with_context(|| format!("loading stopping library from {}", data_dir.display()))?;
-        let mut stopping_curves: FxMap<(ParticleKind, MaterialKind), StoppingCurve> =
-            FxMap::default();
-        for row in &rows {
-            let Ok(particle) = ParticleKind::from_str(&row.particle) else {
-                continue;
-            };
-            let Ok(material) = MaterialKind::from_id(row.material_id) else {
-                continue;
-            };
-            stopping_curves
-                .entry((particle, material))
-                .or_insert_with(|| StoppingCurve { points: Vec::new() })
-                .points
-                .push((row.energy_mev, row.dedx_mev_cm2_g));
-        }
-        for curve in stopping_curves.values_mut() {
-            curve.points.sort_by(|a, b| a.0.total_cmp(&b.0));
-        }
+        let StoppingTables {
+            curves: stopping_curves,
+            ..
+        } = StoppingTables::new(&rows, &MaterialScope::default());
         Ok(Self {
             stopping_curves,
             range_tables: FxMap::default(),
@@ -261,16 +400,35 @@ impl PhysicsTables {
             hadronic: HadronicTables::default(),
             photons: PhotonTables::default(),
             neutrons_omitted: srtc_data::library_omits_neutrons(data_dir),
+            scope: MaterialScope::default(),
         }
         .with_range_tables())
     }
 
+    /// Load the whole library: every material and its nuclear reactions.
     pub fn load(data_dir: impl AsRef<Path>) -> Result<Self> {
-        let data_dir = data_dir.as_ref();
-        crate::library_cache::cached("pointwise", data_dir, || Self::load_uncached(data_dir))
+        Self::load_scope(data_dir.as_ref(), MaterialScope::default())
     }
 
-    fn load_uncached(data_dir: &Path) -> Result<Self> {
+    /// Load what a run on `materials` reads (any order, repeats allowed). A
+    /// lookup in any other material panics; see [`MaterialScope`].
+    pub fn load_for(data_dir: impl AsRef<Path>, materials: &[MaterialKind]) -> Result<Self> {
+        Self::load_scope(data_dir.as_ref(), MaterialScope::of(materials, true))
+    }
+
+    /// [`Self::load_for`] without the nuclear reactions, which are most of the
+    /// library: the 3D engine takes its reactions from the multigroup matrices.
+    pub fn load_for_3d(data_dir: impl AsRef<Path>, materials: &[MaterialKind]) -> Result<Self> {
+        Self::load_scope(data_dir.as_ref(), MaterialScope::of(materials, false))
+    }
+
+    fn load_scope(data_dir: &Path, scope: MaterialScope) -> Result<Self> {
+        crate::library_cache::cached_part("pointwise", scope.cache_part(), data_dir, || {
+            Self::load_uncached(data_dir, scope)
+        })
+    }
+
+    fn load_uncached(data_dir: &Path, scope: MaterialScope) -> Result<Self> {
         let context = || format!("loading HDF5 libraries from {}", data_dir.display());
         // The whole set must be there, as `srtc_data::load_libraries` requires,
         // though `materials.h5` and `fragmentation.h5` hold nothing used here.
@@ -290,58 +448,22 @@ impl PhysicsTables {
             );
         }
         let stopping = srtc_data::load_stopping_library(data_dir).with_context(context)?;
-        let hadronic = super::hadronic::library::load_hadronic(&data_dir.join("hadronic.h5"))
-            .with_context(context)?;
-        let photons = PhotonTables::load(&data_dir.join("em_photon.h5")).with_context(context)?;
-        let electron_transport = load_electron_transport(&data_dir.join("em_electron_scatter.h5"))
-            .with_context(context)?;
-
-        let mut stopping_curves: FxMap<(ParticleKind, MaterialKind), StoppingCurve> =
-            FxMap::default();
-        let mut electron_radiative: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
-        let mut neutron_kerma: FxMap<MaterialKind, Vec<(f64, f64)>> = FxMap::default();
-        for row in &stopping {
-            if row.particle == "neutron_kerma" {
-                if let Ok(material) = MaterialKind::from_id(row.material_id) {
-                    neutron_kerma
-                        .entry(material)
-                        .or_default()
-                        .push((row.energy_mev, row.dedx_mev_cm2_g));
-                }
-                continue;
-            }
-            if row.particle == "electron_radiative" {
-                if let Ok(material) = MaterialKind::from_id(row.material_id) {
-                    electron_radiative
-                        .entry(material)
-                        .or_default()
-                        .push((row.energy_mev, row.dedx_mev_cm2_g));
-                }
-                continue;
-            }
-            let Ok(particle) = ParticleKind::from_str(&row.particle) else {
-                continue;
-            };
-            // Skip tables for materials this process doesn't know — e.g. user-defined
-            // materials synthesized by another session (SRTC_USER_MATERIALS_DIR unset here).
-            let Ok(material) = MaterialKind::from_id(row.material_id) else {
-                continue;
-            };
-            stopping_curves
-                .entry((particle, material))
-                .or_insert_with(|| StoppingCurve { points: Vec::new() })
-                .points
-                .push((row.energy_mev, row.dedx_mev_cm2_g));
-        }
-        for curve in stopping_curves.values_mut() {
-            curve.points.sort_by(|a, b| a.0.total_cmp(&b.0));
-        }
-        for points in electron_radiative
-            .values_mut()
-            .chain(neutron_kerma.values_mut())
-        {
-            points.sort_by(|a, b| a.0.total_cmp(&b.0));
-        }
+        let hadronic = if scope.without_reactions {
+            HadronicTables::without_data(&scope)
+        } else {
+            super::hadronic::library::load_hadronic(&data_dir.join("hadronic.h5"), &scope)
+                .with_context(context)?
+        };
+        let photons =
+            PhotonTables::load(&data_dir.join("em_photon.h5"), &scope).with_context(context)?;
+        let electron_transport =
+            load_electron_transport(&data_dir.join("em_electron_scatter.h5"), &scope)
+                .with_context(context)?;
+        let StoppingTables {
+            curves: stopping_curves,
+            electron_radiative,
+            neutron_kerma,
+        } = StoppingTables::new(&stopping, &scope);
 
         Ok(Self {
             stopping_curves,
@@ -352,8 +474,14 @@ impl PhysicsTables {
             hadronic,
             photons,
             neutrons_omitted: srtc_data::library_omits_neutrons(data_dir),
+            scope,
         }
         .with_range_tables())
+    }
+
+    /// Whether these tables were loaded with `material` ([`Self::load_for`]).
+    pub fn holds(&self, material: MaterialKind) -> bool {
+        self.scope.holds(material)
     }
 
     /// True for a charged-particle library: see the `neutrons_omitted` field.
@@ -366,9 +494,7 @@ impl PhysicsTables {
     /// Returns `None` when the run library has no electron transport data for
     /// the material, so callers can fall back to a radiation-length estimate.
     pub fn electron_transport_cm2_g(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
-        self.electron_transport
-            .get(&material.library())
-            .and_then(|points| interpolate_logx_linear_y_sorted(points, energy_mev))
+        self.of(&self.electron_transport, material)?.at(energy_mev)
     }
 
     /// Fraction of an electron's continuous energy loss that is radiative
@@ -381,9 +507,8 @@ impl PhysicsTables {
         energy_mev: f64,
     ) -> Option<f64> {
         let rad = self
-            .electron_radiative
-            .get(&material.library())
-            .and_then(|p| interpolate_logx_linear_y_sorted(p, energy_mev))?;
+            .of(&self.electron_radiative, material)?
+            .at(energy_mev)?;
         let total = self.stopping_power(ParticleKind::Electron, material, energy_mev)?;
         (total > 0.0).then(|| (rad / total).clamp(0.0, 1.0))
     }
@@ -397,12 +522,12 @@ impl PhysicsTables {
         if self.neutrons_omitted {
             return Some(0.0);
         }
-        let points = self.neutron_kerma.get(&material.library())?;
-        let (first, last) = (points.first()?.0, points.last()?.0);
+        let curve = self.of(&self.neutron_kerma, material)?;
+        let (first, last) = (curve.first_x()?, curve.last_x()?);
         if energy_mev < first || energy_mev > last {
             return Some(0.0);
         }
-        interpolate_logx_linear_y_sorted(points, energy_mev).map(|k| k.max(0.0))
+        curve.at(energy_mev).map(|k| k.max(0.0))
     }
 
     pub fn stopping_power(
@@ -430,9 +555,8 @@ impl PhysicsTables {
             }
         }
         let exact = self
-            .stopping_curves
-            .get(&(particle, material.library()))
-            .and_then(|curve| interpolate_logx_linear_y_sorted(&curve.points, energy_mev));
+            .of_particle(&self.stopping_curves, particle, material)
+            .and_then(|curve| curve.at(energy_mev));
         if exact.is_some() {
             return exact;
         }
@@ -504,19 +628,14 @@ impl PhysicsTables {
         material: MaterialKind,
         energy_mev: f64,
     ) -> Option<f64> {
-        let curve = self
-            .stopping_curves
-            .get(&(ParticleKind::Alpha, material.library()))?;
+        let curve = self.of_particle(&self.stopping_curves, ParticleKind::Alpha, material)?;
         let alpha_energy = energy_mev * ALPHA_MASS_MEV / helium_mass_mev(ion.a);
-        interpolate_logx_linear_y_sorted(&curve.points, alpha_energy)
+        curve.at(alpha_energy)
     }
 
     fn proton_stopping_power(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
-        let exact = self
-            .stopping_curves
-            .get(&(ParticleKind::Proton, material.library()))
-            .and_then(|curve| interpolate_logx_linear_y_sorted(&curve.points, energy_mev));
-        exact
+        self.of_particle(&self.stopping_curves, ParticleKind::Proton, material)?
+            .at(energy_mev)
     }
 
     /// Refuse a material the library has no data of its own for.
@@ -528,6 +647,7 @@ impl PhysicsTables {
     /// missing from the library must stop the run rather than transport as
     /// nothing at all. `hadronic` is skipped for a detector-response-only use.
     pub fn require_material(&self, material: MaterialKind, hadronic: bool) -> anyhow::Result<()> {
+        self.scope.assert_holds(material);
         let mut missing = Vec::new();
         for (p, label) in [
             (ParticleKind::Proton, "proton stopping"),
@@ -585,7 +705,7 @@ impl PhysicsTables {
             .filter(|((p, _), _)| {
                 !(p.is_charged() && *p != ParticleKind::Electron && p.to_ion().z > 2)
             })
-            .map(|(&(p, m), c)| (p, m, c.points.last().map_or(0.0, |pt| pt.0)))
+            .map(|(&(p, m), c)| (p, m, c.last_x().unwrap_or(0.0)))
             .collect();
         // ³He reads the alpha curve at the same velocity, so its table spans
         // the alpha curve's top scaled down by the mass ratio.
@@ -613,7 +733,7 @@ impl PhysicsTables {
         particle: ParticleKind,
         material: MaterialKind,
     ) -> Option<&RangeTable> {
-        self.range_tables.get(&(particle, material.library()))
+        self.of_particle(&self.range_tables, particle, material)
     }
 
     /// Kinetic energy [MeV] left after crossing `thickness_g_cm2` of `material`
@@ -627,7 +747,7 @@ impl PhysicsTables {
         energy_mev: f64,
         thickness_g_cm2: f64,
     ) -> Option<f64> {
-        let table = self.range_tables.get(&(particle, material.library()))?;
+        let table = self.range_table(particle, material)?;
         let r = table.range_at(energy_mev)?;
         let left = r - thickness_g_cm2.max(0.0);
         if left <= 0.0 {
@@ -655,8 +775,7 @@ impl PhysicsTables {
         }
         if energy_mev > RANGE_TABLE_EMIN_MEV {
             if let Some(r) = self
-                .range_tables
-                .get(&(particle, material.library()))
+                .range_table(particle, material)
                 .and_then(|t| t.range_at(energy_mev))
             {
                 return Some(r);
@@ -1246,11 +1365,9 @@ mod tests {
                     "{material:?} alpha {e} MeV: {s:.2} vs ASTAR {s_nist} MeV cm²/g"
                 );
                 // It is the alpha curve itself, interpolated — not the proton one.
-                let own = interpolate_logx_linear_y_sorted(
-                    &tables.stopping_curves[&(ParticleKind::Alpha, material)].points,
-                    e,
-                )
-                .unwrap();
+                let own = tables.stopping_curves[&(ParticleKind::Alpha, material)]
+                    .at(e)
+                    .unwrap();
                 assert_eq!(s, own);
             }
         }
@@ -1355,6 +1472,67 @@ mod tests {
             (range / expected - 1.0).abs() < 0.05,
             "Fe range {range:.2} vs (A/z²)·R_p = {expected:.2} g/cm²"
         );
+    }
+
+    /// A run's own tables are the library's, and nothing it did not ask for
+    /// reads as "no data".
+    #[test]
+    fn loading_some_materials_gives_the_same_tables() {
+        let dir = Path::new("data/processed/jendl-5");
+        if !dir.join("hadronic.h5").is_file() {
+            crate::testsupport::note_skip("data/processed/jendl-5 unavailable");
+            return;
+        }
+        let full = PhysicsTables::load(dir).expect("full load");
+        let material = |name| MaterialKind::from_str(name).unwrap();
+        let (w, polyethylene) = (material("tungsten"), material("polyethylene"));
+        let some = [w, polyethylene, w];
+        let part = PhysicsTables::load_for(dir, &some).expect("partial load");
+        let for_3d = PhysicsTables::load_for_3d(dir, &some).expect("3D load");
+        part.hadronic().assert_part_of(full.hadronic());
+        // Silicon is always there: LET is in silicon.
+        for m in [w, polyethylene, MaterialKind::Si] {
+            for t in [&part, &for_3d] {
+                assert!(t.holds(m));
+                for k in 0..120 {
+                    let e = 1.0e-4 * 10f64.powf(k as f64 / 12.0);
+                    for p in [
+                        ParticleKind::Proton,
+                        ParticleKind::Electron,
+                        ParticleKind::Alpha,
+                        ParticleKind::He3,
+                        ParticleKind::HeavyIon { z: 26, a: 56 },
+                    ] {
+                        assert_eq!(t.stopping_power(p, m, e), full.stopping_power(p, m, e));
+                        assert_eq!(t.csda_range_g_cm2(p, m, e), full.csda_range_g_cm2(p, m, e));
+                    }
+                    assert_eq!(t.photon_total_cm2_g(m, e), full.photon_total_cm2_g(m, e));
+                    assert_eq!(
+                        t.photons().partials_cm2_g(m, e),
+                        full.photons().partials_cm2_g(m, e)
+                    );
+                    assert_eq!(t.neutron_kerma(m, e), full.neutron_kerma(m, e));
+                }
+            }
+        }
+
+        let panics =
+            |f: &dyn Fn()| std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_err();
+        let p = ParticleKind::Proton;
+        let cu = material("copper");
+        assert!(!part.holds(cu));
+        assert!(panics(&|| _ = part.stopping_power(p, cu, 10.0)));
+        assert!(panics(&|| _ = part.csda_range_g_cm2(p, cu, 10.0)));
+        assert!(panics(&|| _ = part.photon_total_cm2_g(cu, 1.0)));
+        // A charged-only library answers zero neutron kerma for every material.
+        assert_eq!(
+            panics(&|| _ = part.neutron_kerma(cu, 1.0)),
+            !full.neutrons_omitted
+        );
+        assert!(panics(&|| _ = part.reaction_sigma_total_barn(p, cu, 100.0)));
+        assert!(panics(&|| _ = part.require_material(cu, false)));
+        assert!(!panics(&|| _ = part.reaction_sigma_total_barn(p, w, 100.0)));
+        assert!(panics(&|| _ = for_3d.reaction_sigma_total_barn(p, w, 100.0)));
     }
 
     /// The stopping-only loader must be a strictly cheaper route to the SAME

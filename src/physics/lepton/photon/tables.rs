@@ -4,7 +4,8 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::physics::interpolate::interpolate_logx_linear_y_sorted;
+use crate::physics::interpolate::interpolate_nodes;
+use crate::physics::tables::MaterialScope;
 use crate::physics::types::{deserialize_material, MaterialKind};
 
 use super::mechanisms::{compton, pair_production, photoelectric};
@@ -28,22 +29,18 @@ pub struct PhotonInteractionRow {
 
 #[derive(Debug, Clone, Default)]
 pub struct PhotonTables {
-    curves: HashMap<MaterialKind, PhotonCurves>,
-}
-
-#[derive(Debug, Clone, Default)]
-struct PhotonCurves {
-    total: Vec<(f64, f64)>,
-    photoelectric: Vec<(f64, f64)>,
-    compton: Vec<(f64, f64)>,
-    pair: Vec<(f64, f64)>,
+    /// Per material, rows of `[E, ln E, total, photoelectric, compton, pair]`
+    /// sorted by energy. The cross sections share one grid, so a lookup is one
+    /// search and reads two neighbouring rows.
+    curves: HashMap<MaterialKind, Vec<[f64; 6]>>,
+    scope: MaterialScope,
 }
 
 impl PhotonTables {
-    /// Read `em_photon.h5`. Materials this process does not know (user-defined
-    /// ones synthesized by a session with `SRTC_USER_MATERIALS_DIR` set) are
-    /// skipped.
-    pub fn load(path: &Path) -> Result<Self> {
+    /// Read `em_photon.h5`, the materials in `scope`. Materials this process
+    /// does not know (user-defined ones synthesized by a session with
+    /// `SRTC_USER_MATERIALS_DIR` set) are skipped.
+    pub fn load(path: &Path, scope: &MaterialScope) -> Result<Self> {
         let file = hdf5::File::open(path).with_context(|| format!("opening {}", path.display()))?;
         let materials = file.group("materials")?;
         let mut curves = HashMap::new();
@@ -51,9 +48,12 @@ impl PhotonTables {
             let Ok(material) = MaterialKind::from_id(name.parse()?) else {
                 continue;
             };
+            if !scope.holds(material) {
+                continue;
+            }
             let group = materials.group(&name)?;
             let energy: Vec<f64> = group.dataset("energy_mev")?.read_raw()?;
-            let column = |name: &str| -> Result<Vec<(f64, f64)>> {
+            let column = |name: &str| -> Result<Vec<f64>> {
                 let values: Vec<f64> = group.dataset(name)?.read_raw()?;
                 ensure!(
                     values.len() == energy.len(),
@@ -61,39 +61,58 @@ impl PhotonTables {
                     values.len(),
                     energy.len()
                 );
-                let mut points: Vec<(f64, f64)> = energy.iter().copied().zip(values).collect();
-                points.sort_by(|a, b| a.0.total_cmp(&b.0));
-                Ok(points)
+                Ok(values)
             };
-            let curve = PhotonCurves {
-                total: column("total_cm2_g")?,
-                photoelectric: column("photoelectric_cm2_g")?,
-                compton: column("compton_cm2_g")?,
-                pair: column("pair_cm2_g")?,
-            };
-            if !energy.is_empty() {
-                curves.insert(material, curve);
+            let total = column("total_cm2_g")?;
+            let photoelectric = column("photoelectric_cm2_g")?;
+            let compton = column("compton_cm2_g")?;
+            let pair = column("pair_cm2_g")?;
+            let mut rows: Vec<[f64; 6]> = energy
+                .iter()
+                .enumerate()
+                .map(|(i, &e)| [e, e.ln(), total[i], photoelectric[i], compton[i], pair[i]])
+                .collect();
+            rows.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            if !rows.is_empty() {
+                curves.insert(material, rows);
             }
         }
-        Ok(Self { curves })
+        Ok(Self {
+            curves,
+            scope: scope.clone(),
+        })
+    }
+
+    fn rows(&self, material: MaterialKind) -> Option<&[[f64; 6]]> {
+        let rows = self.curves.get(&material.library());
+        if rows.is_none() {
+            self.scope.assert_holds(material);
+        }
+        rows.map(Vec::as_slice)
     }
 
     pub fn total_cm2_g(&self, material: MaterialKind, energy_mev: f64) -> Option<f64> {
-        self.curves
-            .get(&material.library())
-            .and_then(|curve| interpolate_logx_linear_y_sorted(&curve.total, energy_mev))
+        interpolate_nodes(
+            self.rows(material)?,
+            energy_mev,
+            || energy_mev.ln(),
+            |r| r[2],
+        )
     }
 
+    /// `(photoelectric, compton, pair)`.
     pub fn partials_cm2_g(
         &self,
         material: MaterialKind,
         energy_mev: f64,
     ) -> Option<(f64, f64, f64)> {
-        let curve = self.curves.get(&material.library())?;
-        let photoelectric =
-            interpolate_logx_linear_y_sorted(&curve.photoelectric, energy_mev).unwrap_or(0.0);
-        let compton = interpolate_logx_linear_y_sorted(&curve.compton, energy_mev).unwrap_or(0.0);
-        let pair = interpolate_logx_linear_y_sorted(&curve.pair, energy_mev).unwrap_or(0.0);
+        let [photoelectric, compton, pair] = interpolate_nodes(
+            self.rows(material)?,
+            energy_mev,
+            || energy_mev.ln(),
+            |r| [r[3], r[4], r[5]],
+        )
+        .unwrap_or([0.0; 3]);
         Some((photoelectric.max(0.0), compton.max(0.0), pair.max(0.0)))
     }
 
